@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, LayoutPa
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { formatBytes, useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useStudio } from '@/composables/useStudio'
@@ -253,10 +254,22 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
   <section class="settings-view v-page-container">
     <header class="v-page-header">
       <h1 class="v-page-title">{{ t('settings.title') }}</h1>
-      <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
-        <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
-      </button>
+      <div style="display: flex; align-items: center; gap: 0.45rem">
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-accent': studioEditMode }"
+          @click="studioEditMode = !studioEditMode"
+        >
+          Stüdyo
+        </button>
+        <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
+          <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
+        </button>
+      </div>
     </header>
+
+    <BentoGridHost screen="settings" style="margin-bottom: 1rem" />
 
     <div class="v-card section-card">
       <div class="section-title-row">

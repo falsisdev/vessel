@@ -1008,6 +1008,7 @@ export interface ScreenWidgetPlacement {
   slot: string
   visible: boolean
   colSpan: number
+  rowSpan?: number
   heightMode: string
   order: number
   titleOverride?: string

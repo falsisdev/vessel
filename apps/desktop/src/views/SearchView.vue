@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { ArrowLeft, History, Loader2, Search as SearchIcon, Trash2, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaSummary, isLiveTvPlugin, isNonCatalogPlugin } from '@/utils/liveTv'
@@ -19,6 +21,7 @@ const { t, currentLang } = useI18n()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
+const { studioEditMode } = useStudio()
 const { isSearching, searchBuckets, startSearch, resetSearch } = useVesselEvents()
 
 const MAX_SEARCH_HISTORY = 10
@@ -309,11 +312,23 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
   <section class="search-view v-page-container">
     <header class="v-page-header">
       <h1 class="v-page-title">{{ t('search.title') }}</h1>
-      <span v-if="isSearching" class="v-badge v-badge-accent searching-pill">
-        <Loader2 :size="13" class="spin" aria-hidden="true" />
-        <span>{{ t('search.searching') }}</span>
-      </span>
+      <div style="display: flex; align-items: center; gap: 0.5rem">
+        <span v-if="isSearching" class="v-badge v-badge-accent searching-pill">
+          <Loader2 :size="13" class="spin" aria-hidden="true" />
+          <span>{{ t('search.searching') }}</span>
+        </span>
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-accent': studioEditMode }"
+          @click="studioEditMode = !studioEditMode"
+        >
+          Stüdyo
+        </button>
+      </div>
     </header>
+
+    <BentoGridHost screen="search" style="margin-bottom: 1rem" />
 
     <form class="search-bar" @submit.prevent="runSearch">
       <button

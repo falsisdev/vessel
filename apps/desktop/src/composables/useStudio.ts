@@ -169,6 +169,23 @@ const widgetStoreOpen = shallowRef(false)
 const themeStudioOpen = shallowRef(false)
 const automationModalOpen = shallowRef(false)
 const adaptiveAccentOverride = shallowRef<string | null>(null)
+const activeStudioScreen = shallowRef<StudioScreenKind>('home')
+const pendingTabRoute = shallowRef<string | null>(null)
+
+export type SnapZone =
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'top_left'
+  | 'top_right'
+  | 'bottom_left'
+  | 'bottom_right'
+  | 'center'
+
+const draggingTabId = shallowRef<string | null>(null)
+const draggingTabPos = shallowRef<{ x: number; y: number } | null>(null)
+const activeSnapZone = shallowRef<SnapZone | null>(null)
 const splitPaneRoutes = ref<Record<number, string>>({
   0: '/',
   1: '/search',
@@ -418,11 +435,17 @@ export function useStudio() {
       slot: 'main',
       visible: true,
       colSpan: entry.defaultCols,
+      rowSpan: 1,
       heightMode: entry.defaultHeight,
-      order: existing.length,
-      config: {},
+      order: 0,
+      config: entry.widgetId === 'core.home.quick_random' ? { diceMode: 'card', sourceMode: 'all' } : {},
     }
-    setScreenWidgets(screen, [...existing, next])
+    setScreenWidgets(screen, [next, ...existing])
+  }
+
+  function removeWidgetFromScreen(screen: StudioScreenKind, instanceId: string): void {
+    const remaining = getScreenWidgets(screen).filter((w) => w.instanceId !== instanceId)
+    setScreenWidgets(screen, remaining)
   }
 
   function setTabsEnabled(enabled: boolean): void {
@@ -482,16 +505,20 @@ export function useStudio() {
     return tab
   }
 
-  function closeTab(tabId: string): void {
+  function closeTab(tabId: string): string | null {
     const curTabs = activeProfile.value.tabSession.tabs
-    const target = curTabs.find((t) => t.id === tabId)
-    if (!target || target.pinned) return
+    const idx = curTabs.findIndex((t) => t.id === tabId)
+    const target = idx >= 0 ? curTabs[idx] : undefined
+    if (!target || target.pinned) return null
+    const wasActive = activeProfile.value.tabSession.activeTabId === tabId
     const nextTabs = curTabs.filter((t) => t.id !== tabId)
     const fallbackTabs = nextTabs.length > 0 ? nextTabs : fallbackStudioState().profiles[0]!.tabSession.tabs
-    const nextActive =
-      activeProfile.value.tabSession.activeTabId === tabId
-        ? fallbackTabs[fallbackTabs.length - 1]?.id
-        : activeProfile.value.tabSession.activeTabId
+    const nextIdx = Math.min(idx, fallbackTabs.length - 1)
+    const nextTab = wasActive ? fallbackTabs[Math.max(0, nextIdx)] : undefined
+    const nextActive = wasActive ? nextTab?.id : activeProfile.value.tabSession.activeTabId
+    if (wasActive && nextTab?.route) {
+      pendingTabRoute.value = nextTab.route
+    }
     mutateActiveProfile((p) => ({
       ...p,
       tabSession: {
@@ -500,6 +527,59 @@ export function useStudio() {
         tabs: fallbackTabs,
       },
     }))
+    return wasActive ? (nextTab?.route ?? '/') : null
+  }
+
+  function commitTabSnap(tabId: string, zone: SnapZone): string | null {
+    const tab = activeProfile.value.tabSession.tabs.find((t) => t.id === tabId)
+    if (!tab) return null
+    const curSplit = activeProfile.value.tabSession.splitLayout
+    let nextLayout: SplitLayoutMode = 'dual_horizontal'
+    let targetPane = 1
+
+    if (zone === 'center') {
+      nextLayout = 'single'
+      targetPane = 0
+    } else if (zone === 'left' || zone === 'right') {
+      nextLayout = 'dual_horizontal'
+      targetPane = zone === 'left' ? 0 : 1
+    } else if (zone === 'top' || zone === 'bottom') {
+      nextLayout = 'dual_vertical'
+      targetPane = zone === 'top' ? 0 : 1
+    } else {
+      // Corner snap: 3x or 4x depending on current panes
+      const useQuad = curSplit === 'triple' || curSplit === 'quad' || zone === 'bottom_left'
+      nextLayout = useQuad ? 'quad' : 'triple'
+      targetPane =
+        zone === 'top_left'
+          ? 0
+          : zone === 'top_right'
+            ? 1
+            : zone === 'bottom_left'
+              ? (useQuad ? 2 : 1)
+              : (useQuad ? 3 : 2)
+    }
+
+    splitPaneRoutes.value = {
+      ...splitPaneRoutes.value,
+      [targetPane]: tab.route,
+    }
+    if (targetPane === 0) {
+      pendingTabRoute.value = tab.route
+    }
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        splitLayout: nextLayout,
+        activePaneIndex: targetPane,
+        activeTabId: targetPane === 0 ? tab.id : p.tabSession.activeTabId,
+        tabs: p.tabSession.tabs.map((t) =>
+          t.id === tab.id ? { ...t, paneIndex: targetPane } : t,
+        ),
+      },
+    }))
+    return targetPane === 0 ? tab.route : null
   }
 
   function togglePinTab(tabId: string): void {
@@ -545,6 +625,10 @@ export function useStudio() {
   }
 
   function updateCurrentTabRoute(routePath: string, title?: string): void {
+    if (pendingTabRoute.value && routePath !== pendingTabRoute.value) {
+      return
+    }
+    pendingTabRoute.value = null
     const activeId = activeProfile.value.tabSession.activeTabId
     if (!activeId) return
     const prev = activeProfile.value.tabSession.tabs.find((t) => t.id === activeId)
@@ -691,6 +775,11 @@ export function useStudio() {
     automationModalOpen,
     splitPaneRoutes,
     backgroundPlaybackTab,
+    activeStudioScreen,
+    pendingTabRoute,
+    draggingTabId,
+    draggingTabPos,
+    activeSnapZone,
     loadStudio,
     refreshWidgetCatalog,
     activateProfile,
@@ -698,12 +787,14 @@ export function useStudio() {
     getScreenWidgets,
     setScreenWidgets,
     addWidgetToScreen,
+    removeWidgetFromScreen,
     setTabsEnabled,
     setTabBarPosition,
     setSplitLayout,
     setBackgroundMediaMode,
     openInNewTab,
     closeTab,
+    commitTabSnap,
     togglePinTab,
     createTabGroup,
     toggleGroupCollapsed,

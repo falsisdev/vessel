@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router'
 import { X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { LibraryItem, LibraryStatus, MediaSummary } from '@/types/vessel'
@@ -14,6 +16,7 @@ const router = useRouter()
 const { t } = useI18n()
 const { uiPreferences } = useUiPreferences()
 const { refreshLibraryState } = useLibraryState()
+const { studioEditMode } = useStudio()
 
 const activeFilter = shallowRef<LibraryStatus | 'all'>('all')
 const items = shallowRef<LibraryItem[]>([])
@@ -95,6 +98,14 @@ onActivated(() => {
       <h1 class="v-page-title">{{ t('library.title') }}</h1>
       <div class="tab-row">
         <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-accent': studioEditMode }"
+          @click="studioEditMode = !studioEditMode"
+        >
+          Stüdyo
+        </button>
+        <button
           v-for="tab in FILTERS"
           :key="tab.value"
           class="v-btn"
@@ -105,6 +116,8 @@ onActivated(() => {
         </button>
       </div>
     </header>
+
+    <BentoGridHost screen="library" style="margin-bottom: 1rem" />
 
     <div v-if="loading && !items.length" class="v-grid">
       <div v-for="n in 8" :key="n" class="lib-skeleton-card">

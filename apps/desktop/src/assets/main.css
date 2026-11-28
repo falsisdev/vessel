@@ -664,9 +664,60 @@ textarea {
 }
 
 .home-rails-body.is-bento-slot {
-  padding: 0 2.75rem 1.25rem;
+  padding: 0 0 1.25rem;
 }
 
 .details-bento-wrap {
   padding: 0 2.75rem 2.5rem;
+}
+
+.os-snap-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 150;
+}
+
+.os-snap-preview {
+  position: fixed;
+  border-radius: 16px;
+  border: 2px solid var(--vessel-accent);
+  background: color-mix(in srgb, var(--vessel-accent) 22%, rgba(12, 14, 24, 0.55));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.os-snap-label {
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(10, 11, 18, 0.85);
+  color: var(--vessel-text-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  border: 1px solid var(--vessel-accent);
+}
+
+.studio-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border-color: color-mix(in srgb, var(--vessel-accent) 45%, var(--vessel-border));
+}
+
+.studio-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.studio-inline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }

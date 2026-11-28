@@ -39,6 +39,10 @@ fn default_col_span() -> u8 {
     12
 }
 
+fn default_row_span() -> u8 {
+    1
+}
+
 fn default_height_mode() -> String {
     "standard".into()
 }
@@ -205,6 +209,8 @@ pub struct ScreenWidgetPlacement {
     pub visible: bool,
     #[serde(default = "default_col_span")]
     pub col_span: u8,
+    #[serde(default = "default_row_span")]
+    pub row_span: u8,
     #[serde(default = "default_height_mode")]
     pub height_mode: String,
     #[serde(default)]
@@ -641,6 +647,7 @@ pub fn default_home_widgets() -> Vec<ScreenWidgetPlacement> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 0,
             title_override: None,
@@ -653,6 +660,7 @@ pub fn default_home_widgets() -> Vec<ScreenWidgetPlacement> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 1,
             title_override: None,
@@ -665,6 +673,7 @@ pub fn default_home_widgets() -> Vec<ScreenWidgetPlacement> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "compact".into(),
             order: 2,
             title_override: None,
@@ -677,6 +686,7 @@ pub fn default_home_widgets() -> Vec<ScreenWidgetPlacement> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 3,
             title_override: None,
@@ -744,6 +754,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "compact".into(),
             order: 0,
             title_override: None,
@@ -756,6 +767,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             slot: "main".into(),
             visible: true,
             col_span: 8,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 1,
             title_override: None,
@@ -768,6 +780,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             slot: "main".into(),
             visible: true,
             col_span: 4,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 2,
             title_override: None,
@@ -780,6 +793,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             slot: "main".into(),
             visible: true,
             col_span: 12,
+            row_span: 1,
             height_mode: "standard".into(),
             order: 3,
             title_override: None,
@@ -933,10 +947,10 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Ne İzlesem? (Zar At)".into(),
-            description: "Planlananlar listenden tek tıkla rastgele film veya dizi önerisi açar.".into(),
+            description: "Planlananlar veya kataloglar arasından animasyonlu zar ile rastgele içerik seçer.".into(),
             category: "tools".into(),
-            icon: "shuffle".into(),
-            supported_screens: vec![StudioScreenKind::Home, StudioScreenKind::Library, StudioScreenKind::Navbar],
+            icon: "dices".into(),
+            supported_screens: vec![StudioScreenKind::Home, StudioScreenKind::Library, StudioScreenKind::Search, StudioScreenKind::Navbar],
             default_cols: 4,
             min_cols: 3,
             max_cols: 12,

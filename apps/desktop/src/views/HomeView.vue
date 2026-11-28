@@ -52,6 +52,7 @@ const { setSession } = usePlayerSession()
 const { uiPreferences, preferencesLoaded, loadPreferences, savePreferences } = useUiPreferences()
 const {
   studioEditMode,
+  widgetStoreOpen,
   getScreenWidgets,
   setScreenWidgets,
   extractAdaptiveAccentFromUrl,
@@ -76,10 +77,6 @@ const pendingFilterKey = shallowRef('')
 const loading = shallowRef(false)
 const resumingKey = shallowRef<string | null>(null)
 const heroIndex = shallowRef(0)
-const showSourcePicker = shallowRef(false)
-const orderListRef = ref<HTMLElement | null>(null)
-const draggingCatalogIndex = shallowRef<number | null>(null)
-const modalFetchedShelves = ref<Record<string, HomeShelfResult>>({})
 const heroDetails = ref<Record<string, MediaDetail>>({})
 const heroSourceModal = ref<{
   pluginId: string
@@ -271,39 +268,12 @@ const orderedCatalogs = computed<HomeCatalogEntry[]>(() =>
   buildOrderedCatalogEntries(shelves.value, activeHomePluginIds.value, false),
 )
 
-const modalCombinedShelves = computed<HomeShelfResult[]>(() => {
-  const byPid = new Map<string, HomeShelfResult>()
-  for (const s of shelves.value) byPid.set(s.pluginId, s)
-  for (const [pid, s] of Object.entries(modalFetchedShelves.value)) {
-    if (!byPid.has(pid)) byPid.set(pid, s)
-  }
-  return Array.from(byPid.values())
-})
-
-const modalCatalogItems = computed<HomeCatalogEntry[]>(() =>
-  buildOrderedCatalogEntries(modalCombinedShelves.value, activeHomePluginIds.value, true),
+const allHomeCatalogItems = computed<HomeCatalogEntry[]>(() =>
+  buildOrderedCatalogEntries(shelves.value, activeHomePluginIds.value, true),
 )
 
-watch(
-  [showSourcePicker, activeHomePluginIds],
-  async ([open, ids]) => {
-    if (!open || !isTauriRuntime()) return
-    const loaded = new Set([
-      ...shelves.value.map((s) => s.pluginId),
-      ...Object.keys(modalFetchedShelves.value),
-    ])
-    const missing = ids.filter((id) => !loaded.has(id))
-    if (!missing.length) return
-    try {
-      const fetched = await vesselApi.getHomeFeeds(missing)
-      const next = { ...modalFetchedShelves.value }
-      for (const f of fetched) next[f.pluginId] = f
-      modalFetchedShelves.value = next
-    } catch {
-      // Non-fatal
-    }
-  },
-  { immediate: true },
+const hiddenCatalogCount = computed(
+  () => allHomeCatalogItems.value.filter((c) => c.isHidden).length,
 )
 
 const spotlightPool = computed<Array<MediaSummary & { resolvedPluginId: string }>>(() => {
@@ -586,7 +556,7 @@ async function setHeroBannerMode(mode: HeroBannerMode): Promise<void> {
 }
 
 function moveCatalogItem(key: string, delta: -1 | 1): void {
-  const keys = modalCatalogItems.value.map((c) => c.key)
+  const keys = allHomeCatalogItems.value.map((c) => c.key)
   const curIdx = keys.indexOf(key)
   const targetIdx = curIdx + delta
   if (curIdx < 0 || targetIdx < 0 || targetIdx >= keys.length) return
@@ -595,11 +565,6 @@ function moveCatalogItem(key: string, delta: -1 | 1): void {
   keys.splice(targetIdx, 0, moved)
   uiPreferences.value.home.catalogOrder = keys
   void savePreferences(uiPreferences.value)
-  const preferDir = delta === -1 ? (targetIdx > 0 ? 'up' : 'down') : (targetIdx < keys.length - 1 ? 'down' : 'up')
-  void nextTick(() => {
-    const el = orderListRef.value?.querySelector(`[data-catalog-key="${CSS.escape(key)}"] [data-move-dir="${preferDir}"]`)
-    if (el instanceof HTMLElement) el.focus()
-  })
 }
 
 async function toggleCatalogHidden(entry: HomeCatalogEntry): Promise<void> {
@@ -614,61 +579,18 @@ async function toggleCatalogHidden(entry: HomeCatalogEntry): Promise<void> {
   await savePreferences(uiPreferences.value)
 }
 
-function startOrderDrag(index: number, ev: PointerEvent): void {
-  if (ev.button !== 0) return
-  ev.preventDefault()
-  draggingCatalogIndex.value = index
-
-  const onMove = (moveEv: PointerEvent) => {
-    const listEl = orderListRef.value
-    const curIdx = draggingCatalogIndex.value
-    if (!listEl || curIdx === null) return
-    const rows = Array.from(listEl.children) as HTMLElement[]
-    let targetIdx = curIdx
-    for (let i = 0; i < rows.length; i++) {
-      const rect = rows[i].getBoundingClientRect()
-      const midY = rect.top + rect.height / 2
-      if (moveEv.clientY < midY) {
-        targetIdx = i
-        break
-      }
-      targetIdx = i
-    }
-    if (targetIdx !== curIdx) {
-      const next = modalCatalogItems.value.map((c) => c.key)
-      const [moved] = next.splice(curIdx, 1)
-      if (!moved) return
-      next.splice(targetIdx, 0, moved)
-      uiPreferences.value.home.catalogOrder = next
-      draggingCatalogIndex.value = targetIdx
-    }
-  }
-
-  const onUp = () => {
-    window.removeEventListener('pointermove', onMove)
-    window.removeEventListener('pointerup', onUp)
-    window.removeEventListener('pointercancel', onUp)
-    draggingCatalogIndex.value = null
-    void savePreferences(uiPreferences.value)
-  }
-
-  window.addEventListener('pointermove', onMove)
-  window.addEventListener('pointerup', onUp)
-  window.addEventListener('pointercancel', onUp)
+async function restoreHiddenCatalogs(): Promise<void> {
+  uiPreferences.value.home.hiddenSections = []
+  await savePreferences(uiPreferences.value)
 }
 
-async function applyHomeSources(): Promise<void> {
-  showSourcePicker.value = false
-  await loadHome(true)
+async function setHomeSectionViewMode(mode: 'rail' | 'grid' | 'compact_list'): Promise<void> {
+  uiPreferences.value.home.sectionViewMode = mode
+  await savePreferences(uiPreferences.value)
 }
 
-async function toggleGroupOnHome(items: PluginListEntry[], enable: boolean): Promise<void> {
-  const next = new Set(activeHomePluginIds.value)
-  for (const item of items) {
-    if (enable) next.add(item.manifest.id)
-    else next.delete(item.manifest.id)
-  }
-  uiPreferences.value.home.selectedPlugins = Array.from(next)
+async function toggleHeroTrailer(): Promise<void> {
+  uiPreferences.value.home.heroAutoPlayTrailer = !uiPreferences.value.home.heroAutoPlayTrailer
   await savePreferences(uiPreferences.value)
 }
 
@@ -1111,7 +1033,7 @@ function startHeroTimer(): void {
   if (heroAutoTimer !== null) window.clearInterval(heroAutoTimer)
   const intervalMs = featuredTrailerEmbedUrl.value ? 15000 : 7000
   heroAutoTimer = window.setInterval(() => {
-    if (spotlightPool.value.length > 1 && !showSourcePicker.value && !heroSourceModal.value) {
+    if (spotlightPool.value.length > 1 && !heroSourceModal.value) {
       heroIndex.value = (heroIndex.value + 1) % spotlightPool.value.length
     }
   }, intervalMs)
@@ -1170,14 +1092,6 @@ onUnmounted(() => {
           </button>
           <button
             type="button"
-            class="v-btn v-btn-sm"
-            @click="showSourcePicker = true"
-          >
-            <SlidersHorizontal :size="14" aria-hidden="true" />
-            {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
-          </button>
-          <button
-            type="button"
             class="v-btn v-btn-icon v-btn-sm"
             :aria-label="t('common.refresh')"
             :disabled="loading"
@@ -1204,15 +1118,6 @@ onUnmounted(() => {
             >
               <Pencil :size="14" aria-hidden="true" />
               Stüdyo
-            </button>
-            <button
-              v-if="homeEligiblePlugins.length"
-              type="button"
-              class="v-btn v-btn-sm hero-top-btn"
-              @click="showSourcePicker = true"
-            >
-              <SlidersHorizontal :size="14" aria-hidden="true" />
-              {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
             </button>
             <button
               type="button"
@@ -1385,6 +1290,54 @@ onUnmounted(() => {
         </div>
       </div>
     </header>
+        <div v-if="studioEditMode" class="v-card studio-inline-panel" style="margin: 0.65rem 2.5rem 0">
+          <div class="studio-inline-row">
+            <strong>Hero Stüdyo Ayarları</strong>
+            <div class="studio-inline-chips">
+              <button
+                v-for="modeOpt in (['full', 'compact', 'hidden'] as const)"
+                :key="`hero-m-${modeOpt}`"
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': uiPreferences.home.heroBanner === modeOpt }"
+                @click="setHeroBannerMode(modeOpt)"
+              >
+                {{ t(`settings.hero_${modeOpt}`) }}
+              </button>
+              <button
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': uiPreferences.home.heroAutoPlayTrailer !== false }"
+                @click="toggleHeroTrailer"
+              >
+                Fragman: {{ uiPreferences.home.heroAutoPlayTrailer === false ? 'Kapalı' : 'Açık' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="homeEligiblePlugins.length" class="studio-inline-row">
+            <span class="v-muted" style="font-size: 0.78rem">Vitrin Kaynakları:</span>
+            <div class="studio-inline-chips">
+              <button
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': !activeHeroPluginIds.length }"
+                @click="clearHeroPlugins"
+              >
+                {{ t('home.hero_source_auto') }}
+              </button>
+              <button
+                v-for="p in homeEligiblePlugins"
+                :key="`hsrc-${p.manifest.id}`"
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': isHeroSelected(p.manifest.id) }"
+                @click="toggleHeroPlugin(p.manifest.id)"
+              >
+                {{ p.manifest.name }}
+              </button>
+            </div>
+          </div>
+        </div>
       </template>
 
       <template #['core.home.continue_watching']>
@@ -1525,7 +1478,7 @@ onUnmounted(() => {
             v-if="homeEligiblePlugins.length"
             type="button"
             class="v-btn v-btn-primary"
-            @click="showSourcePicker = true"
+            @click="studioEditMode = true; widgetStoreOpen = true"
           >
             <Layers :size="15" /> {{ t('home.select_sources') }}
           </button>
@@ -1536,6 +1489,45 @@ onUnmounted(() => {
       </div>
 
       <div v-else class="shelf-stack">
+        <div v-if="studioEditMode" class="v-card studio-inline-panel">
+          <div class="studio-inline-row">
+            <strong>Katalog &amp; Kaynak Stüdyosu</strong>
+            <div class="studio-inline-chips">
+              <button
+                v-for="vm in (['rail', 'grid', 'compact_list'] as const)"
+                :key="`vm-${vm}`"
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': uiPreferences.home.sectionViewMode === vm }"
+                @click="setHomeSectionViewMode(vm)"
+              >
+                {{ vm === 'rail' ? 'Şerit' : vm === 'grid' ? 'Izgara' : 'Kompakt Liste' }}
+              </button>
+              <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="widgetStoreOpen = true">
+                + Ayrı Katalog Widget’ı Ekle
+              </button>
+              <button v-if="hiddenCatalogCount" type="button" class="v-btn v-btn-sm" @click="restoreHiddenCatalogs">
+                Gizlenenleri Göster ({{ hiddenCatalogCount }})
+              </button>
+            </div>
+          </div>
+          <div v-if="homeEligiblePlugins.length" class="studio-inline-row">
+            <span class="v-muted" style="font-size: 0.78rem">Ana Sayfa Eklentileri:</span>
+            <div class="studio-inline-chips">
+              <button
+                v-for="p in homeEligiblePlugins"
+                :key="`catplug-${p.manifest.id}`"
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-accent': isHomeSelected(p.manifest.id) }"
+                @click="toggleHomePlugin(p.manifest.id).then(() => loadHome(true))"
+              >
+                {{ isHomeSelected(p.manifest.id) ? '✓' : '+' }} {{ p.manifest.name }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <template v-for="shelf in orderedShelves" :key="`err-${shelf.pluginId}`">
           <div v-if="shelf.error" class="v-card error-shelf">
             <strong>{{ shelf.pluginName }}</strong> — {{ t('home.plugin_error') }}:
@@ -1554,6 +1546,17 @@ onUnmounted(() => {
               <span class="rail-source v-muted">{{ cat.pluginName }}</span>
             </div>
             <div class="rail-arrows">
+              <template v-if="studioEditMode">
+                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Yukarı Taşı" @click="moveCatalogItem(cat.key, -1)">
+                  <ArrowUp :size="14" aria-hidden="true" />
+                </button>
+                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Aşağı Taşı" @click="moveCatalogItem(cat.key, 1)">
+                  <ArrowDown :size="14" aria-hidden="true" />
+                </button>
+                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Kataloğu Gizle" @click="toggleCatalogHidden(cat)">
+                  <EyeOff :size="14" aria-hidden="true" />
+                </button>
+              </template>
               <button
                 type="button"
                 class="v-btn v-btn-icon"
@@ -1677,193 +1680,6 @@ onUnmounted(() => {
                   </span>
                 </div>
                 <Play :size="15" fill="currentColor" style="color: var(--vessel-accent); flex-shrink: 0;" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- Customize Home Feeds Modal -->
-    <Teleport to="body">
-      <Transition name="modal-pop">
-        <div
-          v-if="showSourcePicker"
-          class="home-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Select Home feeds"
-          @click.self="showSourcePicker = false"
-        >
-          <div class="v-card home-picker-modal">
-            <div class="picker-head">
-              <div>
-                <h3 class="picker-title">{{ t('home.modal_title') }}</h3>
-                <p class="v-muted picker-sub">
-                  {{ t('home.modal_subtitle') }}
-                </p>
-              </div>
-              <button
-                type="button"
-                class="v-btn v-btn-icon"
-                :aria-label="t('common.close')"
-                @click="showSourcePicker = false"
-              >
-                <X :size="16" />
-              </button>
-            </div>
-
-            <div class="picker-groups">
-              <div class="hero-source-section">
-                <div class="picker-group-head">
-                  <strong>{{ t('settings.hero_banner') }}</strong>
-                </div>
-                <div class="hero-chip-grid">
-                  <button
-                    v-for="modeOpt in (['full', 'compact', 'hidden'] as const)"
-                    :key="`hero-mode-${modeOpt}`"
-                    type="button"
-                    class="hero-source-chip"
-                    :class="{ checked: uiPreferences.home.heroBanner === modeOpt }"
-                    @click="setHeroBannerMode(modeOpt)"
-                  >
-                    <span>{{ t(`settings.hero_${modeOpt}`) }}</span>
-                  </button>
-                </div>
-
-                <div class="picker-group-head" style="margin-top: 0.35rem;">
-                  <strong>{{ t('home.hero_source_title') }}</strong>
-                  <button
-                    type="button"
-                    class="v-btn v-btn-sm"
-                    :disabled="!activeHeroPluginIds.length"
-                    @click="clearHeroPlugins"
-                  >
-                    {{ t('home.hero_source_auto') }}
-                  </button>
-                </div>
-                <p class="v-muted picker-hero-sub">
-                  {{ t('home.hero_source_hint') }}
-                </p>
-                <div class="hero-chip-grid">
-                  <button
-                    v-for="p in homeEligiblePlugins"
-                    :key="`hero-${p.manifest.id}`"
-                    type="button"
-                    class="hero-source-chip"
-                    :class="{ checked: isHeroSelected(p.manifest.id) }"
-                    @click="toggleHeroPlugin(p.manifest.id)"
-                  >
-                    <Sparkles :size="12" aria-hidden="true" />
-                    <span>{{ p.manifest.name }}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="modalCatalogItems.length" class="order-section">
-                <div class="picker-group-head">
-                  <strong>{{ t('home.catalog_order_title') }}</strong>
-                  <span class="v-muted group-hint">{{ t('home.catalog_order_hint') }}</span>
-                </div>
-                <div ref="orderListRef" class="order-list">
-                  <div
-                    v-for="(cat, idx) in modalCatalogItems"
-                    :key="cat.key"
-                    :data-catalog-key="cat.key"
-                    class="order-row"
-                    :class="{ 'is-dragging': draggingCatalogIndex === idx, 'is-hidden-cat': cat.isHidden }"
-                  >
-                    <button
-                      type="button"
-                      class="drag-handle"
-                      :title="t('home.catalog_order_hint')"
-                      :aria-label="t('home.catalog_order_hint')"
-                      @pointerdown="startOrderDrag(idx, $event)"
-                    >
-                      <GripVertical :size="15" aria-hidden="true" />
-                    </button>
-                    <span class="order-index">{{ idx + 1 }}</span>
-                    <div class="order-name-col">
-                      <span class="order-name">{{ cat.section.title }}</span>
-                      <span class="v-muted order-plugin-sub">{{ cat.pluginName }}</span>
-                    </div>
-                    <button
-                      type="button"
-                      class="v-btn v-btn-icon v-btn-sm"
-                      data-move-dir="up"
-                      :disabled="idx === 0"
-                      :aria-label="t('iptv.move_up')"
-                      @click="moveCatalogItem(cat.key, -1)"
-                    >
-                      <ArrowUp :size="13" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="v-btn v-btn-icon v-btn-sm"
-                      data-move-dir="down"
-                      :disabled="idx === modalCatalogItems.length - 1"
-                      :aria-label="t('iptv.move_down')"
-                      @click="moveCatalogItem(cat.key, 1)"
-                    >
-                      <ArrowDown :size="13" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="v-btn v-btn-icon v-btn-sm"
-                      :title="cat.isHidden ? t('home.show_catalog') : t('home.hide_catalog')"
-                      :aria-label="cat.isHidden ? t('home.show_catalog') : t('home.hide_catalog')"
-                      @click="toggleCatalogHidden(cat)"
-                    >
-                      <EyeOff v-if="cat.isHidden" :size="14" aria-hidden="true" />
-                      <Eye v-else :size="14" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div v-for="group in groupedEnabledPlugins" :key="group.name" class="picker-group">
-                <div class="picker-group-head">
-                  <strong>{{ group.name }}</strong>
-                  <div class="picker-group-btns">
-                    <button
-                      type="button"
-                      class="v-btn v-btn-sm"
-                      @click="toggleGroupOnHome(group.items, true)"
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      class="v-btn v-btn-sm"
-                      @click="toggleGroupOnHome(group.items, false)"
-                    >
-                      None
-                    </button>
-                  </div>
-                </div>
-
-                <div class="picker-grid">
-                  <label
-                    v-for="p in group.items"
-                    :key="p.manifest.id"
-                    class="picker-item"
-                    :class="{ checked: isHomeSelected(p.manifest.id) }"
-                  >
-                    <input
-                      type="checkbox"
-                      :checked="isHomeSelected(p.manifest.id)"
-                      @change="toggleHomePlugin(p.manifest.id)"
-                    />
-                    <span class="picker-item-name">{{ p.manifest.name }}</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div class="picker-foot">
-              <span class="v-muted">{{ activeHomePluginIds.length }} plugin(s) selected for Home</span>
-              <button type="button" class="v-btn v-btn-primary" @click="applyHomeSources">
-                Apply & Refresh Home
               </button>
             </div>
           </div>

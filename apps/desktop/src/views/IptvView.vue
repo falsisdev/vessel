@@ -18,8 +18,10 @@ import {
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import IptvProfileForm from '@/components/iptv/IptvProfileForm.vue'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
 import { isLiveTvPlugin, resolveLiveGroupName } from '@/utils/liveTv'
@@ -44,6 +46,7 @@ import type {
 const router = useRouter()
 const { t } = useI18n()
 const { setSession } = usePlayerSession()
+const { studioEditMode } = useStudio()
 const { uiPreferences, preferencesLoaded, loadPreferences, savePreferences } = useUiPreferences()
 
 const activeTab = shallowRef<'playlists' | 'plugins'>('plugins')
@@ -835,8 +838,18 @@ onActivated(() => {
           <Tv :size="15" aria-hidden="true" />
           <span>{{ t('iptv.tab_playlists') }}</span>
         </button>
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-accent': studioEditMode }"
+          @click="studioEditMode = !studioEditMode"
+        >
+          Stüdyo
+        </button>
       </div>
     </header>
+
+    <BentoGridHost screen="live_tv" style="margin-bottom: 1rem" />
 
     <!-- Top Unified Favorites Section (always immediately visible when opening Live TV unless hidden) -->
     <div v-if="!livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: flex-end;">

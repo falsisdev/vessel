@@ -17,8 +17,10 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import type { MediaDetail, PlaybackProgress, StoredDownload } from '@/types/vessel'
 
@@ -66,6 +68,7 @@ interface ContentGroup {
 const router = useRouter()
 const { t } = useI18n()
 const { setSession } = usePlayerSession()
+const { studioEditMode } = useStudio()
 const {
   downloadProgress,
   setDownloadSnapshot,
@@ -662,10 +665,22 @@ onMounted(() => {
           {{ t('settings.download_dir') }}: <code>{{ downloadDir }}</code>
         </p>
       </div>
-      <button type="button" class="v-btn" @click="refresh">
-        <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
-      </button>
+      <div style="display: flex; align-items: center; gap: 0.45rem">
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-accent': studioEditMode }"
+          @click="studioEditMode = !studioEditMode"
+        >
+          Stüdyo
+        </button>
+        <button type="button" class="v-btn" @click="refresh">
+          <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
+        </button>
+      </div>
     </header>
+
+    <BentoGridHost screen="downloads" style="margin-bottom: 1rem" />
 
     <!-- Offline Continue Watching -->
     <section v-if="continueWatchingDownloads.length" class="dl-section">

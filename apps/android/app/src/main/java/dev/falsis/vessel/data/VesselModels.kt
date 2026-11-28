@@ -836,6 +836,7 @@ data class ScreenWidgetPlacement(
     val slot: String = "main",
     val visible: Boolean = true,
     val colSpan: Int = 12,
+    val rowSpan: Int = 1,
     val heightMode: String = "auto",
     val order: Int = 0,
     val titleOverride: String? = null,

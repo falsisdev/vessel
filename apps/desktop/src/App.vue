@@ -46,10 +46,38 @@ const {
   tabsEnabled,
   splitPaneRoutes,
   backgroundPlaybackTab,
+  activeStudioScreen,
+  draggingTabId,
+  activeSnapZone,
   loadStudio,
   updateCurrentTabRoute,
   evaluateAutomationTrigger,
 } = useStudio()
+
+const snapZoneStyle = computed(() => {
+  switch (activeSnapZone.value) {
+    case 'left':
+      return { left: '0.5rem', top: '0.5rem', width: 'calc(50% - 0.75rem)', height: 'calc(100% - 1rem)' }
+    case 'right':
+      return { left: 'calc(50% + 0.25rem)', top: '0.5rem', width: 'calc(50% - 0.75rem)', height: 'calc(100% - 1rem)' }
+    case 'top':
+      return { left: '0.5rem', top: '0.5rem', width: 'calc(100% - 1rem)', height: 'calc(50% - 0.75rem)' }
+    case 'bottom':
+      return { left: '0.5rem', top: 'calc(50% + 0.25rem)', width: 'calc(100% - 1rem)', height: 'calc(50% - 0.75rem)' }
+    case 'top_left':
+      return { left: '0.5rem', top: '0.5rem', width: 'calc(50% - 0.75rem)', height: 'calc(50% - 0.75rem)' }
+    case 'top_right':
+      return { left: 'calc(50% + 0.25rem)', top: '0.5rem', width: 'calc(50% - 0.75rem)', height: 'calc(50% - 0.75rem)' }
+    case 'bottom_left':
+      return { left: '0.5rem', top: 'calc(50% + 0.25rem)', width: 'calc(50% - 0.75rem)', height: 'calc(50% - 0.75rem)' }
+    case 'bottom_right':
+      return { left: 'calc(50% + 0.25rem)', top: 'calc(50% + 0.25rem)', width: 'calc(50% - 0.75rem)', height: 'calc(50% - 0.75rem)' }
+    case 'center':
+      return { left: '0.5rem', top: '0.5rem', width: 'calc(100% - 1rem)', height: 'calc(100% - 1rem)' }
+    default:
+      return null
+  }
+})
 const { autoCheckEnabled, loadUpdatePreferences, checkForUpdates } = useAppUpdater()
 
 const secondaryPaneIndices = computed<number[]>(() => {
@@ -245,6 +273,7 @@ watch(
     }
     const mappedScreen = name ? screenMap[String(name)] : undefined
     if (mappedScreen) {
+      activeStudioScreen.value = mappedScreen
       void evaluateAutomationTrigger('screen_enter', { screen: mappedScreen })
     }
     const tabKey =
@@ -297,6 +326,15 @@ onUnmounted(() => {
       />
       <DesktopTabStrip v-if="tabsEnabled && tabSession.tabBarPosition === 'vertical_in_nav' && !isPlayerRoute" />
       <main id="main-content" class="shell-main" tabindex="-1">
+        <div
+          v-if="draggingTabId && snapZoneStyle"
+          class="os-snap-overlay"
+          aria-hidden="true"
+        >
+          <div class="os-snap-preview" :style="snapZoneStyle">
+            <span class="os-snap-label">Bırakarak Bölünmüş Görünüm Oluştur</span>
+          </div>
+        </div>
         <div v-if="studioEditMode && !isPlayerRoute" class="studio-edit-banner">
           <div style="display: flex; align-items: center; gap: 0.5rem">
             <Sliders :size="15" aria-hidden="true" />

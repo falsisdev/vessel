@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  ChevronDown,
   Columns2,
   Columns3,
   FolderPlus,
@@ -27,9 +28,13 @@ const {
   widgetStoreOpen,
   themeStudioOpen,
   automationModalOpen,
+  draggingTabId,
+  draggingTabPos,
+  activeSnapZone,
   activateProfile,
   openInNewTab,
   closeTab,
+  commitTabSnap,
   togglePinTab,
   createTabGroup,
   toggleGroupCollapsed,
@@ -39,19 +44,124 @@ const {
 } = useStudio()
 
 const contextTabId = shallowRef<string | null>(null)
+const splitMenuOpen = shallowRef(false)
 const splitLayouts: Array<{ mode: SplitLayoutMode; label: string; icon: typeof Columns2 }> = [
-  { mode: 'single', label: '1x', icon: Columns2 },
-  { mode: 'dual_horizontal', label: '2x Yatay', icon: Columns2 },
-  { mode: 'dual_vertical', label: '2x Dikey', icon: Rows2 },
-  { mode: 'triple', label: '3x', icon: Columns3 },
-  { mode: 'quad', label: '4x', icon: Grid2x2 },
+  { mode: 'single', label: '1x Tek Pencere', icon: Columns2 },
+  { mode: 'dual_horizontal', label: '2x Yatay Bölünmüş', icon: Columns2 },
+  { mode: 'dual_vertical', label: '2x Dikey Bölünmüş', icon: Rows2 },
+  { mode: 'triple', label: '3x Üçlü Düzen', icon: Columns3 },
+  { mode: 'quad', label: '4x Dörtlü Izgara', icon: Grid2x2 },
 ]
+
+const currentSplitIcon = computed(() => {
+  switch (tabSession.value.splitLayout) {
+    case 'dual_vertical':
+      return Rows2
+    case 'triple':
+      return Columns3
+    case 'quad':
+      return Grid2x2
+    default:
+      return Columns2
+  }
+})
+
+const currentSplitBadge = computed(() => {
+  switch (tabSession.value.splitLayout) {
+    case 'dual_horizontal':
+    case 'dual_vertical':
+      return '2'
+    case 'triple':
+      return '3'
+    case 'quad':
+      return '4'
+    default:
+      return ''
+  }
+})
 
 const isVertical = computed(() => tabSession.value.tabBarPosition === 'vertical_in_nav')
 const pinnedTabs = computed(() => tabSession.value.tabs.filter((t) => t.pinned))
 const unpinnedTabs = computed(() => tabSession.value.tabs.filter((t) => !t.pinned))
 
+let dragStartX = 0
+let dragStartY = 0
+let pendingDragTabId: string | null = null
+let suppressClick = false
+
+function onTabPointerDown(tab: TabEntry, ev: PointerEvent): void {
+  if (ev.button !== 0) return
+  const target = ev.target as HTMLElement | null
+  if (target?.closest('button')) return
+  dragStartX = ev.clientX
+  dragStartY = ev.clientY
+  pendingDragTabId = tab.id
+  suppressClick = false
+  window.addEventListener('pointermove', onTabPointerMove)
+  window.addEventListener('pointerup', onTabPointerUp)
+}
+
+function resolveSnapZoneFromClient(x: number, y: number): typeof activeSnapZone.value {
+  const mainEl = document.getElementById('main-content')
+  if (!mainEl) return null
+  const rect = mainEl.getBoundingClientRect()
+  if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null
+  const rx = (x - rect.left) / Math.max(1, rect.width)
+  const ry = (y - rect.top) / Math.max(1, rect.height)
+  const edge = 0.24
+  if (rx < edge && ry < edge) return 'top_left'
+  if (rx > 1 - edge && ry < edge) return 'top_right'
+  if (rx < edge && ry > 1 - edge) return 'bottom_left'
+  if (rx > 1 - edge && ry > 1 - edge) return 'bottom_right'
+  if (rx < edge) return 'left'
+  if (rx > 1 - edge) return 'right'
+  if (ry < edge) return 'top'
+  if (ry > 1 - edge) return 'bottom'
+  return 'center'
+}
+
+function onTabPointerMove(ev: PointerEvent): void {
+  if (!pendingDragTabId) return
+  const dist = Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY)
+  if (!draggingTabId.value && dist > 10) {
+    draggingTabId.value = pendingDragTabId
+    suppressClick = true
+  }
+  if (draggingTabId.value) {
+    draggingTabPos.value = { x: ev.clientX, y: ev.clientY }
+    activeSnapZone.value = resolveSnapZoneFromClient(ev.clientX, ev.clientY)
+  }
+}
+
+function onTabPointerUp(): void {
+  window.removeEventListener('pointermove', onTabPointerMove)
+  window.removeEventListener('pointerup', onTabPointerUp)
+  const tabId = draggingTabId.value
+  const zone = activeSnapZone.value
+  pendingDragTabId = null
+  draggingTabId.value = null
+  draggingTabPos.value = null
+  activeSnapZone.value = null
+  if (tabId && zone) {
+    const navRoute = commitTabSnap(tabId, zone)
+    if (navRoute) {
+      void router.push(navRoute)
+    }
+  }
+  if (suppressClick) {
+    window.setTimeout(() => {
+      suppressClick = false
+    }, 60)
+  }
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', onTabPointerMove)
+  window.removeEventListener('pointerup', onTabPointerUp)
+})
+
 function selectTab(tab: TabEntry): void {
+  if (suppressClick) return
   const paneIdx = tabSession.value.activePaneIndex || 0
   mutateActiveProfile((p) => ({
     ...p,
@@ -62,6 +172,13 @@ function selectTab(tab: TabEntry): void {
     },
   }))
   void router.push(tab.route)
+}
+
+function handleCloseTab(tabId: string): void {
+  const nextRoute = closeTab(tabId)
+  if (nextRoute) {
+    void router.push(nextRoute)
+  }
 }
 
 function addBlankHomeTab(): void {
@@ -120,7 +237,8 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
         :key="tab.id"
         class="browser-tab is-pinned"
         :class="{ 'is-active': tabSession.activeTabId === tab.id }"
-        :title="tab.title"
+        :title="`${tab.title} — Bölünmüş görünüm için sürükle`"
+        @pointerdown="onTabPointerDown(tab, $event)"
         @click="selectTab(tab)"
         @contextmenu.prevent="contextTabId = contextTabId === tab.id ? null : tab.id"
       >
@@ -155,12 +273,14 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
             class="browser-tab"
             :style="{ borderBottomColor: grp.color }"
             :class="{ 'is-active': tabSession.activeTabId === tab.id }"
+            :title="`${tab.title} — Bölmek için sahneye sürükle`"
+            @pointerdown="onTabPointerDown(tab, $event)"
             @click="selectTab(tab)"
-            @auxclick.middle.prevent="closeTab(tab.id)"
+            @auxclick.middle.prevent="handleCloseTab(tab.id)"
             @contextmenu.prevent="contextTabId = contextTabId === tab.id ? null : tab.id"
           >
             <span class="tab-title">{{ tab.title }}</span>
-            <button type="button" class="tab-close" @click.stop="closeTab(tab.id)">
+            <button type="button" class="tab-close" @click.stop="handleCloseTab(tab.id)">
               <X :size="12" />
             </button>
           </div>
@@ -173,8 +293,10 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
         :key="tab.id"
         class="browser-tab"
         :class="{ 'is-active': tabSession.activeTabId === tab.id }"
+        :title="`${tab.title} — Bölmek için ekrana sürükle`"
+        @pointerdown="onTabPointerDown(tab, $event)"
         @click="selectTab(tab)"
-        @auxclick.middle.prevent="closeTab(tab.id)"
+        @auxclick.middle.prevent="handleCloseTab(tab.id)"
         @contextmenu.prevent="contextTabId = contextTabId === tab.id ? null : tab.id"
       >
         <button
@@ -187,7 +309,7 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
           <Volume2 v-else :size="12" />
         </button>
         <span class="tab-title">{{ tab.title }}</span>
-        <button type="button" class="tab-close" @click.stop="closeTab(tab.id)">
+        <button type="button" class="tab-close" @click.stop="handleCloseTab(tab.id)">
           <X :size="12" />
         </button>
       </div>
@@ -198,18 +320,31 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
     </div>
 
     <div class="tab-tools">
-      <div class="split-switcher">
+      <div class="split-dropdown-wrap">
         <button
-          v-for="sp in splitLayouts"
-          :key="sp.mode"
           type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': tabSession.splitLayout === sp.mode }"
-          :title="`Bölünmüş Görünüm: ${sp.label}`"
-          @click="setSplitLayout(sp.mode)"
+          class="v-btn v-btn-sm split-compact-btn"
+          :class="{ 'v-btn-accent': tabSession.splitLayout !== 'single' }"
+          title="Bölünmüş Görünüm (veya sekmeyi sürükleyip bırakın)"
+          @click="splitMenuOpen = !splitMenuOpen"
         >
-          {{ sp.label }}
+          <component :is="currentSplitIcon" :size="13" />
+          <span v-if="currentSplitBadge" class="split-badge-num">{{ currentSplitBadge }}</span>
+          <ChevronDown :size="11" />
         </button>
+        <div v-if="splitMenuOpen" class="v-card split-popover">
+          <button
+            v-for="sp in splitLayouts"
+            :key="sp.mode"
+            type="button"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': tabSession.splitLayout === sp.mode }"
+            @click="setSplitLayout(sp.mode); splitMenuOpen = false"
+          >
+            <component :is="sp.icon" :size="13" />
+            <span>{{ sp.label }}</span>
+          </button>
+        </div>
       </div>
 
       <button
@@ -274,8 +409,8 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.4rem 0.75rem;
+  gap: 0.5rem;
+  padding: 0.36rem 0.7rem;
   background: var(--vessel-bg-surface);
   border-bottom: 1px solid var(--vessel-border);
   z-index: 35;
@@ -283,19 +418,19 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
 .vessel-tab-strip.is-vertical {
   flex-direction: column;
   align-items: stretch;
-  width: 240px;
+  width: 230px;
   border-bottom: none;
   border-right: 1px solid var(--vessel-border);
 }
 .ws-select {
-  height: 30px;
-  font-size: 0.8rem;
-  padding: 0 0.5rem;
+  height: 28px;
+  font-size: 0.78rem;
+  padding: 0 0.45rem;
 }
 .tab-scroll {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.32rem;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
@@ -308,16 +443,17 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
 .browser-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  max-width: 190px;
-  min-width: 90px;
-  padding: 0.35rem 0.6rem;
+  gap: 0.38rem;
+  max-width: 185px;
+  min-width: 88px;
+  padding: 0.3rem 0.55rem;
   border-radius: 9px;
   background: var(--vessel-bg-elevated);
   border: 1px solid var(--vessel-border);
   color: var(--vessel-text-muted);
-  font-size: 0.8rem;
-  cursor: pointer;
+  font-size: 0.78rem;
+  cursor: grab;
+  user-select: none;
 }
 .browser-tab.is-pinned {
   min-width: auto;
@@ -356,11 +492,11 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.25rem 0.55rem;
+  padding: 0.22rem 0.5rem;
   border-radius: 999px;
   background: transparent;
   border: 1px solid;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -369,12 +505,33 @@ function assignGroup(tab: TabEntry, groupId: string | undefined): void {
   height: 7px;
   border-radius: 999px;
 }
-.tab-tools,
-.split-switcher {
+.tab-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.28rem;
+}
+.split-dropdown-wrap {
+  position: relative;
+}
+.split-compact-btn {
+  gap: 0.25rem;
+  padding-inline: 0.45rem;
+}
+.split-badge-num {
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.split-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.45rem;
+  min-width: 175px;
 }
 .tab-context-pop {
   position: absolute;

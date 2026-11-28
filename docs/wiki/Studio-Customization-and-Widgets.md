@@ -16,14 +16,16 @@ Enter **Customize Navigation Bar** (either via the pencil icon in the sidebar/na
 
 ---
 
-## 2. 12-Column Visual Bento Studio & Widget Store
+## 2. 12-Column Dense Bento Studio, Catalog Widgets & Interactive Dice
 
-Click **Studio** in the Home hero or **Customize Navigation Bar → Studio Mode** to edit screen layouts live:
+Click **Studio** in the Home hero or page headers (`Search`, `Library`, `Live TV`, `Downloads`, `Details`, `Settings`) to edit screen layouts live:
 
-- **Screen Blueprints:** Separate isolated blueprints per device class (`desktop`, `mobile`, `tv`) stored per workspace profile across `home`, `details`, `player_hud`, `search`, `library`, `live_tv`, `downloads`, and `settings`.
-- **12-Column Responsive Bento Grid (Desktop):** Resize cards across `3c`, `4c`, `6c`, `9c`, or `12c` widths, reorder sections up/down, hide unused blocks, and configure Hero buttons (`Watch Now` / `More Info`).
-- **Player HUD Configurator:** Open Player Settings → **Studio HUD Buttons** to show/hide top-bar pills (`Details`, `Lock`, `Episodes`, `Sources`, `Audio`, `Subtitles`, `Stats`, `MPV`).
-- **Vessel Widget Store:** Browse and add built-in blocks (`Spotlight Hero`, `Continue Watching`, `Library Stats`, `Quick Random`, `Live TV Quick Switch`, `Plugin Catalogs`) as well as sandboxed **Declarative UI DSL widgets** provided by installed plugins!
+- **Screen Blueprints:** Isolated blueprints per device (`desktop`, `mobile`, `tv`) across every screen (`home`, `details`, `player_hud`, `search`, `library`, `live_tv`, `downloads`, `settings`).
+- **Dense Bento Grid & Drag-Drop Reorder:** Widgets pack automatically with CSS Grid `dense` flow across `3c`–`12c` widths and `1r`–`3r` row heights, reorder via pointer drag or arrows, and are cleanly **removed** (rather than left dimmed) when deleted—re-adding anytime via the **Widget Store**.
+- **Contextual Target Screen & Top Insertion:** Opening the Widget Store from any page targets that active page by default and inserts added widgets at the **top** of the screen list.
+- **Desktop Feeds Unified Into Studio & Catalogs Store:** On Desktop, the separate legacy Home "Feeds" button/modal is replaced directly by Studio controls on Hero + Catalogs and per-plugin / per-category catalog widgets (`plugin_catalog::...` & `plugin_catalog_all::...`) inside the **Widget Store**.
+- **Interactive "What Should I Watch?" Dice Widget:** Animated `Dices` widget supporting both **Recommendation Card** and **Instant Open** modes across `All` / `Planned` / `Catalogs`.
+- **Player HUD Configurator:** Toggle top-bar HUD pills directly inside Player Settings → **Studio HUD Buttons**.
 
 ---
 
@@ -49,7 +51,7 @@ Open **Theme Studio** to edit and preview colors live (`bgBase`, `bgSurface`, `b
 Enable **Desktop Browser Tabs** in Settings or the Customize Palette (optionally available on large non-TV Android Tablets too; never shown on Phones or Android TV):
 
 - **Multi-Tab Navigation:** Ctrl/Cmd+Click or Middle-Click any media poster card to open Details in a background tab, pin favorite tabs, and group tabs with color tags.
-- **Up to 4-Pane Split View:** Switch instantly between **`1x`**, **`2x Horizontal`**, **`2x Vertical`**, **`3x`**, and **`4x` Quad** view to browse Search, Library, Live TV, or even a Player stream side by side.
+- **Up to 4-Pane OS-Style Snap Split View:** Drag any tab into the main viewport to summon edge & corner **Snap Drop Zones** (Left/Right/Top/Bottom `50%`, 4 corners for `3x`/`4x`, or Center `1x`), or use the compact Split menu in the tab bar toolbar to switch between **`1x`**, **`2x Horizontal`**, **`2x Vertical`**, **`3x`**, and **`4x`**.
 - **Background Playback Controller:** Leaving a playing tab keeps audio/video controls accessible in a draggable **Mini Preview** window or compact **Music Bar** (or automatically pauses if set to `Pause`).
 
 ---
