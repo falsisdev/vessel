@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -196,37 +195,21 @@ fun DebridSettingsSection(repo: VesselRepository) {
                 val prefs = ov?.preferences ?: DebridPreferences()
                 val accounts = ov?.accounts ?: emptyList()
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(VesselI18n.tr("debrid.only_cached"), style = MaterialTheme.typography.bodyMedium)
-                        Text(VesselI18n.tr("debrid.only_cached_desc"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                    }
-                    Switch(
-                        checked = prefs.onlyCached,
-                        enabled = !saving,
-                        onCheckedChange = { updatePrefs(prefs.copy(onlyCached = it)) },
-                    )
-                }
+                VesselSwitchRow(
+                    title = VesselI18n.tr("debrid.only_cached"),
+                    subtitle = VesselI18n.tr("debrid.only_cached_desc"),
+                    checked = prefs.onlyCached,
+                    enabled = !saving,
+                    onCheckedChange = { updatePrefs(prefs.copy(onlyCached = it)) },
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(VesselI18n.tr("debrid.auto_fallback"), style = MaterialTheme.typography.bodyMedium)
-                        Text(VesselI18n.tr("debrid.auto_fallback_desc"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                    }
-                    Switch(
-                        checked = prefs.autoFallback,
-                        enabled = !saving,
-                        onCheckedChange = { updatePrefs(prefs.copy(autoFallback = it)) },
-                    )
-                }
+                VesselSwitchRow(
+                    title = VesselI18n.tr("debrid.auto_fallback"),
+                    subtitle = VesselI18n.tr("debrid.auto_fallback_desc"),
+                    checked = prefs.autoFallback,
+                    enabled = !saving,
+                    onCheckedChange = { updatePrefs(prefs.copy(autoFallback = it)) },
+                )
 
                 HorizontalDivider(color = palette.border.copy(alpha = 0.5f))
                 Text(VesselI18n.tr("debrid.priority_hint"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
@@ -465,7 +448,7 @@ fun DebridSettingsSection(repo: VesselRepository) {
                     Text(VesselI18n.tr("debrid.cloud_title"), fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(VesselI18n.tr("debrid.cloud_auto_poll"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                        Switch(checked = cloudAutoPoll, onCheckedChange = { cloudAutoPoll = it })
+                        VesselSwitch(checked = cloudAutoPoll, onCheckedChange = { cloudAutoPoll = it })
                         VesselOutlinedButton(
                             height = 28.dp,
                             enabled = !loadingCloud,

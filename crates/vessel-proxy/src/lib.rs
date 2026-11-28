@@ -241,6 +241,118 @@ async fn health_handler() -> Json<HealthResponse> {
     })
 }
 
+fn is_valid_youtube_id(id: &str) -> bool {
+    let len = id.len();
+    (6..=20).contains(&len)
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+async fn trailer_embed_handler(Path(video_id): Path<String>, State(state): State<AppState>) -> Response {
+    if !is_valid_youtube_id(&video_id) {
+        return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
+    }
+    let origin = &state.base_url;
+    let html = format!(
+        r#"<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  html, body {{
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }}
+  .stage {{
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }}
+  #yt-player, .stage iframe {{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100vw, 177.78vh);
+    height: max(100vh, 56.25vw);
+    transform: translate(-50%, -50%) scale(1.24);
+    border: 0;
+    pointer-events: none;
+  }}
+</style>
+</head>
+<body>
+  <div class="stage"><div id="yt-player"></div></div>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    var videoId = "{video_id}";
+    function postState(playing, failed) {{
+      try {{
+        if (window.parent) {{
+          window.parent.postMessage({{ type: "vessel-trailer-state", videoId: videoId, playing: !!playing, failed: !!failed }}, "*");
+        }}
+      }} catch (e) {{}}
+    }}
+    window.onYouTubeIframeAPIReady = function() {{
+      try {{
+        new YT.Player("yt-player", {{
+          videoId: videoId,
+          playerVars: {{
+            autoplay: 1,
+            mute: 1,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            loop: 1,
+            playlist: videoId,
+            modestbranding: 1,
+            playsinline: 1,
+            rel: 0,
+            iv_load_policy: 3,
+            enablejsapi: 1,
+            origin: "{origin}"
+          }},
+          events: {{
+            onReady: function(ev) {{
+              try {{
+                ev.target.mute();
+                ev.target.setVolume(0);
+                ev.target.playVideo();
+              }} catch (e) {{}}
+            }},
+            onStateChange: function(ev) {{
+              if (ev.data === 1) {{
+                postState(true, false);
+              }} else if (ev.data === 0) {{
+                try {{ ev.target.seekTo(0); ev.target.playVideo(); }} catch (e) {{}}
+              }}
+            }},
+            onError: function() {{
+              postState(false, true);
+            }}
+          }}
+        }});
+      }} catch (e) {{
+        postState(false, true);
+      }}
+    }};
+  </script>
+</body>
+</html>"#
+    );
+    (
+        [(CONTENT_TYPE, "text/html; charset=utf-8")],
+        html,
+    )
+        .into_response()
+}
+
 async fn master_stream_handler(
     method: Method,
     Path(token): Path<String>,
@@ -728,6 +840,7 @@ impl ProxyServer {
 
         let router = Router::new()
             .route("/health", get(health_handler))
+            .route("/trailer/{video_id}", get(trailer_embed_handler))
             .route("/s/{token}/master", get(master_stream_handler).options(options_cors_handler))
             .route("/s/{token}/master.m3u8", get(master_stream_handler).options(options_cors_handler))
             .route("/s/{token}/seg", get(seg_stream_handler).options(options_cors_handler))

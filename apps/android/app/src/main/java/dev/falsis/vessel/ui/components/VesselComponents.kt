@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +45,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -54,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
@@ -62,7 +67,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -109,6 +116,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.CardPreferences
 import dev.falsis.vessel.data.ContinueWatchingEntry
@@ -129,6 +137,142 @@ fun Modifier.vesselFocusBorder(
     this
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .then(if (focused) Modifier.border(width, palette.accent, shape) else Modifier)
+}
+
+@Composable
+fun VesselSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = LocalVesselPalette.current
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .then(
+                if (focused) {
+                    Modifier
+                        .background(palette.accent.copy(alpha = 0.22f))
+                        .border(2.dp, palette.accent, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.onFocusChanged { focused = it.isFocused || it.hasFocus },
+        )
+    }
+}
+
+@Composable
+fun VesselSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+) {
+    val palette = LocalVesselPalette.current
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .then(
+                if (focused) {
+                    Modifier
+                        .background(palette.accent.copy(alpha = 0.14f))
+                        .border(1.5.dp, palette.accent, RoundedCornerShape(10.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+            }
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = null,
+            modifier = Modifier.focusProperties { canFocus = false },
+        )
+    }
+}
+
+@Composable
+fun VesselSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    keyStep: Float = if (steps > 0) (valueRange.endInclusive - valueRange.start) / (steps + 1) else (valueRange.endInclusive - valueRange.start) / 20f,
+) {
+    val palette = LocalVesselPalette.current
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .then(
+                if (focused) {
+                    Modifier
+                        .background(palette.accent.copy(alpha = 0.12f))
+                        .border(1.5.dp, palette.accent, RoundedCornerShape(10.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionLeft -> {
+                        if (value <= valueRange.start + 0.001f) {
+                            false
+                        } else {
+                            onValueChange((value - keyStep).coerceIn(valueRange.start, valueRange.endInclusive))
+                            true
+                        }
+                    }
+                    Key.DirectionRight -> {
+                        val next = (value + keyStep).coerceIn(valueRange.start, valueRange.endInclusive)
+                        onValueChange(next)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .padding(horizontal = 6.dp),
+    ) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false },
+        )
+    }
 }
 
 /**
@@ -767,6 +911,7 @@ fun MediaPosterCard(
 ) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
+    val isTv = LocalIsTvDevice.current
     var showMenu by remember { mutableStateOf(false) }
     val targetAspect = cardAspectRatioValue(cards.aspectRatio)
     val isLandscape = targetAspect >= (4f / 3f - 0.01f)
@@ -790,7 +935,6 @@ fun MediaPosterCard(
         modifier.width(if (isLandscape) rowWidth else rowWidth)
     }
 
-    // Sibling overlay placement lets TV D-Pad move freely between card click and quick-status button.
     Box(modifier = widthModifier) {
         Column(
             modifier = Modifier
@@ -821,7 +965,7 @@ fun MediaPosterCard(
                 }
 
                 // Subtle top-right & bottom scrims for crisp overlay icons
-                if (onQuickStatus != null || (cards.showRating && (item.rating ?: 0f) > 0f)) {
+                if ((!isTv && onQuickStatus != null) || (cards.showRating && (item.rating ?: 0f) > 0f)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -929,39 +1073,41 @@ fun MediaPosterCard(
             }
         }
 
-        // D-Pad accessible quick status icon at top-right (outside Column clickable so TV focus can target it cleanly)
+        // Quick status icon at top-right (hidden on Android TV; long-press opens status menu)
         if (onQuickStatus != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp),
             ) {
-                val iconTint = when (currentStatus) {
-                    "completed" -> palette.success
-                    "dropped" -> palette.danger
-                    null -> Color.White.copy(alpha = 0.92f)
-                    else -> palette.accent
-                }
-                val iconVec = when (currentStatus) {
-                    "completed" -> Icons.Default.CheckCircle
-                    null -> Icons.Outlined.BookmarkAdd
-                    else -> Icons.Default.Bookmark
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(tokens.smallIconButtonSize)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .vesselFocusBorder(CircleShape)
-                        .clickable { showMenu = true },
-                ) {
-                    Icon(
-                        imageVector = iconVec,
-                        contentDescription = VesselI18n.tr("media.quick_status"),
-                        tint = iconTint,
-                        modifier = Modifier.size((19f * tokens.scale).dp),
-                    )
+                if (!isTv) {
+                    val iconTint = when (currentStatus) {
+                        "completed" -> palette.success
+                        "dropped" -> palette.danger
+                        null -> Color.White.copy(alpha = 0.92f)
+                        else -> palette.accent
+                    }
+                    val iconVec = when (currentStatus) {
+                        "completed" -> Icons.Default.CheckCircle
+                        null -> Icons.Outlined.BookmarkAdd
+                        else -> Icons.Default.Bookmark
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(tokens.smallIconButtonSize)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .vesselFocusBorder(CircleShape)
+                            .clickable { showMenu = true },
+                    ) {
+                        Icon(
+                            imageVector = iconVec,
+                            contentDescription = VesselI18n.tr("media.quick_status"),
+                            tint = iconTint,
+                            modifier = Modifier.size((19f * tokens.scale).dp),
+                        )
+                    }
                 }
                 val firstStatusFocus = remember { FocusRequester() }
                 LaunchedEffect(showMenu) {
@@ -1164,24 +1310,120 @@ fun ContinueWatchingCard(
             )
         }
 
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(
-                modifier = Modifier
-                    .focusRequester(firstMenuFocus)
-                    .vesselFocusBorder(RoundedCornerShape(8.dp)),
-                text = { Text(VesselI18n.tr("home.go_to_details")) },
-                onClick = { showMenu = false; onGoToDetails() },
-            )
-            DropdownMenuItem(
-                modifier = Modifier.vesselFocusBorder(RoundedCornerShape(8.dp)),
-                text = { Text(VesselI18n.tr("home.edit_cw")) },
-                onClick = { showMenu = false; onEdit() },
-            )
-            DropdownMenuItem(
-                modifier = Modifier.vesselFocusBorder(RoundedCornerShape(8.dp)),
-                text = { Text(VesselI18n.tr("common.remove")) },
-                onClick = { showMenu = false; onRemove() },
-            )
+        if (showMenu) {
+            Dialog(onDismissRequest = { showMenu = false }) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.bgSurface,
+                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
+                    shadowElevation = 24.dp,
+                    modifier = Modifier
+                        .widthIn(min = 260.dp, max = 380.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        ) {
+                            Text(
+                                text = p.title ?: p.media.nativeId,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (remainingMin > 0) "$subtitleText · ${remainingMin}m" else subtitleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+
+                        val resumeLabel = if (p.positionMs > 0L && !p.completed) {
+                            VesselI18n.tr("details.resume")
+                        } else {
+                            VesselI18n.tr("details.watch")
+                        }
+                        val actionRows = listOf(
+                            Triple(resumeLabel, Icons.Default.PlayArrow, true to false) to {
+                                showMenu = false
+                                onResume()
+                            },
+                            Triple(VesselI18n.tr("home.go_to_details"), Icons.Default.Info, false to false) to {
+                                showMenu = false
+                                onGoToDetails()
+                            },
+                            Triple(VesselI18n.tr("home.edit_cw"), Icons.Default.Edit, false to false) to {
+                                showMenu = false
+                                onEdit()
+                            },
+                            Triple(VesselI18n.tr("common.remove"), Icons.Default.Delete, false to true) to {
+                                showMenu = false
+                                onRemove()
+                            },
+                            Triple(VesselI18n.tr("common.close"), Icons.Default.Close, false to false) to {
+                                showMenu = false
+                            },
+                        )
+
+                        actionRows.forEachIndexed { idx, (meta, onAction) ->
+                            val (label, iconVec, flags) = meta
+                            val (isPrimary, isDanger) = flags
+                            val rowBg = when {
+                                isPrimary -> palette.accent.copy(alpha = 0.16f)
+                                isDanger -> palette.danger.copy(alpha = 0.10f)
+                                else -> palette.bgElevated.copy(alpha = 0.65f)
+                            }
+                            val rowTint = when {
+                                isPrimary -> palette.accent
+                                isDanger -> palette.danger
+                                else -> palette.textPrimary
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = rowBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isPrimary) palette.accent.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.35f),
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .then(if (idx == 0) Modifier.focusRequester(firstMenuFocus) else Modifier)
+                                    .vesselFocusBorder(RoundedCornerShape(12.dp))
+                                    .clickable { onAction() },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = null,
+                                        tint = rowTint,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                                        color = rowTint,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

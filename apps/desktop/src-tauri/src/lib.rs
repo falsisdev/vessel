@@ -229,7 +229,13 @@ pub fn run() {
                 let state = app_handle.state::<AppState>();
                 state.embedded_host.teardown(app_handle);
                 let engine = Arc::clone(&state.engine);
-                tauri::async_runtime::block_on(engine.shutdown());
+                tauri::async_runtime::block_on(async move {
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_millis(600),
+                        engine.shutdown(),
+                    )
+                    .await;
+                });
             }
         });
 }

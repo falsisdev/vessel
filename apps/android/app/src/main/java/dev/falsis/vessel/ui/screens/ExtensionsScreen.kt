@@ -49,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +85,8 @@ import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.VesselSearchField
+import dev.falsis.vessel.ui.components.VesselSwitch
+import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
 import dev.falsis.vessel.ui.components.vesselFocusBorder
@@ -1048,7 +1049,7 @@ fun ExtensionsScreen(
                                                 }
                                             }
 
-                                            Switch(
+                                            VesselSwitch(
                                                 checked = plugin.enabled,
                                                 onCheckedChange = { enabled ->
                                                     scope.launch { repo.setPluginEnabled(plugin.manifest.id, enabled) }
@@ -1156,21 +1157,11 @@ private fun PluginSettingsDialog(
                         val curVal = values[field.key]
                         if (field.type == "toggle") {
                             val checked = curVal?.jsonPrimitive?.booleanOrNull ?: false
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = field.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                )
-                                Switch(
-                                    checked = checked,
-                                    onCheckedChange = { values[field.key] = JsonPrimitive(it) },
-                                )
-                            }
+                            VesselSwitchRow(
+                                title = field.label,
+                                checked = checked,
+                                onCheckedChange = { values[field.key] = JsonPrimitive(it) },
+                            )
                         } else {
                             val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -113,6 +113,8 @@ import dev.falsis.vessel.ui.screens.PlayerScreen
 import dev.falsis.vessel.ui.screens.SearchScreen
 import dev.falsis.vessel.ui.screens.SearchSessionState
 import dev.falsis.vessel.ui.screens.SettingsScreen
+import dev.falsis.vessel.ui.screens.SettingsSubPageScreen
+import dev.falsis.vessel.ui.screens.SettingsSubSection
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -131,6 +133,7 @@ enum class TopTab(val key: String, val icon: ImageVector) {
 sealed interface OverlayRoute {
     data object Downloads : OverlayRoute
     data class Extensions(val initialSource: String? = null) : OverlayRoute
+    data class SettingsSubPage(val section: SettingsSubSection) : OverlayRoute
     data class Details(val pluginId: String, val nativeId: String) : OverlayRoute
     data class Player(
         val pluginId: String,
@@ -306,6 +309,9 @@ fun VesselAndroidApp(
     BackHandler(enabled = overlayStack.isNotEmpty()) {
         popOverlay()
     }
+    BackHandler(enabled = overlayStack.isEmpty() && selectedTab != TopTab.HOME.ordinal) {
+        selectedTab = TopTab.HOME.ordinal
+    }
 
     LaunchedEffect(deepLinkSource) {
         if (!deepLinkSource.isNullOrBlank()) {
@@ -387,8 +393,7 @@ fun VesselAndroidApp(
                                     isActive = activeOverlay == overlay,
                                     onBack = { popOverlay() },
                                     onOpenDebridSettings = {
-                                        overlayStack = emptyList()
-                                        selectedTab = TopTab.entries.indexOf(TopTab.SETTINGS)
+                                        pushOverlay(OverlayRoute.SettingsSubPage(SettingsSubSection.DEBRID))
                                     },
                                     onPlayStream = { detail, ep, streams, idx, posMs ->
                                         pushOverlay(
@@ -449,6 +454,11 @@ fun VesselAndroidApp(
                                 is OverlayRoute.Extensions -> ExtensionsScreen(
                                     repo = repo,
                                     initialSourceInput = activeOverlay.initialSource,
+                                    onBack = { popOverlay() },
+                                )
+                                is OverlayRoute.SettingsSubPage -> SettingsSubPageScreen(
+                                    repo = repo,
+                                    section = activeOverlay.section,
                                     onBack = { popOverlay() },
                                 )
                                 null -> {
@@ -546,6 +556,7 @@ fun VesselAndroidApp(
                                                         repo = repo,
                                                         onOpenDownloads = { pushOverlay(OverlayRoute.Downloads) },
                                                         onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
+                                                        onOpenSubSection = { sec -> pushOverlay(OverlayRoute.SettingsSubPage(sec)) },
                                                     )
                                                 }
                                             }

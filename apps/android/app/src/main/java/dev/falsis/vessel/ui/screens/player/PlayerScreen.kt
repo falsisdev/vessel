@@ -258,6 +258,7 @@ fun PlayerScreen(
     var switchingEpisode by remember { mutableStateOf(false) }
     var forceHlsRetry by remember { mutableStateOf(false) }
     var forceProxyRetry by remember { mutableStateOf(false) }
+    var autoMpvFallbackForStream by remember(currentEpisode, selectedIndex) { mutableStateOf(false) }
 
     LaunchedEffect(isLive) {
         if (isLive && (activeDrawer == PlayerDrawer.AUDIO || activeDrawer == PlayerDrawer.SUBTITLES)) {
@@ -389,11 +390,42 @@ fun PlayerScreen(
         }
     }
 
-    val desiredEngine = remember(prefs.playback.androidPlayerEngine, isLive) {
+    val candidateNeedsMpvKit = remember(activeCandidate, activeStreamResult) {
+        val cand = activeCandidate ?: return@remember false
+        val urls = listOfNotNull(
+            cand.url,
+            cand.torrent?.filename,
+        )
+        val needsContainer = urls.any { raw ->
+            val clean = raw.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+            clean.endsWith(".mkv") ||
+                clean.endsWith(".avi") ||
+                clean.endsWith(".flv") ||
+                clean.endsWith(".wmv") ||
+                clean.endsWith(".mov")
+        }
+        val hasAssSub = (cand.subtitles + activeStreamResult.subtitles).any { sub ->
+            val fmt = sub.format.lowercase(Locale.US)
+            val subUrl = sub.source.url.orEmpty().substringBefore('?').lowercase(Locale.US)
+            fmt == "ass" || fmt == "ssa" || subUrl.endsWith(".ass") || subUrl.endsWith(".ssa")
+        }
+        needsContainer || hasAssSub
+    }
+
+    val desiredEngine = remember(
+        prefs.playback.androidPlayerEngine,
+        isLive,
+        candidateNeedsMpvKit,
+        autoMpvFallbackForStream,
+    ) {
         when (prefs.playback.androidPlayerEngine) {
             "exoplayer" -> PlayerBackendEngine.EXOPLAYER
             "mpvkit" -> PlayerBackendEngine.MPVKIT
-            else -> if (isLive) PlayerBackendEngine.EXOPLAYER else PlayerBackendEngine.MPVKIT
+            else -> when {
+                isLive -> PlayerBackendEngine.EXOPLAYER
+                autoMpvFallbackForStream || candidateNeedsMpvKit -> PlayerBackendEngine.MPVKIT
+                else -> PlayerBackendEngine.EXOPLAYER
+            }
         }
     }
 
@@ -625,6 +657,10 @@ fun PlayerScreen(
         controller.setVolume(if (isMuted) 0f else playerVolume)
     }
 
+    LaunchedEffect(controller, showStatsHud) {
+        controller.setStatsPollingEnabled(showStatsHud)
+    }
+
     LaunchedEffect(showStatsHud, selectedIndex) {
         if (!showStatsHud) return@LaunchedEffect
         while (true) {
@@ -757,6 +793,21 @@ fun PlayerScreen(
             isBuffering = true
             val resumeMs = if (isLive) 0L else controllerState.positionMs.coerceAtLeast(0L)
             loadCandidate(cand, resumeMs, forceHls = false, forceProxy = true)
+            return@LaunchedEffect
+        }
+
+        if (prefs.playback.androidPlayerEngine == "auto" &&
+            !isLive &&
+            controller is ExoPlayerController &&
+            !autoMpvFallbackForStream &&
+            controllerState.unrecognizedFormat
+        ) {
+            val resumeMs = controllerState.positionMs.coerceAtLeast(currentStartPosMs)
+            if (resumeMs > 0L) currentStartPosMs = resumeMs
+            forceHlsRetry = false
+            forceProxyRetry = false
+            isBuffering = true
+            autoMpvFallbackForStream = true
             return@LaunchedEffect
         }
 
@@ -953,11 +1004,11 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(controlsVisible, isLocked, activeDrawer, playbackError, subtitleTranscriptOpen, activeSkip, isTv) {
-        if (playbackError != null) {
+        if (playbackError != null && activeDrawer == null) {
             kotlinx.coroutines.delay(60)
             runCatching { errorRetryFocus.requestFocus() }
         } else if (activeDrawer != null && !isLocked) {
-            kotlinx.coroutines.delay(80)
+            kotlinx.coroutines.delay(110)
             runCatching { drawerFirstFocusRequester.requestFocus() }
                 .onFailure { runCatching { drawerCloseFocusRequester.requestFocus() } }
         } else if (activeDrawer == null) {
@@ -973,7 +1024,7 @@ fun PlayerScreen(
         }
     }
 
-    BackHandler(enabled = isLocked || activeDrawer != null || controlsVisible) {
+    BackHandler(enabled = true) {
         when {
             isLocked -> {
                 isLocked = false
@@ -988,8 +1039,14 @@ fun PlayerScreen(
                 activeDrawer = null
                 bumpControls()
             }
-            controlsVisible -> {
+            controlsVisible && playbackError == null -> {
                 controlsVisible = false
+            }
+            isLive -> {
+                onBack()
+            }
+            else -> {
+                onGoToDetails()
             }
         }
     }
@@ -1159,10 +1216,6 @@ fun PlayerScreen(
                     Key.Menu -> {
                         activeDrawer = PlayerDrawer.SOURCES
                         bumpControls()
-                        true
-                    }
-                    Key.Back, Key.Escape -> {
-                        controlsVisible = false
                         true
                     }
                     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> {
@@ -1571,7 +1624,7 @@ fun PlayerScreen(
         }
 
         // Desktop-Parity Error Overlay
-        if (playbackError != null) {
+        if (playbackError != null && activeDrawer == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1633,7 +1686,11 @@ fun PlayerScreen(
                             }
                             if (activeStreamResult.streams.size > 1) {
                                 OutlinedButton(
-                                    onClick = { activeDrawer = PlayerDrawer.SOURCES },
+                                    onClick = {
+                                        playbackError = null
+                                        controlsVisible = false
+                                        activeDrawer = PlayerDrawer.SOURCES
+                                    },
                                     modifier = Modifier.vesselFocusBorder(RoundedCornerShape(999.dp)),
                                 ) {
                                     Text("${VesselI18n.tr("details.sources", "Kaynaklar")} (${activeStreamResult.streams.size})")

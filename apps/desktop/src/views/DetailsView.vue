@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AlertTriangle,
@@ -35,7 +35,7 @@ import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin } from '@/utils/liveTv'
 import { resolvePreferredLiveStreamIndex } from '@/utils/liveStreamMemory'
-import { extractYouTubeVideoId, youtubeAmbientEmbedUrl } from '@/utils/trailer'
+import { extractYouTubeVideoId, loadTrailerProxyBase, useTrailerProxyBase, youtubeAmbientEmbedUrl } from '@/utils/trailer'
 import type {
   ContinueWatchingEntry,
   Episode,
@@ -185,14 +185,32 @@ watch(lastEnrichedDetail, (enriched) => {
 })
 
 const detailsTrailerReady = shallowRef(false)
-const detailsTrailerEmbedUrl = computed(() => {
+const trailerProxyBase = useTrailerProxyBase()
+const detailsTrailerVideoId = computed(() => {
   if (uiPreferences.value.details.autoPlayTrailer === false || !detail.value) return ''
-  const id = extractYouTubeVideoId(detail.value.trailerUrl)
-  return id ? youtubeAmbientEmbedUrl(id) : ''
+  return extractYouTubeVideoId(detail.value.trailerUrl) ?? ''
+})
+const detailsTrailerEmbedUrl = computed(() => {
+  const id = detailsTrailerVideoId.value
+  return id ? youtubeAmbientEmbedUrl(id, trailerProxyBase.value) : ''
 })
 watch(detailsTrailerEmbedUrl, () => {
   detailsTrailerReady.value = false
 })
+
+function handleDetailsTrailerMessage(ev: MessageEvent): void {
+  const data = ev.data as { type?: string; videoId?: string; playing?: boolean } | null
+  if (!data || data.type !== 'vessel-trailer-state') return
+  if (data.videoId && data.videoId === detailsTrailerVideoId.value && data.playing) {
+    detailsTrailerReady.value = true
+  }
+}
+
+function onDetailsTrailerFrameLoad(): void {
+  if (!trailerProxyBase.value) {
+    detailsTrailerReady.value = true
+  }
+}
 
 async function setEpisodeLayout(layout: EpisodeListLayout): Promise<void> {
   const next = {
@@ -759,7 +777,13 @@ async function downloadCandidate(ep: Episode, candidate: StreamCandidate): Promi
 }
 
 onMounted(() => {
+  void loadTrailerProxyBase()
+  window.addEventListener('message', handleDetailsTrailerMessage)
   void loadDetails()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('message', handleDetailsTrailerMessage)
 })
 
 onActivated(() => {
@@ -817,19 +841,20 @@ onActivated(() => {
           fetchpriority="high"
           class="hero-backdrop"
         />
-        <iframe
-          v-if="detailsTrailerEmbedUrl"
-          :key="detailsTrailerEmbedUrl"
-          :src="detailsTrailerEmbedUrl"
-          title="Trailer"
-          tabindex="-1"
-          aria-hidden="true"
-          allow="autoplay; encrypted-media"
-          referrerpolicy="strict-origin-when-cross-origin"
-          class="hero-backdrop-trailer"
-          :class="{ 'is-ready': detailsTrailerReady }"
-          @load="detailsTrailerReady = true"
-        />
+        <div v-if="detailsTrailerEmbedUrl" class="hero-trailer-wrap">
+          <iframe
+            :key="detailsTrailerEmbedUrl"
+            :src="detailsTrailerEmbedUrl"
+            title="Trailer"
+            tabindex="-1"
+            aria-hidden="true"
+            allow="autoplay; encrypted-media"
+            referrerpolicy="strict-origin-when-cross-origin"
+            class="hero-backdrop-trailer"
+            :class="{ 'is-ready': detailsTrailerReady }"
+            @load="onDetailsTrailerFrameLoad"
+          />
+        </div>
         <div
           class="hero-scrim"
           :style="{
@@ -1760,13 +1785,21 @@ onActivated(() => {
   pointer-events: none;
 }
 
+.hero-trailer-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+
 .hero-backdrop-trailer {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, 177.78vh);
-  height: max(100%, 56.25vw);
-  transform: translate(-50%, -50%) scale(1.06);
+  width: max(100cqw, 177.78cqh);
+  height: max(100cqh, 56.25cqw);
+  transform: translate(-50%, -50%) scale(1.24);
   border: 0;
   pointer-events: none;
   opacity: 0;
@@ -1774,7 +1807,7 @@ onActivated(() => {
 }
 
 .hero-backdrop-trailer.is-ready {
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .hero-scrim {

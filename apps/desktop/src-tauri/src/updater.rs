@@ -460,6 +460,7 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
 #[tauri::command]
 pub async fn download_and_open_update(
     app: AppHandle,
+    state: State<'_, AppState>,
     download_url: String,
     file_name: String,
 ) -> Result<String, String> {
@@ -534,18 +535,32 @@ pub async fn download_and_open_update(
         .map_err(|err| format!("[VesselStorageError]: flush update file: {err}"))?;
 
     open_installer_path(&dest_path)?;
-    close_open_windows_and_exit(&app);
+    close_open_windows_and_exit(&app, &state).await;
     Ok(dest_path.to_string_lossy().into_owned())
 }
 
-fn close_open_windows_and_exit(app: &AppHandle) {
+async fn close_open_windows_and_exit(app: &AppHandle, state: &AppState) {
+    state.embedded_host.teardown(app);
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_millis(600),
+        state.engine.shutdown(),
+    )
+    .await;
+
     for (_, window) in app.webview_windows() {
+        let _ = window.hide();
         let _ = window.close();
     }
+
     let exit_handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let _ = app.run_on_main_thread(move || {
         exit_handle.exit(0);
+    });
+
+    // Guarantee full process termination on macOS so Finder can replace Vessel.app immediately.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(280));
+        std::process::exit(0);
     });
 }
 

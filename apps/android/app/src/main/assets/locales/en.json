@@ -301,7 +301,7 @@
     "play_quick": "Quick Start Best",
     "play_ask": "Always Ask Source",
     "android_player_engine": "Android Player Engine",
-    "engine_auto": "Auto (VOD: mpvkit, Live: ExoPlayer)",
+    "engine_auto": "Auto (ExoPlayer + mpvkit for MKV/ASS)",
     "engine_mpvkit": "mpvkit (libass / MKV)",
     "engine_exoplayer": "Media3 ExoPlayer",
     "show_plugin_badge": "Show Plugin Source on Cards",

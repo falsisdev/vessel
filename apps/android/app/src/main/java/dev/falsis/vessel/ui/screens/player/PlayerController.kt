@@ -65,5 +65,6 @@ interface VesselPlayerController {
     fun addExternalSubtitle(urlOrPath: String)
     fun setSubtitleDelayMs(delayMs: Long)
     fun setResizeMode(mode: Int)
+    fun setStatsPollingEnabled(enabled: Boolean) {}
     fun release()
 }

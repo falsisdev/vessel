@@ -30,7 +30,7 @@ import { usePlayerSession } from '@/composables/usePlayerSession'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin, isNonCatalogPlugin, resolveLiveGroupName } from '@/utils/liveTv'
-import { extractYouTubeVideoId, youtubeAmbientEmbedUrl } from '@/utils/trailer'
+import { extractYouTubeVideoId, loadTrailerProxyBase, useTrailerProxyBase, youtubeAmbientEmbedUrl } from '@/utils/trailer'
 import type {
   ContinueWatchingEntry,
   Episode,
@@ -352,14 +352,34 @@ const featuredDetail = computed<MediaDetail | null>(() => {
 })
 
 const heroTrailerReady = shallowRef(false)
-const featuredTrailerEmbedUrl = computed(() => {
+const trailerProxyBase = useTrailerProxyBase()
+const featuredTrailerVideoId = computed(() => {
   if (uiPreferences.value.home.heroAutoPlayTrailer === false) return ''
-  const id = extractYouTubeVideoId(featuredDetail.value?.trailerUrl)
-  return id ? youtubeAmbientEmbedUrl(id) : ''
+  return extractYouTubeVideoId(featuredDetail.value?.trailerUrl) ?? ''
+})
+const featuredTrailerEmbedUrl = computed(() => {
+  const id = featuredTrailerVideoId.value
+  return id ? youtubeAmbientEmbedUrl(id, trailerProxyBase.value) : ''
 })
 watch(featuredTrailerEmbedUrl, () => {
   heroTrailerReady.value = false
+  startHeroTimer()
 })
+
+function handleHeroTrailerMessage(ev: MessageEvent): void {
+  const data = ev.data as { type?: string; videoId?: string; playing?: boolean } | null
+  if (!data || data.type !== 'vessel-trailer-state') return
+  if (data.videoId && data.videoId === featuredTrailerVideoId.value && data.playing) {
+    heroTrailerReady.value = true
+  }
+}
+
+function onHeroTrailerFrameLoad(): void {
+  // For non-Tauri fallback (no local proxy postMessage), reveal smoothly after load
+  if (!trailerProxyBase.value) {
+    heroTrailerReady.value = true
+  }
+}
 
 watch(
   featuredItem,
@@ -1044,21 +1064,25 @@ function scrollRail(railId: string, dir: -1 | 1): void {
 
 function startHeroTimer(): void {
   if (heroAutoTimer !== null) window.clearInterval(heroAutoTimer)
+  const intervalMs = featuredTrailerEmbedUrl.value ? 15000 : 7000
   heroAutoTimer = window.setInterval(() => {
-    if (spotlightPool.value.length > 1 && !showSourcePicker.value) {
+    if (spotlightPool.value.length > 1 && !showSourcePicker.value && !heroSourceModal.value) {
       heroIndex.value = (heroIndex.value + 1) % spotlightPool.value.length
     }
-  }, 7000)
+  }, intervalMs)
 }
 
 onMounted(() => {
+  void loadTrailerProxyBase()
   void loadHome(false)
   startHeroTimer()
+  window.addEventListener('message', handleHeroTrailerMessage)
   window.addEventListener('pointerdown', closeCwContextOnDoc)
   window.addEventListener('keydown', closeCwContextOnDoc)
 })
 
 onActivated(() => {
+  void loadTrailerProxyBase()
   void loadHome(false)
   startHeroTimer()
 })
@@ -1074,6 +1098,7 @@ onDeactivated(() => {
 
 onUnmounted(() => {
   cancelCwLongPress()
+  window.removeEventListener('message', handleHeroTrailerMessage)
   window.removeEventListener('pointerdown', closeCwContextOnDoc)
   window.removeEventListener('keydown', closeCwContextOnDoc)
   if (heroAutoTimer !== null) window.clearInterval(heroAutoTimer)
@@ -1114,6 +1139,27 @@ onUnmounted(() => {
         'is-reduced-motion': uiPreferences.shell.reducedMotion,
       }"
     >
+      <div class="hero-top-actions">
+        <button
+          v-if="homeEligiblePlugins.length"
+          type="button"
+          class="v-btn v-btn-sm hero-top-btn"
+          @click="showSourcePicker = true"
+        >
+          <SlidersHorizontal :size="14" aria-hidden="true" />
+          {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
+        </button>
+        <button
+          type="button"
+          class="v-btn v-btn-icon v-btn-sm hero-top-btn"
+          :aria-label="t('common.refresh')"
+          :disabled="loading"
+          @click="loadHome(true)"
+        >
+          <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
+        </button>
+      </div>
+
       <div class="hero-stage-stack">
         <Transition name="hero-crossfade">
           <div
@@ -1131,19 +1177,20 @@ onUnmounted(() => {
                 decoding="async"
                 class="hero-art"
               />
-              <iframe
-                v-if="featuredTrailerEmbedUrl"
-                :key="featuredTrailerEmbedUrl"
-                :src="featuredTrailerEmbedUrl"
-                title="Trailer"
-                tabindex="-1"
-                aria-hidden="true"
-                allow="autoplay; encrypted-media"
-                referrerpolicy="strict-origin-when-cross-origin"
-                class="hero-trailer-frame"
-                :class="{ 'is-ready': heroTrailerReady }"
-                @load="heroTrailerReady = true"
-              />
+              <div v-if="featuredTrailerEmbedUrl" class="hero-trailer-wrap" aria-hidden="true">
+                <iframe
+                  :key="featuredTrailerEmbedUrl"
+                  :src="featuredTrailerEmbedUrl"
+                  title="Trailer"
+                  tabindex="-1"
+                  aria-hidden="true"
+                  allow="autoplay; encrypted-media"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  class="hero-trailer-frame"
+                  :class="{ 'is-ready': heroTrailerReady }"
+                  @load="onHeroTrailerFrameLoad"
+                />
+              </div>
             <div class="hero-vignette" aria-hidden="true" />
 
             <div class="hero-content">
@@ -1192,24 +1239,6 @@ onUnmounted(() => {
                 >
                   <Info :size="16" aria-hidden="true" /> {{ t('home.more_info') }}
                 </button>
-                <button
-                  v-if="homeEligiblePlugins.length"
-                  type="button"
-                  class="v-btn"
-                  @click="showSourcePicker = true"
-                >
-                  <SlidersHorizontal :size="15" aria-hidden="true" />
-                  {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
-                </button>
-                <button
-                  type="button"
-                  class="v-btn v-btn-icon"
-                  :aria-label="t('common.refresh')"
-                  :disabled="loading"
-                  @click="loadHome(true)"
-                >
-                  <RefreshCw :size="15" :class="{ spin: loading }" aria-hidden="true" />
-                </button>
               </div>
             </div>
           </div>
@@ -1239,19 +1268,6 @@ onUnmounted(() => {
                 <RouterLink to="/extensions" class="v-btn v-btn-primary">
                   {{ t('nav.extensions') }}
                 </RouterLink>
-                <button
-                  v-if="homeEligiblePlugins.length"
-                  type="button"
-                  class="v-btn"
-                  @click="showSourcePicker = true"
-                >
-                  <SlidersHorizontal :size="15" aria-hidden="true" />
-                  {{ t('home.choose_feeds') }} ({{ activeHomePluginIds.length }})
-                </button>
-                <button type="button" class="v-btn" :disabled="loading" @click="loadHome(true)">
-                  <RefreshCw :size="15" :class="{ spin: loading }" aria-hidden="true" />
-                  {{ t('common.refresh') }}
-                </button>
               </div>
             </div>
           </div>
@@ -2019,13 +2035,37 @@ onUnmounted(() => {
   animation: hero-ken-burns 7.2s linear forwards;
 }
 
+.hero-top-actions {
+  position: absolute;
+  top: 1.2rem;
+  right: 2.25rem;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hero-top-btn {
+  background: rgba(12, 13, 22, 0.72);
+  border-color: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.hero-trailer-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+
 .hero-trailer-frame {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, 177.78vh);
-  height: max(100%, 56.25vw);
-  transform: translate(-50%, -50%) scale(1.06);
+  width: max(100cqw, 177.78cqh);
+  height: max(100cqh, 56.25cqw);
+  transform: translate(-50%, -50%) scale(1.24);
   border: 0;
   pointer-events: none;
   opacity: 0;
@@ -2033,7 +2073,7 @@ onUnmounted(() => {
 }
 
 .hero-trailer-frame.is-ready {
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .nuvio-hero.is-reduced-motion .hero-art.hero-ken-burns {

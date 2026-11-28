@@ -26,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +53,7 @@ import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
+import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
 import dev.falsis.vessel.ui.i18n.VesselI18n
@@ -206,14 +206,11 @@ internal fun LiveTvCustomizeViewDialog(
                     Triple(VesselI18n.tr("iptv.show_section_headers"), livePrefs.showSectionHeaders) { v: Boolean -> onSavePrefs(livePrefs.copy(showSectionHeaders = v)) },
                     Triple(VesselI18n.tr("iptv.show_action_buttons"), livePrefs.showActionButtons) { v: Boolean -> onSavePrefs(livePrefs.copy(showActionButtons = v)) },
                 ).forEach { (label, checked, onChanged) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(checked = checked, onCheckedChange = onChanged)
-                    }
+                    VesselSwitchRow(
+                        title = label,
+                        checked = checked,
+                        onCheckedChange = onChanged,
+                    )
                 }
             }
         },

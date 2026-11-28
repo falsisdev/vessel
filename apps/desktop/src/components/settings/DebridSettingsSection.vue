@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Cloud,
   ExternalLink,
   HardDriveDownload,
@@ -25,6 +27,7 @@ import type {
 
 const { t } = useI18n()
 
+const expanded = shallowRef(false)
 const loading = shallowRef(true)
 const accounts = ref<DebridAccountStatus[]>([])
 const prefs = ref<DebridPreferences>({
@@ -246,10 +249,24 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="v-card section-card debrid-section">
-    <div class="section-title-row">
-      <Cloud :size="18" class="section-icon" aria-hidden="true" />
-      <h3>{{ t('debrid.title') }}</h3>
-    </div>
+    <button
+      type="button"
+      class="section-accordion-head"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      <div class="section-title-row" style="margin-bottom: 0">
+        <Cloud :size="18" class="section-icon" aria-hidden="true" />
+        <h3>{{ t('debrid.title') }}</h3>
+      </div>
+      <span class="accordion-meta">
+        <span class="v-muted accordion-summary">{{ accounts.filter((a) => a.authenticated).length }}/{{ accounts.length }}</span>
+        <ChevronDown v-if="expanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+        <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+      </span>
+    </button>
+
+    <div v-show="expanded" class="section-accordion-body">
     <p class="v-muted debrid-sub">{{ t('debrid.subtitle') }} {{ t('debrid.priority_hint') }}</p>
 
     <div class="v-setting-row">
@@ -437,18 +454,19 @@ onBeforeUnmount(() => {
             >
               <HardDriveDownload :size="13" />
             </button>
-            <button
-              type="button"
-              class="v-btn v-btn-sm v-btn-danger"
-              title="Delete"
-              @click="removeCloudItem(item)"
-            >
-              <Trash2 :size="13" />
-            </button>
-          </div>
+          <button
+            type="button"
+            class="v-btn v-btn-sm v-btn-danger"
+            title="Delete"
+            @click="removeCloudItem(item)"
+          >
+            <Trash2 :size="13" />
+          </button>
         </div>
       </div>
     </div>
+  </div>
+  </div>
   </div>
 </template>
 

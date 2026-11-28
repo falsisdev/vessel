@@ -11,8 +11,9 @@ import UpdateModal from '@/components/overlays/UpdateModal.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme } from '@/composables/useTheme'
-import { useUiPreferences } from '@/composables/useUiPreferences'
+import { defaultUiPreferences, useUiPreferences } from '@/composables/useUiPreferences'
 import { useVesselEvents } from '@/composables/useVesselEvents'
+import type { NavLayout, NavModule, NavPosition } from '@/types/vessel'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,7 +21,7 @@ const isPlayerRoute = computed(() => route.name === 'player')
 const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
-const { uiPreferences, loadPreferences } = useUiPreferences()
+const { uiPreferences, navCustomizeMode, loadPreferences, savePreferences } = useUiPreferences()
 const { autoCheckEnabled, loadUpdatePreferences, checkForUpdates } = useAppUpdater()
 let updateCheckTimer: number | null = null
 const {
@@ -32,15 +33,67 @@ const {
   resolveDomainPrompt,
 } = useVesselEvents()
 
+const effectiveNavPosition = computed<NavPosition>(() => {
+  const explicit = uiPreferences.value.shell.navPosition
+  if (explicit) return explicit
+  if (uiPreferences.value.shell.layout === 'top_navbar') return 'top'
+  if (uiPreferences.value.shell.layout === 'floating_bottom') return 'bottom'
+  return 'left'
+})
+
 const shellClasses = computed(() => [
   `density-${uiPreferences.value.shell.density}`,
   `corners-${uiPreferences.value.shell.cornerStyle}`,
+  `is-nav-${effectiveNavPosition.value}`,
   {
-    'is-top-nav': uiPreferences.value.shell.layout === 'top_navbar',
-    'is-floating-bottom': uiPreferences.value.shell.layout === 'floating_bottom',
+    'is-top-nav': effectiveNavPosition.value === 'top' && uiPreferences.value.shell.layout !== 'floating_bottom',
+    'is-bottom-nav': effectiveNavPosition.value === 'bottom' && uiPreferences.value.shell.layout !== 'floating_bottom',
+    'is-floating-bottom': effectiveNavPosition.value === 'bottom' && uiPreferences.value.shell.layout === 'floating_bottom',
+    'is-floating-top': effectiveNavPosition.value === 'top' && uiPreferences.value.shell.layout === 'floating_bottom',
     'reduced-motion': uiPreferences.value.shell.reducedMotion,
   },
 ])
+
+function updateNavPosition(pos: NavPosition): void {
+  const curLayout = uiPreferences.value.shell.layout
+  let nextLayout = curLayout
+  if ((pos === 'left' || pos === 'right') && (curLayout === 'top_navbar' || curLayout === 'floating_bottom' || curLayout === 'hidden')) {
+    nextLayout = 'expanded_sidebar'
+  } else if ((pos === 'top' || pos === 'bottom') && curLayout !== 'floating_bottom' && curLayout !== 'top_navbar') {
+    nextLayout = 'top_navbar'
+  }
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: { ...uiPreferences.value.shell, navPosition: pos, layout: nextLayout },
+  })
+}
+
+function updateNavLayout(layout: NavLayout): void {
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: { ...uiPreferences.value.shell, layout },
+  })
+}
+
+function updateVisibleModules(modules: NavModule[]): void {
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: { ...uiPreferences.value.shell, visibleModules: modules },
+  })
+}
+
+function resetNavToolbar(): void {
+  const def = defaultUiPreferences().shell
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: {
+      ...uiPreferences.value.shell,
+      navPosition: def.navPosition,
+      layout: def.layout,
+      visibleModules: [...def.visibleModules],
+    },
+  })
+}
 
 function handleGlobalShortcut(ev: KeyboardEvent): void {
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
@@ -128,7 +181,14 @@ onUnmounted(() => {
       <AppNav
         v-if="!isPlayerRoute"
         :layout="uiPreferences.shell.layout"
+        :position="effectiveNavPosition"
         :visible-modules="uiPreferences.shell.visibleModules"
+        :customizing="navCustomizeMode"
+        @update:customizing="navCustomizeMode = $event"
+        @update:position="updateNavPosition"
+        @update:layout="updateNavLayout"
+        @update:visible-modules="updateVisibleModules"
+        @reset="resetNavToolbar"
       />
       <main id="main-content" class="shell-main" tabindex="-1">
         <RouterView v-slot="{ Component, route: currentRoute }">
@@ -184,8 +244,16 @@ onUnmounted(() => {
   min-height: 0;
 }
 
+.vessel-shell.is-nav-right .shell-body {
+  flex-direction: row-reverse;
+}
+
 .vessel-shell.is-top-nav .shell-body {
   flex-direction: column;
+}
+
+.vessel-shell.is-bottom-nav .shell-body {
+  flex-direction: column-reverse;
 }
 
 /* Full-bleed main stage so Hero banners reach every edge cleanly like Nuvio */
@@ -199,5 +267,9 @@ onUnmounted(() => {
 
 .vessel-shell.is-floating-bottom .shell-main {
   padding-bottom: 5.5rem;
+}
+
+.vessel-shell.is-floating-top .shell-main {
+  padding-top: 4.5rem;
 }
 </style>

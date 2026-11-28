@@ -26,6 +26,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.4" date="2026-11-28">
+      <description>
+        <p>Optimized Android libmpv (mpvkit) with hardware MediaCodec decoding, bounded cache, off-main-thread stats, surface-ready loading, and smart Auto engine selection (ExoPlayer default with seamless MKV/ASS mpvkit switching and fallback); added Android TV UX upgrades including Nuvio-style Continue Watching long-press modal, automatic Details Watch focus, direct D-Pad access to Episode View Mode, error-popup Sources drawer focus transfer, Player Back-to-Details and Home-as-final-stop TV back navigation, Hero/Details background trailer polish, Desktop customizable draggable sidebar position, collapsible settings sections, Android settings sub-pages, and clean Desktop macOS updater exit.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-11-28">
       <description>
         <p>Added Android TV Hero top-left navigation arrows reachable from the TV rail, switched tablet and Android TV default navigation to Compact Icon Rail, hardened user preference persistence across upgrades, added proportional card sizing scale, added configurable muted looping trailers in Hero Spotlight and Details backdrops, added Android/TV Home and Details episode section view switchers, remembered last-selected Live TV stream sources, made Android TV Skip Intro/Segment controls D-pad accessible, and added configurable startup tab selection.</p>

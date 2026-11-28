@@ -86,6 +86,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import dev.falsis.vessel.data.PlaybackProgress
 import dev.falsis.vessel.ui.isNonCatalogPlugin
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
+import dev.falsis.vessel.ui.theme.LocalIsTvLayout
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
 import androidx.compose.runtime.Composable
@@ -430,6 +431,13 @@ fun HomeScreen(
 
     LaunchedEffect(isReady, effectiveHomeIds, effectiveHeroIds) {
         if (isReady) loadHome()
+    }
+
+    LaunchedEffect(repo) {
+        repo.metadataEnriched.collect { ev ->
+            val key = "${ev.pluginId}:${ev.nativeId}"
+            heroDetails[key] = ev.detail
+        }
     }
 
     val spotlightPool: List<SpotlightHeroItem> = remember(shelves, orderedShelves, effectiveHeroIds, livePluginIds) {
@@ -1541,38 +1549,42 @@ fun HomeScreen(
             onDismissRequest = { showFeedsModal = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
+            val isTvModal = LocalIsTvLayout.current
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(if (isTvModal) 14.dp else 18.dp),
                 color = palette.bgSurface,
                 border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.30f)),
                 shadowElevation = 24.dp,
                 modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .fillMaxWidth(0.94f)
-                    .fillMaxHeight(0.86f),
+                    .widthIn(max = if (isTvModal) 540.dp else 680.dp)
+                    .fillMaxWidth(if (isTvModal) 0.78f else 0.94f)
+                    .fillMaxHeight(if (isTvModal) 0.80f else 0.86f),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Modal Header (Desktop .picker-head)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .padding(
+                                horizontal = if (isTvModal) 14.dp else 18.dp,
+                                vertical = if (isTvModal) 10.dp else 14.dp,
+                            ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(
                             modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isTvModal) 2.dp else 4.dp),
                         ) {
                             Text(
                                 text = VesselI18n.tr("home.modal_title"),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = if (isTvModal) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary,
                             )
                             Text(
                                 text = VesselI18n.tr("home.modal_subtitle"),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = if (isTvModal) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                                 color = palette.textMuted,
                             )
                         }
@@ -1580,8 +1592,9 @@ fun HomeScreen(
                             shape = CircleShape,
                             color = palette.bgElevated,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(if (isTvModal) 28.dp else 34.dp)
                                 .clip(CircleShape)
+                                .vesselFocusBorder(CircleShape)
                                 .clickable { showFeedsModal = false },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1589,7 +1602,7 @@ fun HomeScreen(
                                     Icons.Default.Close,
                                     contentDescription = VesselI18n.tr("common.close"),
                                     tint = palette.textPrimary,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(if (isTvModal) 15.dp else 18.dp),
                                 )
                             }
                         }
@@ -1602,24 +1615,27 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(
+                                horizontal = if (isTvModal) 12.dp else 16.dp,
+                                vertical = if (isTvModal) 10.dp else 14.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isTvModal) 10.dp else 14.dp),
                     ) {
                         // 1. Spotlight Hero Source Section (Desktop .hero-source-section)
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = palette.accent.copy(alpha = 0.06f),
                             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.22f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(if (isTvModal) 10.dp else 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isTvModal) 6.dp else 8.dp),
                             ) {
                                 Text(
                                     text = VesselI18n.tr("settings.hero_banner"),
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = if (isTvModal) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                                     color = palette.textPrimary,
                                 )
                                 FlowRow(
@@ -1642,15 +1658,15 @@ fun HomeScreen(
                                     Text(
                                         text = VesselI18n.tr("home.hero_source_title", "Öne Çıkan Vitrin Kaynağı"),
                                         fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = if (isTvModal) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                                         color = palette.textPrimary,
                                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     )
                                     VesselOutlinedButton(
                                         enabled = draftHeroPlugins.isNotEmpty(),
                                         onClick = { draftHeroPlugins = emptyList() },
-                                        height = 28.dp,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        height = if (isTvModal) 26.dp else 28.dp,
+                                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                                     ) {
                                         Text(
                                             text = VesselI18n.tr("home.hero_source_auto"),
@@ -1660,7 +1676,7 @@ fun HomeScreen(
                                 }
                                 Text(
                                     text = VesselI18n.tr("home.hero_source_hint"),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = if (isTvModal) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                                     color = palette.textMuted,
                                 )
                                 FlowRow(
@@ -1679,10 +1695,14 @@ fun HomeScreen(
                                             ),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
+                                                .vesselFocusBorder(RoundedCornerShape(999.dp))
                                                 .clickable { toggleDraftHero(pid) },
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                modifier = Modifier.padding(
+                                                    horizontal = if (isTvModal) 8.dp else 10.dp,
+                                                    vertical = if (isTvModal) 4.dp else 6.dp,
+                                                ),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                             ) {
@@ -1690,7 +1710,7 @@ fun HomeScreen(
                                                     Icons.Default.AutoAwesome,
                                                     contentDescription = null,
                                                     tint = if (selected) palette.accent else palette.textMuted,
-                                                    modifier = Modifier.size(13.dp),
+                                                    modifier = Modifier.size(12.dp),
                                                 )
                                                 Text(
                                                     text = entry.manifest.name,
@@ -1902,16 +1922,17 @@ fun HomeScreen(
                                     }
                                 }
 
-                                groupItems.chunked(2).forEach { rowItems ->
+                                val cols = if (isTvModal) 3 else 2
+                                groupItems.chunked(cols).forEach { rowItems ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isTvModal) 6.dp else 8.dp),
                                     ) {
                                         rowItems.forEach { entry ->
                                             val pid = entry.manifest.id
                                             val checked = pid in draftSelection
                                             Surface(
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = RoundedCornerShape(if (isTvModal) 8.dp else 10.dp),
                                                 color = if (checked) palette.accent.copy(alpha = 0.14f) else palette.bgElevated,
                                                 border = BorderStroke(
                                                     width = 1.dp,
@@ -1919,22 +1940,26 @@ fun HomeScreen(
                                                 ),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(RoundedCornerShape(if (isTvModal) 8.dp else 10.dp))
+                                                    .vesselFocusBorder(RoundedCornerShape(if (isTvModal) 8.dp else 10.dp))
                                                     .clickable { toggleDraftHome(pid) },
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    modifier = Modifier.padding(
+                                                        horizontal = if (isTvModal) 6.dp else 8.dp,
+                                                        vertical = if (isTvModal) 4.dp else 6.dp,
+                                                    ),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     Checkbox(
                                                         checked = checked,
                                                         onCheckedChange = { toggleDraftHome(pid) },
-                                                        modifier = Modifier.size(32.dp),
+                                                        modifier = Modifier.size(if (isTvModal) 24.dp else 32.dp),
                                                     )
                                                     Spacer(Modifier.width(4.dp))
                                                     Text(
                                                         text = entry.manifest.name,
-                                                        style = MaterialTheme.typography.bodySmall,
+                                                        style = if (isTvModal) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                                                         fontWeight = FontWeight.Medium,
                                                         color = palette.textPrimary,
                                                         maxLines = 1,
@@ -1944,7 +1969,7 @@ fun HomeScreen(
                                                 }
                                             }
                                         }
-                                        if (rowItems.size == 1) {
+                                        repeat(cols - rowItems.size) {
                                             Spacer(Modifier.weight(1f))
                                         }
                                     }
@@ -1959,21 +1984,27 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = if (isTvModal) 14.dp else 16.dp,
+                                vertical = if (isTvModal) 8.dp else 12.dp,
+                            ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "${draftSelection.size} ${VesselI18n.tr("home.active_count", "aktif")}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (isTvModal) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                             color = palette.textMuted,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VesselTextButton(onClick = { showFeedsModal = false }) {
+                            VesselTextButton(
+                                height = if (isTvModal) 30.dp else LocalVesselUiTokens.current.textButtonHeight,
+                                onClick = { showFeedsModal = false },
+                            ) {
                                 Text(VesselI18n.tr("common.cancel"))
                             }
                             VesselButton(
-                                height = 34.dp,
+                                height = if (isTvModal) 30.dp else 34.dp,
                                 onClick = {
                                     showFeedsModal = false
                                     val nextSelected = draftSelection.toList()

@@ -76,6 +76,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -111,8 +114,10 @@ import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveMediaIdentifier
 import dev.falsis.vessel.ui.isLiveTvPlugin
+import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class PendingUncachedAction(
@@ -144,6 +149,7 @@ fun DetailsScreen(
     onPlayLiveReplace: ((detail: MediaDetail, episode: Episode, streams: StreamResult, selectedIdx: Int) -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
+    val isTv = LocalIsTvDevice.current
     val scope = rememberCoroutineScope()
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
@@ -538,6 +544,17 @@ fun DetailsScreen(
         progressFor(ep)?.completed != true
     } ?: d.episodes.firstOrNull()
 
+    val watchButtonFocus = remember { FocusRequester() }
+    val firstLayoutFocus = remember { FocusRequester() }
+    val firstSeasonFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isTv, isActive, loading, d.nativeId, resumeCandidateEp?.streamId) {
+        if (isTv && isActive && !loading && resumeCandidateEp != null) {
+            delay(80)
+            runCatching { watchButtonFocus.requestFocus() }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -590,6 +607,11 @@ fun DetailsScreen(
                         size = 34.dp,
                         containerColor = Color.Black.copy(alpha = 0.45f),
                         borderColor = Color.White.copy(alpha = 0.16f),
+                        modifier = if (resumeCandidateEp != null) {
+                            Modifier.focusProperties { down = watchButtonFocus }
+                        } else {
+                            Modifier
+                        },
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -610,6 +632,13 @@ fun DetailsScreen(
                                 border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
+                                    .then(
+                                        if (resumeCandidateEp != null) {
+                                            Modifier.focusProperties { down = watchButtonFocus }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .vesselFocusBorder(RoundedCornerShape(999.dp))
                                     .clickable { showIncludeSources = true },
                             ) {
@@ -629,6 +658,11 @@ fun DetailsScreen(
                                 size = 34.dp,
                                 containerColor = Color.Black.copy(alpha = 0.45f),
                                 borderColor = Color.White.copy(alpha = 0.16f),
+                                modifier = if (resumeCandidateEp != null) {
+                                    Modifier.focusProperties { down = watchButtonFocus }
+                                } else {
+                                    Modifier
+                                },
                             ) {
                                 Icon(
                                     Icons.Default.MoreVert,
@@ -719,6 +753,11 @@ fun DetailsScreen(
         }
 
         // Actions Row (Watch/Resume + Source Picker + Library Status + Fix Match)
+        val downFromHeroTarget = when {
+            d.episodes.size > 1 -> firstLayoutFocus
+            seasons.size > 1 -> firstSeasonFocus
+            else -> null
+        }
         item {
             Row(
                 modifier = Modifier
@@ -734,6 +773,15 @@ fun DetailsScreen(
                     VesselButton(
                         enabled = !isBusy,
                         onClick = { handleEpisodePlayClick(resumeCandidateEp) },
+                        modifier = Modifier
+                            .focusRequester(watchButtonFocus)
+                            .then(
+                                if (downFromHeroTarget != null) {
+                                    Modifier.focusProperties { down = downFromHeroTarget }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = palette.bgBase)
@@ -749,7 +797,14 @@ fun DetailsScreen(
                             },
                         )
                     }
-                    VesselOutlinedButton(onClick = { openEpisodeSources(resumeCandidateEp) }) {
+                    VesselOutlinedButton(
+                        onClick = { openEpisodeSources(resumeCandidateEp) },
+                        modifier = if (downFromHeroTarget != null) {
+                            Modifier.focusProperties { down = downFromHeroTarget }
+                        } else {
+                            Modifier
+                        },
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(VesselI18n.tr("details.sources"))
@@ -757,7 +812,14 @@ fun DetailsScreen(
                 }
 
                 Box {
-                    VesselOutlinedButton(onClick = { showStatusMenu = true }) {
+                    VesselOutlinedButton(
+                        onClick = { showStatusMenu = true },
+                        modifier = if (downFromHeroTarget != null) {
+                            Modifier.focusProperties { down = downFromHeroTarget }
+                        } else {
+                            Modifier
+                        },
+                    ) {
                         Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
@@ -870,11 +932,16 @@ fun DetailsScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            seasons.forEach { s ->
+                            seasons.forEachIndexed { seasonIdx, s ->
                                 VesselFilterChip(
                                     selected = selectedSeason == s,
                                     onClick = { selectedSeason = s },
                                     label = "${VesselI18n.tr("details.season")} $s",
+                                    modifier = if (seasonIdx == 0) {
+                                        Modifier.focusRequester(firstSeasonFocus)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                             }
                         }
@@ -896,7 +963,7 @@ fun DetailsScreen(
                                 Triple("grid_cards", Icons.Default.GridView, VesselI18n.tr("details.layout_grid", "Grid")),
                                 Triple("detailed_list", Icons.Default.ViewAgenda, VesselI18n.tr("details.layout_detailed", "Detailed")),
                                 Triple("compact_rows", Icons.Default.ViewStream, VesselI18n.tr("details.layout_compact", "Compact")),
-                            ).forEach { (layoutKey, iconVec, desc) ->
+                            ).forEachIndexed { layoutIdx, (layoutKey, iconVec, desc) ->
                                 val isSelected = prefs.details.episodeLayout == layoutKey
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -906,8 +973,16 @@ fun DetailsScreen(
                                         if (isSelected) palette.accent.copy(alpha = 0.65f) else palette.border.copy(alpha = 0.5f),
                                     ),
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .size(if (isTv) 36.dp else 32.dp)
                                         .clip(RoundedCornerShape(8.dp))
+                                        .then(if (layoutIdx == 0) Modifier.focusRequester(firstLayoutFocus) else Modifier)
+                                        .then(
+                                            if (resumeCandidateEp != null) {
+                                                Modifier.focusProperties { up = watchButtonFocus }
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .vesselFocusBorder(RoundedCornerShape(8.dp))
                                         .clickable {
                                             if (prefs.details.episodeLayout != layoutKey) {

@@ -76,7 +76,7 @@ private fun buildYouTubeAmbientHtml(videoId: String): String = """
     left: 50%;
     width: max(100vw, 177.78vh);
     height: max(100vh, 56.25vw);
-    transform: translate(-50%, -50%) scale(1.04);
+    transform: translate(-50%, -50%) scale(1.24);
     border: 0;
     pointer-events: none;
   }
@@ -109,7 +109,8 @@ private fun buildYouTubeAmbientHtml(videoId: String): String = """
             playsinline: 1,
             rel: 0,
             iv_load_policy: 3,
-            origin: 'https://www.youtube-nocookie.com'
+            enablejsapi: 1,
+            origin: 'https://www.youtube.com'
           },
           events: {
             onReady: function(ev) {
@@ -195,9 +196,10 @@ fun TrailerBackgroundLayer(
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.loadsImagesAutomatically = true
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = false
+                    settings.loadWithOverviewMode = false
                     settings.cacheMode = WebSettings.LOAD_DEFAULT
+                    settings.userAgentString = settings.userAgentString.replace("; wv", "")
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
@@ -225,7 +227,7 @@ fun TrailerBackgroundLayer(
                         "VesselTrailer",
                     )
                     loadDataWithBaseURL(
-                        "https://www.youtube-nocookie.com",
+                        "https://www.youtube.com",
                         buildYouTubeAmbientHtml(videoId),
                         "text/html",
                         "utf-8",

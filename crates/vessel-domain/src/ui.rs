@@ -105,6 +105,17 @@ pub enum NavLayout {
     Hidden,
 }
 
+/// Edge placement of the desktop navigation bar (`left`, `right`, `top`, `bottom`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NavPosition {
+    #[default]
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
 /// Hideable/reorderable top-level navigation modules (`Settings` stays accessible).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -187,6 +198,8 @@ pub struct ShellPreferences {
     #[serde(deserialize_with = "deserialize_or_default")]
     pub layout: NavLayout,
     #[serde(deserialize_with = "deserialize_or_default")]
+    pub nav_position: NavPosition,
+    #[serde(deserialize_with = "deserialize_or_default")]
     pub mobile_nav_layout: MobileNavLayout,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub tv_nav_layout: TvNavLayout,
@@ -207,6 +220,7 @@ impl Default for ShellPreferences {
     fn default() -> Self {
         Self {
             layout: NavLayout::default(),
+            nav_position: NavPosition::default(),
             mobile_nav_layout: MobileNavLayout::default(),
             tv_nav_layout: TvNavLayout::default(),
             android_device_mode: AndroidDeviceMode::default(),
@@ -738,7 +752,7 @@ mod tests {
     #[test]
     fn round_trips_new_tv_nav_catalog_order_and_live_tv_modes() {
         let raw = r#"{
-            "shell": { "tvNavLayout": "pinned_sidebar" },
+            "shell": { "tvNavLayout": "pinned_sidebar", "navPosition": "right" },
             "home": { "catalogOrder": ["anizium::latest", "diziwatch::popular"] },
             "liveTv": {
                 "viewMode": "guide_rows",
@@ -753,6 +767,7 @@ mod tests {
         }"#;
         let parsed: UiPreferences = serde_json::from_str(raw).expect("parse extended ui prefs");
         assert_eq!(parsed.shell.tv_nav_layout, super::TvNavLayout::PinnedSidebar);
+        assert_eq!(parsed.shell.nav_position, super::NavPosition::Right);
         assert_eq!(
             parsed.home.catalog_order,
             vec!["anizium::latest", "diziwatch::popular"]

@@ -385,7 +385,19 @@
     "tv_layout_collapsed": "Compact Icon Rail",
     "tv_layout_pinned": "Pinned Wide Sidebar",
     "tv_layout_top": "Top Navbar",
-    "ui_scale": "UI & Text Scale"
+    "ui_scale": "UI & Text Scale",
+    "nav_position": "Navigation Bar Position",
+    "nav_position_desc": "Place the navigation bar on the Left, Right, Top, or Bottom edge",
+    "pos_left": "Left",
+    "pos_right": "Right",
+    "pos_top": "Top",
+    "pos_bottom": "Bottom",
+    "customize_navbar": "Customize Navigation Bar",
+    "customize_navbar_desc": "Drag icons to reorder, hide/show modules, or pick bar position (like Firefox)",
+    "customize_navbar_done": "Done Customizing",
+    "customize_navbar_hidden": "Hidden / Available Modules",
+    "customize_navbar_hint": "Drag items onto the bar or click + / − to show or hide them. Right-click the bar anytime to customize.",
+    "customize_navbar_reset": "Reset Toolbar"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",

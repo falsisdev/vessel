@@ -7,6 +7,7 @@ export function defaultUiPreferences(): UiPreferences {
   return {
     shell: {
       layout: 'expanded_sidebar',
+      navPosition: 'left',
       mobileNavLayout: 'standard',
       tvNavLayout: 'collapsed_rail',
       startTab: 'home',
@@ -97,6 +98,7 @@ export function defaultUiPreferences(): UiPreferences {
 
 const uiPreferences = ref<UiPreferences>(defaultUiPreferences())
 const preferencesLoaded = shallowRef(false)
+const navCustomizeMode = shallowRef(false)
 let preferencesPromise: Promise<void> | null = null
 let watcherBound = false
 
@@ -193,6 +195,7 @@ export function useUiPreferences() {
   return {
     uiPreferences,
     preferencesLoaded,
+    navCustomizeMode,
     loadPreferences,
     savePreferences,
     resetAllPreferences,

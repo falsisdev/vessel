@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
+  ChevronDown,
+  ChevronRight,
   Cloud,
   ExternalLink,
   KeyRound,
@@ -23,6 +25,8 @@ import type {
 
 const { t } = useI18n()
 
+const driveExpanded = shallowRef(false)
+const trackersExpanded = shallowRef(false)
 const loading = shallowRef(false)
 const syncingDrive = shallowRef(false)
 const flushingQueue = shallowRef(false)
@@ -253,10 +257,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="v-card section-card sync-section">
-    <div class="section-title-row">
-      <Cloud :size="18" class="section-icon" aria-hidden="true" />
-      <h3>{{ t('sync.drive_title') }}</h3>
-    </div>
+    <button
+      type="button"
+      class="section-accordion-head"
+      :aria-expanded="driveExpanded"
+      @click="driveExpanded = !driveExpanded"
+    >
+      <div class="section-title-row" style="margin-bottom: 0">
+        <Cloud :size="18" class="section-icon" aria-hidden="true" />
+        <h3>{{ t('sync.drive_title') }}</h3>
+      </div>
+      <span class="accordion-meta">
+        <span class="v-badge" :class="cloudStatus?.connected ? 'v-badge-success' : ''">
+          {{ cloudStatus?.connected ? (cloudStatus.accountEmail || t('debrid.connected')) : t('debrid.not_configured') }}
+        </span>
+        <ChevronDown v-if="driveExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+        <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+      </span>
+    </button>
+
+    <div v-show="driveExpanded" class="section-accordion-body">
     <p class="v-muted sync-sub">{{ t('sync.drive_subtitle') }}</p>
 
     <div v-if="loading && !cloudStatus" class="v-muted inline-row">
@@ -368,16 +388,33 @@ onBeforeUnmount(() => {
         </label>
       </div>
     </template>
+    </div>
   </div>
 
   <div class="v-card section-card sync-section">
-    <div class="section-title-row">
-      <Sparkles :size="18" class="section-icon" aria-hidden="true" />
-      <h3>{{ t('sync.trackers_title') }}</h3>
+    <button
+      type="button"
+      class="section-accordion-head"
+      :aria-expanded="trackersExpanded"
+      @click="trackersExpanded = !trackersExpanded"
+    >
+      <div class="section-title-row" style="margin-bottom: 0">
+        <Sparkles :size="18" class="section-icon" aria-hidden="true" />
+        <h3>{{ t('sync.trackers_title') }}</h3>
+      </div>
+      <span class="accordion-meta">
+        <span class="v-muted accordion-summary">{{ trackers.filter((a) => a.connected).length }}/{{ trackers.length }}</span>
+        <ChevronDown v-if="trackersExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+        <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+      </span>
+    </button>
+
+    <div v-show="trackersExpanded" class="section-accordion-body">
+    <div class="inline-row" style="justify-content: space-between; margin-top: 0">
+      <p class="v-muted sync-sub" style="margin: 0; flex: 1">{{ t('sync.trackers_subtitle') }}</p>
       <button
         type="button"
         class="v-btn v-btn-sm"
-        style="margin-left: auto"
         :disabled="flushingQueue"
         @click="handleFlushQueue"
       >
@@ -386,7 +423,6 @@ onBeforeUnmount(() => {
         <span v-if="totalPendingQueue > 0" class="v-badge v-badge-accent">{{ totalPendingQueue }}</span>
       </button>
     </div>
-    <p class="v-muted sync-sub">{{ t('sync.trackers_subtitle') }}</p>
 
     <div v-if="devicePrompt" class="oauth-device-box">
       <span>{{ t('debrid.device_auth_prompt', { url: devicePrompt.verificationUri }) }}</span>
@@ -518,6 +554,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
       </div>
+    </div>
     </div>
   </div>
 </template>

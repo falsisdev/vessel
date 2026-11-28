@@ -385,7 +385,19 @@
     "tv_layout_collapsed": "Kompakt İkon Rayı",
     "tv_layout_pinned": "Sabit Geniş Kenar Çubuğu",
     "tv_layout_top": "Üst Menü Çubuğu",
-    "ui_scale": "Arayüz ve Metin Ölçeği"
+    "ui_scale": "Arayüz ve Metin Ölçeği",
+    "nav_position": "Menü Çubuğu Konumu",
+    "nav_position_desc": "Menü çubuğunu Sol, Sağ, Üst veya Alt kenara yerleştirin",
+    "pos_left": "Sol",
+    "pos_right": "Sağ",
+    "pos_top": "Üst",
+    "pos_bottom": "Alt",
+    "customize_navbar": "Menü Çubuğunu Özelleştir",
+    "customize_navbar_desc": "Simgeleri sürükleyip sıralayın, gizleyin/gösterin veya çubuk konumunu seçin (Firefox tarzı)",
+    "customize_navbar_done": "Özelleştirmeyi Bitir",
+    "customize_navbar_hidden": "Gizli / Eklenebilir Modüller",
+    "customize_navbar_hint": "Öğeleri çubuk üzerinde sürükleyip bırakın veya + / − ile ekleyin/gizleyin. İstediğiniz zaman çubuğa sağ tıklayarak açabilirsiniz.",
+    "customize_navbar_reset": "Varsayılana Sıfırla"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, LayoutPanelLeft, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
@@ -9,11 +9,53 @@ import { useI18n } from '@/composables/useI18n'
 import { useTheme } from '@/composables/useTheme'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
-import type { EngineInfo } from '@/types/vessel'
+import type { EngineInfo, NavPosition } from '@/types/vessel'
 
 const { t, currentLang, availableLocales, getLocaleLabel, setLocale } = useI18n()
 const { themes, activeThemeId, selectTheme, importTheme } = useTheme()
-const { uiPreferences, savePreferences, resetAllPreferences } = useUiPreferences()
+const { uiPreferences, navCustomizeMode, savePreferences, resetAllPreferences } = useUiPreferences()
+
+const uiSectionExpanded = shallowRef(false)
+const privacySectionExpanded = shallowRef(false)
+
+const effectiveNavPosition = computed<NavPosition>({
+  get() {
+    if (uiPreferences.value.shell.navPosition) return uiPreferences.value.shell.navPosition
+    if (uiPreferences.value.shell.layout === 'top_navbar') return 'top'
+    if (uiPreferences.value.shell.layout === 'floating_bottom') return 'bottom'
+    return 'left'
+  },
+  set(pos: NavPosition) {
+    uiPreferences.value.shell.navPosition = pos
+    const curLayout = uiPreferences.value.shell.layout
+    if ((pos === 'left' || pos === 'right') && (curLayout === 'top_navbar' || curLayout === 'floating_bottom')) {
+      uiPreferences.value.shell.layout = 'expanded_sidebar'
+    } else if (pos === 'top' && curLayout !== 'floating_bottom' && curLayout !== 'hidden') {
+      uiPreferences.value.shell.layout = 'top_navbar'
+    } else if (pos === 'bottom' && curLayout !== 'floating_bottom' && curLayout !== 'hidden') {
+      uiPreferences.value.shell.layout = 'top_navbar'
+    }
+    void persistUi()
+  },
+})
+
+function onNavLayoutChange(): void {
+  const lay = uiPreferences.value.shell.layout
+  if (lay === 'top_navbar') {
+    if (effectiveNavPosition.value !== 'bottom') {
+      uiPreferences.value.shell.navPosition = 'top'
+    }
+  } else if (lay === 'floating_bottom') {
+    if (effectiveNavPosition.value !== 'top') {
+      uiPreferences.value.shell.navPosition = 'bottom'
+    }
+  } else if (lay === 'expanded_sidebar' || lay === 'pinned_sidebar' || lay === 'collapsed_rail') {
+    if (effectiveNavPosition.value !== 'right') {
+      uiPreferences.value.shell.navPosition = 'left'
+    }
+  }
+  void persistUi()
+}
 const {
   updateInfo,
   parsedNotes,
@@ -255,10 +297,23 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
     </div>
 
     <div class="v-card section-card">
-      <div class="section-title-row">
-        <Sliders :size="18" class="section-icon" aria-hidden="true" />
-        <h3>{{ t('settings.ui_customization') }}</h3>
-      </div>
+      <button
+        type="button"
+        class="section-accordion-head"
+        :aria-expanded="uiSectionExpanded"
+        @click="uiSectionExpanded = !uiSectionExpanded"
+      >
+        <div class="section-title-row" style="margin-bottom: 0">
+          <Sliders :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.ui_customization') }}</h3>
+        </div>
+        <span class="accordion-meta">
+          <ChevronDown v-if="uiSectionExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+          <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div v-show="uiSectionExpanded" class="section-accordion-body">
 
       <div class="v-setting-row">
         <div class="setting-copy">
@@ -339,6 +394,23 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
 
       <div class="v-setting-row">
         <div class="setting-copy">
+          <strong>{{ t('settings.nav_position') }}</strong>
+          <span class="v-muted">{{ t('settings.nav_position_desc') }}</span>
+        </div>
+        <select
+          v-model="effectiveNavPosition"
+          :aria-label="t('settings.nav_position')"
+          class="v-select v-setting-control"
+        >
+          <option value="left">{{ t('settings.pos_left') }}</option>
+          <option value="right">{{ t('settings.pos_right') }}</option>
+          <option value="top">{{ t('settings.pos_top') }}</option>
+          <option value="bottom">{{ t('settings.pos_bottom') }}</option>
+        </select>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
           <strong>{{ t('settings.nav_layout') }}</strong>
           <span class="v-muted">{{ t('settings.nav_layout_desc') }}</span>
         </div>
@@ -346,6 +418,7 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           v-model="uiPreferences.shell.layout"
           :aria-label="t('settings.nav_layout')"
           class="v-select v-setting-control"
+          @change="onNavLayoutChange"
         >
           <option value="expanded_sidebar">{{ t('settings.layout_floating') }}</option>
           <option value="pinned_sidebar">{{ t('settings.layout_pinned') }}</option>
@@ -354,6 +427,22 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           <option value="top_navbar">{{ t('settings.layout_top') }}</option>
           <option value="hidden">{{ t('settings.layout_hidden') }}</option>
         </select>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.customize_navbar') }}</strong>
+          <span class="v-muted">{{ t('settings.customize_navbar_desc') }}</span>
+        </div>
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="navCustomizeMode ? 'v-btn-primary' : ''"
+          @click="navCustomizeMode = !navCustomizeMode"
+        >
+          <LayoutPanelLeft :size="14" aria-hidden="true" />
+          {{ navCustomizeMode ? t('settings.customize_navbar_done') : t('settings.customize_navbar') }}
+        </button>
       </div>
 
       <div class="v-setting-row">
@@ -616,13 +705,27 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
       <button type="button" class="v-btn v-btn-primary" @click="persistUi">
         {{ t('common.save') }}
       </button>
+      </div>
     </div>
 
     <div class="v-card section-card">
-      <div class="section-title-row">
-        <Shield :size="18" class="section-icon" aria-hidden="true" />
-        <h3>{{ t('settings.playback_privacy') }}</h3>
-      </div>
+      <button
+        type="button"
+        class="section-accordion-head"
+        :aria-expanded="privacySectionExpanded"
+        @click="privacySectionExpanded = !privacySectionExpanded"
+      >
+        <div class="section-title-row" style="margin-bottom: 0">
+          <Shield :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.playback_privacy') }}</h3>
+        </div>
+        <span class="accordion-meta">
+          <ChevronDown v-if="privacySectionExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+          <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div v-show="privacySectionExpanded" class="section-accordion-body">
 
       <div class="v-setting-row">
         <div class="setting-copy">
@@ -711,6 +814,7 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
       <div v-if="engineInfo" class="v-muted paths-info">
         <span>Root: <code>{{ engineInfo.rootDir }}</code></span> ·
         <span>Proxy: <code>{{ engineInfo.proxyBaseUrl }}</code></span>
+      </div>
       </div>
     </div>
 

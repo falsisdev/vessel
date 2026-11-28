@@ -20,6 +20,7 @@ export type NavLayout =
   | 'collapsed_rail'
   | 'top_navbar'
   | 'hidden'
+export type NavPosition = 'left' | 'right' | 'top' | 'bottom'
 export type SubtitleOutlineStyle = 'outline' | 'shadow' | 'box' | 'none'
 export type NavModule = 'home' | 'search' | 'library' | 'live_tv' | 'downloads' | 'extensions'
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
@@ -627,6 +628,7 @@ export interface ThemeSpec {
 export interface UiPreferences {
   shell: {
     layout: NavLayout
+    navPosition?: NavPosition
     mobileNavLayout?: 'standard' | 'floating_bottom'
     tvNavLayout?: 'expanded_sidebar' | 'collapsed_rail' | 'pinned_sidebar' | 'top_navbar'
     startTab?: StartupTab
