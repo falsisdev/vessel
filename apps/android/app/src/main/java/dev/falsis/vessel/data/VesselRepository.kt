@@ -79,6 +79,12 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _locale = MutableStateFlow("en")
     val locale: StateFlow<String> = _locale.asStateFlow()
 
+    private val _studioState = MutableStateFlow(StudioState())
+    val studioState: StateFlow<StudioState> = _studioState.asStateFlow()
+
+    private val _widgetCatalog = MutableStateFlow<List<WidgetCatalogEntry>>(emptyList())
+    val widgetCatalog: StateFlow<List<WidgetCatalogEntry>> = _widgetCatalog.asStateFlow()
+
     private val _plugins = MutableStateFlow<List<PluginListEntry>>(emptyList())
     val plugins: StateFlow<List<PluginListEntry>> = _plugins.asStateFlow()
 
@@ -352,6 +358,12 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
         runCatching {
             _plugins.value = json.decodeFromString<List<PluginListEntry>>(c.listPluginsJson())
+        }
+        runCatching {
+            _studioState.value = json.decodeFromString<StudioState>(c.getStudioStateJson())
+        }
+        runCatching {
+            _widgetCatalog.value = json.decodeFromString<List<WidgetCatalogEntry>>(c.listWidgetCatalogJson())
         }
     }
 
@@ -1232,6 +1244,128 @@ class VesselRepository private constructor(private val appContext: Context) {
     suspend fun disconnectGoogleDrive() = withContext(Dispatchers.IO) {
         requireCore().disconnectGoogleDrive()
     }
+
+    suspend fun saveStudioState(next: StudioState): StudioState = withContext(Dispatchers.IO) {
+        val saved = json.decodeFromString<StudioState>(
+            requireCore().saveStudioStateJson(json.encodeToString(next)),
+        )
+        _studioState.value = saved
+        saved
+    }
+
+    suspend fun activateWorkspaceProfile(profileId: String): StudioState = withContext(Dispatchers.IO) {
+        val saved = json.decodeFromString<StudioState>(
+            requireCore().activateWorkspaceProfileJson(profileId),
+        )
+        _studioState.value = saved
+        val prof = saved.profiles.firstOrNull { it.id == saved.activeProfileId }
+        if (prof != null && prof.themeId.isNotBlank()) {
+            withContext(Dispatchers.Main) {
+                selectTheme(prof.themeId)
+            }
+        }
+        saved
+    }
+
+    suspend fun moveStudioWidget(isTv: Boolean, fromIdx: Int, toIdx: Int) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val list = bp.widgets.toMutableList()
+                if (fromIdx in list.indices && toIdx in list.indices) {
+                    val moved = list.removeAt(fromIdx)
+                    list.add(toIdx, moved)
+                    val reindexed = list.mapIndexed { i, w -> w.copy(order = i) }
+                    val nextBp = bp.copy(widgets = reindexed)
+                    if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+                } else prof
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun toggleStudioWidgetVisibility(isTv: Boolean, instanceId: String) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val nextWidgets = bp.widgets.map { w ->
+                    if (w.instanceId == instanceId) w.copy(visible = !w.visible) else w
+                }
+                val nextBp = bp.copy(widgets = nextWidgets)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun addStudioWidget(isTv: Boolean, entry: WidgetCatalogEntry) {
+        val cur = _studioState.value
+        val placement = ScreenWidgetPlacement(
+            instanceId = "w-${System.currentTimeMillis()}",
+            widgetId = entry.widgetId,
+            screen = entry.supportedScreens.firstOrNull() ?: "home",
+            slot = "main",
+            visible = true,
+            colSpan = entry.defaultCols,
+            heightMode = entry.defaultHeight,
+            order = 999,
+        )
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val nextBp = bp.copy(widgets = bp.widgets + placement)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun renderPluginUiModule(
+        pluginId: String,
+        moduleId: String,
+        contextJson: String = "{}",
+    ): UiDslDocument = withContext(Dispatchers.IO) {
+        json.decodeFromString(requireCore().renderPluginUiModuleJson(pluginId, moduleId, contextJson))
+    }
+
+    suspend fun dispatchPluginUiAction(
+        pluginId: String,
+        moduleId: String,
+        actionId: String,
+        payloadJson: String = "{}",
+    ): UiDslDocument? = withContext(Dispatchers.IO) {
+        val raw = requireCore().dispatchPluginUiActionJson(pluginId, moduleId, actionId, payloadJson)
+        runCatching { json.decodeFromString<UiDslDocument>(raw) }.getOrNull()
+    }
+
+    suspend fun saveUserTheme(spec: ThemeSpec): ThemeSpec = withContext(Dispatchers.IO) {
+        val saved = json.decodeFromString<ThemeSpec>(
+            requireCore().saveUserThemeJson(json.encodeToString(spec)),
+        )
+        refreshCoreState()
+        withContext(Dispatchers.Main) {
+            selectTheme(saved.id)
+        }
+        saved
+    }
+
+    suspend fun fetchCompanionTvBlueprint(hostOrUrl: String, pin: String): WorkspaceProfile =
+        withContext(Dispatchers.IO) {
+            val base = hostOrUrl.trim().trimEnd('/')
+            val url = if (base.contains("pin=")) base else "$base?pin=${pin.trim()}"
+            val imported = json.decodeFromString<WorkspaceProfile>(
+                requireCore().fetchCompanionTvBlueprintJson(url),
+            )
+            val cur = _studioState.value
+            val filtered = cur.profiles.filterNot { it.id == imported.id }
+            saveStudioState(cur.copy(activeProfileId = imported.id, profiles = filtered + imported))
+            imported
+        }
 
     companion object {
         @Volatile

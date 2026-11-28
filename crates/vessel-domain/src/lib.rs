@@ -13,7 +13,9 @@ pub mod paths;
 pub mod plugin;
 pub mod ports;
 pub mod stream;
+pub mod studio;
 pub mod ui;
+pub mod ui_dsl;
 
 pub use auth::{
     CloudSyncStatus, OAuthClientConfig, OAuthDevicePrompt, OAuthFlowKind, OAuthProviderKind,
@@ -40,9 +42,9 @@ pub use media::{
 pub use net::http_client_builder;
 pub use paths::VesselPaths;
 pub use plugin::{
-    ContentCategory, PluginCapability, PluginManifest, PluginSettingField, RegistryIndex,
-    RepoIndex, RepoPluginEntry, SettingDefault, SettingFieldType, SettingSelectOption,
-    SharedExtractorsRef,
+    ContentCategory, PluginCapability, PluginManifest, PluginSettingField, PluginUiModuleDecl,
+    PluginUiModuleSurface, PluginWidgetPermissions, RegistryIndex, RepoIndex, RepoPluginEntry,
+    SettingDefault, SettingFieldType, SettingSelectOption, SharedExtractorsRef,
 };
 pub use ports::{
     ContentProvider, DomainGrantSource, EventSink, HomeFeed, HomeSection, HomeSectionLayout,
@@ -58,9 +60,21 @@ pub use ui::{
     AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,
     CardPreferences, CornerStyle, DetailsPreferences, EpisodeListLayout, FavoriteLiveChannel,
     HeroBannerMode, HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle,
-    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, PlayClickBehavior,
-    PlaybackPreferences, ShellPreferences, ThemeColors, ThemeSpec, TvNavLayout, UiDensity,
-    UiPreferences,
+    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition,
+    NavSystemModule, NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences,
+    ThemeColors, ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
+};
+pub use studio::{
+    AppearanceTokens, AutomationRule, BackgroundMediaMode, ConditionLogic, DesktopTabSession,
+    NavItemEntry, NavItemKind, NavItemSection, PlatformBlueprint, RuleAction, RuleCondition,
+    RuleTrigger, ScreenWidgetPlacement, SplitLayoutMode, StudioPlatformKind, StudioPresetBundle,
+    StudioScreenKind, StudioState, TabBarPosition, TabEntry, TabGroup, ToolbarAppearanceConfig,
+    WidgetCatalogEntry, WidgetSizePreset, WorkspaceProfile, builtin_core_widget_catalog,
+    builtin_studio_profiles, evaluate_rule_conditions,
+};
+pub use ui_dsl::{
+    UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,
+    UiDslTab, UiDslTimelineEntry,
 };
 
 /// Returns the crate version embedded at compile time from `Cargo.toml`.

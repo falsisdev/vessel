@@ -1,0 +1,715 @@
+import { computed, ref, shallowRef, watch } from 'vue'
+import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { useTheme } from '@/composables/useTheme'
+import { useUiPreferences } from '@/composables/useUiPreferences'
+import { pushToast } from '@/composables/useVesselEvents'
+import type {
+  AppearanceTokens,
+  AutomationRule,
+  BackgroundMediaMode,
+  RuleCondition,
+  ScreenWidgetPlacement,
+  SplitLayoutMode,
+  StudioScreenKind,
+  StudioState,
+  TabBarPosition,
+  TabEntry,
+  TabGroup,
+  WidgetCatalogEntry,
+  WorkspaceProfile,
+} from '@/types/vessel'
+
+const LOCAL_STUDIO_KEY = 'vessel_studio_state_v1'
+const LOCAL_RULES_KEY = 'vessel_automation_rules_v1'
+
+export function defaultAppearanceTokens(): AppearanceTokens {
+  return {
+    borderRadiusPx: 12,
+    surfaceOpacityPct: 100,
+    glassBlurEnabled: false,
+    glassBlurPx: 12,
+    adaptiveAccentEnabled: false,
+    fontFamily: 'system',
+    uiScalePct: 100,
+  }
+}
+
+export function fallbackStudioState(): StudioState {
+  return {
+    activeProfileId: 'standard',
+    profiles: [
+      {
+        id: 'standard',
+        name: 'Standart',
+        icon: 'layout',
+        accentColor: '#cba6f7',
+        isBuiltin: true,
+        desktopBlueprint: {
+          toolbar: {
+            layout: 'expanded_sidebar',
+            position: 'left',
+            iconSizePx: 19,
+            barThicknessPx: 72,
+            labelMode: 'auto',
+            activeStyle: 'pill',
+            systemSectionPlacement: 'end',
+          },
+          navItems: [],
+          widgets: [
+            {
+              instanceId: 'home-hero',
+              widgetId: 'core.home.hero',
+              screen: 'home',
+              slot: 'main',
+              visible: true,
+              colSpan: 12,
+              heightMode: 'standard',
+              order: 0,
+              config: { showWatch: true, showDetails: true, showTrailer: true, showAddList: true },
+            },
+            {
+              instanceId: 'home-cw',
+              widgetId: 'core.home.continue_watching',
+              screen: 'home',
+              slot: 'main',
+              visible: true,
+              colSpan: 12,
+              heightMode: 'standard',
+              order: 1,
+              config: {},
+            },
+            {
+              instanceId: 'home-recent-iptv',
+              widgetId: 'core.home.recent_iptv',
+              screen: 'home',
+              slot: 'main',
+              visible: true,
+              colSpan: 12,
+              heightMode: 'compact',
+              order: 2,
+              config: {},
+            },
+            {
+              instanceId: 'home-catalogs',
+              widgetId: 'core.home.plugin_catalogs',
+              screen: 'home',
+              slot: 'main',
+              visible: true,
+              colSpan: 12,
+              heightMode: 'standard',
+              order: 3,
+              config: {},
+            },
+          ],
+          hiddenWidgetIds: [],
+        },
+        mobileBlueprint: {
+          toolbar: {
+            layout: 'expanded_sidebar',
+            position: 'bottom',
+            iconSizePx: 19,
+            barThicknessPx: 64,
+            labelMode: 'auto',
+            activeStyle: 'pill',
+            systemSectionPlacement: 'end',
+          },
+          navItems: [],
+          widgets: [],
+          hiddenWidgetIds: [],
+        },
+        tvBlueprint: {
+          toolbar: {
+            layout: 'collapsed_rail',
+            position: 'left',
+            iconSizePx: 21,
+            barThicknessPx: 72,
+            labelMode: 'auto',
+            activeStyle: 'pill',
+            systemSectionPlacement: 'end',
+          },
+          navItems: [],
+          widgets: [],
+          hiddenWidgetIds: [],
+        },
+        themeId: 'catppuccin-mocha',
+        appearance: defaultAppearanceTokens(),
+        tabSession: {
+          tabsEnabled: false,
+          tabBarPosition: 'top',
+          splitLayout: 'single',
+          backgroundMediaMode: 'mini_preview',
+          restoreSession: true,
+          activeTabId: 'tab-home',
+          activePaneIndex: 0,
+          tabs: [
+            {
+              id: 'tab-home',
+              title: 'Ana Sayfa',
+              route: '/',
+              iconName: 'home',
+              pinned: false,
+              paneIndex: 0,
+              isPlayingMedia: false,
+              muted: false,
+            },
+          ],
+          groups: [],
+        },
+      },
+    ],
+  }
+}
+
+const studioState = ref<StudioState>(fallbackStudioState())
+const widgetCatalog = shallowRef<WidgetCatalogEntry[]>([])
+const automationRules = ref<AutomationRule[]>([])
+const studioLoaded = shallowRef(false)
+const studioEditMode = shallowRef(false)
+const widgetStoreOpen = shallowRef(false)
+const themeStudioOpen = shallowRef(false)
+const automationModalOpen = shallowRef(false)
+const adaptiveAccentOverride = shallowRef<string | null>(null)
+const splitPaneRoutes = ref<Record<number, string>>({
+  0: '/',
+  1: '/search',
+  2: '/library',
+  3: '/iptv',
+})
+const backgroundPlaybackTab = ref<{
+  tabId: string
+  title: string
+  route: string
+  poster?: string
+  muted: boolean
+} | null>(null)
+
+let saveTimer: number | null = null
+let ruleClockTimer: number | null = null
+let watcherInitialized = false
+
+export function applyAppearanceTokens(tokens: AppearanceTokens, customAccent?: string | null): void {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  root.style.setProperty('--vessel-radius', `${Math.min(24, Math.max(0, tokens.borderRadiusPx || 12))}px`)
+  root.style.setProperty('--vessel-ui-scale', String((Math.min(130, Math.max(85, tokens.uiScalePct || 100))) / 100))
+  root.style.setProperty('--vessel-surface-alpha', String((Math.min(100, Math.max(60, tokens.surfaceOpacityPct || 100))) / 100))
+  const fontVal =
+    tokens.fontFamily === 'inter'
+      ? "'Inter', system-ui, -apple-system, sans-serif"
+      : tokens.fontFamily === 'jetbrains_mono'
+        ? "'JetBrains Mono', ui-monospace, monospace"
+        : tokens.fontFamily && tokens.fontFamily !== 'system'
+          ? tokens.fontFamily
+          : "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+  root.style.setProperty('--vessel-font-family', fontVal)
+
+  if (tokens.glassBlurEnabled) {
+    root.dataset.glassBlur = '1'
+    root.style.setProperty('--vessel-glass-blur', `${Math.min(24, Math.max(0, tokens.glassBlurPx || 12))}px`)
+  } else {
+    delete root.dataset.glassBlur
+    root.style.setProperty('--vessel-glass-blur', '0px')
+  }
+
+  if (tokens.adaptiveAccentEnabled && customAccent) {
+    root.style.setProperty('--vessel-accent-dynamic', customAccent)
+  } else {
+    root.style.removeProperty('--vessel-accent-dynamic')
+  }
+}
+
+export function extractAdaptiveAccentFromUrl(imageUrl?: string | null): void {
+  const active = studioState.value.profiles.find((p) => p.id === studioState.value.activeProfileId)
+  if (!active?.appearance.adaptiveAccentEnabled || !imageUrl) {
+    adaptiveAccentOverride.value = null
+    return
+  }
+  const run = () => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = 16
+        canvas.height = 16
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(img, 0, 0, 16, 16)
+        const data = ctx.getImageData(0, 0, 16, 16).data
+        let r = 0
+        let g = 0
+        let b = 0
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+          const pr = data[i] ?? 0
+          const pg = data[i + 1] ?? 0
+          const pb = data[i + 2] ?? 0
+          const lum = pr * 0.299 + pg * 0.587 + pb * 0.114
+          if (lum > 35 && lum < 225) {
+            r += pr
+            g += pg
+            b += pb
+            count++
+          }
+        }
+        if (count > 0) {
+          const hex = `#${[r, g, b]
+            .map((v) => Math.round(v / count).toString(16).padStart(2, '0'))
+            .join('')}`
+          adaptiveAccentOverride.value = hex
+        }
+      } catch {
+        // Non-fatal CORS/image errors
+      }
+    }
+    img.src = imageUrl
+  }
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(run, { timeout: 400 })
+  } else {
+    globalThis.setTimeout(run, 16)
+  }
+}
+
+export function useStudio() {
+  const { selectTheme } = useTheme()
+  const { uiPreferences, savePreferences } = useUiPreferences()
+
+  const activeProfile = computed<WorkspaceProfile>(
+    () =>
+      studioState.value.profiles.find((p) => p.id === studioState.value.activeProfileId) ??
+      studioState.value.profiles[0] ??
+      fallbackStudioState().profiles[0]!,
+  )
+
+  const tabSession = computed(() => activeProfile.value.tabSession)
+  const tabsEnabled = computed(() => Boolean(tabSession.value?.tabsEnabled))
+
+  if (!watcherInitialized) {
+    watcherInitialized = true
+    watch(
+      () => [activeProfile.value.appearance, adaptiveAccentOverride.value] as const,
+      ([app, dyn]) => {
+        applyAppearanceTokens(app, dyn)
+      },
+      { deep: true, immediate: true },
+    )
+  }
+
+  function schedulePersistStudio(): void {
+    try {
+      localStorage.setItem(LOCAL_STUDIO_KEY, JSON.stringify(studioState.value))
+    } catch {
+      // Ignore quota errors
+    }
+    if (!isTauriRuntime()) return
+    if (saveTimer !== null) window.clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => {
+      void vesselApi.saveStudioState(studioState.value).catch(() => {})
+    }, 220)
+  }
+
+  async function loadStudio(): Promise<void> {
+    if (isTauriRuntime()) {
+      try {
+        const [st, catalog, rules] = await Promise.all([
+          vesselApi.getStudioState(),
+          vesselApi.listWidgetCatalog(),
+          vesselApi.listAutomationRules(),
+        ])
+        studioState.value = st
+        widgetCatalog.value = catalog
+        automationRules.value = rules
+      } catch {
+        // fallback below
+      }
+    } else {
+      try {
+        const raw = localStorage.getItem(LOCAL_STUDIO_KEY)
+        if (raw) studioState.value = JSON.parse(raw) as StudioState
+        const rawRules = localStorage.getItem(LOCAL_RULES_KEY)
+        if (rawRules) automationRules.value = JSON.parse(rawRules) as AutomationRule[]
+      } catch {
+        // Ignore parse issues
+      }
+    }
+    studioLoaded.value = true
+    applyAppearanceTokens(activeProfile.value.appearance, adaptiveAccentOverride.value)
+    ensureRuleClock()
+  }
+
+  async function refreshWidgetCatalog(): Promise<void> {
+    if (!isTauriRuntime()) return
+    try {
+      widgetCatalog.value = await vesselApi.listWidgetCatalog()
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function activateProfile(profileId: string): Promise<void> {
+    const target = studioState.value.profiles.find((p) => p.id === profileId)
+    if (!target) return
+    studioState.value = { ...studioState.value, activeProfileId: profileId }
+    if (target.themeId) {
+      selectTheme(target.themeId)
+    }
+    const tb = target.desktopBlueprint.toolbar
+    await savePreferences({
+      ...uiPreferences.value,
+      shell: {
+        ...uiPreferences.value.shell,
+        layout: tb.layout,
+        navPosition: tb.position,
+        systemSectionPlacement: (tb.systemSectionPlacement as 'start' | 'end') || 'end',
+      },
+      advanced: {
+        ...uiPreferences.value.advanced,
+        customCssEnabled: Boolean(target.customCss && target.customCss.trim().length > 0),
+        customCss: target.customCss ?? uiPreferences.value.advanced.customCss,
+      },
+    })
+    if (isTauriRuntime()) {
+      try {
+        studioState.value = await vesselApi.activateWorkspaceProfile(profileId)
+      } catch {
+        schedulePersistStudio()
+      }
+    } else {
+      schedulePersistStudio()
+    }
+  }
+
+  function mutateActiveProfile(mutator: (p: WorkspaceProfile) => WorkspaceProfile): void {
+    const idx = studioState.value.profiles.findIndex((p) => p.id === activeProfile.value.id)
+    if (idx < 0) return
+    const nextProfiles = [...studioState.value.profiles]
+    nextProfiles[idx] = mutator(nextProfiles[idx]!)
+    studioState.value = { ...studioState.value, profiles: nextProfiles }
+    schedulePersistStudio()
+  }
+
+  function getScreenWidgets(screen: StudioScreenKind): ScreenWidgetPlacement[] {
+    return [...activeProfile.value.desktopBlueprint.widgets]
+      .filter((w) => w.screen === screen)
+      .sort((a, b) => a.order - b.order)
+  }
+
+  function setScreenWidgets(screen: StudioScreenKind, nextList: ScreenWidgetPlacement[]): void {
+    mutateActiveProfile((p) => {
+      const others = p.desktopBlueprint.widgets.filter((w) => w.screen !== screen)
+      const normalized = nextList.map((w, idx) => ({ ...w, order: idx }))
+      return {
+        ...p,
+        desktopBlueprint: {
+          ...p.desktopBlueprint,
+          widgets: [...others, ...normalized],
+        },
+      }
+    })
+  }
+
+  function addWidgetToScreen(entry: WidgetCatalogEntry, screen: StudioScreenKind): void {
+    const existing = getScreenWidgets(screen)
+    const next: ScreenWidgetPlacement = {
+      instanceId: `${entry.widgetId}-${Date.now()}`,
+      widgetId: entry.widgetId,
+      screen,
+      slot: 'main',
+      visible: true,
+      colSpan: entry.defaultCols,
+      heightMode: entry.defaultHeight,
+      order: existing.length,
+      config: {},
+    }
+    setScreenWidgets(screen, [...existing, next])
+  }
+
+  function setTabsEnabled(enabled: boolean): void {
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: { ...p.tabSession, tabsEnabled: enabled },
+    }))
+  }
+
+  function setTabBarPosition(pos: TabBarPosition): void {
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: { ...p.tabSession, tabBarPosition: pos },
+    }))
+  }
+
+  function setSplitLayout(mode: SplitLayoutMode): void {
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: { ...p.tabSession, splitLayout: mode },
+    }))
+  }
+
+  function setBackgroundMediaMode(mode: BackgroundMediaMode): void {
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: { ...p.tabSession, backgroundMediaMode: mode },
+    }))
+  }
+
+  function openInNewTab(routePath: string, title: string, iconName?: string, activate = true): TabEntry {
+    const tab: TabEntry = {
+      id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      route: routePath,
+      iconName,
+      pinned: false,
+      paneIndex: activeProfile.value.tabSession.activePaneIndex || 0,
+      isPlayingMedia: routePath.startsWith('/watch/'),
+      muted: false,
+    }
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        tabsEnabled: true,
+        activeTabId: activate ? tab.id : p.tabSession.activeTabId,
+        tabs: [...p.tabSession.tabs, tab],
+      },
+    }))
+    if (activate) {
+      splitPaneRoutes.value = {
+        ...splitPaneRoutes.value,
+        [tab.paneIndex]: routePath,
+      }
+    }
+    return tab
+  }
+
+  function closeTab(tabId: string): void {
+    const curTabs = activeProfile.value.tabSession.tabs
+    const target = curTabs.find((t) => t.id === tabId)
+    if (!target || target.pinned) return
+    const nextTabs = curTabs.filter((t) => t.id !== tabId)
+    const fallbackTabs = nextTabs.length > 0 ? nextTabs : fallbackStudioState().profiles[0]!.tabSession.tabs
+    const nextActive =
+      activeProfile.value.tabSession.activeTabId === tabId
+        ? fallbackTabs[fallbackTabs.length - 1]?.id
+        : activeProfile.value.tabSession.activeTabId
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        activeTabId: nextActive,
+        tabs: fallbackTabs,
+      },
+    }))
+  }
+
+  function togglePinTab(tabId: string): void {
+    mutateActiveProfile((p) => {
+      const updated = p.tabSession.tabs.map((t) =>
+        t.id === tabId ? { ...t, pinned: !t.pinned } : t,
+      )
+      updated.sort((a, b) => Number(b.pinned) - Number(a.pinned))
+      return { ...p, tabSession: { ...p.tabSession, tabs: updated } }
+    })
+  }
+
+  function createTabGroup(title: string, color: string, initialTabId?: string): TabGroup {
+    const grp: TabGroup = {
+      id: `grp-${Date.now()}`,
+      title,
+      color,
+      collapsed: false,
+    }
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        groups: [...p.tabSession.groups, grp],
+        tabs: initialTabId
+          ? p.tabSession.tabs.map((t) => (t.id === initialTabId ? { ...t, groupId: grp.id } : t))
+          : p.tabSession.tabs,
+      },
+    }))
+    return grp
+  }
+
+  function toggleGroupCollapsed(groupId: string): void {
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        groups: p.tabSession.groups.map((g) =>
+          g.id === groupId ? { ...g, collapsed: !g.collapsed } : g,
+        ),
+      },
+    }))
+  }
+
+  function updateCurrentTabRoute(routePath: string, title?: string): void {
+    const activeId = activeProfile.value.tabSession.activeTabId
+    if (!activeId) return
+    const prev = activeProfile.value.tabSession.tabs.find((t) => t.id === activeId)
+    if (prev && prev.route.startsWith('/watch/') && !routePath.startsWith('/watch/')) {
+      if (activeProfile.value.tabSession.backgroundMediaMode !== 'pause') {
+        backgroundPlaybackTab.value = {
+          tabId: prev.id,
+          title: prev.title,
+          route: prev.route,
+          muted: prev.muted,
+        }
+      }
+    } else if (routePath.startsWith('/watch/')) {
+      backgroundPlaybackTab.value = null
+    }
+    mutateActiveProfile((p) => ({
+      ...p,
+      tabSession: {
+        ...p.tabSession,
+        tabs: p.tabSession.tabs.map((t) =>
+          t.id === activeId
+            ? {
+                ...t,
+                route: routePath,
+                title: title ?? t.title,
+                isPlayingMedia: routePath.startsWith('/watch/'),
+              }
+            : t,
+        ),
+      },
+    }))
+  }
+
+  async function saveRules(rules: AutomationRule[]): Promise<void> {
+    automationRules.value = rules
+    try {
+      localStorage.setItem(LOCAL_RULES_KEY, JSON.stringify(rules))
+    } catch {
+      // Ignore
+    }
+    if (isTauriRuntime()) {
+      await vesselApi.saveAutomationRules(rules)
+    }
+    ensureRuleClock()
+  }
+
+  function matchCondition(cond: RuleCondition, ctx: { screen?: StudioScreenKind; mediaType?: string; pluginId?: string; fullscreen?: boolean }): boolean {
+    const now = new Date()
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    switch (cond.type) {
+      case 'time_between':
+        return cond.startHhmm <= cond.endHhmm
+          ? hhmm >= cond.startHhmm && hhmm <= cond.endHhmm
+          : hhmm >= cond.startHhmm || hhmm <= cond.endHhmm
+      case 'active_profile_is':
+        return activeProfile.value.id === cond.profileId
+      case 'platform_is':
+        return cond.platform === 'desktop'
+      case 'media_type_is':
+        return (ctx.mediaType ?? '').toLowerCase() === cond.mediaType.toLowerCase()
+      case 'plugin_is':
+        return ctx.pluginId === cond.pluginId
+      case 'is_fullscreen':
+        return Boolean(ctx.fullscreen) === cond.value
+      default:
+        return true
+    }
+  }
+
+  async function evaluateAutomationTrigger(
+    triggerType: AutomationRule['trigger']['type'],
+    ctx: { screen?: StudioScreenKind; mediaType?: string; pluginId?: string; fullscreen?: boolean } = {},
+  ): Promise<void> {
+    const enabled = automationRules.value.filter((r) => r.enabled && r.trigger.type === triggerType)
+    if (enabled.length === 0) return
+
+    for (const rule of enabled) {
+      if (rule.trigger.type === 'screen_enter' && rule.trigger.screen !== ctx.screen) continue
+      if (rule.trigger.type === 'fullscreen_changed' && rule.trigger.fullscreen !== ctx.fullscreen) continue
+      const pass =
+        rule.conditions.length === 0 ||
+        (rule.conditionLogic === 'all'
+          ? rule.conditions.every((c) => matchCondition(c, ctx))
+          : rule.conditions.some((c) => matchCondition(c, ctx)))
+      if (!pass) continue
+
+      for (const act of rule.actions) {
+        if (act.type === 'switch_workspace_profile') {
+          await activateProfile(act.profileId)
+        } else if (act.type === 'apply_theme') {
+          selectTheme(act.themeId)
+        } else if (act.type === 'set_nav_layout') {
+          await savePreferences({
+            ...uiPreferences.value,
+            shell: {
+              ...uiPreferences.value.shell,
+              layout: act.layout,
+              navPosition: act.position ?? uiPreferences.value.shell.navPosition,
+            },
+          })
+        } else if (act.type === 'toggle_browser_tabs') {
+          setTabsEnabled(act.enabled)
+        } else if (act.type === 'show_notification') {
+          pushToast('info', `${act.title}: ${act.message}`)
+        }
+      }
+    }
+  }
+
+  function ensureRuleClock(): void {
+    const hasTimeRules = automationRules.value.some((r) => r.enabled && r.trigger.type === 'time_schedule')
+    if (!hasTimeRules) {
+      if (ruleClockTimer !== null) {
+        window.clearInterval(ruleClockTimer)
+        ruleClockTimer = null
+      }
+      return
+    }
+    if (ruleClockTimer !== null) return
+    ruleClockTimer = window.setInterval(() => {
+      const now = new Date()
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      const day = now.getDay()
+      for (const r of automationRules.value) {
+        if (!r.enabled || r.trigger.type !== 'time_schedule') continue
+        if (r.trigger.timeHhmm === hhmm && (r.trigger.days.length === 0 || r.trigger.days.includes(day))) {
+          void evaluateAutomationTrigger('time_schedule')
+        }
+      }
+    }, 60_000)
+  }
+
+  return {
+    studioState,
+    activeProfile,
+    tabSession,
+    tabsEnabled,
+    widgetCatalog,
+    automationRules,
+    studioLoaded,
+    studioEditMode,
+    widgetStoreOpen,
+    themeStudioOpen,
+    automationModalOpen,
+    splitPaneRoutes,
+    backgroundPlaybackTab,
+    loadStudio,
+    refreshWidgetCatalog,
+    activateProfile,
+    mutateActiveProfile,
+    getScreenWidgets,
+    setScreenWidgets,
+    addWidgetToScreen,
+    setTabsEnabled,
+    setTabBarPosition,
+    setSplitLayout,
+    setBackgroundMediaMode,
+    openInNewTab,
+    closeTab,
+    togglePinTab,
+    createTabGroup,
+    toggleGroupCollapsed,
+    updateCurrentTabRoute,
+    saveRules,
+    evaluateAutomationTrigger,
+    extractAdaptiveAccentFromUrl,
+  }
+}

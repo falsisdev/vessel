@@ -40,6 +40,81 @@ pub enum SettingFieldType {
     Select,
 }
 
+/// Target surface where a plugin-declared UI module can be placed in Vessel Studio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginUiModuleSurface {
+    NavbarPage,
+    NavbarPopover,
+    HomeWidget,
+    DetailsWidget,
+    LiveTvWidget,
+}
+
+fn default_true_perm() -> bool {
+    true
+}
+
+fn default_min_cols() -> u8 {
+    3
+}
+
+fn default_max_cols() -> u8 {
+    12
+}
+
+fn default_widget_cols() -> u8 {
+    6
+}
+
+fn default_widget_height() -> String {
+    "standard".into()
+}
+
+/// Customization boundaries declared by a plugin for its widget/module.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PluginWidgetPermissions {
+    pub resizable: bool,
+    pub allow_style_override: bool,
+    pub removable: bool,
+}
+
+impl Default for PluginWidgetPermissions {
+    fn default() -> Self {
+        Self {
+            resizable: default_true_perm(),
+            allow_style_override: default_true_perm(),
+            removable: default_true_perm(),
+        }
+    }
+}
+
+/// Declarative widget/page entry advertised inside a plugin's `manifest.json` (`uiModules`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUiModuleDecl {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub surface: PluginUiModuleSurface,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default = "default_widget_cols")]
+    pub default_cols: u8,
+    #[serde(default = "default_min_cols")]
+    pub min_cols: u8,
+    #[serde(default = "default_max_cols")]
+    pub max_cols: u8,
+    #[serde(default = "default_widget_height")]
+    pub default_height: String,
+    #[serde(default)]
+    pub permissions: PluginWidgetPermissions,
+    #[serde(default)]
+    pub refresh_interval_secs: Option<u32>,
+}
+
 /// Choice entry for a `Select` field in plugin `settingsSchema`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +184,8 @@ pub struct PluginManifest {
     pub files: Vec<String>,
     #[serde(default)]
     pub settings_schema: Vec<PluginSettingField>,
+    #[serde(default)]
+    pub ui_modules: Vec<PluginUiModuleDecl>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configure_url: Option<String>,
 }

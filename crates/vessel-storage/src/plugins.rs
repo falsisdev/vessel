@@ -470,6 +470,7 @@ mod tests {
                 is_adult: false,
                 files: Vec::new(),
                 settings_schema: Vec::new(),
+                ui_modules: Vec::new(),
                 configure_url: None,
             },
             repo_id: None,

@@ -21,6 +21,8 @@ export type NavLayout =
   | 'top_navbar'
   | 'hidden'
 export type NavPosition = 'left' | 'right' | 'top' | 'bottom'
+export type NavSystemModule = 'customize' | 'settings'
+export type NavSystemPlacement = 'end' | 'start'
 export type SubtitleOutlineStyle = 'outline' | 'shadow' | 'box' | 'none'
 export type NavModule = 'home' | 'search' | 'library' | 'live_tv' | 'downloads' | 'extensions'
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
@@ -633,6 +635,8 @@ export interface UiPreferences {
     tvNavLayout?: 'expanded_sidebar' | 'collapsed_rail' | 'pinned_sidebar' | 'top_navbar'
     startTab?: StartupTab
     visibleModules: NavModule[]
+    systemModulesOrder?: NavSystemModule[]
+    systemSectionPlacement?: NavSystemPlacement
     density: UiDensity
     fontScalePercent: number
     cornerStyle: CornerStyle
@@ -941,4 +945,222 @@ export interface UpdateDownloadProgress {
   downloadedBytes: number
   totalBytes?: number
   percent?: number
+}
+
+export interface AppearanceTokens {
+  borderRadiusPx: number
+  surfaceOpacityPct: number
+  glassBlurEnabled: boolean
+  glassBlurPx: number
+  adaptiveAccentEnabled: boolean
+  fontFamily: string
+  uiScalePct: number
+}
+
+export type NavItemKind =
+  | 'core_tab'
+  | 'system_action'
+  | 'divider'
+  | 'fixed_space'
+  | 'flexible_space'
+  | 'section_label'
+  | 'plugin_page'
+  | 'plugin_popover'
+  | 'plugin_category_pin'
+  | 'plugin_live_channel'
+
+export interface NavItemEntry {
+  id: string
+  kind: NavItemKind
+  section: 'main' | 'system'
+  label?: string
+  iconName?: string
+  accentOverride?: string
+  target?: string
+  visible: boolean
+}
+
+export interface ToolbarAppearanceConfig {
+  layout: NavLayout
+  position: NavPosition
+  iconSizePx: number
+  barThicknessPx: number
+  labelMode: string
+  activeStyle: string
+  systemSectionPlacement: string
+}
+
+export type StudioScreenKind =
+  | 'home'
+  | 'details'
+  | 'player_hud'
+  | 'search'
+  | 'library'
+  | 'live_tv'
+  | 'downloads'
+  | 'settings'
+  | 'navbar'
+
+export interface ScreenWidgetPlacement {
+  instanceId: string
+  widgetId: string
+  screen: StudioScreenKind
+  slot: string
+  visible: boolean
+  colSpan: number
+  heightMode: string
+  order: number
+  titleOverride?: string
+  config: Record<string, unknown>
+}
+
+export interface PlatformBlueprint {
+  toolbar: ToolbarAppearanceConfig
+  navItems: NavItemEntry[]
+  widgets: ScreenWidgetPlacement[]
+  hiddenWidgetIds: string[]
+}
+
+export type SplitLayoutMode = 'single' | 'dual_horizontal' | 'dual_vertical' | 'triple' | 'quad'
+export type TabBarPosition = 'top' | 'vertical_in_nav'
+export type BackgroundMediaMode = 'mini_preview' | 'music_bar' | 'pause'
+
+export interface TabGroup {
+  id: string
+  title: string
+  color: string
+  collapsed: boolean
+}
+
+export interface TabEntry {
+  id: string
+  title: string
+  route: string
+  iconName?: string
+  pinned: boolean
+  groupId?: string
+  paneIndex: number
+  isPlayingMedia: boolean
+  muted: boolean
+}
+
+export interface DesktopTabSession {
+  tabsEnabled: boolean
+  tabBarPosition: TabBarPosition
+  splitLayout: SplitLayoutMode
+  backgroundMediaMode: BackgroundMediaMode
+  restoreSession: boolean
+  activeTabId?: string
+  activePaneIndex: number
+  tabs: TabEntry[]
+  groups: TabGroup[]
+}
+
+export interface WorkspaceProfile {
+  id: string
+  name: string
+  icon: string
+  accentColor: string
+  isBuiltin: boolean
+  desktopBlueprint: PlatformBlueprint
+  mobileBlueprint: PlatformBlueprint
+  tvBlueprint: PlatformBlueprint
+  themeId: string
+  appearance: AppearanceTokens
+  customCss?: string
+  tabSession: DesktopTabSession
+}
+
+export interface StudioState {
+  activeProfileId: string
+  profiles: WorkspaceProfile[]
+}
+
+export type StudioPlatformKind = 'desktop' | 'android_mobile' | 'android_tablet' | 'android_tv'
+
+export type RuleTrigger =
+  | { type: 'app_launch' }
+  | { type: 'time_schedule'; timeHhmm: string; days: number[] }
+  | { type: 'screen_enter'; screen: StudioScreenKind }
+  | { type: 'playback_start'; mediaType?: string; pluginId?: string }
+  | { type: 'playback_end' }
+  | { type: 'fullscreen_changed'; fullscreen: boolean }
+  | { type: 'manual' }
+
+export type RuleCondition =
+  | { type: 'time_between'; startHhmm: string; endHhmm: string }
+  | { type: 'active_profile_is'; profileId: string }
+  | { type: 'platform_is'; platform: StudioPlatformKind }
+  | { type: 'media_type_is'; mediaType: string }
+  | { type: 'plugin_is'; pluginId: string }
+  | { type: 'is_fullscreen'; value: boolean }
+
+export type RuleAction =
+  | { type: 'switch_workspace_profile'; profileId: string }
+  | { type: 'apply_theme'; themeId: string }
+  | { type: 'set_nav_layout'; layout: NavLayout; position?: NavPosition }
+  | { type: 'toggle_browser_tabs'; enabled: boolean }
+  | { type: 'navigate_screen'; screen: StudioScreenKind }
+  | { type: 'open_plugin_module'; pluginId: string; moduleId: string }
+  | { type: 'show_notification'; title: string; message: string }
+
+export interface AutomationRule {
+  id: string
+  name: string
+  enabled: boolean
+  trigger: RuleTrigger
+  conditionLogic: 'all' | 'any'
+  conditions: RuleCondition[]
+  actions: RuleAction[]
+}
+
+export interface StudioPresetBundle {
+  schemaVersion: number
+  profile: WorkspaceProfile
+  theme?: ThemeSpec
+  rules: AutomationRule[]
+}
+
+export interface WidgetCatalogEntry {
+  widgetId: string
+  source: string
+  pluginId?: string
+  moduleId?: string
+  title: string
+  description: string
+  category: string
+  icon: string
+  supportedScreens: StudioScreenKind[]
+  defaultCols: number
+  minCols: number
+  maxCols: number
+  defaultHeight: string
+  resizable: boolean
+  configurable: boolean
+  removable: boolean
+}
+
+export type UiDslAction =
+  | { kind: 'open_details'; nativeId: string }
+  | { kind: 'play_stream'; streamId: string; title?: string }
+  | { kind: 'open_search'; query: string; filters?: Record<string, string> }
+  | { kind: 'navigate_module'; moduleId: string }
+  | { kind: 'run_plugin_action'; actionId: string; payload?: Record<string, unknown> }
+  | { kind: 'refresh_module' }
+  | { kind: 'show_toast'; message: string }
+
+export type UiDslNode = { type: string; [key: string]: unknown }
+
+export interface UiDslDocument {
+  schemaVersion: number
+  title?: string
+  badge?: string
+  refreshSecs?: number
+  root: UiDslNode
+}
+
+export interface CompanionShareOffer {
+  url: string
+  pin: string
+  expiresSecs: number
 }

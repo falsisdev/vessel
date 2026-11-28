@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Check,
@@ -18,14 +18,18 @@ import {
 } from 'lucide-vue-next'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import { useI18n } from '@/composables/useI18n'
-import type { NavLayout, NavModule, NavPosition } from '@/types/vessel'
+import { useStudio } from '@/composables/useStudio'
+import type { NavLayout, NavModule, NavPosition, NavSystemModule, NavSystemPlacement } from '@/types/vessel'
 
 const ALL_MODULES: NavModule[] = ['home', 'search', 'library', 'live_tv', 'downloads', 'extensions']
+const ALL_SYSTEM_MODULES: NavSystemModule[] = ['customize', 'settings']
 
 const props = defineProps<{
   layout: NavLayout
   position: NavPosition
   visibleModules: NavModule[]
+  systemModulesOrder: NavSystemModule[]
+  systemPlacement: NavSystemPlacement
   customizing: boolean
 }>()
 
@@ -34,25 +38,48 @@ const emit = defineEmits<{
   (e: 'update:position', value: NavPosition): void
   (e: 'update:layout', value: NavLayout): void
   (e: 'update:visibleModules', value: NavModule[]): void
+  (e: 'update:systemModulesOrder', value: NavSystemModule[]): void
+  (e: 'update:systemPlacement', value: NavSystemPlacement): void
   (e: 'reset'): void
 }>()
 
 const route = useRoute()
 const { t } = useI18n()
+const { studioEditMode, widgetStoreOpen, themeStudioOpen, automationModalOpen, tabsEnabled, setTabsEnabled } =
+  useStudio()
 const hovering = shallowRef(false)
-const draggedModule = shallowRef<NavModule | null>(null)
-const dragOverTarget = shallowRef<NavModule | 'end' | null>(null)
 
-const MODULE_META: Record<
-  NavModule,
-  { path: string; labelKey: string; icon: typeof Home }
-> = {
+type DragGroup = 'main' | 'system'
+interface ActivePointerDrag {
+  group: DragGroup
+  itemKey: string
+  fromTray: boolean
+  label: string
+  icon: typeof Home
+  startX: number
+  startY: number
+  currentX: number
+  currentY: number
+  active: boolean
+}
+
+const pointerDrag = shallowRef<ActivePointerDrag | null>(null)
+const dragOverTarget = shallowRef<string | null>(null)
+const dragOverGroup = shallowRef<DragGroup | null>(null)
+let suppressNextClickUntil = 0
+
+const MODULE_META: Record<NavModule, { path: string; labelKey: string; icon: typeof Home }> = {
   home: { path: '/', labelKey: 'nav.home', icon: Home },
   search: { path: '/search', labelKey: 'nav.search', icon: Search },
   library: { path: '/library', labelKey: 'nav.library', icon: Library },
   live_tv: { path: '/iptv', labelKey: 'nav.live_tv', icon: Tv },
   downloads: { path: '/downloads', labelKey: 'nav.downloads', icon: Download },
   extensions: { path: '/extensions', labelKey: 'nav.extensions', icon: Puzzle },
+}
+
+const SYSTEM_META: Record<NavSystemModule, { labelKey: string; icon: typeof Settings }> = {
+  customize: { labelKey: 'settings.customize_navbar', icon: Pencil },
+  settings: { labelKey: 'nav.settings', icon: Settings },
 }
 
 const isHorizontal = computed(() => props.position === 'top' || props.position === 'bottom')
@@ -69,21 +96,37 @@ const showLabels = computed(
   () => (isHorizontal.value && !isFloating.value) || isExpanded.value,
 )
 
-// In customize mode, show all active modules in one unified draggable list (extensions included)
-// so users can freely position every icon anywhere on the bar.
 const showFooterExtensions = computed(
   () => !props.customizing && isVertical.value && props.visibleModules.includes('extensions'),
 )
 
 const mainNavItems = computed(() => {
-  const list = props.visibleModules.map((mod) => ({
-    key: mod,
-    ...MODULE_META[mod],
-  }))
+  const list = props.visibleModules
+    .filter((mod) => ALL_MODULES.includes(mod))
+    .map((mod) => ({
+      key: mod,
+      ...MODULE_META[mod],
+    }))
   if (showFooterExtensions.value) {
     return list.filter((item) => item.key !== 'extensions')
   }
   return list
+})
+
+const systemNavItems = computed(() => {
+  const ordered: NavSystemModule[] = []
+  for (const mod of props.systemModulesOrder) {
+    if (ALL_SYSTEM_MODULES.includes(mod) && !ordered.includes(mod)) {
+      ordered.push(mod)
+    }
+  }
+  for (const fallback of ALL_SYSTEM_MODULES) {
+    if (!ordered.includes(fallback)) ordered.push(fallback)
+  }
+  return ordered.map((key) => ({
+    key,
+    ...SYSTEM_META[key],
+  }))
 })
 
 const hiddenModules = computed(() => {
@@ -110,47 +153,123 @@ const styleOptions = computed<Array<{ value: NavLayout; labelKey: string }>>(() 
   ]
 })
 
-function onDragStart(mod: NavModule, ev: DragEvent): void {
-  if (!props.customizing) return
-  draggedModule.value = mod
-  if (ev.dataTransfer) {
-    ev.dataTransfer.effectAllowed = 'move'
-    ev.dataTransfer.setData('text/plain', mod)
+function startPointerDrag(
+  group: DragGroup,
+  itemKey: string,
+  fromTray: boolean,
+  ev: PointerEvent,
+): void {
+  if (!props.customizing || ev.button !== 0) return
+  const targetEl = ev.target as HTMLElement | null
+  if (targetEl?.closest('.pill-hide-btn')) return
+
+  const meta =
+    group === 'main'
+      ? MODULE_META[itemKey as NavModule]
+      : {
+          labelKey: itemKey === 'customize' ? 'settings.customize_navbar_done' : 'nav.settings',
+          icon: SYSTEM_META[itemKey as NavSystemModule].icon,
+        }
+
+  pointerDrag.value = {
+    group,
+    itemKey,
+    fromTray,
+    label: t(meta.labelKey),
+    icon: meta.icon,
+    startX: ev.clientX,
+    startY: ev.clientY,
+    currentX: ev.clientX,
+    currentY: ev.clientY,
+    active: false,
+  }
+  window.addEventListener('pointermove', onWindowPointerMove, true)
+  window.addEventListener('pointerup', onWindowPointerUp, true)
+  window.addEventListener('pointercancel', cleanupPointerDrag, true)
+}
+
+function hitTestTarget(group: DragGroup, clientX: number, clientY: number): string | null {
+  const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null
+  if (!el) return null
+  const attr = group === 'main' ? 'data-nav-main-target' : 'data-nav-sys-target'
+  const direct = el.closest(`[${attr}]`) as HTMLElement | null
+  if (direct) return direct.getAttribute(attr)
+  if (group === 'main' && el.closest('[data-nav-main-list]')) return 'end'
+  if (group === 'system' && el.closest('[data-nav-sys-list]')) return 'end'
+  return null
+}
+
+function onWindowPointerMove(ev: PointerEvent): void {
+  const cur = pointerDrag.value
+  if (!cur) return
+  const dx = ev.clientX - cur.startX
+  const dy = ev.clientY - cur.startY
+  const isNowActive = cur.active || Math.hypot(dx, dy) >= 4
+  if (isNowActive) {
+    ev.preventDefault()
+    dragOverGroup.value = cur.group
+    dragOverTarget.value = hitTestTarget(cur.group, ev.clientX, ev.clientY)
+  }
+  pointerDrag.value = {
+    ...cur,
+    currentX: ev.clientX,
+    currentY: ev.clientY,
+    active: isNowActive,
   }
 }
 
-function onDragOverItem(target: NavModule | 'end', ev: DragEvent): void {
-  if (!props.customizing) return
-  ev.preventDefault()
-  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
-  dragOverTarget.value = target
-}
+function onWindowPointerUp(ev: PointerEvent): void {
+  const cur = pointerDrag.value
+  const hit = cur?.active ? hitTestTarget(cur.group, ev.clientX, ev.clientY) : null
+  const wasActive = Boolean(cur?.active)
+  cleanupPointerDrag()
+  if (!cur || !wasActive) return
 
-function onDropOnItem(target: NavModule | 'end', ev: DragEvent): void {
-  if (!props.customizing) return
-  ev.preventDefault()
-  const raw = draggedModule.value ?? (ev.dataTransfer?.getData('text/plain') as NavModule | undefined)
-  draggedModule.value = null
-  dragOverTarget.value = null
-  if (!raw || !ALL_MODULES.includes(raw)) return
+  suppressNextClickUntil = performance.now() + 250
+  if (!hit) return
 
-  const next = props.visibleModules.filter((m) => m !== raw)
-  if (target === 'end') {
-    next.push(raw)
+  if (cur.group === 'main') {
+    const raw = cur.itemKey as NavModule
+    if (!ALL_MODULES.includes(raw)) return
+    const next = props.visibleModules.filter((m) => m !== raw)
+    if (hit === 'end') {
+      next.push(raw)
+    } else {
+      const idx = next.indexOf(hit as NavModule)
+      if (idx >= 0) next.splice(idx, 0, raw)
+      else next.push(raw)
+    }
+    emit('update:visibleModules', next)
   } else {
-    const idx = next.indexOf(target)
-    if (idx >= 0) next.splice(idx, 0, raw)
-    else next.push(raw)
+    const raw = cur.itemKey as NavSystemModule
+    if (!ALL_SYSTEM_MODULES.includes(raw)) return
+    const next = systemNavItems.value.map((s) => s.key).filter((m) => m !== raw)
+    if (hit === 'end') {
+      next.push(raw)
+    } else {
+      const idx = next.indexOf(hit as NavSystemModule)
+      if (idx >= 0) next.splice(idx, 0, raw)
+      else next.push(raw)
+    }
+    emit('update:systemModulesOrder', next)
   }
-  emit('update:visibleModules', next)
 }
 
-function onDragEnd(): void {
-  draggedModule.value = null
+function cleanupPointerDrag(): void {
+  pointerDrag.value = null
   dragOverTarget.value = null
+  dragOverGroup.value = null
+  window.removeEventListener('pointermove', onWindowPointerMove, true)
+  window.removeEventListener('pointerup', onWindowPointerUp, true)
+  window.removeEventListener('pointercancel', cleanupPointerDrag, true)
 }
+
+onBeforeUnmount(() => {
+  cleanupPointerDrag()
+})
 
 function hideModule(mod: NavModule): void {
+  if (performance.now() < suppressNextClickUntil) return
   emit(
     'update:visibleModules',
     props.visibleModules.filter((m) => m !== mod),
@@ -158,8 +277,14 @@ function hideModule(mod: NavModule): void {
 }
 
 function showModule(mod: NavModule): void {
+  if (performance.now() < suppressNextClickUntil) return
   if (props.visibleModules.includes(mod)) return
   emit('update:visibleModules', [...props.visibleModules, mod])
+}
+
+function handleCustomizeToggle(): void {
+  if (performance.now() < suppressNextClickUntil) return
+  emit('update:customizing', !props.customizing)
 }
 
 function handleBarContextMenu(): void {
@@ -173,6 +298,7 @@ function handleBarContextMenu(): void {
     class="nuvio-nav"
     :class="[
       `pos-${position}`,
+      `sys-${systemPlacement}`,
       {
         'is-horizontal': isHorizontal,
         'is-vertical': isVertical,
@@ -194,26 +320,71 @@ function handleBarContextMenu(): void {
       <span v-if="showLabels" class="brand-name">{{ t('app.name') }}</span>
     </div>
 
-    <nav
-      class="nav-list"
-      @dragover.prevent="onDragOverItem('end', $event)"
-      @drop.prevent="onDropOnItem('end', $event)"
+    <div
+      v-if="systemPlacement === 'start'"
+      class="nav-footer is-start"
+      :class="{ 'is-system-customizing': customizing }"
+      data-nav-sys-list="true"
     >
+      <template v-for="sys in systemNavItems" :key="sys.key">
+        <div
+          v-if="customizing"
+          class="nav-pill is-draggable"
+          :class="{
+            'is-active': sys.key === 'customize' ? customizing : route.path === '/settings',
+            'is-drag-over': dragOverGroup === 'system' && dragOverTarget === sys.key,
+            'is-dragging': pointerDrag?.active && pointerDrag.group === 'system' && pointerDrag.itemKey === sys.key,
+          }"
+          :data-nav-sys-target="sys.key"
+          :title="sys.key === 'customize' ? t('settings.customize_navbar_done') : t('nav.settings')"
+          @pointerdown="startPointerDrag('system', sys.key, false, $event)"
+          @click="sys.key === 'customize' && handleCustomizeToggle()"
+        >
+          <GripVertical v-if="showLabels" :size="14" class="drag-grip" aria-hidden="true" />
+          <Check v-if="sys.key === 'customize'" :size="17" class="nav-icon" aria-hidden="true" />
+          <Settings v-else :size="19" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">
+            {{ sys.key === 'customize' ? t('settings.customize_navbar_done') : t('nav.settings') }}
+          </span>
+        </div>
+        <button
+          v-else-if="sys.key === 'customize'"
+          type="button"
+          class="nav-pill nav-customize-trigger"
+          :aria-label="t('settings.customize_navbar')"
+          :title="t('settings.customize_navbar')"
+          @click="handleCustomizeToggle"
+        >
+          <Pencil :size="16" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">{{ t('settings.customize_navbar') }}</span>
+        </button>
+        <RouterLink
+          v-else
+          to="/settings"
+          class="nav-pill"
+          :class="{ 'is-active': route.path === '/settings' }"
+          :aria-label="t('nav.settings')"
+          :title="t('nav.settings')"
+        >
+          <Settings :size="19" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">{{ t('nav.settings') }}</span>
+        </RouterLink>
+      </template>
+    </div>
+
+    <nav class="nav-list" data-nav-main-list="true">
       <template v-for="item in mainNavItems" :key="item.key">
         <div
           v-if="customizing"
           class="nav-pill is-draggable"
           :class="{
             'is-active': route.path === item.path,
-            'is-drag-over': dragOverTarget === item.key,
-            'is-dragging': draggedModule === item.key,
+            'is-drag-over': dragOverGroup === 'main' && dragOverTarget === item.key,
+            'is-dragging': pointerDrag?.active && pointerDrag.group === 'main' && pointerDrag.itemKey === item.key,
           }"
-          draggable="true"
+          :data-nav-main-target="item.key"
           :title="t(item.labelKey)"
-          @dragstart="onDragStart(item.key, $event)"
-          @dragover.stop.prevent="onDragOverItem(item.key, $event)"
-          @drop.stop.prevent="onDropOnItem(item.key, $event)"
-          @dragend="onDragEnd"
+          @pointerdown="startPointerDrag('main', item.key, false, $event)"
         >
           <GripVertical v-if="showLabels" :size="14" class="drag-grip" aria-hidden="true" />
           <component :is="item.icon" :size="19" class="nav-icon" aria-hidden="true" />
@@ -240,9 +411,20 @@ function handleBarContextMenu(): void {
           <span v-if="showLabels" class="nav-label">{{ t(item.labelKey) }}</span>
         </RouterLink>
       </template>
+      <div
+        v-if="customizing"
+        class="nav-drop-tail"
+        :class="{ 'is-drag-over': dragOverGroup === 'main' && dragOverTarget === 'end' }"
+        data-nav-main-target="end"
+      />
     </nav>
 
-    <div class="nav-footer">
+    <div
+      v-if="systemPlacement !== 'start'"
+      class="nav-footer"
+      :class="{ 'is-system-customizing': customizing }"
+      data-nav-sys-list="true"
+    >
       <RouterLink
         v-if="showFooterExtensions"
         to="/extensions"
@@ -255,35 +437,66 @@ function handleBarContextMenu(): void {
         <span v-if="showLabels" class="nav-label">{{ t('nav.extensions') }}</span>
       </RouterLink>
 
-      <button
-        type="button"
-        class="nav-pill nav-customize-trigger"
-        :class="{ 'is-active': customizing }"
-        :aria-label="t('settings.customize_navbar')"
-        :title="t('settings.customize_navbar')"
-        @click="emit('update:customizing', !customizing)"
-      >
-        <Check v-if="customizing" :size="17" class="nav-icon" aria-hidden="true" />
-        <Pencil v-else :size="16" class="nav-icon" aria-hidden="true" />
-        <span v-if="showLabels" class="nav-label">
-          {{ customizing ? t('settings.customize_navbar_done') : t('settings.customize_navbar') }}
-        </span>
-      </button>
-
-      <RouterLink
-        to="/settings"
-        class="nav-pill"
-        :class="{ 'is-active': route.path === '/settings' }"
-        :aria-label="t('nav.settings')"
-        :title="t('nav.settings')"
-      >
-        <Settings :size="19" class="nav-icon" aria-hidden="true" />
-        <span v-if="showLabels" class="nav-label">{{ t('nav.settings') }}</span>
-      </RouterLink>
+      <template v-for="sys in systemNavItems" :key="sys.key">
+        <div
+          v-if="customizing"
+          class="nav-pill is-draggable"
+          :class="{
+            'is-active': sys.key === 'customize' ? customizing : route.path === '/settings',
+            'is-drag-over': dragOverGroup === 'system' && dragOverTarget === sys.key,
+            'is-dragging': pointerDrag?.active && pointerDrag.group === 'system' && pointerDrag.itemKey === sys.key,
+          }"
+          :data-nav-sys-target="sys.key"
+          :title="sys.key === 'customize' ? t('settings.customize_navbar_done') : t('nav.settings')"
+          @pointerdown="startPointerDrag('system', sys.key, false, $event)"
+          @click="sys.key === 'customize' && handleCustomizeToggle()"
+        >
+          <GripVertical v-if="showLabels" :size="14" class="drag-grip" aria-hidden="true" />
+          <Check v-if="sys.key === 'customize'" :size="17" class="nav-icon" aria-hidden="true" />
+          <Settings v-else :size="19" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">
+            {{ sys.key === 'customize' ? t('settings.customize_navbar_done') : t('nav.settings') }}
+          </span>
+        </div>
+        <button
+          v-else-if="sys.key === 'customize'"
+          type="button"
+          class="nav-pill nav-customize-trigger"
+          :aria-label="t('settings.customize_navbar')"
+          :title="t('settings.customize_navbar')"
+          @click="handleCustomizeToggle"
+        >
+          <Pencil :size="16" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">{{ t('settings.customize_navbar') }}</span>
+        </button>
+        <RouterLink
+          v-else
+          to="/settings"
+          class="nav-pill"
+          :class="{ 'is-active': route.path === '/settings' }"
+          :aria-label="t('nav.settings')"
+          :title="t('nav.settings')"
+        >
+          <Settings :size="19" class="nav-icon" aria-hidden="true" />
+          <span v-if="showLabels" class="nav-label">{{ t('nav.settings') }}</span>
+        </RouterLink>
+      </template>
     </div>
   </aside>
 
   <Teleport to="body">
+    <div
+      v-if="pointerDrag?.active"
+      class="nav-pointer-ghost"
+      :style="{
+        left: `${pointerDrag.currentX + 12}px`,
+        top: `${pointerDrag.currentY - 16}px`,
+      }"
+    >
+      <component :is="pointerDrag.icon" :size="16" aria-hidden="true" />
+      <span>{{ pointerDrag.label }}</span>
+    </div>
+
     <Transition name="modal-pop">
       <div
         v-if="customizing"
@@ -339,6 +552,41 @@ function handleBarContextMenu(): void {
         </div>
 
         <div class="palette-row">
+          <span class="palette-label">{{ t('settings.system_section') }}</span>
+          <div class="palette-chips">
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': systemPlacement === 'end' }"
+              @click="emit('update:systemPlacement', 'end')"
+            >
+              {{ t('settings.sys_pos_end') }}
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': systemPlacement === 'start' }"
+              @click="emit('update:systemPlacement', 'start')"
+            >
+              {{ t('settings.sys_pos_start') }}
+            </button>
+          </div>
+          <div class="palette-hidden-tray" data-nav-sys-list="true">
+            <div
+              v-for="sys in systemNavItems"
+              :key="`sys-tray-${sys.key}`"
+              class="tray-chip"
+              :data-nav-sys-target="sys.key"
+              @pointerdown="startPointerDrag('system', sys.key, true, $event)"
+            >
+              <GripVertical :size="13" aria-hidden="true" />
+              <component :is="sys.icon" :size="15" aria-hidden="true" />
+              <span>{{ sys.key === 'customize' ? t('settings.customize_navbar_done') : t('nav.settings') }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="palette-row">
           <span class="palette-label">{{ t('settings.customize_navbar_hidden') }}</span>
           <div class="palette-hidden-tray">
             <span v-if="!hiddenModules.length" class="v-muted palette-empty">
@@ -348,15 +596,58 @@ function handleBarContextMenu(): void {
               v-for="mod in hiddenModules"
               :key="mod.key"
               class="tray-chip"
-              draggable="true"
-              @dragstart="onDragStart(mod.key, $event)"
-              @dragend="onDragEnd"
+              @pointerdown="startPointerDrag('main', mod.key, true, $event)"
               @click="showModule(mod.key)"
             >
               <component :is="mod.icon" :size="15" aria-hidden="true" />
               <span>{{ t(mod.labelKey) }}</span>
               <Plus :size="13" aria-hidden="true" />
             </div>
+          </div>
+        </div>
+
+        <div class="palette-row">
+          <span class="palette-label">Vessel Studio</span>
+          <div class="palette-chips">
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-primary': studioEditMode }"
+              @click="studioEditMode = !studioEditMode"
+            >
+              <Pencil :size="13" aria-hidden="true" />
+              {{ studioEditMode ? 'Studio Düzenleme: Açık' : 'Studio Düzenleme Modu' }}
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="widgetStoreOpen = true; emit('update:customizing', false)"
+            >
+              <Plus :size="13" aria-hidden="true" />
+              Widget Store
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="themeStudioOpen = true; emit('update:customizing', false)"
+            >
+              Tema Stüdyosu
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="automationModalOpen = true; emit('update:customizing', false)"
+            >
+              Çalışma Alanı &amp; Kestirmeler
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': tabsEnabled }"
+              @click="setTabsEnabled(!tabsEnabled)"
+            >
+              {{ tabsEnabled ? 'Sekmeler: Açık' : 'Sekmeler: Kapalı' }}
+            </button>
           </div>
         </div>
 
@@ -385,6 +676,7 @@ function handleBarContextMenu(): void {
   gap: 1.25rem;
   z-index: 30;
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
 }
 
 .nuvio-nav.pos-right {
@@ -477,6 +769,18 @@ function handleBarContextMenu(): void {
   flex-direction: row;
   flex: 1;
   overflow-x: auto;
+}
+
+.nav-drop-tail {
+  min-height: 16px;
+  min-width: 16px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.nav-drop-tail.is-drag-over {
+  background: color-mix(in srgb, var(--vessel-accent) 26%, transparent);
+  outline: 1px dashed var(--vessel-accent);
 }
 
 .nav-pill {
@@ -582,6 +886,7 @@ function handleBarContextMenu(): void {
 .nav-pill.is-draggable {
   cursor: grab;
   border: 1px dashed color-mix(in srgb, var(--vessel-accent) 40%, transparent);
+  touch-action: none;
 }
 
 .nav-pill.is-draggable:active {
@@ -594,7 +899,7 @@ function handleBarContextMenu(): void {
 }
 
 .nav-pill.is-dragging {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 
 .drag-grip {
@@ -641,13 +946,35 @@ function handleBarContextMenu(): void {
   border-top: 1px solid var(--vessel-border);
 }
 
+.nav-footer.is-start {
+  padding-top: 0;
+  padding-bottom: 0.65rem;
+  border-top: none;
+  border-bottom: 1px solid var(--vessel-border);
+}
+
 .nuvio-nav.is-horizontal .nav-footer {
   flex-direction: row;
   align-items: center;
   padding-top: 0;
+  padding-bottom: 0;
   padding-left: 0.55rem;
   border-top: none;
+  border-bottom: none;
   border-left: 1px solid var(--vessel-border);
+}
+
+.nuvio-nav.is-horizontal .nav-footer.is-start {
+  padding-left: 0;
+  padding-right: 0.55rem;
+  border-left: none;
+  border-right: 1px solid var(--vessel-border);
+}
+
+.nav-footer.is-system-customizing {
+  background: color-mix(in srgb, var(--vessel-accent) 6%, transparent);
+  border-radius: 12px;
+  padding: 0.45rem;
 }
 
 .nav-customize-trigger {
@@ -659,12 +986,31 @@ function handleBarContextMenu(): void {
   opacity: 1;
 }
 
+.nav-pointer-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  background: var(--vessel-bg-elevated);
+  border: 1.5px solid var(--vessel-accent);
+  color: var(--vessel-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
 .nav-customize-palette {
   position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: min(560px, calc(100vw - 2rem));
+  width: min(580px, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
   z-index: 110;
   display: flex;
   flex-direction: column;
@@ -732,6 +1078,8 @@ function handleBarContextMenu(): void {
   font-size: 0.84rem;
   font-weight: 600;
   cursor: grab;
+  user-select: none;
+  touch-action: none;
 }
 
 .tray-chip:hover {

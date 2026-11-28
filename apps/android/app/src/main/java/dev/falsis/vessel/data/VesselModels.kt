@@ -816,3 +816,108 @@ data class CloudSyncResult(
     val merge: SyncMergeStatsReport = SyncMergeStatsReport(),
     val status: CloudSyncStatus = CloudSyncStatus(),
 )
+
+@Serializable
+data class AppearanceTokens(
+    val borderRadiusPx: Int = 12,
+    val surfaceOpacityPct: Int = 92,
+    val glassBlurEnabled: Boolean = false,
+    val glassBlurPx: Int = 12,
+    val adaptiveAccentEnabled: Boolean = false,
+    val fontFamily: String = "inter",
+    val uiScalePct: Int = 100,
+)
+
+@Serializable
+data class ScreenWidgetPlacement(
+    val instanceId: String,
+    val widgetId: String,
+    val screen: String = "home",
+    val slot: String = "main",
+    val visible: Boolean = true,
+    val colSpan: Int = 12,
+    val heightMode: String = "auto",
+    val order: Int = 0,
+    val titleOverride: String? = null,
+    val config: JsonElement? = null,
+)
+
+@Serializable
+data class PlatformBlueprint(
+    val widgets: List<ScreenWidgetPlacement> = emptyList(),
+    val hiddenWidgetIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class TabEntry(
+    val id: String,
+    val title: String,
+    val route: String = "/",
+    val pinned: Boolean = false,
+)
+
+@Serializable
+data class DesktopTabSession(
+    val tabsEnabled: Boolean = false,
+    val activeTabId: String? = null,
+    val tabs: List<TabEntry> = emptyList(),
+)
+
+@Serializable
+data class WorkspaceProfile(
+    val id: String = "standard",
+    val name: String = "Standart",
+    val icon: String = "layout",
+    val accentColor: String = "#cba6f7",
+    val isBuiltin: Boolean = false,
+    val desktopBlueprint: PlatformBlueprint = PlatformBlueprint(),
+    val mobileBlueprint: PlatformBlueprint = PlatformBlueprint(),
+    val tvBlueprint: PlatformBlueprint = PlatformBlueprint(),
+    val themeId: String = "catppuccin-mocha",
+    val appearance: AppearanceTokens = AppearanceTokens(),
+    val tabSession: DesktopTabSession = DesktopTabSession(),
+)
+
+@Serializable
+data class StudioState(
+    val schemaVersion: Int = 1,
+    val activeProfileId: String = "standard",
+    val profiles: List<WorkspaceProfile> = listOf(WorkspaceProfile()),
+)
+
+@Serializable
+data class WidgetCatalogEntry(
+    val widgetId: String,
+    val source: String = "core",
+    val pluginId: String? = null,
+    val moduleId: String? = null,
+    val title: String,
+    val description: String = "",
+    val icon: String = "puzzle",
+    val category: String = "general",
+    val supportedScreens: List<String> = emptyList(),
+    val defaultCols: Int = 6,
+    val minCols: Int = 3,
+    val maxCols: Int = 12,
+    val defaultHeight: String = "auto",
+    val resizable: Boolean = true,
+    val previewSummary: String? = null,
+)
+
+@Serializable
+data class UiDslDocument(
+    val schemaVersion: Int = 1,
+    val title: String? = null,
+    val badge: String? = null,
+    val refreshSecs: Int? = null,
+    val root: kotlinx.serialization.json.JsonObject,
+)
+
+@Serializable
+data class CompanionShareOffer(
+    val hostUrl: String,
+    val pin: String,
+    val expiresAtEpochMs: Long,
+    val profileName: String = "",
+)
+

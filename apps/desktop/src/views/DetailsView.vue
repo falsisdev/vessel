@@ -27,10 +27,12 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { formatBytes } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin } from '@/utils/liveTv'
@@ -63,6 +65,7 @@ const router = useRouter()
 const { t, currentLang } = useI18n()
 const { getMediaStatus, setMediaStatus, refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
+const { studioEditMode, extractAdaptiveAccentFromUrl } = useStudio()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { lastEnrichedDetail } = useVesselEvents()
 
@@ -73,6 +76,13 @@ const selectedSeason = shallowRef<number>(1)
 const loading = shallowRef(false)
 
 const currentLibraryStatus = computed(() => getMediaStatus(props.pluginId, props.nativeId))
+
+watch(
+  () => detail.value?.backdrop || detail.value?.poster,
+  (artUrl) => {
+    void extractAdaptiveAccentFromUrl(artUrl)
+  },
+)
 
 function findEpisodeProgress(ep: Episode): PlaybackProgress | null {
   return (
@@ -873,6 +883,14 @@ onActivated(() => {
 
           <div class="hero-top-actions">
             <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': studioEditMode }"
+              @click="studioEditMode = !studioEditMode"
+            >
+              Stüdyo
+            </button>
+            <button
               v-if="linkedSources.length"
               type="button"
               class="v-btn v-btn-sm"
@@ -1153,6 +1171,10 @@ onActivated(() => {
             </div>
           </article>
         </div>
+      </div>
+
+      <div class="details-bento-wrap">
+        <BentoGridHost screen="details" />
       </div>
 
       <!-- Fix Match Modal (6-provider title search + manual ID fallback) -->

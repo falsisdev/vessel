@@ -12,7 +12,7 @@ use vessel_domain::{
     ContentProvider, DebridAccountStatus, DebridCloudItem, DebridProvider, DebridResolveOutcome,
     Episode, HomeFeed, MediaDetail, PluginId, PluginManifest, ResolvedHttpLink, ResolvedSubtitle,
     SearchPage, StreamResult, SubtitleCandidate, SubtitleProvider, SubtitleQuery, TorrentTarget,
-    VesselError, VesselResult, extract_info_hash,
+    UiDslDocument, VesselError, VesselResult, extract_info_hash,
 };
 
 use crate::module_loader::{PluginBundle, PluginLoader, PluginResolver};
@@ -163,6 +163,32 @@ impl QuickJsContentProvider {
     /// Returns `true` when the loaded module exports a callable `checkDebridCached` method.
     pub fn supports_debrid_bulk_check(&self) -> bool {
         self.supports_debrid_bulk_check
+    }
+
+    /// Calls `renderModule(moduleId, context)` inside QuickJS and validates DSL security bounds.
+    pub async fn render_ui_module(
+        &self,
+        module_id: &str,
+        context: &serde_json::Value,
+    ) -> VesselResult<UiDslDocument> {
+        let timeout = self.sandbox.limits().execution_timeout;
+        let doc: UiDslDocument = self
+            .call_json("renderModule", &(module_id, context), timeout)
+            .await?;
+        doc.validate()?;
+        Ok(doc)
+    }
+
+    /// Calls `onModuleAction(moduleId, actionId, payload)` inside QuickJS.
+    pub async fn on_ui_module_action(
+        &self,
+        module_id: &str,
+        action_id: &str,
+        payload: &serde_json::Value,
+    ) -> VesselResult<serde_json::Value> {
+        let timeout = self.sandbox.limits().execution_timeout;
+        self.call_json("onModuleAction", &(module_id, action_id, payload), timeout)
+            .await
     }
 
     /// Gracefully shuts down the underlying QuickJS runtime.

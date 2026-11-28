@@ -6,6 +6,7 @@ import DebridSettingsSection from '@/components/settings/DebridSettingsSection.v
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
 import { formatBytes, useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
+import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
@@ -14,6 +15,20 @@ import type { EngineInfo, NavPosition } from '@/types/vessel'
 const { t, currentLang, availableLocales, getLocaleLabel, setLocale } = useI18n()
 const { themes, activeThemeId, selectTheme, importTheme } = useTheme()
 const { uiPreferences, navCustomizeMode, savePreferences, resetAllPreferences } = useUiPreferences()
+const {
+  studioState,
+  activeProfile,
+  studioEditMode,
+  widgetStoreOpen,
+  themeStudioOpen,
+  automationModalOpen,
+  tabsEnabled,
+  tabSession,
+  activateProfile,
+  setTabsEnabled,
+  setTabBarPosition,
+  setBackgroundMediaMode,
+} = useStudio()
 
 const uiSectionExpanded = shallowRef(false)
 const privacySectionExpanded = shallowRef(false)
@@ -294,6 +309,43 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
       <button type="button" class="v-btn v-btn-sm" @click="handleImportTheme">
         <Upload :size="14" aria-hidden="true" /> {{ t('settings.import_theme') }}
       </button>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Vessel Studio &amp; Tema Stüdyosu</strong>
+          <span class="v-muted">
+            Çalışma alanı profilleri, canlı renk/cam/ölçek düzenleyici, widget mağazası ve kestirmeler.
+          </span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem">
+          <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
+            <Palette :size="13" aria-hidden="true" /> Tema Stüdyosu
+          </button>
+          <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
+            <Sparkles :size="13" aria-hidden="true" /> Widget Store
+          </button>
+          <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
+            Profiller &amp; Kestirmeler
+          </button>
+        </div>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Aktif Çalışma Alanı Profili</strong>
+          <span class="v-muted">Hero, kataloglar, tema ve sekme düzenini tek tıkla değiştir.</span>
+        </div>
+        <select
+          :value="activeProfile.id"
+          aria-label="Workspace profile"
+          class="v-select v-setting-control"
+          @change="activateProfile(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="prof in studioState.profiles" :key="prof.id" :value="prof.id">
+            {{ prof.name }}
+          </option>
+        </select>
+      </div>
     </div>
 
     <div class="v-card section-card">
@@ -443,6 +495,70 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           <LayoutPanelLeft :size="14" aria-hidden="true" />
           {{ navCustomizeMode ? t('settings.customize_navbar_done') : t('settings.customize_navbar') }}
         </button>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Ana Sayfa &amp; Ekran Bento Stüdyosu</strong>
+          <span class="v-muted">Ana sayfa ve detay widget’larını sürükleyip yeniden boyutlandır.</span>
+        </div>
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="studioEditMode ? 'v-btn-primary' : ''"
+          @click="studioEditMode = !studioEditMode"
+        >
+          {{ studioEditMode ? 'Stüdyo Modunu Kapat' : 'Stüdyo Düzenleme Modu' }}
+        </button>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Masaüstü Tarayıcı Sekmeleri</strong>
+          <span class="v-muted">İsteğe bağlı çoklu sekme, sabitleme, grup ve 4 bölmeli split-view desteği.</span>
+        </div>
+        <label class="v-switch">
+          <input
+            :checked="tabsEnabled"
+            type="checkbox"
+            class="v-switch-input"
+            @change="setTabsEnabled(($event.target as HTMLInputElement).checked)"
+          />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div v-if="tabsEnabled" class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Sekme Çubuğu Konumu</strong>
+          <span class="v-muted">Üst sekme şeridi veya dikey sol çubuk içi yerleşim.</span>
+        </div>
+        <select
+          :value="tabSession.tabBarPosition"
+          aria-label="Tab bar position"
+          class="v-select v-setting-control"
+          @change="setTabBarPosition(($event.target as HTMLSelectElement).value as 'top' | 'vertical_in_nav')"
+        >
+          <option value="top">Üst Sekme Çubuğu</option>
+          <option value="vertical_in_nav">Sol Çubuk İçi (Dikey)</option>
+        </select>
+      </div>
+
+      <div v-if="tabsEnabled" class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Arka Plan Sekme Medya Modu</strong>
+          <span class="v-muted">Oynatıcıdan başka sekmeye geçildiğinde videonun davranışı.</span>
+        </div>
+        <select
+          :value="tabSession.backgroundMediaMode"
+          aria-label="Background media mode"
+          class="v-select v-setting-control"
+          @change="setBackgroundMediaMode(($event.target as HTMLSelectElement).value as 'mini_preview' | 'music_bar' | 'pause')"
+        >
+          <option value="mini_preview">Sürüklenebilir Mini Önizleme</option>
+          <option value="music_bar">Sadece Ses Yönetim Çubuğu</option>
+          <option value="pause">Sekmeden Çıkınca Duraklat</option>
+        </select>
       </div>
 
       <div class="v-setting-row">

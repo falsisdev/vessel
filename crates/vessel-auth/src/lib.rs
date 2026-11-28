@@ -616,10 +616,10 @@ impl OAuthManager {
             return Ok(Some(bundle));
         }
 
-        if status.as_u16() == 400 || status.as_u16() == 428 {
-            if text.contains("authorization_pending") || text.contains("slow_down") {
-                return Ok(None);
-            }
+        if (status.as_u16() == 400 || status.as_u16() == 428)
+            && (text.contains("authorization_pending") || text.contains("slow_down"))
+        {
+            return Ok(None);
         }
         Err(VesselError::Network(format!(
             "device token poll HTTP {status}: {}",

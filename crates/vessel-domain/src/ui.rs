@@ -128,6 +128,27 @@ pub enum NavModule {
     Extensions,
 }
 
+/// System utility items placed in the customizable navigation bar footer/header section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NavSystemModule {
+    Customize,
+    Settings,
+}
+
+/// Placement of the system utility section within the navigation bar.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NavSystemPlacement {
+    #[default]
+    End,
+    Start,
+}
+
+fn default_system_modules_order() -> Vec<NavSystemModule> {
+    vec![NavSystemModule::Customize, NavSystemModule::Settings]
+}
+
 /// Interface spacing density preset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -208,6 +229,10 @@ pub struct ShellPreferences {
     #[serde(deserialize_with = "deserialize_or_default")]
     pub start_tab: StartupTab,
     pub visible_modules: Vec<NavModule>,
+    #[serde(default = "default_system_modules_order", deserialize_with = "deserialize_or_default")]
+    pub system_modules_order: Vec<NavSystemModule>,
+    #[serde(default, deserialize_with = "deserialize_or_default")]
+    pub system_section_placement: NavSystemPlacement,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub density: UiDensity,
     pub font_scale_percent: u16,
@@ -233,6 +258,8 @@ impl Default for ShellPreferences {
                 NavModule::Downloads,
                 NavModule::Extensions,
             ],
+            system_modules_order: default_system_modules_order(),
+            system_section_placement: NavSystemPlacement::End,
             density: UiDensity::default(),
             font_scale_percent: 100,
             corner_style: CornerStyle::default(),

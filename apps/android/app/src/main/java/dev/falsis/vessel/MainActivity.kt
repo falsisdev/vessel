@@ -83,6 +83,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -94,14 +95,17 @@ import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
+import dev.falsis.vessel.data.TabEntry
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.DomainPromptDialog
+import dev.falsis.vessel.ui.components.TabletWorkspaceTabBar
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
+import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.screens.DetailsScreen
 import dev.falsis.vessel.ui.screens.DownloadsScreen
 import dev.falsis.vessel.ui.screens.ExtensionsScreen
@@ -222,6 +226,7 @@ fun VesselAndroidApp(
     val uriHandler = LocalUriHandler.current
     val theme by repo.activeTheme.collectAsState()
     val locale by repo.locale.collectAsState()
+    val studioState by repo.studioState.collectAsState()
     val prompts by repo.domainPrompts.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val isReady by repo.isReady.collectAsState()
@@ -564,7 +569,11 @@ fun VesselAndroidApp(
                                     }
 
                                     val isTvLayout = LocalIsTvLayout.current
-                                    if (isTvLayout) {
+                                    val isTvDevice = LocalIsTvDevice.current
+                                    val isTabletScreen = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+                                    val activeStudioProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+                                    val showTabletTabs = !isTvDevice && isTabletScreen && (activeStudioProfile?.tabSession?.tabsEnabled == true)
+                                    if (isTvLayout && !showTabletTabs) {
                                         val tvLayout = prefs.shell.tvNavLayout
                                         if (tvLayout == "top_navbar") {
                                             Column(modifier = Modifier.fillMaxSize()) {
@@ -801,7 +810,84 @@ fun VesselAndroidApp(
                                                 }
                                             },
                                         ) {
-                                            tabBody(Modifier)
+                                            Column(modifier = Modifier.fillMaxSize()) {
+                                                if (showTabletTabs) {
+                                                    val profileForTabs = requireNotNull(activeStudioProfile)
+                                                    TabletWorkspaceTabBar(
+                                                        tabs = profileForTabs.tabSession.tabs.ifEmpty {
+                                                            listOf(TabEntry(id = "tab-home", title = "Ana Sayfa", route = "/"))
+                                                        },
+                                                        activeTabId = profileForTabs.tabSession.activeTabId ?: "tab-home",
+                                                        onSelectTab = { tab ->
+                                                            selectedTab = when {
+                                                                tab.route.startsWith("/search") -> TopTab.SEARCH.ordinal
+                                                                tab.route.startsWith("/library") -> TopTab.LIBRARY.ordinal
+                                                                tab.route.startsWith("/iptv") -> TopTab.LIVE_TV.ordinal
+                                                                tab.route.startsWith("/settings") -> TopTab.SETTINGS.ordinal
+                                                                else -> TopTab.HOME.ordinal
+                                                            }
+                                                            scope.launch {
+                                                                val updated = studioState.copy(
+                                                                    profiles = studioState.profiles.map { p ->
+                                                                        if (p.id != profileForTabs.id) p
+                                                                        else p.copy(tabSession = p.tabSession.copy(activeTabId = tab.id))
+                                                                    },
+                                                                )
+                                                                repo.saveStudioState(updated)
+                                                            }
+                                                        },
+                                                        onAddTab = {
+                                                            val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
+                                                            val routePath = when (curTab) {
+                                                                TopTab.SEARCH -> "/search"
+                                                                TopTab.LIBRARY -> "/library"
+                                                                TopTab.LIVE_TV -> "/iptv"
+                                                                TopTab.SETTINGS -> "/settings"
+                                                                else -> "/"
+                                                            }
+                                                            val nextTab = TabEntry(
+                                                                id = "tab-${System.currentTimeMillis()}",
+                                                                title = VesselI18n.tr(curTab.key),
+                                                                route = routePath,
+                                                            )
+                                                            scope.launch {
+                                                                val updated = studioState.copy(
+                                                                    profiles = studioState.profiles.map { p ->
+                                                                        if (p.id != profileForTabs.id) p
+                                                                        else p.copy(
+                                                                            tabSession = p.tabSession.copy(
+                                                                                activeTabId = nextTab.id,
+                                                                                tabs = p.tabSession.tabs + nextTab,
+                                                                            ),
+                                                                        )
+                                                                    },
+                                                                )
+                                                                repo.saveStudioState(updated)
+                                                            }
+                                                        },
+                                                        onCloseTab = { id ->
+                                                            scope.launch {
+                                                                val updated = studioState.copy(
+                                                                    profiles = studioState.profiles.map { p ->
+                                                                        if (p.id != profileForTabs.id) p
+                                                                        else {
+                                                                            val remaining = p.tabSession.tabs.filterNot { it.id == id }
+                                                                            p.copy(
+                                                                                tabSession = p.tabSession.copy(
+                                                                                    tabs = remaining,
+                                                                                    activeTabId = remaining.firstOrNull()?.id,
+                                                                                ),
+                                                                            )
+                                                                        }
+                                                                    },
+                                                                )
+                                                                repo.saveStudioState(updated)
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                                tabBody(Modifier.weight(1f).fillMaxWidth())
+                                            }
                                         }
                                     }
                                 }

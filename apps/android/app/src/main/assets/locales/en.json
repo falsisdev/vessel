@@ -562,6 +562,11 @@
     "flush_queue": "Flush Queue",
     "queue_flushed": "Flushed {count} queued tracker update(s).",
     "pending_count": "{count} queued",
-    "coming_soon_slot": "Phase 2B Slot"
+    "coming_soon_slot": "Phase 2B Slot",
+    "oauth_setup_guide": "Setup Guide",
+    "open_dev_portal": "Open Developer Portal",
+    "copy_redirect_uri": "Copy Redirect URI",
+    "copied_redirect_uri": "Redirect URI copied to clipboard",
+    "missing_client_hint": "Save an OAuth Client ID for this provider below first."
   }
 }

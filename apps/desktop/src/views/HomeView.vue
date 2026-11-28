@@ -23,10 +23,12 @@ import {
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
+import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useHomeCache } from '@/composables/useHomeCache'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin, isNonCatalogPlugin, resolveLiveGroupName } from '@/utils/liveTv'
@@ -48,6 +50,12 @@ const { t, currentLang } = useI18n()
 const { refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
 const { uiPreferences, preferencesLoaded, loadPreferences, savePreferences } = useUiPreferences()
+const {
+  studioEditMode,
+  getScreenWidgets,
+  setScreenWidgets,
+  extractAdaptiveAccentFromUrl,
+} = useStudio()
 const {
   cachedShelves: shelves,
   cachedContinueWatching: continueWatching,
@@ -379,6 +387,43 @@ function onHeroTrailerFrameLoad(): void {
   if (!trailerProxyBase.value) {
     heroTrailerReady.value = true
   }
+}
+
+watch(
+  () => featuredDetail.value?.backdrop || featuredItem.value?.poster,
+  (artUrl) => {
+    void extractAdaptiveAccentFromUrl(artUrl)
+  },
+  { immediate: true },
+)
+
+const heroVisibleButtons = computed<string[]>(() => {
+  const heroWidget = getScreenWidgets('home').find((w) => w.widgetId === 'core.home.hero')
+  const raw = heroWidget?.config?.buttons
+  if (Array.isArray(raw) && raw.length) return raw.map(String)
+  return ['watch', 'details']
+})
+
+function toggleHeroButton(btnKey: string): void {
+  const list = getScreenWidgets('home')
+  const updated = list.map((w) => {
+    if (w.widgetId !== 'core.home.hero') return w
+    const current = Array.isArray(w.config?.buttons)
+      ? w.config.buttons.map(String)
+      : ['watch', 'details']
+    const next = current.includes(btnKey)
+      ? current.filter((k) => k !== btnKey)
+      : [...current, btnKey]
+    return {
+      ...w,
+      config: { ...w.config, buttons: next.length ? next : ['watch'] },
+    }
+  })
+  setScreenWidgets('home', updated)
+}
+
+function showHeroButton(btnKey: string): boolean {
+  return heroVisibleButtons.value.includes(btnKey)
 }
 
 watch(
@@ -1107,58 +1152,78 @@ onUnmounted(() => {
 
 <template>
   <section class="nuvio-home">
-    <!-- Full-bleed Netflix-style Cinema Spotlight Hero with Ken Burns Zoom & Crossfade -->
-    <div
-      v-if="uiPreferences.home.heroBanner === 'hidden' && homeEligiblePlugins.length"
-      class="home-hidden-hero-bar"
-    >
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        @click="showSourcePicker = true"
-      >
-        <SlidersHorizontal :size="14" aria-hidden="true" />
-        {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
-      </button>
-      <button
-        type="button"
-        class="v-btn v-btn-icon v-btn-sm"
-        :aria-label="t('common.refresh')"
-        :disabled="loading"
-        @click="loadHome(true)"
-      >
-        <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
-      </button>
-    </div>
+    <BentoGridHost screen="home">
+      <template #['core.home.hero']>
+        <!-- Full-bleed Netflix-style Cinema Spotlight Hero with Ken Burns Zoom & Crossfade -->
+        <div
+          v-if="uiPreferences.home.heroBanner === 'hidden' && homeEligiblePlugins.length"
+          class="home-hidden-hero-bar"
+        >
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': studioEditMode }"
+            @click="studioEditMode = !studioEditMode"
+          >
+            <Pencil :size="14" aria-hidden="true" />
+            Stüdyo
+          </button>
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
+            @click="showSourcePicker = true"
+          >
+            <SlidersHorizontal :size="14" aria-hidden="true" />
+            {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
+          </button>
+          <button
+            type="button"
+            class="v-btn v-btn-icon v-btn-sm"
+            :aria-label="t('common.refresh')"
+            :disabled="loading"
+            @click="loadHome(true)"
+          >
+            <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
+          </button>
+        </div>
 
-    <header
-      v-if="uiPreferences.home.heroBanner !== 'hidden'"
-      class="nuvio-hero"
-      :class="{
-        'is-compact': uiPreferences.home.heroBanner === 'compact',
-        'is-reduced-motion': uiPreferences.shell.reducedMotion,
-      }"
-    >
-      <div class="hero-top-actions">
-        <button
-          v-if="homeEligiblePlugins.length"
-          type="button"
-          class="v-btn v-btn-sm hero-top-btn"
-          @click="showSourcePicker = true"
+        <header
+          v-if="uiPreferences.home.heroBanner !== 'hidden'"
+          class="nuvio-hero"
+          :class="{
+            'is-compact': uiPreferences.home.heroBanner === 'compact',
+            'is-reduced-motion': uiPreferences.shell.reducedMotion,
+          }"
         >
-          <SlidersHorizontal :size="14" aria-hidden="true" />
-          {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
-        </button>
-        <button
-          type="button"
-          class="v-btn v-btn-icon v-btn-sm hero-top-btn"
-          :aria-label="t('common.refresh')"
-          :disabled="loading"
-          @click="loadHome(true)"
-        >
-          <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
-        </button>
-      </div>
+          <div class="hero-top-actions">
+            <button
+              type="button"
+              class="v-btn v-btn-sm hero-top-btn"
+              :class="{ 'v-btn-accent': studioEditMode }"
+              @click="studioEditMode = !studioEditMode"
+            >
+              <Pencil :size="14" aria-hidden="true" />
+              Stüdyo
+            </button>
+            <button
+              v-if="homeEligiblePlugins.length"
+              type="button"
+              class="v-btn v-btn-sm hero-top-btn"
+              @click="showSourcePicker = true"
+            >
+              <SlidersHorizontal :size="14" aria-hidden="true" />
+              {{ t('home.feeds') }} ({{ activeHomePluginIds.length }}/{{ homeEligiblePlugins.length }})
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-icon v-btn-sm hero-top-btn"
+              :aria-label="t('common.refresh')"
+              :disabled="loading"
+              @click="loadHome(true)"
+            >
+              <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
+            </button>
+          </div>
 
       <div class="hero-stage-stack">
         <Transition name="hero-crossfade">
@@ -1218,6 +1283,7 @@ onUnmounted(() => {
 
               <div class="hero-actions">
                 <button
+                  v-if="showHeroButton('watch')"
                   type="button"
                   class="v-btn v-btn-primary"
                   :disabled="resumingKey === `hero:${featuredItem.resolvedPluginId}:${featuredItem.nativeId}`"
@@ -1233,12 +1299,25 @@ onUnmounted(() => {
                   {{ t('home.watch_now') }}
                 </button>
                 <button
+                  v-if="showHeroButton('details')"
                   type="button"
                   class="v-btn"
                   @click="openDetails(featuredItem.resolvedPluginId, featuredItem.nativeId)"
                 >
                   <Info :size="16" aria-hidden="true" /> {{ t('home.more_info') }}
                 </button>
+                <template v-if="studioEditMode">
+                  <button
+                    v-for="bKey in ['watch', 'details']"
+                    :key="`hero-cfg-${bKey}`"
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    :class="{ 'v-btn-accent': showHeroButton(bKey) }"
+                    @click="toggleHeroButton(bKey)"
+                  >
+                    {{ showHeroButton(bKey) ? '✓' : '+' }} {{ bKey === 'watch' ? 'Şimdi İzle' : 'Detaylar' }}
+                  </button>
+                </template>
               </div>
             </div>
           </div>
@@ -1306,14 +1385,15 @@ onUnmounted(() => {
         </div>
       </div>
     </header>
+      </template>
 
-    <!-- Main horizontal rails area -->
-    <div class="home-rails-body">
-      <!-- Continue Watching Rail -->
-      <section
-        v-if="uiPreferences.home.showContinueWatching && visibleContinueWatching.length"
-        class="nuvio-rail continue-rail"
-      >
+      <template #['core.home.continue_watching']>
+        <!-- Continue Watching Rail -->
+        <div
+          v-if="uiPreferences.home.showContinueWatching && visibleContinueWatching.length"
+          class="home-rails-body is-bento-slot"
+        >
+          <section class="nuvio-rail continue-rail">
         <div class="rail-head">
           <div class="rail-title-wrap">
             <h2 class="rail-title">{{ t('home.continue_watching') }}</h2>
@@ -1412,7 +1492,11 @@ onUnmounted(() => {
           </article>
         </div>
       </section>
+        </div>
+      </template>
 
+      <template #['core.home.plugin_catalogs']>
+        <div class="home-rails-body is-bento-slot">
       <div v-if="loading && !shelves.length" class="shelf-stack">
         <div v-for="rowIdx in 3" :key="rowIdx" class="nuvio-rail">
           <div class="rail-head">
@@ -1542,7 +1626,9 @@ onUnmounted(() => {
           </div>
         </section>
       </div>
-    </div>
+        </div>
+      </template>
+    </BentoGridHost>
 
     <!-- Hero Quick Source Resolver Modal -->
     <Teleport to="body">

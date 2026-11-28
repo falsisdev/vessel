@@ -2,18 +2,32 @@
 import { computed, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import {
+  Check,
+  Palette,
+  Puzzle,
+  Sliders,
+  Zap,
+} from 'lucide-vue-next'
 import AppNav from '@/components/layout/AppNav.vue'
 import DomainPermissionModal from '@/components/overlays/DomainPermissionModal.vue'
 import NowPlayingBar from '@/components/overlays/NowPlayingBar.vue'
 import SplashOverlay from '@/components/overlays/SplashOverlay.vue'
 import ToastContainer from '@/components/overlays/ToastContainer.vue'
 import UpdateModal from '@/components/overlays/UpdateModal.vue'
+import AutomationRulesModal from '@/components/studio/AutomationRulesModal.vue'
+import DesktopTabStrip from '@/components/studio/DesktopTabStrip.vue'
+import FloatingMediaController from '@/components/studio/FloatingMediaController.vue'
+import SplitPaneHost from '@/components/studio/SplitPaneHost.vue'
+import ThemeStudioModal from '@/components/studio/ThemeStudioModal.vue'
+import WidgetStoreModal from '@/components/studio/WidgetStoreModal.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
+import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { defaultUiPreferences, useUiPreferences } from '@/composables/useUiPreferences'
 import { useVesselEvents } from '@/composables/useVesselEvents'
-import type { NavLayout, NavModule, NavPosition } from '@/types/vessel'
+import type { NavLayout, NavModule, NavPosition, NavSystemModule, NavSystemPlacement, StudioScreenKind } from '@/types/vessel'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,7 +36,40 @@ const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
 const { uiPreferences, navCustomizeMode, loadPreferences, savePreferences } = useUiPreferences()
+const {
+  studioLoaded,
+  studioEditMode,
+  widgetStoreOpen,
+  themeStudioOpen,
+  automationModalOpen,
+  tabSession,
+  tabsEnabled,
+  splitPaneRoutes,
+  backgroundPlaybackTab,
+  loadStudio,
+  updateCurrentTabRoute,
+  evaluateAutomationTrigger,
+} = useStudio()
 const { autoCheckEnabled, loadUpdatePreferences, checkForUpdates } = useAppUpdater()
+
+const secondaryPaneIndices = computed<number[]>(() => {
+  if (!tabsEnabled.value || isPlayerRoute.value) return []
+  switch (tabSession.value.splitLayout) {
+    case 'dual_horizontal':
+    case 'dual_vertical':
+      return [1]
+    case 'triple':
+      return [1, 2]
+    case 'quad':
+      return [1, 2, 3]
+    default:
+      return []
+  }
+})
+
+const splitLayoutClass = computed(() =>
+  secondaryPaneIndices.value.length ? `layout-${tabSession.value.splitLayout}` : '',
+)
 let updateCheckTimer: number | null = null
 const {
   playerState,
@@ -82,6 +129,20 @@ function updateVisibleModules(modules: NavModule[]): void {
   })
 }
 
+function updateSystemModulesOrder(order: NavSystemModule[]): void {
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: { ...uiPreferences.value.shell, systemModulesOrder: order },
+  })
+}
+
+function updateSystemPlacement(placement: NavSystemPlacement): void {
+  void savePreferences({
+    ...uiPreferences.value,
+    shell: { ...uiPreferences.value.shell, systemSectionPlacement: placement },
+  })
+}
+
 function resetNavToolbar(): void {
   const def = defaultUiPreferences().shell
   void savePreferences({
@@ -91,6 +152,8 @@ function resetNavToolbar(): void {
       navPosition: def.navPosition,
       layout: def.layout,
       visibleModules: [...def.visibleModules],
+      systemModulesOrder: [...(def.systemModulesOrder ?? ['customize', 'settings'])],
+      systemSectionPlacement: def.systemSectionPlacement ?? 'end',
     },
   })
 }
@@ -110,7 +173,9 @@ onMounted(async () => {
     refreshLocales().then(() => setLocale(currentLang.value)),
     loadPreferences(),
     loadUpdatePreferences(),
+    loadStudio(),
   ])
+  void evaluateAutomationTrigger('app_launch')
   if (route.name === 'home') {
     const startPref = uiPreferences.value.shell.startTab ?? 'home'
     let targetRoute: 'home' | 'search' | 'library' | 'iptv' = 'home'
@@ -146,8 +211,42 @@ onMounted(async () => {
 })
 
 watch(
-  () => route.name,
-  (name) => {
+  () => [route.fullPath, route.name] as const,
+  ([fullPath, name], prev) => {
+    const prevName = prev?.[1]
+    if (
+      prevName === 'player' &&
+      name !== 'player' &&
+      tabsEnabled.value &&
+      tabSession.value.backgroundMediaMode !== 'pause' &&
+      playerState.value?.isPlaying
+    ) {
+      const activeTab = tabSession.value.tabs.find((t) => t.id === tabSession.value.activeTabId)
+      backgroundPlaybackTab.value = {
+        tabId: tabSession.value.activeTabId || 'tab-player',
+        title: activeTab?.title || 'Arka Plan Medya',
+        route: prev?.[0] || fullPath,
+        muted: false,
+      }
+    } else if (name === 'player') {
+      backgroundPlaybackTab.value = null
+    }
+    const routeTitle = name === 'home' ? 'Ana Sayfa' : name === 'search' ? 'Ara' : name === 'library' ? 'Kitaplık' : name === 'iptv' ? 'Canlı TV' : name === 'downloads' ? 'İndirilenler' : name === 'extensions' ? 'Eklentiler' : name === 'settings' ? 'Ayarlar' : String(name || 'Vessel')
+    updateCurrentTabRoute(fullPath, routeTitle)
+    const screenMap: Record<string, StudioScreenKind> = {
+      home: 'home',
+      search: 'search',
+      details: 'details',
+      library: 'library',
+      iptv: 'live_tv',
+      downloads: 'downloads',
+      settings: 'settings',
+      player: 'player_hud',
+    }
+    const mappedScreen = name ? screenMap[String(name)] : undefined
+    if (mappedScreen) {
+      void evaluateAutomationTrigger('screen_enter', { screen: mappedScreen })
+    }
     const tabKey =
       name === 'home' || name === 'search' || name === 'library'
         ? name
@@ -177,21 +276,77 @@ onUnmounted(() => {
   <div class="vessel-shell" :class="shellClasses">
     <a href="#main-content" class="skip-link">Skip to content</a>
 
+    <DesktopTabStrip v-if="tabsEnabled && tabSession.tabBarPosition === 'top' && !isPlayerRoute" />
+
     <div class="shell-body">
       <AppNav
         v-if="!isPlayerRoute"
         :layout="uiPreferences.shell.layout"
         :position="effectiveNavPosition"
         :visible-modules="uiPreferences.shell.visibleModules"
+        :system-modules-order="uiPreferences.shell.systemModulesOrder ?? ['customize', 'settings']"
+        :system-placement="uiPreferences.shell.systemSectionPlacement ?? 'end'"
         :customizing="navCustomizeMode"
         @update:customizing="navCustomizeMode = $event"
         @update:position="updateNavPosition"
         @update:layout="updateNavLayout"
         @update:visible-modules="updateVisibleModules"
+        @update:system-modules-order="updateSystemModulesOrder"
+        @update:system-placement="updateSystemPlacement"
         @reset="resetNavToolbar"
       />
+      <DesktopTabStrip v-if="tabsEnabled && tabSession.tabBarPosition === 'vertical_in_nav' && !isPlayerRoute" />
       <main id="main-content" class="shell-main" tabindex="-1">
-        <RouterView v-slot="{ Component, route: currentRoute }">
+        <div v-if="studioEditMode && !isPlayerRoute" class="studio-edit-banner">
+          <div style="display: flex; align-items: center; gap: 0.5rem">
+            <Sliders :size="15" aria-hidden="true" />
+            <strong>Vessel Studio Düzenleme Modu</strong>
+            <span class="v-muted" style="font-size: 0.78rem">
+              Bileşenleri yeniden sırala, genişliğini değiştir veya Widget Store’dan yeni blok ekle.
+            </span>
+          </div>
+          <div class="studio-edit-banner-actions">
+            <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
+              <Puzzle :size="13" aria-hidden="true" /> Widget Store
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
+              <Palette :size="13" aria-hidden="true" /> Tema Stüdyosu
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
+              <Zap :size="13" aria-hidden="true" /> Profiller &amp; Kestirmeler
+            </button>
+            <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="studioEditMode = false">
+              <Check :size="13" aria-hidden="true" /> Düzenlemeyi Bitir
+            </button>
+          </div>
+        </div>
+
+        <div v-if="secondaryPaneIndices.length" class="studio-split-grid" :class="splitLayoutClass">
+          <div class="studio-primary-pane">
+            <RouterView v-slot="{ Component, route: currentRoute }">
+              <Transition name="page-fade" mode="out-in" appear>
+                <KeepAlive :include="['HomeView', 'SearchView', 'LibraryView', 'ExtensionsView']">
+                  <component
+                    :is="Component"
+                    :key="
+                      currentRoute.name === 'details' || currentRoute.name === 'player'
+                        ? currentRoute.fullPath
+                        : String(currentRoute.name)
+                    "
+                  />
+                </KeepAlive>
+              </Transition>
+            </RouterView>
+          </div>
+          <SplitPaneHost
+            v-for="pIdx in secondaryPaneIndices"
+            :key="`pane-${pIdx}`"
+            :pane-index="pIdx"
+            :route-path="splitPaneRoutes[pIdx] ?? '/search'"
+          />
+        </div>
+
+        <RouterView v-else v-slot="{ Component, route: currentRoute }">
           <Transition name="page-fade" mode="out-in" appear>
             <KeepAlive :include="['HomeView', 'SearchView', 'LibraryView', 'ExtensionsView']">
               <component
@@ -207,6 +362,11 @@ onUnmounted(() => {
         </RouterView>
       </main>
     </div>
+
+    <FloatingMediaController />
+    <WidgetStoreModal v-if="studioLoaded" />
+    <ThemeStudioModal v-if="studioLoaded" />
+    <AutomationRulesModal v-if="studioLoaded" />
 
     <NowPlayingBar
       v-if="!isPlayerRoute"

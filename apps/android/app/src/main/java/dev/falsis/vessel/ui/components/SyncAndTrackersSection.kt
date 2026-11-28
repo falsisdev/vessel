@@ -1,5 +1,8 @@
 package dev.falsis.vessel.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
@@ -36,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +55,69 @@ import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private data class OAuthSetupGuide(
+    val portalUrl: String,
+    val redirectUri: String,
+    val steps: List<String>,
+)
+
+private val androidOAuthGuides: Map<String, OAuthSetupGuide> = mapOf(
+    "google_drive" to OAuthSetupGuide(
+        portalUrl = "https://console.cloud.google.com/apis/credentials",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. Google Cloud Console > Google Drive API etkinleştirin.",
+            "2. OAuth Consent Screen kısmında kendinizi Test Users listesine ekleyin.",
+            "3. Credentials > Create OAuth Client ID (TVs and Limited Input veya Desktop App) oluşturup aşağıya kaydedin.",
+        ),
+    ),
+    "trakt" to OAuthSetupGuide(
+        portalUrl = "https://trakt.tv/oauth/applications",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. Trakt OAuth Applications üzerinden yeni uygulama açın.",
+            "2. Redirect URI alanına vessel://oauth ve http://127.0.0.1 ekleyin.",
+            "3. Client ID / Secret bilgisini aşağıya kaydedin (TV için Kod ile Bağla da çalışır).",
+        ),
+    ),
+    "anilist" to OAuthSetupGuide(
+        portalUrl = "https://anilist.co/settings/developer",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. AniList Settings > Developer > Create New Client açın.",
+            "2. Redirect URL olarak vessel://oauth girin.",
+            "3. Oluşan Client ID ve Secret bilgilerini aşağıya kaydedin.",
+        ),
+    ),
+    "simkl" to OAuthSetupGuide(
+        portalUrl = "https://simkl.com/settings/developer/",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. Simkl Developer Dashboard > New App oluşturun.",
+            "2. Redirect URI kısmına vessel://oauth adresini yazın.",
+            "3. Client ID / Secret değerlerini aşağıya kaydedin.",
+        ),
+    ),
+    "myanimelist" to OAuthSetupGuide(
+        portalUrl = "https://myanimelist.net/apiconfig",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. MyAnimeList API Config > Create ID ile uygulama oluşturun.",
+            "2. App Redirect URL kısmına vessel://oauth ekleyin (PKCE destekli).",
+            "3. Oluşan Client ID bilgisini aşağıya kaydedin.",
+        ),
+    ),
+    "kitsu" to OAuthSetupGuide(
+        portalUrl = "https://kitsu.app/",
+        redirectUri = "vessel://oauth",
+        steps = listOf(
+            "1. Kitsu OAuth uygulamanızın Client ID / Secret bilgisini alın.",
+            "2. Redirect URI olarak vessel://oauth tanımlayın.",
+            "3. Bilgileri kaydedip OAuth ile bağlanın.",
+        ),
+    ),
+)
 
 @Composable
 fun CloudSyncSection(repo: VesselRepository) {
@@ -167,7 +235,13 @@ private fun SyncAndTrackersContent(
                     }
                 }
             }.onFailure { err ->
-                repo.notifyError(err, "Failed to start OAuth")
+                val msg = err.message.orEmpty()
+                if (msg.contains("clientId is not configured", ignoreCase = true)) {
+                    expandedConfig[provider] = true
+                    repo.notify("${VesselI18n.tr("sync.missing_client_hint")} ($msg)")
+                } else {
+                    repo.notifyError(err, "Failed to start OAuth")
+                }
             }
             busyProvider = null
         }
@@ -341,6 +415,7 @@ private fun SyncAndTrackersContent(
 
                                 if (expandedConfig["google_drive"] == true) {
                                     OAuthClientFields(
+                                        repo = repo,
                                         provider = "google_drive",
                                         clientId = clientIds["google_drive"].orEmpty(),
                                         clientSecret = clientSecrets["google_drive"].orEmpty(),
@@ -562,6 +637,7 @@ private fun SyncAndTrackersContent(
 
                                     if (expandedConfig[acc.provider] == true) {
                                         OAuthClientFields(
+                                            repo = repo,
                                             provider = acc.provider,
                                             clientId = clientIds[acc.provider].orEmpty(),
                                             clientSecret = clientSecrets[acc.provider].orEmpty(),
@@ -607,8 +683,10 @@ private fun SyncAndTrackersContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OAuthClientFields(
+    repo: VesselRepository,
     provider: String,
     clientId: String,
     clientSecret: String,
@@ -617,8 +695,61 @@ private fun OAuthClientFields(
     onClientSecretChange: (String) -> Unit,
     onSave: () -> Unit,
 ) {
+    val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val guide = androidOAuthGuides[provider]
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (guide != null) {
+            Surface(shape = RoundedCornerShape(10.dp), color = palette.bgSurface) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = VesselI18n.tr("sync.oauth_setup_guide"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                    )
+                    guide.steps.forEach { step ->
+                        Text(
+                            text = step,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        VesselOutlinedButton(
+                            height = tokens.compactButtonHeight,
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Redirect URI", guide.redirectUri))
+                                repo.notify("${VesselI18n.tr("sync.copied_redirect_uri")}: ${guide.redirectUri}")
+                            },
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(VesselI18n.tr("sync.copy_redirect_uri"), style = MaterialTheme.typography.labelSmall)
+                        }
+                        VesselOutlinedButton(
+                            height = tokens.compactButtonHeight,
+                            onClick = { runCatching { uriHandler.openUri(guide.portalUrl) } },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(VesselI18n.tr("sync.open_dev_portal"), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
         VesselOutlinedTextField(
             value = clientId,
             onValueChange = onClientIdChange,

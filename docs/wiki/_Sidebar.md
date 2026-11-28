@@ -11,6 +11,8 @@
 * [🛠️ Plugin Development SDK](Plugin-Development-SDK)
 * [🏗️ Architecture & Crates](Architecture-and-Crates)
 * [🎨 Themes, i18n & Privacy](Themes-Localization-and-Privacy)
+* [🎛️ Vessel Studio, Widgets & Tabs](Studio-Customization-and-Widgets)
+* [☁️ OAuth, Cloud Sync & Trackers](OAuth-Sync-and-Trackers-Setup)
 
 ---
 

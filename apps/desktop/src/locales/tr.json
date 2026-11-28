@@ -397,7 +397,10 @@
     "customize_navbar_done": "Özelleştirmeyi Bitir",
     "customize_navbar_hidden": "Gizli / Eklenebilir Modüller",
     "customize_navbar_hint": "Öğeleri çubuk üzerinde sürükleyip bırakın veya + / − ile ekleyin/gizleyin. İstediğiniz zaman çubuğa sağ tıklayarak açabilirsiniz.",
-    "customize_navbar_reset": "Varsayılana Sıfırla"
+    "customize_navbar_reset": "Varsayılana Sıfırla",
+    "system_section": "Sistem & Araçlar Bölümü",
+    "sys_pos_end": "Çubuk Sonunda",
+    "sys_pos_start": "Çubuk Başında"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
@@ -549,8 +552,8 @@
     "tombstones_count": "{count} silme kaydı",
     "last_synced": "Son eşitleme",
     "drive_synced": "Bulut eşitleme tamamlandı ({count} uzak değişiklik uygulandı).",
-    "trackers_title": "İzleme Takipçileri (Trackers)",
-    "trackers_subtitle": "Otomatik scrobble ve liste eşitlemesi için Trakt ve AniList hesaplarınızı OAuth 2.0 ile bağlayın; Simkl, MyAnimeList ve Kitsu yuvaları Faz 2B için hazır.",
+    "trackers_title": "İzleme Takipçileri",
+    "trackers_subtitle": "Otomatik scrobble ve liste eşitlemesi için Trakt ve AniList hesaplarınızı OAuth 2.0 ile bağlayın; Simkl, MyAnimeList ve Kitsu yuvaları hazır.",
     "connect_oauth": "OAuth ile Bağlan",
     "configure_oauth": "OAuth İstemcisi",
     "client_id_placeholder": "OAuth Client ID...",
@@ -565,6 +568,11 @@
     "flush_queue": "Kuyruğu Gönder",
     "queue_flushed": "Bekleyen {count} takipçi güncellemesi gönderildi.",
     "pending_count": "{count} bekliyor",
-    "coming_soon_slot": "Faz 2B Yuvası"
+    "coming_soon_slot": "Faz 2B Yuvası",
+    "oauth_setup_guide": "Kurulum Rehberi",
+    "open_dev_portal": "Geliştirici Panelini Aç",
+    "copy_redirect_uri": "Redirect URI Kopyala",
+    "copied_redirect_uri": "Redirect URI panoya kopyalandı",
+    "missing_client_hint": "Önce bu sağlayıcı için Client ID bilgisini aşağıya girip kaydedin."
   }
 }

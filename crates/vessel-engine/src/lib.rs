@@ -7,6 +7,7 @@ pub mod drive_sync;
 mod iptv_ops;
 mod plugins_ops;
 pub mod pool;
+pub mod studio_ops;
 pub mod sync_ops;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -41,6 +42,7 @@ use vessel_trackers::TrackerManager;
 use drive_sync::GoogleDriveSyncClient;
 pub use drive_sync::{CloudSyncResult, SyncMergeStatsReport};
 pub use pool::{DEFAULT_IDLE_TTL, DEFAULT_MAX_WARM_PLUGINS, PluginPool};
+pub use studio_ops::CompanionShareOffer;
 pub use vessel_downloader::{DownloadManager, DownloadRequest};
 pub use vessel_iptv::{EpgNowNext, EpgProgram, IptvChannel, IptvKind, IptvProfile};
 pub use vessel_metadata::{

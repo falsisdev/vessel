@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Cloud,
+  Copy,
   ExternalLink,
   KeyRound,
   Link2Off,
@@ -94,6 +95,85 @@ async function saveClientConfig(provider: OAuthProviderKind): Promise<void> {
   }
 }
 
+const OAUTH_GUIDES: Record<
+  OAuthProviderKind,
+  { portalUrl: string; redirectUri: string; steps: string[] }
+> = {
+  google_drive: {
+    portalUrl: 'https://console.cloud.google.com/apis/credentials',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. Google Cloud Console > APIs & Services > Google Drive API etkinleştirin.',
+      '2. OAuth Consent Screen kısmında kendinizi Test Users listesine ekleyin.',
+      '3. Credentials > Create OAuth Client ID (Desktop App) ile aldığınız Client ID/Secret değerini aşağıya yapıştırın.',
+    ],
+  },
+  trakt: {
+    portalUrl: 'https://trakt.tv/oauth/applications',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. Trakt OAuth Applications üzerinden yeni uygulama oluşturun.',
+      '2. Redirect URI alanına http://127.0.0.1 (ve Android için vessel://oauth) ekleyin.',
+      '3. Client ID ve Client Secret değerlerini aşağıya kaydedin (TV için Kod ile Bağla desteklenir).',
+    ],
+  },
+  anilist: {
+    portalUrl: 'https://anilist.co/settings/developer',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. AniList Settings > Developer > Create New Client tıklayın.',
+      '2. Redirect URL olarak http://127.0.0.1 (Android için vessel://oauth) girin.',
+      '3. Üretilen Client ID ve Secret bilgilerini aşağıya kaydedin.',
+    ],
+  },
+  simkl: {
+    portalUrl: 'https://simkl.com/settings/developer/',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. Simkl Developer Dashboard > New App seçin.',
+      '2. Redirect URI kısmına http://127.0.0.1 ve vessel://oauth adreslerini ekleyin.',
+      '3. Client ID / Secret değerlerini aşağıya kaydedin.',
+    ],
+  },
+  myanimelist: {
+    portalUrl: 'https://myanimelist.net/apiconfig',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. MyAnimeList API Config > Create ID ile uygulama oluşturun.',
+      '2. App Redirect URL alanına http://127.0.0.1 girin (PKCE destekli).',
+      '3. Oluşan Client ID bilgisini aşağıya kaydedin.',
+    ],
+  },
+  kitsu: {
+    portalUrl: 'https://kitsu.app/',
+    redirectUri: 'http://127.0.0.1',
+    steps: [
+      '1. Kitsu OAuth uygulamanızın Client ID / Secret bilgisini alın.',
+      '2. Redirect URI olarak http://127.0.0.1 (ve Android için vessel://oauth) tanımlayın.',
+      '3. Bilgileri kaydedip OAuth ile bağlanın.',
+    ],
+  },
+}
+
+function handleOAuthFailure(provider: OAuthProviderKind, err: unknown): void {
+  const msg = String(err)
+  if (msg.toLowerCase().includes('clientid is not configured')) {
+    showClientConfig.value = { ...showClientConfig.value, [provider]: true }
+    pushToast('error', `${t('sync.missing_client_hint')} (${msg})`)
+  } else {
+    pushToast('error', msg)
+  }
+}
+
+async function copyRedirectUri(uri: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(uri)
+    pushToast('info', `${t('sync.copied_redirect_uri')}: ${uri}`)
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
 async function startBrowserOAuth(provider: OAuthProviderKind): Promise<void> {
   busyProvider.value = provider
   try {
@@ -105,7 +185,7 @@ async function startBrowserOAuth(provider: OAuthProviderKind): Promise<void> {
       beginDevicePromptPolling(res)
     }
   } catch (err) {
-    pushToast('error', String(err))
+    handleOAuthFailure(provider, err)
   } finally {
     busyProvider.value = null
   }
@@ -152,7 +232,7 @@ async function startDeviceOAuth(provider: OAuthProviderKind): Promise<void> {
     const prompt = await vesselApi.startOAuthDeviceCode(provider)
     beginDevicePromptPolling(prompt)
   } catch (err) {
-    pushToast('error', String(err))
+    handleOAuthFailure(provider, err)
   } finally {
     busyProvider.value = null
   }
@@ -347,6 +427,30 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="showClientConfig['google_drive']" class="client-config-box">
+          <div class="oauth-guide-card">
+            <div class="oauth-guide-head">
+              <strong>{{ t('sync.oauth_setup_guide') }}</strong>
+              <div class="inline-row">
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="copyRedirectUri(OAUTH_GUIDES.google_drive.redirectUri)"
+                >
+                  <Copy :size="12" /> {{ t('sync.copy_redirect_uri') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="vesselApi.openExternalUrl(OAUTH_GUIDES.google_drive.portalUrl)"
+                >
+                  <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
+                </button>
+              </div>
+            </div>
+            <p v-for="step in OAUTH_GUIDES.google_drive.steps" :key="step" class="v-muted oauth-guide-step">
+              {{ step }}
+            </p>
+          </div>
           <input
             v-model="clientIds['google_drive']"
             type="text"
@@ -508,6 +612,34 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="showClientConfig[acc.provider]" class="client-config-box">
+          <div class="oauth-guide-card">
+            <div class="oauth-guide-head">
+              <strong>{{ t('sync.oauth_setup_guide') }} ({{ acc.displayName }})</strong>
+              <div class="inline-row">
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="copyRedirectUri(OAUTH_GUIDES[acc.provider].redirectUri)"
+                >
+                  <Copy :size="12" /> {{ t('sync.copy_redirect_uri') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="vesselApi.openExternalUrl(OAUTH_GUIDES[acc.provider].portalUrl)"
+                >
+                  <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
+                </button>
+              </div>
+            </div>
+            <p
+              v-for="step in OAUTH_GUIDES[acc.provider].steps"
+              :key="step"
+              class="v-muted oauth-guide-step"
+            >
+              {{ step }}
+            </p>
+          </div>
           <input
             v-model="clientIds[acc.provider]"
             type="text"
@@ -600,6 +732,29 @@ onBeforeUnmount(() => {
 }
 .client-config-box .v-input {
   flex: 1 1 200px;
+}
+.oauth-guide-card {
+  flex: 1 1 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--vessel-radius);
+  background: var(--vessel-bg-surface);
+  border: 1px dashed var(--vessel-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.oauth-guide-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+}
+.oauth-guide-step {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 .tracker-list {
   display: flex;

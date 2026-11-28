@@ -397,7 +397,10 @@
     "customize_navbar_done": "Done Customizing",
     "customize_navbar_hidden": "Hidden / Available Modules",
     "customize_navbar_hint": "Drag items onto the bar or click + / − to show or hide them. Right-click the bar anytime to customize.",
-    "customize_navbar_reset": "Reset Toolbar"
+    "customize_navbar_reset": "Reset Toolbar",
+    "system_section": "System & Tools Section",
+    "sys_pos_end": "End of Bar",
+    "sys_pos_start": "Start of Bar"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",
@@ -565,6 +568,11 @@
     "flush_queue": "Flush Queue",
     "queue_flushed": "Flushed {count} queued tracker update(s).",
     "pending_count": "{count} queued",
-    "coming_soon_slot": "Phase 2B Slot"
+    "coming_soon_slot": "Phase 2B Slot",
+    "oauth_setup_guide": "Setup Guide",
+    "open_dev_portal": "Open Developer Portal",
+    "copy_redirect_uri": "Copy Redirect URI",
+    "copied_redirect_uri": "Redirect URI copied to clipboard",
+    "missing_client_hint": "Save an OAuth Client ID for this provider below first."
   }
 }

@@ -385,6 +385,52 @@ export const vesselApi = {
     isTauriRuntime()
       ? call<void>('open_external_url', { url })
       : Promise.resolve(void window.open(url, '_blank', 'noopener,noreferrer')),
+
+  getStudioState: () => call<import('@/types/vessel').StudioState>('get_studio_state'),
+  saveStudioState: (studio: import('@/types/vessel').StudioState) =>
+    call<import('@/types/vessel').StudioState>('save_studio_state', { studio }),
+  activateWorkspaceProfile: (profileId: string) =>
+    call<import('@/types/vessel').StudioState>('activate_workspace_profile', { profileId }),
+  exportStudioPreset: (profileId: string, theme?: ThemeSpec | null) =>
+    call<string>('export_studio_preset', { profileId, theme: theme ?? null }),
+  importStudioPreset: (json: string) =>
+    call<import('@/types/vessel').StudioPresetBundle>('import_studio_preset', { json }),
+  listAutomationRules: () =>
+    call<import('@/types/vessel').AutomationRule[]>('list_automation_rules'),
+  saveAutomationRules: (rules: import('@/types/vessel').AutomationRule[]) =>
+    call<void>('save_automation_rules', { rules }),
+  saveUserTheme: (theme: ThemeSpec) => call<ThemeSpec>('save_user_theme', { theme }),
+  deleteUserTheme: (themeId: string) => call<void>('delete_user_theme', { themeId }),
+  listWidgetCatalog: () =>
+    call<import('@/types/vessel').WidgetCatalogEntry[]>('list_widget_catalog'),
+  renderPluginUiModule: (
+    pluginId: string,
+    moduleId: string,
+    context?: Record<string, unknown>,
+  ) =>
+    call<import('@/types/vessel').UiDslDocument>('render_plugin_ui_module', {
+      pluginId,
+      moduleId,
+      context: context ?? {},
+    }),
+  dispatchPluginUiAction: (
+    pluginId: string,
+    moduleId: string,
+    actionId: string,
+    payload?: Record<string, unknown>,
+  ) =>
+    call<unknown>('dispatch_plugin_ui_action', {
+      pluginId,
+      moduleId,
+      actionId,
+      payload: payload ?? {},
+    }),
+  publishCompanionTvBlueprint: (profileId: string) =>
+    call<import('@/types/vessel').CompanionShareOffer>('publish_companion_tv_blueprint', {
+      profileId,
+    }),
+  fetchCompanionTvBlueprint: (url: string) =>
+    call<import('@/types/vessel').WorkspaceProfile>('fetch_companion_tv_blueprint', { url }),
 }
 
 export async function listenUpdateProgress(

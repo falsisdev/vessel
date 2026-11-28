@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
+import { useStudio } from '@/composables/useStudio'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { CardPreferences, LibraryStatus, MediaSummary } from '@/types/vessel'
 
@@ -28,6 +29,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { getMediaStatus, setMediaStatus, removeMediaStatus } = useLibraryState()
+const { tabsEnabled, openInNewTab } = useStudio()
 
 const imgRef = ref<HTMLImageElement | null>(null)
 const cardRootRef = ref<HTMLElement | null>(null)
@@ -95,11 +97,24 @@ const STATUS_OPTIONS: Array<{ value: LibraryStatus; key: string }> = [
   { value: 'dropped', key: 'library.dropped' },
 ]
 
-function handleOpen(): void {
+function handleOpen(ev?: MouseEvent): void {
   menuOpen.value = false
-  if (props.item.pluginId) {
-    emit('open', props.item.pluginId, props.item.nativeId)
+  if (!props.item.pluginId) return
+  if (ev && (ev.metaKey || ev.ctrlKey) && tabsEnabled.value && props.item.type !== 'live') {
+    const path = `/details/${encodeURIComponent(props.item.pluginId)}/${encodeURIComponent(props.item.nativeId)}`
+    openInNewTab(path, props.item.title, 'film', false)
+    pushToast('info', `${props.item.title} yeni sekmede açıldı`)
+    return
   }
+  emit('open', props.item.pluginId, props.item.nativeId)
+}
+
+function handleMiddleClick(): void {
+  if (!props.item.pluginId || !tabsEnabled.value || props.item.type === 'live') return
+  menuOpen.value = false
+  const path = `/details/${encodeURIComponent(props.item.pluginId)}/${encodeURIComponent(props.item.nativeId)}`
+  openInNewTab(path, props.item.title, 'film', false)
+  pushToast('info', `${props.item.title} yeni sekmede açıldı`)
 }
 
 function toggleStatusMenu(): void {
@@ -146,9 +161,10 @@ async function clearStatus(): Promise<void> {
     class="nuvio-card"
     :class="{ 'has-open-menu': menuOpen }"
     :aria-label="`Open ${item.title}`"
-    @click="handleOpen"
-    @keydown.enter.self="handleOpen"
-    @keydown.space.prevent.self="handleOpen"
+    @click="handleOpen($event)"
+    @auxclick.middle.prevent="handleMiddleClick"
+    @keydown.enter.self="handleOpen()"
+    @keydown.space.prevent.self="handleOpen()"
   >
     <div class="card-stage">
       <div class="poster-frame" :class="ratioClass">

@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +78,7 @@ import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.CloudSyncSection
 import dev.falsis.vessel.ui.components.DebridSettingsSection
+import dev.falsis.vessel.ui.components.StudioCenterDialog
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
@@ -91,6 +93,7 @@ import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
+import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -171,6 +174,7 @@ fun SettingsScreen(
 
     var showThemeMenu by remember { mutableStateOf(false) }
     var showLocaleMenu by remember { mutableStateOf(false) }
+    var showStudioDialog by remember { mutableStateOf(false) }
     var themeJsonInput by remember { mutableStateOf("") }
     var showThemeImporter by remember { mutableStateOf(false) }
     var backupJsonInput by remember { mutableStateOf("") }
@@ -239,6 +243,13 @@ fun SettingsScreen(
         item {
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsMenuRow(
+                        icon = Icons.Default.Tune,
+                        title = "Vessel Studio",
+                        subtitle = "Profiller, Widget Store, Tema Stüdyosu ve Masaüstü PIN Eşleme",
+                        onClick = { showStudioDialog = true },
+                    )
+                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                     SettingsMenuRow(
                         icon = Icons.Default.Tune,
                         title = VesselI18n.tr("settings.ui_customization"),
@@ -622,6 +633,10 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showStudioDialog) {
+        StudioCenterDialog(repo = repo, onDismiss = { showStudioDialog = false })
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -956,6 +971,29 @@ fun SettingsSubPageScreen(
                                     scope.launch { repo.saveUiPreferences(prefs.copy(details = prefs.details.copy(autoPlayTrailer = v))) }
                                 },
                             )
+
+                            val studioState by repo.studioState.collectAsState()
+                            val isTvForTabs = LocalIsTvDevice.current
+                            val isTabletForTabs = LocalConfiguration.current.smallestScreenWidthDp >= 600
+                            val activeProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+                            if (!isTvForTabs && isTabletForTabs && activeProfile != null) {
+                                VesselSwitchRow(
+                                    title = "Tablet Tarayıcı Sekmeleri",
+                                    subtitle = "Yalnızca büyük tablet ekranlarında çoklu sekme şeridi",
+                                    checked = activeProfile.tabSession.tabsEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch {
+                                            val updated = studioState.copy(
+                                                profiles = studioState.profiles.map { p ->
+                                                    if (p.id != studioState.activeProfileId) p
+                                                    else p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled))
+                                                },
+                                            )
+                                            repo.saveStudioState(updated)
+                                        }
+                                    },
+                                )
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

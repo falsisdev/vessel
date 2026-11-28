@@ -1700,6 +1700,81 @@ impl VesselMobileCore {
         Ok(())
     }
 
+    pub fn get_studio_state_json(&self) -> Result<String, FfiError> {
+        let state = self.runtime.block_on(self.engine.get_studio_state())?;
+        to_json(&state)
+    }
+
+    pub fn save_studio_state_json(&self, state_json: String) -> Result<String, FfiError> {
+        let parsed: vessel_domain::StudioState = from_json(&state_json, "studio state")?;
+        let saved = self
+            .runtime
+            .block_on(self.engine.save_studio_state(parsed))?;
+        to_json(&saved)
+    }
+
+    pub fn activate_workspace_profile_json(&self, profile_id: String) -> Result<String, FfiError> {
+        let saved = self
+            .runtime
+            .block_on(self.engine.activate_workspace_profile(&profile_id))?;
+        to_json(&saved)
+    }
+
+    pub fn list_widget_catalog_json(&self) -> Result<String, FfiError> {
+        let items = self.runtime.block_on(self.engine.list_widget_catalog())?;
+        to_json(&items)
+    }
+
+    pub fn render_plugin_ui_module_json(
+        &self,
+        plugin_id: String,
+        module_id: String,
+        context_json: String,
+    ) -> Result<String, FfiError> {
+        let pid = PluginId::new(plugin_id)?;
+        let ctx_val: serde_json::Value =
+            serde_json::from_str(&context_json).unwrap_or_else(|_| serde_json::json!({}));
+        let doc = self
+            .runtime
+            .block_on(self.engine.render_plugin_ui_module(&pid, &module_id, ctx_val))?;
+        to_json(&doc)
+    }
+
+    pub fn dispatch_plugin_ui_action_json(
+        &self,
+        plugin_id: String,
+        module_id: String,
+        action_id: String,
+        payload_json: String,
+    ) -> Result<String, FfiError> {
+        let pid = PluginId::new(plugin_id)?;
+        let payload: serde_json::Value =
+            serde_json::from_str(&payload_json).unwrap_or_else(|_| serde_json::json!({}));
+        let res = self.runtime.block_on(
+            self.engine
+                .dispatch_plugin_ui_action(&pid, &module_id, &action_id, payload),
+        )?;
+        to_json(&res)
+    }
+
+    pub fn list_user_themes_json(&self) -> Result<String, FfiError> {
+        let list = self.runtime.block_on(self.engine.list_user_themes())?;
+        to_json(&list)
+    }
+
+    pub fn save_user_theme_json(&self, theme_json: String) -> Result<String, FfiError> {
+        let spec: vessel_domain::ThemeSpec = from_json(&theme_json, "theme")?;
+        let saved = self.runtime.block_on(self.engine.save_user_theme(spec))?;
+        to_json(&saved)
+    }
+
+    pub fn fetch_companion_tv_blueprint_json(&self, url: String) -> Result<String, FfiError> {
+        let profile = self
+            .runtime
+            .block_on(self.engine.fetch_companion_tv_blueprint(&url))?;
+        to_json(&profile)
+    }
+
     pub fn shutdown(&self) {
         self.runtime.block_on(self.engine.shutdown());
     }

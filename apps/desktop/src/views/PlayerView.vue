@@ -36,6 +36,7 @@ import { vesselApi } from '@/api/vessel'
 import { formatBytes } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
+import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { useVesselEvents } from '@/composables/useVesselEvents'
 import { parseSubtitles, type SubtitleCue } from '@/utils/subtitleParser'
@@ -64,7 +65,56 @@ const router = useRouter()
 const { t, currentLang } = useI18n()
 const { pushToast } = useVesselEvents()
 const { uiPreferences, savePreferences } = useUiPreferences()
+const { getScreenWidgets, setScreenWidgets } = useStudio()
 const { activeSession, setSession, updateEpisodeSession, setActiveStreamIndex } = usePlayerSession()
+
+type HudPillKey = 'details' | 'lock' | 'episodes' | 'sources' | 'audio' | 'subtitles' | 'stats' | 'mpv'
+const hudPillLabels: Array<{ key: HudPillKey; label: string }> = [
+  { key: 'details', label: 'Detaya Git' },
+  { key: 'lock', label: 'Kilit' },
+  { key: 'episodes', label: 'Bölümler' },
+  { key: 'sources', label: 'Kaynaklar' },
+  { key: 'audio', label: 'Ses' },
+  { key: 'subtitles', label: 'Altyazı' },
+  { key: 'stats', label: 'İstatistikler' },
+  { key: 'mpv', label: 'Harici MPV' },
+]
+
+function isHudPillVisible(key: HudPillKey): boolean {
+  const hud = getScreenWidgets('player_hud').find((w) => w.widgetId === 'core.player.hud_bar')
+  const hidden = hud?.config?.hiddenButtons
+  if (Array.isArray(hidden)) return !hidden.map(String).includes(key)
+  return true
+}
+
+function toggleHudPillVisible(key: HudPillKey): void {
+  const list = getScreenWidgets('player_hud')
+  const existing = list.find((w) => w.widgetId === 'core.player.hud_bar')
+  if (!existing) {
+    setScreenWidgets('player_hud', [
+      ...list,
+      {
+        instanceId: 'player-hud-main',
+        widgetId: 'core.player.hud_bar',
+        screen: 'player_hud',
+        slot: 'hud_bar',
+        colSpan: 12,
+        heightMode: 'compact',
+        order: 0,
+        visible: true,
+        config: { hiddenButtons: [key] },
+      },
+    ])
+    return
+  }
+  const updated = list.map((w) => {
+    if (w.widgetId !== 'core.player.hud_bar') return w
+    const hidden = Array.isArray(w.config?.hiddenButtons) ? w.config.hiddenButtons.map(String) : []
+    const next = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key]
+    return { ...w, config: { ...w.config, hiddenButtons: next } }
+  })
+  setScreenWidgets('player_hud', updated)
+}
 
 type DrawerTab = 'episodes' | 'sources' | 'audio' | 'subtitles' | 'settings' | null
 type FitMode = 'contain' | 'cover' | 'fill'
@@ -2595,7 +2645,7 @@ onUnmounted(() => {
 
           <div class="cs-top-actions">
             <button
-              v-if="!isLive"
+              v-if="!isLive && isHudPillVisible('details')"
               type="button"
               class="cs-pill-btn"
               :title="t('player.go_to_details')"
@@ -2604,12 +2654,18 @@ onUnmounted(() => {
               <Info :size="15" aria-hidden="true" />
               <span>{{ t('player.go_to_details') }}</span>
             </button>
-            <button type="button" class="cs-pill-btn" title="Lock screen" @click="toggleLock">
+            <button
+              v-if="isHudPillVisible('lock')"
+              type="button"
+              class="cs-pill-btn"
+              title="Lock screen"
+              @click="toggleLock"
+            >
               <Lock :size="15" aria-hidden="true" />
               <span>Lock</span>
             </button>
             <button
-              v-if="!isLive || allEpisodes.length > 1"
+              v-if="isHudPillVisible('episodes') && (!isLive || allEpisodes.length > 1)"
               type="button"
               class="cs-pill-btn"
               :class="{ active: activeDrawer === 'episodes' }"
@@ -2619,6 +2675,7 @@ onUnmounted(() => {
               <span>{{ isLive ? `Channels (${allEpisodes.length})` : 'Episodes' }}</span>
             </button>
             <button
+              v-if="isHudPillVisible('sources')"
               type="button"
               class="cs-pill-btn"
               :class="{ active: activeDrawer === 'sources' }"
@@ -2628,7 +2685,7 @@ onUnmounted(() => {
               <span>Sources ({{ streams.length }})</span>
             </button>
             <button
-              v-if="!isLive"
+              v-if="!isLive && isHudPillVisible('audio')"
               type="button"
               class="cs-pill-btn"
               :class="{ active: activeDrawer === 'audio' }"
@@ -2640,7 +2697,7 @@ onUnmounted(() => {
               </span>
             </button>
             <button
-              v-if="!isLive"
+              v-if="!isLive && isHudPillVisible('subtitles')"
               type="button"
               class="cs-pill-btn"
               :class="{ active: activeDrawer === 'subtitles' }"
@@ -2659,6 +2716,7 @@ onUnmounted(() => {
               <span>Settings</span>
             </button>
             <button
+              v-if="isHudPillVisible('stats')"
               type="button"
               class="cs-pill-btn"
               :class="{ active: showStatsHud }"
@@ -2669,6 +2727,7 @@ onUnmounted(() => {
               <span>Stats</span>
             </button>
             <button
+              v-if="isHudPillVisible('mpv')"
               type="button"
               class="cs-pill-btn"
               title="Open in external mpv (if installed)"
@@ -3426,6 +3485,22 @@ onUnmounted(() => {
                 @click="applyFitMode(mode.id)"
               >
                 {{ mode.label }}
+              </button>
+            </div>
+          </div>
+
+          <div class="cs-setting-block">
+            <span class="cs-setting-label">Studio HUD Düğmeleri</span>
+            <div class="cs-chip-grid">
+              <button
+                v-for="pill in hudPillLabels"
+                :key="pill.key"
+                type="button"
+                class="cs-chip-btn"
+                :class="{ active: isHudPillVisible(pill.key) }"
+                @click="toggleHudPillVisible(pill.key)"
+              >
+                {{ pill.label }}
               </button>
             </div>
           </div>

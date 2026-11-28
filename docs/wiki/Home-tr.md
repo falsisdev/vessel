@@ -27,12 +27,14 @@ Merkezi sunuculara yaslanan uygulamaların aksine Vessel tüm bileşenleri doğr
 | **[Masaüstü Kullanım Rehberi](Desktop-App-User-Guide-tr)** | Hero Vitrin, **Akıllı İzlemeye Devam Et** & Manuel Düzenleyici, sağ tık menüsü, Arama filtreleri, **Eşleşmeyi Düzelt (Fix Match)**, Hızlı İzleme Durumu, `.backup.vessel` yedekleri |
 | **[Oynatıcı, Skip & Çevrimdışı İndirmeler](Player-and-Downloads-tr)** | Tam ekran `/watch` oynatıcı, Ses parçaları, Altyazı özelleştirme & canlı önizleme, Klavye/Touchpad kontrolleri, **TheIntroDB/IntroDB/AniSkip** atlama, 4 seviyeli İndirme hiyerarşisi ve Sürükle-Bırak Kuyruk |
 | **[Eklentiler, IPTV & SDK](Extensions-and-SDK-tr)** | `gh:`, `gl:`, kısa kodlar, Dev Mode kurulumu, Alan adı izinleri, M3U+/Xtream & XMLTV EPG, Canlı TV Eklentileri ve TypeScript Eklenti Geliştirme SDK'sı |
+| **[Vessel Studio, Widget'lar & Sekmeler](Studio-Customization-and-Widgets)** | 12 sütunlu Bento düzeni, Widget Store + Eklenti UI DSL, Çalışma Alanı Profilleri, Canlı Tema Stüdyosu, Masaüstü Tarayıcı Sekmeleri + 4'lü Split View, Otomasyonlar ve LAN PIN TV Eşleme |
+| **[OAuth, Bulut & Takipçiler](OAuth-Sync-and-Trackers-Setup)** | Google Drive `appDataFolder`, Redirect URI kopyalama ve Trakt, AniList, Simkl, MyAnimeList, Kitsu kurulum rehberi |
 
 > Daha derin iç mimari ve API ayrıntıları için ana İngilizce teknik sayfalara da göz atabilirsiniz: [Architecture & Crates](Architecture-and-Crates) · [Plugin Development SDK](Plugin-Development-SDK) · [Metadata & Episode Sync](Metadata-and-Episode-Sync) · [Themes, i18n & Privacy](Themes-Localization-and-Privacy)
 
 ---
 
-## Hızlı Özellik Özeti (`v0.1.46`)
+## Hızlı Özellik Özeti (`v0.5.0`)
 
 - **Oynatma (`/watch`):** HLS (`hls.js`), MPEG-TS (`mpegts.js`), MP4/WebM, çoklu ses parçası seçimi, `.srt/.vtt/.ass/.ssa` altyazı & `-500ms / +500ms` senkronizasyon, touchpad kaydırma + **Doğal Kaydırma (Natural Scrolling)** desteği, **İntro / Özet / Kapanış / Önizleme Atla** (`Plugin > TheIntroDB > IntroDB > AniSkip`), doğrudan **Detaylara Git** butonu ve harici `mpv` aktarımı.
 - **İzlemeye Devam Et:** Biten filmler ve sezon/dizi finalleri listeden otomatik kalkar, diziler otomatik bir sonraki bölüme ilerler; uzun bölüm başlıkları `...` ile dengelenir; kalem simgesi ile manuel bölüm ve ilerleme düzenleme (toplam süre seçilen bölümün gerçek süresinden salt okunur gelir).

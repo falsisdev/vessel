@@ -30,13 +30,15 @@ Unlike cloud-reliant streaming hubs or closed-source scrapers, Vessel executes *
 | **[Live TV, IPTV & EPG](Live-TV-IPTV-and-EPG)** | M3U+ & Xtream Codes, XMLTV Now/Next EPG, SQLite FTS5 search, Favorites, Custom User-Agent, Live TV Plugins |
 | **[Metadata & Episode Sync](Metadata-and-Episode-Sync)** | AniList, Cinemeta, AniZip, optional TMDB, Privacy Opt-Out, Fix Match, `(season, episode) ↔ absolute_episode` alignment |
 | **[Extensions & Repositories](Extensions-and-Repositories)** | `gh:`, `gl:`, shortcodes, `vessel://install`, Dev Mode, Trust Badges, Nuvio scraper compatibility, Domain permissions |
-| **[Plugin Development SDK](Plugin-Development-SDK)** | Writing TypeScript plugins, `manifest.json`, `repo.json`, `vessel.*` APIs (`http`, `html`, `crypto`, `storage`, `unpack`), Nuvio shims |
+| **[Plugin Development SDK](Plugin-Development-SDK)** | Writing TypeScript plugins, `manifest.json`, `repo.json`, `vessel.*` APIs (`http`, `html`, `crypto`, `storage`, `unpack`), Nuvio shims, and **Declarative UI DSL (`uiModules`)** |
 | **[Architecture & Crates](Architecture-and-Crates)** | All 10 Rust workspace crates, Mermaid dataflow diagram, SQLite actor, Proxy HMAC signing, `[Vessel<Variant>Error]` taxonomy |
 | **[Themes, i18n & Privacy](Themes-Localization-and-Privacy)** | 5 built-in themes, `.theme.vessel` tokens, Modular Nav layouts, Custom CSS, 12 Languages, Privacy switches |
+| **[Vessel Studio, Widgets & Tabs](Studio-Customization-and-Widgets)** | 12-col Bento grids, Widget Store, 5 Workspace Profiles, Live Theme Studio, Browser Tabs + 4-Pane Split View, Automations, and LAN PIN TV Sync |
+| **[OAuth, Cloud Sync & Trackers](OAuth-Sync-and-Trackers-Setup)** | Google Drive `appDataFolder`, Loopback/App Link Redirect URIs, Trakt, AniList, Simkl, MyAnimeList & Kitsu setup guides |
 
 ---
 
-## Feature Matrix (`v0.1.46`)
+## Feature Matrix (`v0.5.0`)
 
 | Area | Implemented Capabilities |
 | :--- | :--- |

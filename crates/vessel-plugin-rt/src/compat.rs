@@ -538,6 +538,7 @@ pub fn build_nuvio_scraper_package(
         is_adult: sc.get("isAdult").and_then(Value::as_bool).unwrap_or(false),
         files: vec![shim_filename.into()],
         settings_schema: Vec::new(),
+        ui_modules: Vec::new(),
         configure_url: None,
     };
     manifest.validate()?;
@@ -677,6 +678,7 @@ pub fn build_stremio_addon_package(
             .unwrap_or(false),
         files: Vec::new(),
         settings_schema: Vec::new(),
+        ui_modules: Vec::new(),
         configure_url,
     };
     manifest.validate()?;

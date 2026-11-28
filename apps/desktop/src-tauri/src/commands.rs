@@ -11,19 +11,21 @@ use vessel_player_mpv::embedded::{EmbeddedFitMode, MpvEmbeddedPlayer};
 
 use crate::embedded_player::EmbeddedPlayerHost;
 use vessel_domain::{
-    CloudSyncStatus, DebridAccountStatus, DebridCloudItem, DebridPreferences, DebridProviderKind,
-    DebridResolution, ExternalIds, HomeSection, LibraryItem, LibraryStatus, LinkedMediaSource,
-    MediaDetail, MediaRef, MediaType, OAuthClientConfig, OAuthDevicePrompt, OAuthProviderKind,
-    OAuthStartResult, PlaybackProgress, PlaybackStats, PluginId, PluginManifest,
-    RealDebridDeviceAuthPoll, RealDebridDeviceAuthStart, RepoIndex, ResolveDebridRequest,
-    ResolvedHttpLink, SearchPage, SkipSegment, StreamCandidate, StreamResult, SubtitleQuery,
-    SubtitleTrack, ThemeColors, ThemeSpec, TrackerAccountStatus, TrackerProviderKind,
-    UiPreferences, VesselError, VesselPaths, VesselResult,
+    AutomationRule, CloudSyncStatus, DebridAccountStatus, DebridCloudItem, DebridPreferences,
+    DebridProviderKind, DebridResolution, ExternalIds, HomeSection, LibraryItem, LibraryStatus,
+    LinkedMediaSource, MediaDetail, MediaRef, MediaType, OAuthClientConfig, OAuthDevicePrompt,
+    OAuthProviderKind, OAuthStartResult, PlaybackProgress, PlaybackStats, PluginId,
+    PluginManifest, RealDebridDeviceAuthPoll, RealDebridDeviceAuthStart, RepoIndex,
+    ResolveDebridRequest, ResolvedHttpLink, SearchPage, SkipSegment, StreamCandidate, StreamResult,
+    StudioPresetBundle, StudioState, SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec,
+    TrackerAccountStatus, TrackerProviderKind, UiDslDocument, UiPreferences, VesselError,
+    VesselPaths, VesselResult, WidgetCatalogEntry, WorkspaceProfile,
 };
 use vessel_engine::{
-    CloudSyncResult, DownloadRequest, EpgNowNext, IptvKind, IptvProfile, LocalPlaybackBundle,
-    MetadataProviderFilter, MetadataSearchResponse, PlayCandidateRequest, SIMKL_CLIENT_ID_SECRET,
-    SkipQuery, SubtitlePluginInfo, SubtitleSearchOutcome, TMDB_API_KEY_SECRET, VesselEngine,
+    CloudSyncResult, CompanionShareOffer, DownloadRequest, EpgNowNext, IptvKind, IptvProfile,
+    LocalPlaybackBundle, MetadataProviderFilter, MetadataSearchResponse, PlayCandidateRequest,
+    SIMKL_CLIENT_ID_SECRET, SkipQuery, SubtitlePluginInfo, SubtitleSearchOutcome,
+    TMDB_API_KEY_SECRET, VesselEngine,
 };
 use vessel_plugin_rt::{ResolvedSource, SourceTrustBadge};
 use vessel_storage::{
@@ -473,6 +475,15 @@ pub async fn list_themes(state: State<'_, AppState>) -> Result<Vec<ThemeSpec>, S
                 } else {
                     themes.push(spec);
                 }
+            }
+        }
+    }
+    if let Ok(user_themes) = state.engine.list_user_themes().await {
+        for spec in user_themes {
+            if let Some(slot) = themes.iter_mut().find(|t| t.id == spec.id) {
+                *slot = spec;
+            } else {
+                themes.push(spec);
             }
         }
     }
@@ -1937,4 +1948,134 @@ pub async fn embedded_mpv_stop(
     let _ = state.embedded_host.set_surface_visible(&app, false);
     let _ = state.embedded_host.player.stop();
     Ok(())
+}
+
+#[tauri::command]
+pub async fn get_studio_state(state: State<'_, AppState>) -> Result<StudioState, String> {
+    map_err(state.engine.get_studio_state().await)
+}
+
+#[tauri::command]
+pub async fn save_studio_state(
+    state: State<'_, AppState>,
+    studio: StudioState,
+) -> Result<StudioState, String> {
+    map_err(state.engine.save_studio_state(studio).await)
+}
+
+#[tauri::command]
+pub async fn activate_workspace_profile(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<StudioState, String> {
+    map_err(state.engine.activate_workspace_profile(&profile_id).await)
+}
+
+#[tauri::command]
+pub async fn export_studio_preset(
+    state: State<'_, AppState>,
+    profile_id: String,
+    theme: Option<ThemeSpec>,
+) -> Result<String, String> {
+    map_err(state.engine.export_studio_preset(&profile_id, theme).await)
+}
+
+#[tauri::command]
+pub async fn import_studio_preset(
+    state: State<'_, AppState>,
+    json: String,
+) -> Result<StudioPresetBundle, String> {
+    map_err(state.engine.import_studio_preset(&json).await)
+}
+
+#[tauri::command]
+pub async fn list_automation_rules(
+    state: State<'_, AppState>,
+) -> Result<Vec<AutomationRule>, String> {
+    map_err(state.engine.list_automation_rules().await)
+}
+
+#[tauri::command]
+pub async fn save_automation_rules(
+    state: State<'_, AppState>,
+    rules: Vec<AutomationRule>,
+) -> Result<(), String> {
+    map_err(state.engine.save_automation_rules(rules).await)
+}
+
+#[tauri::command]
+pub async fn save_user_theme(
+    state: State<'_, AppState>,
+    theme: ThemeSpec,
+) -> Result<ThemeSpec, String> {
+    map_err(state.engine.save_user_theme(theme).await)
+}
+
+#[tauri::command]
+pub async fn delete_user_theme(
+    state: State<'_, AppState>,
+    theme_id: String,
+) -> Result<(), String> {
+    map_err(state.engine.delete_user_theme(&theme_id).await)
+}
+
+#[tauri::command]
+pub async fn list_widget_catalog(
+    state: State<'_, AppState>,
+) -> Result<Vec<WidgetCatalogEntry>, String> {
+    map_err(state.engine.list_widget_catalog().await)
+}
+
+#[tauri::command]
+pub async fn render_plugin_ui_module(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    module_id: String,
+    context: Option<serde_json::Value>,
+) -> Result<UiDslDocument, String> {
+    let pid = map_err(PluginId::new(plugin_id))?;
+    map_err(
+        state
+            .engine
+            .render_plugin_ui_module(&pid, &module_id, context.unwrap_or_else(|| serde_json::json!({})))
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn dispatch_plugin_ui_action(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    module_id: String,
+    action_id: String,
+    payload: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let pid = map_err(PluginId::new(plugin_id))?;
+    map_err(
+        state
+            .engine
+            .dispatch_plugin_ui_action(
+                &pid,
+                &module_id,
+                &action_id,
+                payload.unwrap_or_else(|| serde_json::json!({})),
+            )
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn publish_companion_tv_blueprint(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<CompanionShareOffer, String> {
+    map_err(state.engine.publish_companion_tv_blueprint(&profile_id).await)
+}
+
+#[tauri::command]
+pub async fn fetch_companion_tv_blueprint(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<WorkspaceProfile, String> {
+    map_err(state.engine.fetch_companion_tv_blueprint(&url).await)
 }

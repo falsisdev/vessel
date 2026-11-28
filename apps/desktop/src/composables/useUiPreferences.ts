@@ -12,6 +12,8 @@ export function defaultUiPreferences(): UiPreferences {
       tvNavLayout: 'collapsed_rail',
       startTab: 'home',
       visibleModules: ['home', 'search', 'library', 'live_tv', 'downloads', 'extensions'],
+      systemModulesOrder: ['customize', 'settings'],
+      systemSectionPlacement: 'end',
       density: 'comfortable',
       fontScalePercent: 100,
       cornerStyle: 'rounded',

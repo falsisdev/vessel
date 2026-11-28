@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -135,9 +136,12 @@ import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
 import dev.falsis.vessel.data.MediaSummary
 import dev.falsis.vessel.data.StreamResult
+import dev.falsis.vessel.data.UiDslDocument
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.ContinueWatchingCard
 import dev.falsis.vessel.ui.components.MediaPosterCard
+import dev.falsis.vessel.ui.components.PluginDslComposeRenderer
+import dev.falsis.vessel.ui.components.StudioCenterDialog
 import dev.falsis.vessel.ui.components.TrailerBackgroundLayer
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
@@ -269,6 +273,30 @@ fun HomeScreen(
     var shelves by remember { mutableStateOf<List<HomeShelfResult>>(emptyList()) }
     var continueWatching by remember { mutableStateOf<List<ContinueWatchingEntry>>(emptyList()) }
     var showFeedsModal by remember { mutableStateOf(false) }
+    var showStudioDialog by remember { mutableStateOf(false) }
+    val studioState by repo.studioState.collectAsState()
+    val isTvStudio = LocalIsTvDevice.current
+    val activeStudioWidgets = remember(studioState, isTvStudio) {
+        val prof = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+        val bp = if (isTvStudio) prof?.tvBlueprint else prof?.mobileBlueprint
+        bp?.widgets?.filter { it.screen == "home" } ?: emptyList()
+    }
+    val customPluginHomeWidgets = remember(activeStudioWidgets) {
+        activeStudioWidgets.filter { it.visible && it.widgetId.startsWith("plugin:") }
+    }
+    val studioDslDocs = remember { mutableStateMapOf<String, UiDslDocument>() }
+    LaunchedEffect(customPluginHomeWidgets) {
+        customPluginHomeWidgets.forEach { w ->
+            val parts = w.widgetId.split(":")
+            if (parts.size >= 3 && !studioDslDocs.containsKey(w.instanceId)) {
+                val pid = parts[1]
+                val mid = parts.drop(2).joinToString(":")
+                runCatching { repo.renderPluginUiModule(pid, mid) }
+                    .getOrNull()
+                    ?.let { studioDslDocs[w.instanceId] = it }
+            }
+        }
+    }
     var editingCwEntry by remember { mutableStateOf<ContinueWatchingEntry?>(null) }
     var heroSourceModal by remember {
         mutableStateOf<HeroSourcePromptState?>(null)
@@ -1039,6 +1067,19 @@ fun HomeScreen(
                             }
                         }
                         VesselCompactIconButton(
+                            onClick = { showStudioDialog = true },
+                            size = heroTopTokens.smallIconButtonSize,
+                            containerColor = Color.Black.copy(alpha = 0.48f),
+                            borderColor = Color.White.copy(alpha = 0.18f),
+                        ) {
+                            Icon(
+                                Icons.Default.Palette,
+                                contentDescription = "Vessel Studio",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                        VesselCompactIconButton(
                             onClick = { scope.launch { loadHome(forceRefresh = true) } },
                             size = heroTopTokens.smallIconButtonSize,
                             containerColor = Color.Black.copy(alpha = 0.48f),
@@ -1081,6 +1122,14 @@ fun HomeScreen(
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})", style = MaterialTheme.typography.labelMedium)
+                    }
+                    VesselCompactIconButton(
+                        onClick = { showStudioDialog = true },
+                        size = topTokens.smallIconButtonSize,
+                        containerColor = palette.bgSurface,
+                        borderColor = palette.border.copy(alpha = 0.65f),
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = "Vessel Studio", modifier = Modifier.size(15.dp))
                     }
                     VesselCompactIconButton(
                         onClick = { scope.launch { loadHome(forceRefresh = true) } },
@@ -1434,6 +1483,53 @@ fun HomeScreen(
                 }
             }
         }
+
+        customPluginHomeWidgets.forEach { w ->
+            val parts = w.widgetId.split(":")
+            if (parts.size >= 3) {
+                val pid = parts[1]
+                val mid = parts.drop(2).joinToString(":")
+                val doc = studioDslDocs[w.instanceId]
+                if (doc != null) {
+                    item(key = "studio-dsl-${w.instanceId}") {
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            PluginDslComposeRenderer(
+                                node = doc.root,
+                                onAction = { actionObj ->
+                                    val kind = (actionObj["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                    when (kind) {
+                                        "open_details" -> {
+                                            val nid = (actionObj["nativeId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                            if (!nid.isNullOrBlank()) onOpenDetails(pid, nid)
+                                        }
+                                        "refresh_module" -> {
+                                            scope.launch {
+                                                runCatching { repo.renderPluginUiModule(pid, mid) }
+                                                    .getOrNull()?.let { studioDslDocs[w.instanceId] = it }
+                                            }
+                                        }
+                                        "show_toast" -> {
+                                            val msg = (actionObj["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                            if (!msg.isNullOrBlank()) repo.notify(msg)
+                                        }
+                                    }
+                                },
+                                onInteract = { actionId, payload ->
+                                    scope.launch {
+                                        repo.dispatchPluginUiAction(pid, mid, actionId, payload.toString())
+                                            ?.let { studioDslDocs[w.instanceId] = it }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showStudioDialog) {
+        StudioCenterDialog(repo = repo, onDismiss = { showStudioDialog = false })
     }
 
     if (showFeedsModal) {
