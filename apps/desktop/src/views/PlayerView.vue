@@ -20,6 +20,7 @@ import {
   Maximize,
   Minimize,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
@@ -65,8 +66,15 @@ const router = useRouter()
 const { t, currentLang } = useI18n()
 const { pushToast } = useVesselEvents()
 const { uiPreferences, savePreferences } = useUiPreferences()
-const { getScreenWidgets, setScreenWidgets } = useStudio()
-const { activeSession, setSession, updateEpisodeSession, setActiveStreamIndex } = usePlayerSession()
+const { getScreenWidgets, setScreenWidgets, backgroundPlaybackTab, setBackgroundMediaMode, tabSession, activeProfile } = useStudio()
+const {
+  activeSession,
+  activePlayableUrl,
+  activePlaybackPositionMs,
+  setSession,
+  updateEpisodeSession,
+  setActiveStreamIndex,
+} = usePlayerSession()
 
 type HudPillKey = 'details' | 'lock' | 'episodes' | 'sources' | 'audio' | 'subtitles' | 'stats' | 'mpv'
 const hudPillLabels: Array<{ key: HudPillKey; label: string }> = [
@@ -1653,6 +1661,7 @@ async function openInExternalMpv(silentOnFailure = false): Promise<boolean> {
 }
 
 function goBack(): void {
+  activePlaybackPositionMs.value = Math.round(currentTime.value * 1000)
   void persistWatchProgress()
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {})
@@ -1666,6 +1675,45 @@ function goBack(): void {
       name: 'details',
       params: { pluginId: props.pluginId, nativeId: props.nativeId },
     })
+  }
+}
+
+async function enterMiniPlayer(): Promise<void> {
+  const posSec = currentTime.value > 0 ? currentTime.value : (videoRef.value?.currentTime ?? 0)
+  activePlaybackPositionMs.value = Math.round(posSec * 1000)
+  void persistWatchProgress()
+  if (isEmbeddedMpv.value) {
+    await stopEmbeddedMpv(false).catch(() => {})
+  }
+  const cand = activeStream.value
+  const d = detail.value
+  const ep = currentEpisode.value
+  const epLabel =
+    ep && d && d.type !== 'movie' && !isLive.value
+      ? `S${ep.season}·E${ep.episode}${ep.title ? ` — ${ep.title}` : ''}`
+      : ep?.title
+  const streamSrc = activePlayableUrl.value || cand?.url
+  backgroundPlaybackTab.value = {
+    tabId: tabSession.value.activeTabId || 'mini-player',
+    title: d?.title ?? 'Oynatıcı',
+    subtitle: epLabel,
+    poster: d?.backdrop || d?.poster,
+    streamUrl: streamSrc || undefined,
+    kind: cand?.kind,
+    positionSec: posSec,
+    route: route.fullPath,
+    muted: false,
+  }
+  if (activeProfile.value.tabSession.backgroundMediaMode !== 'mini_preview') {
+    setBackgroundMediaMode('mini_preview')
+  }
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {})
+  }
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    void router.push({ name: 'home' })
   }
 }
 
@@ -2014,6 +2062,7 @@ async function attachMediaSource(
   await nextTick()
   const el = videoRef.value
   if (!el || !src) return
+  activePlayableUrl.value = src
 
   userExplicitPause = false
   triedAutoMpv = skipExternalAuto
@@ -2604,6 +2653,15 @@ onUnmounted(() => {
           <div class="cs-top-left">
             <button type="button" class="cs-icon-btn" title="Back" @click="goBack">
               <ArrowLeft :size="20" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="cs-icon-btn"
+              title="Mini Oynatıcıda Oynat"
+              aria-label="Mini Oynatıcı"
+              @click="enterMiniPlayer"
+            >
+              <PictureInPicture2 :size="18" aria-hidden="true" />
             </button>
             <div class="cs-title-meta">
               <div class="cs-show-title-row">

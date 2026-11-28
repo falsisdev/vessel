@@ -23,6 +23,7 @@ import ThemeStudioModal from '@/components/studio/ThemeStudioModal.vue'
 import WidgetStoreModal from '@/components/studio/WidgetStoreModal.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
+import { usePlayerSession } from '@/composables/usePlayerSession'
 import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { defaultUiPreferences, useUiPreferences } from '@/composables/useUiPreferences'
@@ -36,6 +37,7 @@ const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
 const { uiPreferences, navCustomizeMode, loadPreferences, savePreferences } = useUiPreferences()
+const { activeSession, activePlayableUrl, activePlaybackPositionMs } = usePlayerSession()
 const {
   studioLoaded,
   studioEditMode,
@@ -47,6 +49,7 @@ const {
   splitPaneRoutes,
   backgroundPlaybackTab,
   activeStudioScreen,
+  pendingNavigateScreen,
   draggingTabId,
   activeSnapZone,
   loadStudio,
@@ -238,28 +241,83 @@ onMounted(async () => {
   }
 })
 
+watch(pendingNavigateScreen, (scr) => {
+  if (!scr) return
+  pendingNavigateScreen.value = null
+  const routeMap: Partial<Record<StudioScreenKind, string>> = {
+    home: '/',
+    search: '/search',
+    library: '/library',
+    live_tv: '/iptv',
+    downloads: '/downloads',
+    settings: '/settings',
+  }
+  const target = routeMap[scr]
+  if (target) void router.push(target)
+})
+
 watch(
   () => [route.fullPath, route.name] as const,
   ([fullPath, name], prev) => {
     const prevName = prev?.[1]
+    const ps = activeSession.value
+    const realMediaTitle = ps?.detail.title
+    const realEpisodeSub =
+      ps && !ps.detail.type.includes('live') && ps.detail.type !== 'movie'
+        ? `S${ps.episode.season}·E${ps.episode.episode}${ps.episode.title ? ` — ${ps.episode.title}` : ''}`
+        : ps?.episode.title
+
     if (
       prevName === 'player' &&
       name !== 'player' &&
+      !backgroundPlaybackTab.value &&
       tabsEnabled.value &&
       tabSession.value.backgroundMediaMode !== 'pause' &&
-      playerState.value?.isPlaying
+      (playerState.value?.isPlaying || activePlayableUrl.value)
     ) {
       const activeTab = tabSession.value.tabs.find((t) => t.id === tabSession.value.activeTabId)
+      const activeCand = ps?.streams[ps.activeStreamIndex] ?? ps?.streams[0]
       backgroundPlaybackTab.value = {
         tabId: tabSession.value.activeTabId || 'tab-player',
-        title: activeTab?.title || 'Arka Plan Medya',
+        title: realMediaTitle || activeTab?.title || 'Oynatıcı',
+        subtitle: realEpisodeSub,
+        poster: ps?.detail.backdrop || ps?.detail.poster,
+        streamUrl: activePlayableUrl.value || undefined,
+        kind: activeCand?.kind,
+        positionSec: Math.round((activePlaybackPositionMs.value || 0) / 1000),
         route: prev?.[0] || fullPath,
         muted: false,
       }
     } else if (name === 'player') {
       backgroundPlaybackTab.value = null
     }
-    const routeTitle = name === 'home' ? 'Ana Sayfa' : name === 'search' ? 'Ara' : name === 'library' ? 'Kitaplık' : name === 'iptv' ? 'Canlı TV' : name === 'downloads' ? 'İndirilenler' : name === 'extensions' ? 'Eklentiler' : name === 'settings' ? 'Ayarlar' : String(name || 'Vessel')
+
+    let routeTitle =
+      name === 'home'
+        ? 'Ana Sayfa'
+        : name === 'search'
+          ? 'Ara'
+          : name === 'library'
+            ? 'Kitaplık'
+            : name === 'iptv'
+              ? 'Canlı TV'
+              : name === 'downloads'
+                ? 'İndirilenler'
+                : name === 'extensions'
+                  ? 'Eklentiler'
+                  : name === 'settings'
+                    ? 'Ayarlar'
+                    : String(name || 'Vessel')
+
+    if (name === 'player' && realMediaTitle) {
+      routeTitle =
+        ps?.detail.type !== 'movie' && ps?.detail.type !== 'live'
+          ? `${realMediaTitle} · S${ps.episode.season}E${ps.episode.episode}`
+          : realMediaTitle
+    } else if (name === 'details' && ps?.detail.title && ps.nativeId === route.params.nativeId) {
+      routeTitle = ps.detail.title
+    }
+
     updateCurrentTabRoute(fullPath, routeTitle)
     const screenMap: Record<string, StudioScreenKind> = {
       home: 'home',

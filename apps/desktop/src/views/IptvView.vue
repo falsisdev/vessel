@@ -59,7 +59,6 @@ const pluginChannelFilter = shallowRef('')
 const launchingChannelId = shallowRef('')
 const failedPluginLogos = ref<Record<string, boolean>>({})
 const showReorderPanel = shallowRef(false)
-const showViewPanel = shallowRef(false)
 const pluginOrderListRef = ref<HTMLElement | null>(null)
 const sectionOrderListRef = ref<HTMLElement | null>(null)
 const draggingPluginIndex = shallowRef<number | null>(null)
@@ -851,19 +850,6 @@ onActivated(() => {
 
     <BentoGridHost screen="live_tv" style="margin-bottom: 1rem" />
 
-    <!-- Top Unified Favorites Section (always immediately visible when opening Live TV unless hidden) -->
-    <div v-if="!livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: flex-end;">
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        :class="{ 'v-btn-primary': showViewPanel }"
-        @click="showViewPanel = !showViewPanel"
-      >
-        <SlidersHorizontal :size="14" aria-hidden="true" />
-        <span>{{ t('iptv.customize_view') }}</span>
-      </button>
-    </div>
-
     <section class="v-card live-favorites-box">
       <div v-if="livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: space-between;">
         <div class="live-section-head">
@@ -871,18 +857,9 @@ onActivated(() => {
           <strong>{{ t('iptv.favorites_section') }}</strong>
           <span class="v-badge">{{ totalFavoritesCount }}</span>
         </div>
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-primary': showViewPanel }"
-          @click="showViewPanel = !showViewPanel"
-        >
-          <SlidersHorizontal :size="14" aria-hidden="true" />
-          <span>{{ t('iptv.customize_view') }}</span>
-        </button>
       </div>
 
-      <div v-if="showViewPanel" class="live-view-customizer">
+      <div v-if="studioEditMode" class="live-view-customizer">
         <div class="view-pref-group">
           <span class="v-muted view-pref-label">{{ t('iptv.view_layout') }}</span>
           <div class="view-pref-chips">

@@ -536,6 +536,7 @@ fun HomeScreen(
                 val heroPrevFocus = heroEntryFocusRequester ?: remember { FocusRequester() }
                 val heroNextFocus = remember { FocusRequester() }
                 val feedsBtnFocus = remember { FocusRequester() }
+                val studioBtnFocus = remember { FocusRequester() }
                 val refreshBtnFocus = remember { FocusRequester() }
                 val heroWatchFocus = remember { FocusRequester() }
                 val heroInfoFocus = remember { FocusRequester() }
@@ -1044,7 +1045,7 @@ fun HomeScreen(
                                     if (spotlightPool.size > 1) {
                                         left = heroNextFocus
                                     }
-                                    right = refreshBtnFocus
+                                    right = studioBtnFocus
                                     if (spotlightPool.isNotEmpty()) {
                                         down = heroWatchFocus
                                     }
@@ -1071,6 +1072,15 @@ fun HomeScreen(
                             size = heroTopTokens.smallIconButtonSize,
                             containerColor = Color.Black.copy(alpha = 0.48f),
                             borderColor = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier
+                                .focusRequester(studioBtnFocus)
+                                .focusProperties {
+                                    left = feedsBtnFocus
+                                    right = refreshBtnFocus
+                                    if (spotlightPool.isNotEmpty()) {
+                                        down = heroWatchFocus
+                                    }
+                                },
                         ) {
                             Icon(
                                 Icons.Default.Palette,
@@ -1087,7 +1097,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .focusRequester(refreshBtnFocus)
                                 .focusProperties {
-                                    left = feedsBtnFocus
+                                    left = studioBtnFocus
                                     if (spotlightPool.isNotEmpty()) {
                                         down = heroWatchFocus
                                     }
@@ -1106,6 +1116,9 @@ fun HomeScreen(
         } else if (hasEnabledPlugins) {
             item {
                 val topTokens = LocalVesselUiTokens.current
+                val feedsBtnFocus = remember { FocusRequester() }
+                val studioBtnFocus = remember { FocusRequester() }
+                val refreshBtnFocus = remember { FocusRequester() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1118,6 +1131,9 @@ fun HomeScreen(
                         onClick = { showFeedsModal = true },
                         height = topTokens.smallIconButtonSize,
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .focusRequester(feedsBtnFocus)
+                            .focusProperties { right = studioBtnFocus },
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
@@ -1128,6 +1144,12 @@ fun HomeScreen(
                         size = topTokens.smallIconButtonSize,
                         containerColor = palette.bgSurface,
                         borderColor = palette.border.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .focusRequester(studioBtnFocus)
+                            .focusProperties {
+                                left = feedsBtnFocus
+                                right = refreshBtnFocus
+                            },
                     ) {
                         Icon(Icons.Default.Palette, contentDescription = "Vessel Studio", modifier = Modifier.size(15.dp))
                     }
@@ -1136,6 +1158,9 @@ fun HomeScreen(
                         size = topTokens.smallIconButtonSize,
                         containerColor = palette.bgSurface,
                         borderColor = palette.border.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .focusRequester(refreshBtnFocus)
+                            .focusProperties { left = studioBtnFocus },
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(16.dp))
                     }

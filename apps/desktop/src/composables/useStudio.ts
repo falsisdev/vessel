@@ -171,6 +171,7 @@ const automationModalOpen = shallowRef(false)
 const adaptiveAccentOverride = shallowRef<string | null>(null)
 const activeStudioScreen = shallowRef<StudioScreenKind>('home')
 const pendingTabRoute = shallowRef<string | null>(null)
+const pendingNavigateScreen = shallowRef<StudioScreenKind | null>(null)
 
 export type SnapZone =
   | 'left'
@@ -195,8 +196,12 @@ const splitPaneRoutes = ref<Record<number, string>>({
 const backgroundPlaybackTab = ref<{
   tabId: string
   title: string
+  subtitle?: string
   route: string
   poster?: string
+  streamUrl?: string
+  kind?: string
+  positionSec?: number
   muted: boolean
 } | null>(null)
 
@@ -731,6 +736,8 @@ export function useStudio() {
           })
         } else if (act.type === 'toggle_browser_tabs') {
           setTabsEnabled(act.enabled)
+        } else if (act.type === 'navigate_screen') {
+          pendingNavigateScreen.value = act.screen
         } else if (act.type === 'show_notification') {
           pushToast('info', `${act.title}: ${act.message}`)
         }
@@ -777,6 +784,7 @@ export function useStudio() {
     backgroundPlaybackTab,
     activeStudioScreen,
     pendingTabRoute,
+    pendingNavigateScreen,
     draggingTabId,
     draggingTabPos,
     activeSnapZone,

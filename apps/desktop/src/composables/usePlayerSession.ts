@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import type { Episode, MediaDetail, SkipSegment, StreamCandidate, SubtitleTrack } from '@/types/vessel'
 
 export interface PlayerSession {
@@ -15,10 +15,14 @@ export interface PlayerSession {
 }
 
 const activeSession = ref<PlayerSession | null>(null)
+const activePlayableUrl = shallowRef<string>('')
+const activePlaybackPositionMs = shallowRef<number>(0)
 
 export function usePlayerSession() {
   function setSession(session: PlayerSession): void {
     activeSession.value = session
+    activePlayableUrl.value = ''
+    activePlaybackPositionMs.value = session.startPositionMs ?? 0
   }
 
   function updateEpisodeSession(
@@ -38,6 +42,8 @@ export function usePlayerSession() {
       activeStreamIndex,
       startPositionMs: 0,
     }
+    activePlayableUrl.value = ''
+    activePlaybackPositionMs.value = 0
   }
 
   function setActiveStreamIndex(index: number): void {
@@ -50,10 +56,14 @@ export function usePlayerSession() {
 
   function clearSession(): void {
     activeSession.value = null
+    activePlayableUrl.value = ''
+    activePlaybackPositionMs.value = 0
   }
 
   return {
     activeSession,
+    activePlayableUrl,
+    activePlaybackPositionMs,
     setSession,
     updateEpisodeSession,
     setActiveStreamIndex,

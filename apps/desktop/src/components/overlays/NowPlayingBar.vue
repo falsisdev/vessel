@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Pause, Play, Square, Subtitles } from 'lucide-vue-next'
+import { Film, Pause, Play, Square, Subtitles } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
 import { useI18n } from '@/composables/useI18n'
+import { usePlayerSession } from '@/composables/usePlayerSession'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { PlayerStateSnapshot } from '@/types/vessel'
 
@@ -12,6 +13,20 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { activeSession } = usePlayerSession()
+
+const displayTitle = computed(() => {
+  const s = activeSession.value
+  if (!s) return props.state?.currentStreamUrl ?? 'mpv'
+  if (s.episode) {
+    return `${s.detail.title} · S${s.episode.season}E${s.episode.episode}`
+  }
+  return s.detail.title
+})
+
+const displayPoster = computed(
+  () => activeSession.value?.detail.poster ?? activeSession.value?.detail.backdrop ?? null,
+)
 
 function formatMs(ms: number): string {
   const secs = Math.floor((ms || 0) / 1000)
@@ -57,9 +72,12 @@ async function shiftDelay(deltaMs: number): Promise<void> {
   <Transition name="page-fade">
     <div v-if="active && state" class="now-playing">
       <div class="np-info">
-        <span class="v-badge v-badge-accent">{{ t('overlay.now_playing') }}</span>
-        <span class="np-time">{{ formatMs(state.positionMs) }} / {{ formatMs(state.durationMs) }}</span>
-        <span class="np-url v-muted">{{ state.currentStreamUrl ?? 'mpv' }}</span>
+        <div class="np-thumb" :title="displayTitle">
+          <img v-if="displayPoster" :src="displayPoster" :alt="displayTitle" class="np-thumb-img" />
+          <Film v-else :size="14" aria-hidden="true" />
+        </div>
+        <span class="np-url">{{ displayTitle }}</span>
+        <span class="np-time v-muted">{{ formatMs(state.positionMs) }} / {{ formatMs(state.durationMs) }}</span>
       </div>
 
       <div class="np-actions">
@@ -112,12 +130,33 @@ async function shiftDelay(deltaMs: number): Promise<void> {
   min-width: 0;
 }
 
+.np-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vessel-bg-overlay);
+  color: var(--vessel-accent);
+  flex-shrink: 0;
+}
+
+.np-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .np-url {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .np-time {

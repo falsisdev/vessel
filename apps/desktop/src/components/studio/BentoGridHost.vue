@@ -21,7 +21,7 @@ import { useLibraryState } from '@/composables/useLibraryState'
 import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
-import type { ScreenWidgetPlacement, StudioScreenKind, UiDslDocument } from '@/types/vessel'
+import type { ContinueWatchingEntry, ScreenWidgetPlacement, StudioScreenKind, UiDslDocument } from '@/types/vessel'
 
 const props = defineProps<{
   screen: StudioScreenKind
@@ -38,11 +38,16 @@ const {
 } = useStudio()
 
 const { libraryMap } = useLibraryState()
-const { cachedShelves, cachedPlugins } = useHomeCache()
+const { cachedShelves, cachedPlugins, cachedContinueWatching } = useHomeCache()
 const { uiPreferences } = useUiPreferences()
 
 const dslDocs = shallowRef<Record<string, UiDslDocument>>({})
 const loadingModules = shallowRef<Record<string, boolean>>({})
+const localCwList = shallowRef<ContinueWatchingEntry[]>([])
+
+const effectiveCwList = computed(() =>
+  cachedContinueWatching.value.length > 0 ? cachedContinueWatching.value : localCwList.value,
+)
 
 const widgets = computed(() =>
   getScreenWidgets(props.screen).filter((w) => w.visible),
@@ -165,10 +170,25 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => {
+onMounted(async () => {
   for (const w of widgets.value) {
     if (w.visible && parsePluginWidgetId(w.widgetId)) {
       void refreshPluginWidget(w)
+    }
+  }
+  if (
+    isTauriRuntime() &&
+    !cachedContinueWatching.value.length &&
+    widgets.value.some((w) => w.widgetId === 'core.home.continue_watching')
+  ) {
+    try {
+      const cw = await vesselApi.listContinueWatching(uiPreferences.value.home.continueWatchingLimit || 12)
+      localCwList.value = cw
+      if (!cachedContinueWatching.value.length) {
+        cachedContinueWatching.value = cw
+      }
+    } catch {
+      // Non-fatal
     }
   }
 })
@@ -397,6 +417,49 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
 
           <!-- Core Slots -->
           <slot v-if="w.widgetId.startsWith('core.') && $slots[w.widgetId]" :name="w.widgetId" :widget="w" />
+
+          <div
+            v-else-if="w.widgetId === 'core.home.continue_watching'"
+            class="v-card catalog-widget-card"
+          >
+            <div class="cw-head">
+              <div style="display: flex; align-items: center; gap: 0.45rem">
+                <Sparkles :size="15" />
+                <strong>İzlemeye Devam Et</strong>
+                <span class="v-badge">{{ effectiveCwList.length }}</span>
+              </div>
+              <RouterLink v-if="!effectiveCwList.length" to="/" class="v-btn v-btn-sm">Ana Sayfa</RouterLink>
+            </div>
+            <div v-if="effectiveCwList.length" class="cw-rail-strip">
+              <button
+                v-for="entry in effectiveCwList"
+                :key="`bento-cw-${entry.media.pluginId}-${entry.media.nativeId}`"
+                type="button"
+                class="cw-mini-tile"
+                @click="openMediaDetails(entry.media.pluginId, entry.media.nativeId)"
+              >
+                <img
+                  v-if="entry.backdrop || entry.poster"
+                  :src="entry.backdrop || entry.poster"
+                  :alt="entry.title"
+                  class="cw-mini-img"
+                />
+                <div class="cw-mini-meta">
+                  <strong>{{ entry.title }}</strong>
+                  <span class="v-muted">
+                    {{ entry.mediaType !== 'movie' ? `S${entry.season} · E${entry.episode}` : 'Film' }}
+                  </span>
+                </div>
+                <div v-if="entry.durationMs > 0" class="cw-mini-prog">
+                  <div
+                    class="cw-mini-prog-fill"
+                    :style="{ width: `${Math.min(100, Math.max(4, Math.round((entry.positionMs / entry.durationMs) * 100)))}%` }"
+                  />
+                </div>
+              </button>
+            </div>
+            <p v-else class="v-muted core-inline-sub">Henüz yarıda kalan içerik bulunmuyor.</p>
+          </div>
 
           <div v-else-if="w.widgetId === 'core.home.library_stats'" class="v-card core-stats-widget">
             <strong>Kütüphane Özeti</strong>
@@ -774,6 +837,51 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
 .cw-slot-card {
   width: 148px;
   flex-shrink: 0;
+}
+.cw-mini-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 210px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated);
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cw-mini-tile:hover {
+  border-color: var(--vessel-accent);
+}
+.cw-mini-img {
+  width: 100%;
+  height: 112px;
+  object-fit: cover;
+  display: block;
+}
+.cw-mini-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+}
+.cw-mini-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-mini-prog {
+  height: 3px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.14);
+}
+.cw-mini-prog-fill {
+  height: 100%;
+  background: var(--vessel-accent);
 }
 @media (max-width: 900px) {
   .bento-12-grid {
