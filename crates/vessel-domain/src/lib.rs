@@ -18,9 +18,9 @@ pub mod ui;
 pub mod ui_dsl;
 
 pub use auth::{
-    CloudSyncStatus, OAuthClientConfig, OAuthDevicePrompt, OAuthFlowKind, OAuthProviderKind,
-    OAuthStartResult, OAuthTokenBundle, TrackerAccountStatus, TrackerProviderKind,
-    TrackerSyncAction, TrackerSyncStatus,
+    CloudSyncProviderKind, CloudSyncStatus, OAuthClientConfig, OAuthDevicePrompt, OAuthFlowKind,
+    OAuthProviderKind, OAuthStartResult, OAuthTokenBundle, TrackerAccountStatus,
+    TrackerProviderKind, TrackerSyncAction, TrackerSyncStatus, VesselCloudPairingPrompt,
 };
 pub use debrid::{
     DebridAccountStatus, DebridCacheInfo, DebridCacheState, DebridCloudItem, DebridCloudStatus,
@@ -35,8 +35,9 @@ pub use event::{
 pub use ids::{ExternalIds, MediaRef, PluginId};
 pub use magnet::{ParsedMagnet, build_magnet_uri, extract_info_hash, normalize_info_hash, parse_magnet_uri};
 pub use media::{
-    ContentRating, Episode, EpisodeTag, LinkedMediaSource, MediaDetail, MediaRelation,
-    MediaSummary, MediaType, PlaybackProgress, RelationKind, SeasonSummary,
+    ContentRating, Episode, EpisodeProgressBatchItem, EpisodeTag, LibraryStats, LinkedMediaSource,
+    MediaDetail, MediaRelation, MediaSummary, MediaType, PlaybackProgress, RelationKind,
+    SeasonSummary,
 };
 #[cfg(feature = "http-client")]
 pub use net::http_client_builder;
@@ -69,8 +70,8 @@ pub use studio::{
     NavItemEntry, NavItemKind, NavItemSection, PlatformBlueprint, RuleAction, RuleCondition,
     RuleTrigger, ScreenWidgetPlacement, SplitLayoutMode, StudioPlatformKind, StudioPresetBundle,
     StudioScreenKind, StudioState, TabBarPosition, TabEntry, TabGroup, ToolbarAppearanceConfig,
-    WidgetCatalogEntry, WidgetSizePreset, WorkspaceProfile, builtin_core_widget_catalog,
-    builtin_studio_profiles, evaluate_rule_conditions,
+    TopBarConfig, WidgetCatalogEntry, WidgetSizePreset, WorkspaceProfile,
+    builtin_core_widget_catalog, builtin_studio_profiles, evaluate_rule_conditions,
 };
 pub use ui_dsl::{
     UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,

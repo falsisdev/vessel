@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Cloud,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Link2Off,
   Loader2,
+  PlusCircle,
+  QrCode,
   RefreshCw,
   Send,
   Sparkles,
@@ -22,13 +27,16 @@ import type {
   OAuthProviderKind,
   TrackerAccountStatus,
   TrackerProviderKind,
+  VesselCloudPairingPrompt,
 } from '@/types/vessel'
 
 const { t } = useI18n()
 
 const driveExpanded = shallowRef(false)
+const advancedDriveExpanded = shallowRef(false)
 const trackersExpanded = shallowRef(false)
 const loading = shallowRef(false)
+const syncingCloud = shallowRef(false)
 const syncingDrive = shallowRef(false)
 const flushingQueue = shallowRef(false)
 const busyProvider = shallowRef<string | null>(null)
@@ -39,11 +47,37 @@ const clientIds = ref<Record<string, string>>({})
 const clientSecrets = ref<Record<string, string>>({})
 const devicePrompt = shallowRef<OAuthDevicePrompt | null>(null)
 
+// Vessel Cloud state
+const pairingPrompt = shallowRef<VesselCloudPairingPrompt | null>(null)
+const showRecoveryConnect = shallowRef(false)
+const recoveryInput = shallowRef('')
+const showApprovePin = shallowRef(false)
+const approvePinInput = shallowRef('')
+const revealedRecoveryKey = shallowRef<string | null>(null)
+const loadingRecoveryKey = shallowRef(false)
+
 let devicePollTimer: ReturnType<typeof setInterval> | null = null
+let pairingPollTimer: ReturnType<typeof setInterval> | null = null
 
 const totalPendingQueue = computed(() =>
   trackers.value.reduce((sum, item) => sum + (item.pendingQueueCount || 0), 0),
 )
+
+const cloudHeaderBadge = computed(() => {
+  const st = cloudStatus.value
+  if (!st) return t('debrid.not_configured')
+  if (st.vesselCloudConnected) return `${t('sync.vessel_cloud_title')} · ${t('debrid.connected')}`
+  if (st.connected) return st.accountEmail || t('debrid.connected')
+  return t('debrid.not_configured')
+})
+
+const isAnyCloudConnected = computed(() =>
+  Boolean(cloudStatus.value?.vesselCloudConnected || cloudStatus.value?.connected),
+)
+
+function formatPinSpaced(pin: string): string {
+  return pin.length === 6 ? `${pin.slice(0, 3)} ${pin.slice(3)}` : pin
+}
 
 async function refreshAll(): Promise<void> {
   if (!isTauriRuntime()) return
@@ -95,64 +129,31 @@ async function saveClientConfig(provider: OAuthProviderKind): Promise<void> {
   }
 }
 
-const OAUTH_GUIDES: Record<
-  OAuthProviderKind,
-  { portalUrl: string; redirectUri: string; steps: string[] }
-> = {
+const oauthGuide = computed(() => ({
   google_drive: {
     portalUrl: 'https://console.cloud.google.com/apis/credentials',
-    redirectUri: 'http://127.0.0.1',
+    redirectUri: null as string | null,
     steps: [
-      '1. Google Cloud Console > APIs & Services > Google Drive API etkinleştirin.',
-      '2. OAuth Consent Screen kısmında kendinizi Test Users listesine ekleyin.',
-      '3. Credentials > Create OAuth Client ID (Desktop App) ile aldığınız Client ID/Secret değerini aşağıya yapıştırın.',
-    ],
-  },
-  trakt: {
-    portalUrl: 'https://trakt.tv/oauth/applications',
-    redirectUri: 'http://127.0.0.1',
-    steps: [
-      '1. Trakt OAuth Applications üzerinden yeni uygulama oluşturun.',
-      '2. Redirect URI alanına http://127.0.0.1 (ve Android için vessel://oauth) ekleyin.',
-      '3. Client ID ve Client Secret değerlerini aşağıya kaydedin (TV için Kod ile Bağla desteklenir).',
+      t('sync.guide_google_drive_desktop_1'),
+      t('sync.guide_google_drive_desktop_2'),
+      t('sync.guide_google_drive_desktop_3'),
     ],
   },
   anilist: {
     portalUrl: 'https://anilist.co/settings/developer',
-    redirectUri: 'http://127.0.0.1',
+    redirectUri: 'http://127.0.0.1:48921/callback' as string | null,
     steps: [
-      '1. AniList Settings > Developer > Create New Client tıklayın.',
-      '2. Redirect URL olarak http://127.0.0.1 (Android için vessel://oauth) girin.',
-      '3. Üretilen Client ID ve Secret bilgilerini aşağıya kaydedin.',
+      t('sync.guide_anilist_desktop_1'),
+      t('sync.guide_anilist_desktop_2'),
+      t('sync.guide_anilist_desktop_3'),
     ],
   },
-  simkl: {
-    portalUrl: 'https://simkl.com/settings/developer/',
-    redirectUri: 'http://127.0.0.1',
-    steps: [
-      '1. Simkl Developer Dashboard > New App seçin.',
-      '2. Redirect URI kısmına http://127.0.0.1 ve vessel://oauth adreslerini ekleyin.',
-      '3. Client ID / Secret değerlerini aşağıya kaydedin.',
-    ],
-  },
-  myanimelist: {
-    portalUrl: 'https://myanimelist.net/apiconfig',
-    redirectUri: 'http://127.0.0.1',
-    steps: [
-      '1. MyAnimeList API Config > Create ID ile uygulama oluşturun.',
-      '2. App Redirect URL alanına http://127.0.0.1 girin (PKCE destekli).',
-      '3. Oluşan Client ID bilgisini aşağıya kaydedin.',
-    ],
-  },
-  kitsu: {
-    portalUrl: 'https://kitsu.app/',
-    redirectUri: 'http://127.0.0.1',
-    steps: [
-      '1. Kitsu OAuth uygulamanızın Client ID / Secret bilgisini alın.',
-      '2. Redirect URI olarak http://127.0.0.1 (ve Android için vessel://oauth) tanımlayın.',
-      '3. Bilgileri kaydedip OAuth ile bağlanın.',
-    ],
-  },
+}))
+
+function getGuideFor(provider: OAuthProviderKind) {
+  if (provider === 'google_drive') return oauthGuide.value.google_drive
+  if (provider === 'anilist') return oauthGuide.value.anilist
+  return null
 }
 
 function handleOAuthFailure(provider: OAuthProviderKind, err: unknown): void {
@@ -165,12 +166,147 @@ function handleOAuthFailure(provider: OAuthProviderKind, err: unknown): void {
   }
 }
 
-async function copyRedirectUri(uri: string): Promise<void> {
+async function copyText(text: string, successMessage: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(uri)
-    pushToast('info', `${t('sync.copied_redirect_uri')}: ${uri}`)
+    await navigator.clipboard.writeText(text)
+    pushToast('info', successMessage)
   } catch (err) {
     pushToast('error', String(err))
+  }
+}
+
+async function handleCreateVesselCloud(): Promise<void> {
+  busyProvider.value = 'vessel_cloud'
+  try {
+    const res = await vesselApi.vesselCloudCreateKey()
+    cloudStatus.value = res.status
+    const total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+    pushToast('info', t('sync.drive_synced', { count: total }))
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
+  }
+}
+
+function stopPairingPolling(): void {
+  if (pairingPollTimer) {
+    clearInterval(pairingPollTimer)
+    pairingPollTimer = null
+  }
+  pairingPrompt.value = null
+}
+
+async function handleStartPairingPin(): Promise<void> {
+  busyProvider.value = 'vessel_cloud_pair'
+  try {
+    stopPairingPolling()
+    const prompt = await vesselApi.vesselCloudStartPairing()
+    pairingPrompt.value = prompt
+    const startedAt = Date.now()
+    const maxMs = Math.max(30_000, prompt.expiresInSecs * 1000)
+
+    pairingPollTimer = setInterval(async () => {
+      const active = pairingPrompt.value
+      if (!active || Date.now() - startedAt > maxMs) {
+        stopPairingPolling()
+        return
+      }
+      try {
+        const res = await vesselApi.vesselCloudPollPairing(active.pin)
+        if (res) {
+          stopPairingPolling()
+          cloudStatus.value = res.status
+          pushToast('info', t('sync.vessel_cloud_paired'))
+          await refreshAll()
+        }
+      } catch (err) {
+        stopPairingPolling()
+        pushToast('error', String(err))
+      }
+    }, 2500)
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
+  }
+}
+
+async function handleConnectRecoveryKey(): Promise<void> {
+  const key = recoveryInput.value.trim()
+  if (!key) return
+  busyProvider.value = 'vessel_cloud_connect'
+  try {
+    const res = await vesselApi.vesselCloudConnectKey(key)
+    cloudStatus.value = res.status
+    recoveryInput.value = ''
+    showRecoveryConnect.value = false
+    const total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+    pushToast('info', t('sync.drive_synced', { count: total }))
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
+  }
+}
+
+async function handleApprovePin(): Promise<void> {
+  const pin = approvePinInput.value.trim()
+  if (!pin) return
+  busyProvider.value = 'vessel_cloud_approve'
+  try {
+    await vesselApi.vesselCloudApprovePairing(pin)
+    approvePinInput.value = ''
+    showApprovePin.value = false
+    pushToast('info', t('sync.vessel_cloud_pin_approved'))
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
+  }
+}
+
+async function handleToggleRevealRecoveryKey(): Promise<void> {
+  if (revealedRecoveryKey.value) {
+    revealedRecoveryKey.value = null
+    return
+  }
+  loadingRecoveryKey.value = true
+  try {
+    revealedRecoveryKey.value = await vesselApi.vesselCloudGetRecoveryKey()
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    loadingRecoveryKey.value = false
+  }
+}
+
+async function handleSyncVesselCloudNow(): Promise<void> {
+  syncingCloud.value = true
+  try {
+    const res = await vesselApi.vesselCloudSyncNow()
+    cloudStatus.value = res.status
+    const total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+    pushToast('info', t('sync.drive_synced', { count: total }))
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    syncingCloud.value = false
+  }
+}
+
+async function handleDisconnectVesselCloud(): Promise<void> {
+  busyProvider.value = 'vessel_cloud'
+  try {
+    await vesselApi.vesselCloudDisconnect()
+    revealedRecoveryKey.value = null
+    showApprovePin.value = false
+    pushToast('info', t('sync.disconnected'))
+    await refreshAll()
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
   }
 }
 
@@ -224,18 +360,6 @@ function beginDevicePromptPolling(prompt: OAuthDevicePrompt): void {
       }
     }
   }, intervalMs)
-}
-
-async function startDeviceOAuth(provider: OAuthProviderKind): Promise<void> {
-  busyProvider.value = provider
-  try {
-    const prompt = await vesselApi.startOAuthDeviceCode(provider)
-    beginDevicePromptPolling(prompt)
-  } catch (err) {
-    handleOAuthFailure(provider, err)
-  } finally {
-    busyProvider.value = null
-  }
 }
 
 async function toggleCloudAutoSync(): Promise<void> {
@@ -332,6 +456,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopDevicePolling()
+  stopPairingPolling()
 })
 </script>
 
@@ -348,8 +473,8 @@ onBeforeUnmount(() => {
         <h3>{{ t('sync.drive_title') }}</h3>
       </div>
       <span class="accordion-meta">
-        <span class="v-badge" :class="cloudStatus?.connected ? 'v-badge-success' : ''">
-          {{ cloudStatus?.connected ? (cloudStatus.accountEmail || t('debrid.connected')) : t('debrid.not_configured') }}
+        <span class="v-badge" :class="isAnyCloudConnected ? 'v-badge-success' : ''">
+          {{ cloudHeaderBadge }}
         </span>
         <ChevronDown v-if="driveExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
         <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
@@ -357,17 +482,253 @@ onBeforeUnmount(() => {
     </button>
 
     <div v-show="driveExpanded" class="section-accordion-body">
-    <p class="v-muted sync-sub">{{ t('sync.drive_subtitle') }}</p>
+      <p class="v-muted sync-sub">{{ t('sync.drive_subtitle') }}</p>
 
-    <div v-if="loading && !cloudStatus" class="v-muted inline-row">
-      <Loader2 :size="15" class="spin" /> Loading...
-    </div>
+      <div v-if="loading && !cloudStatus" class="v-muted inline-row">
+        <Loader2 :size="15" class="spin" /> {{ t('sync.loading') }}
+      </div>
 
-    <template v-else-if="cloudStatus">
-      <div class="sync-status-card">
-        <div class="sync-card-head">
-          <div class="sync-meta-row">
-            <strong>Google Drive (appDataFolder)</strong>
+      <template v-else-if="cloudStatus">
+        <!-- Primary Card: Vessel Cloud -->
+        <div class="sync-status-card vessel-cloud-card">
+          <div class="sync-card-head">
+            <div class="sync-meta-row">
+              <strong>{{ t('sync.vessel_cloud_title') }}</strong>
+              <span
+                class="v-badge"
+                :class="cloudStatus.vesselCloudConnected ? 'v-badge-success' : ''"
+              >
+                {{
+                  cloudStatus.vesselCloudConnected
+                    ? t('sync.vessel_cloud_connected_badge')
+                    : t('debrid.not_configured')
+                }}
+              </span>
+              <span v-if="cloudStatus.vesselCloudKeyPreview" class="v-badge v-badge-accent">
+                <code>{{ cloudStatus.vesselCloudKeyPreview }}</code>
+              </span>
+              <span class="v-badge">
+                {{ t('sync.tombstones_count', { count: cloudStatus.activeTombstones }) }}
+              </span>
+            </div>
+
+            <div class="inline-row">
+              <template v-if="!cloudStatus.vesselCloudConnected">
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm v-btn-primary"
+                  :disabled="busyProvider === 'vessel_cloud'"
+                  @click="handleCreateVesselCloud"
+                >
+                  <PlusCircle :size="13" /> {{ t('sync.vessel_cloud_create') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :disabled="busyProvider === 'vessel_cloud_pair'"
+                  @click="handleStartPairingPin"
+                >
+                  <QrCode :size="13" /> {{ t('sync.vessel_cloud_pair_pin') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="showRecoveryConnect = !showRecoveryConnect"
+                >
+                  <KeyRound :size="13" /> {{ t('sync.vessel_cloud_connect_key') }}
+                </button>
+              </template>
+              <template v-else>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm v-btn-primary"
+                  :disabled="syncingCloud"
+                  @click="handleSyncVesselCloudNow"
+                >
+                  <RefreshCw :size="13" :class="{ spin: syncingCloud }" />
+                  {{ t('sync.sync_now') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  @click="showApprovePin = !showApprovePin"
+                >
+                  <QrCode :size="13" /> {{ t('sync.vessel_cloud_approve_pin') }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :disabled="loadingRecoveryKey"
+                  @click="handleToggleRevealRecoveryKey"
+                >
+                  <EyeOff v-if="revealedRecoveryKey" :size="13" />
+                  <Eye v-else :size="13" />
+                  {{
+                    revealedRecoveryKey
+                      ? t('sync.vessel_cloud_hide_key')
+                      : t('sync.vessel_cloud_show_key')
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm v-btn-danger"
+                  :disabled="busyProvider === 'vessel_cloud'"
+                  @click="handleDisconnectVesselCloud"
+                >
+                  <Link2Off :size="13" /> {{ t('debrid.disconnect') }}
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <p class="v-muted sync-details" style="margin: 0">
+            {{ t('sync.vessel_cloud_subtitle') }}
+          </p>
+
+          <div class="v-muted sync-details">
+            <span>{{ t('sync.device_label') }}: <code>{{ cloudStatus.deviceId || '—' }}</code></span>
+            <span v-if="cloudStatus.vesselCloudLastSyncedAt">
+              · {{ t('sync.last_synced') }}: {{ cloudStatus.vesselCloudLastSyncedAt }}
+            </span>
+            <span v-if="cloudStatus.vesselCloudLastError" class="sync-err">
+              · {{ cloudStatus.vesselCloudLastError }}
+            </span>
+          </div>
+
+          <!-- 6-digit PIN + QR pairing view on new device -->
+          <div v-if="pairingPrompt" class="oauth-device-box pairing-box">
+            <div class="pairing-content">
+              <div class="pairing-copy">
+                <span>{{ t('sync.vessel_cloud_pin_prompt') }}</span>
+                <strong class="oauth-user-code">{{ formatPinSpaced(pairingPrompt.pin) }}</strong>
+                <div class="inline-row">
+                  <span class="v-muted">
+                    <Loader2 :size="13" class="spin" /> {{ t('sync.vessel_cloud_pin_waiting') }}
+                  </span>
+                  <button type="button" class="v-btn v-btn-sm" @click="stopPairingPolling">
+                    {{ t('common.cancel') }}
+                  </button>
+                </div>
+              </div>
+              <svg
+                v-if="pairingPrompt.qrRows.length > 0"
+                class="pairing-qr-svg"
+                :viewBox="`0 0 ${pairingPrompt.qrRows.length + 4} ${pairingPrompt.qrRows.length + 4}`"
+                role="img"
+                :aria-label="t('sync.vessel_cloud_qr_alt')"
+              >
+                <rect
+                  x="0"
+                  y="0"
+                  :width="pairingPrompt.qrRows.length + 4"
+                  :height="pairingPrompt.qrRows.length + 4"
+                  fill="#ffffff"
+                />
+                <template v-for="(row, y) in pairingPrompt.qrRows" :key="y">
+                  <template v-for="(cell, x) in row" :key="x">
+                    <rect
+                      v-if="cell === '1'"
+                      :x="x + 2"
+                      :y="y + 2"
+                      width="1"
+                      height="1"
+                      fill="#11111b"
+                    />
+                  </template>
+                </template>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Manual recovery key entry -->
+          <div v-if="showRecoveryConnect && !cloudStatus.vesselCloudConnected" class="client-config-box">
+            <input
+              v-model="recoveryInput"
+              type="password"
+              autocomplete="off"
+              class="v-input"
+              :placeholder="t('sync.vessel_cloud_key_placeholder')"
+            />
+            <button
+              type="button"
+              class="v-btn v-btn-sm v-btn-primary"
+              :disabled="busyProvider === 'vessel_cloud_connect'"
+              @click="handleConnectRecoveryKey"
+            >
+              {{ t('sync.vessel_cloud_connect_btn') }}
+            </button>
+          </div>
+
+          <!-- Approve another device by 6-digit PIN -->
+          <div v-if="showApprovePin && cloudStatus.vesselCloudConnected" class="client-config-box">
+            <span class="v-muted sync-details" style="flex: 1 1 100%">
+              {{ t('sync.vessel_cloud_approve_pin_hint') }}
+            </span>
+            <input
+              v-model="approvePinInput"
+              type="text"
+              inputmode="numeric"
+              maxlength="7"
+              autocomplete="off"
+              class="v-input"
+              :placeholder="t('sync.vessel_cloud_pin_placeholder')"
+            />
+            <button
+              type="button"
+              class="v-btn v-btn-sm v-btn-primary"
+              :disabled="busyProvider === 'vessel_cloud_approve'"
+              @click="handleApprovePin"
+            >
+              <Check :size="13" /> {{ t('sync.vessel_cloud_approve_btn') }}
+            </button>
+          </div>
+
+          <!-- Revealed recovery key box -->
+          <div v-if="revealedRecoveryKey" class="oauth-device-box">
+            <span class="v-muted sync-details">{{ t('sync.vessel_cloud_recovery_key') }}</span>
+            <code class="recovery-key-code">{{ revealedRecoveryKey }}</code>
+            <div class="inline-row">
+              <button
+                type="button"
+                class="v-btn v-btn-sm"
+                @click="copyText(revealedRecoveryKey, t('sync.vessel_cloud_key_copied'))"
+              >
+                <Copy :size="13" /> {{ t('sync.vessel_cloud_copy_key') }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified Auto Background Sync Toggle -->
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('sync.auto_sync') }}</strong>
+            <span class="v-muted">{{ t('sync.auto_sync_desc') }}</span>
+          </div>
+          <label class="v-switch">
+            <input
+              :checked="cloudStatus.autoSync"
+              type="checkbox"
+              class="v-switch-input"
+              @change="toggleCloudAutoSync"
+            />
+            <span class="v-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <!-- Collapsible Advanced Section: Google Drive -->
+        <div class="advanced-drive-wrap">
+          <button
+            type="button"
+            class="advanced-drive-toggle"
+            :aria-expanded="advancedDriveExpanded"
+            @click="advancedDriveExpanded = !advancedDriveExpanded"
+          >
+            <div class="inline-row">
+              <ChevronDown v-if="advancedDriveExpanded" :size="15" aria-hidden="true" />
+              <ChevronRight v-else :size="15" aria-hidden="true" />
+              <strong>{{ t('sync.advanced_google_drive') }}</strong>
+            </div>
             <span class="v-badge" :class="cloudStatus.connected ? 'v-badge-success' : ''">
               {{
                 cloudStatus.connected
@@ -375,123 +736,114 @@ onBeforeUnmount(() => {
                   : t('debrid.not_configured')
               }}
             </span>
-            <span v-if="cloudStatus.hasClientConfig" class="v-badge v-badge-accent">OAuth Client</span>
-            <span class="v-badge">
-              {{ t('sync.tombstones_count', { count: cloudStatus.activeTombstones }) }}
-            </span>
-          </div>
-          <div class="inline-row">
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="toggleClientConfig('google_drive')"
-            >
-              <KeyRound :size="13" /> {{ t('sync.configure_oauth') }}
-            </button>
-            <button
-              type="button"
-              class="v-btn v-btn-sm v-btn-primary"
-              :disabled="busyProvider === 'google_drive'"
-              @click="startBrowserOAuth('google_drive')"
-            >
-              <ExternalLink :size="13" />
-              {{ cloudStatus.connected ? t('sync.reconnect') : t('sync.connect_google_drive') }}
-            </button>
-            <button
-              v-if="cloudStatus.connected"
-              type="button"
-              class="v-btn v-btn-sm"
-              :disabled="syncingDrive"
-              @click="handleSyncDriveNow"
-            >
-              <RefreshCw :size="13" :class="{ spin: syncingDrive }" /> {{ t('sync.sync_now') }}
-            </button>
-            <button
-              v-if="cloudStatus.connected"
-              type="button"
-              class="v-btn v-btn-sm v-btn-danger"
-              :disabled="busyProvider === 'google_drive'"
-              @click="handleDisconnectDrive"
-            >
-              <Link2Off :size="13" /> {{ t('debrid.disconnect') }}
-            </button>
-          </div>
-        </div>
+          </button>
 
-        <div class="v-muted sync-details">
-          <span>Device: <code>{{ cloudStatus.deviceId || '—' }}</code></span>
-          <span v-if="cloudStatus.lastSyncedAt">
-            · {{ t('sync.last_synced') }}: {{ cloudStatus.lastSyncedAt }}
-          </span>
-          <span v-if="cloudStatus.lastError" class="sync-err">· {{ cloudStatus.lastError }}</span>
-        </div>
-
-        <div v-if="showClientConfig['google_drive']" class="client-config-box">
-          <div class="oauth-guide-card">
-            <div class="oauth-guide-head">
-              <strong>{{ t('sync.oauth_setup_guide') }}</strong>
+          <div v-if="advancedDriveExpanded" class="sync-status-card">
+            <div class="sync-card-head">
+              <div class="sync-meta-row">
+                <strong>Google Drive (appDataFolder)</strong>
+                <span class="v-badge" :class="cloudStatus.connected ? 'v-badge-success' : ''">
+                  {{
+                    cloudStatus.connected
+                      ? cloudStatus.accountEmail || t('debrid.connected')
+                      : t('debrid.not_configured')
+                  }}
+                </span>
+                <span v-if="cloudStatus.hasClientConfig" class="v-badge v-badge-accent">OAuth Client</span>
+              </div>
               <div class="inline-row">
                 <button
                   type="button"
                   class="v-btn v-btn-sm"
-                  @click="copyRedirectUri(OAUTH_GUIDES.google_drive.redirectUri)"
+                  @click="toggleClientConfig('google_drive')"
                 >
-                  <Copy :size="12" /> {{ t('sync.copy_redirect_uri') }}
+                  <KeyRound :size="13" /> {{ t('sync.configure_oauth') }}
                 </button>
                 <button
                   type="button"
-                  class="v-btn v-btn-sm"
-                  @click="vesselApi.openExternalUrl(OAUTH_GUIDES.google_drive.portalUrl)"
+                  class="v-btn v-btn-sm v-btn-primary"
+                  :disabled="busyProvider === 'google_drive'"
+                  @click="startBrowserOAuth('google_drive')"
                 >
-                  <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
+                  <ExternalLink :size="13" />
+                  {{ cloudStatus.connected ? t('sync.reconnect') : t('sync.connect_google_drive') }}
+                </button>
+                <button
+                  v-if="cloudStatus.connected"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :disabled="syncingDrive"
+                  @click="handleSyncDriveNow"
+                >
+                  <RefreshCw :size="13" :class="{ spin: syncingDrive }" /> {{ t('sync.sync_now') }}
+                </button>
+                <button
+                  v-if="cloudStatus.connected"
+                  type="button"
+                  class="v-btn v-btn-sm v-btn-danger"
+                  :disabled="busyProvider === 'google_drive'"
+                  @click="handleDisconnectDrive"
+                >
+                  <Link2Off :size="13" /> {{ t('debrid.disconnect') }}
                 </button>
               </div>
             </div>
-            <p v-for="step in OAUTH_GUIDES.google_drive.steps" :key="step" class="v-muted oauth-guide-step">
-              {{ step }}
-            </p>
-          </div>
-          <input
-            v-model="clientIds['google_drive']"
-            type="text"
-            autocomplete="off"
-            class="v-input"
-            :placeholder="t('sync.client_id_placeholder')"
-          />
-          <input
-            v-model="clientSecrets['google_drive']"
-            type="password"
-            autocomplete="off"
-            class="v-input"
-            :placeholder="t('sync.client_secret_placeholder')"
-          />
-          <button
-            type="button"
-            class="v-btn v-btn-sm v-btn-primary"
-            :disabled="busyProvider === 'google_drive'"
-            @click="saveClientConfig('google_drive')"
-          >
-            {{ t('common.save') }}
-          </button>
-        </div>
-      </div>
 
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('sync.auto_sync') }}</strong>
-          <span class="v-muted">{{ t('sync.auto_sync_desc') }}</span>
+            <div v-if="cloudStatus.lastSyncedAt || cloudStatus.lastError" class="v-muted sync-details">
+              <span v-if="cloudStatus.lastSyncedAt">
+                {{ t('sync.last_synced') }}: {{ cloudStatus.lastSyncedAt }}
+              </span>
+              <span v-if="cloudStatus.lastError" class="sync-err">· {{ cloudStatus.lastError }}</span>
+            </div>
+
+            <div v-if="showClientConfig['google_drive']" class="client-config-box">
+              <div class="oauth-guide-card">
+                <div class="oauth-guide-head">
+                  <strong>{{ t('sync.oauth_setup_guide') }}</strong>
+                  <div class="inline-row">
+                    <button
+                      type="button"
+                      class="v-btn v-btn-sm"
+                      @click="vesselApi.openExternalUrl(oauthGuide.google_drive.portalUrl)"
+                    >
+                      <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
+                    </button>
+                  </div>
+                </div>
+                <p
+                  v-for="step in oauthGuide.google_drive.steps"
+                  :key="step"
+                  class="v-muted oauth-guide-step"
+                >
+                  {{ step }}
+                </p>
+              </div>
+              <input
+                v-model="clientIds['google_drive']"
+                type="text"
+                autocomplete="off"
+                class="v-input"
+                :placeholder="t('sync.client_id_placeholder')"
+              />
+              <input
+                v-model="clientSecrets['google_drive']"
+                type="password"
+                autocomplete="off"
+                class="v-input"
+                :placeholder="t('sync.client_secret_placeholder')"
+              />
+              <button
+                type="button"
+                class="v-btn v-btn-sm v-btn-primary"
+                :disabled="busyProvider === 'google_drive'"
+                @click="saveClientConfig('google_drive')"
+              >
+                {{ t('common.save') }}
+              </button>
+            </div>
+          </div>
         </div>
-        <label class="v-switch">
-          <input
-            :checked="cloudStatus.autoSync"
-            type="checkbox"
-            class="v-switch-input"
-            @change="toggleCloudAutoSync"
-          />
-          <span class="v-switch-track" aria-hidden="true" />
-        </label>
-      </div>
-    </template>
+      </template>
     </div>
   </div>
 
@@ -507,88 +859,77 @@ onBeforeUnmount(() => {
         <h3>{{ t('sync.trackers_title') }}</h3>
       </div>
       <span class="accordion-meta">
-        <span class="v-muted accordion-summary">{{ trackers.filter((a) => a.connected).length }}/{{ trackers.length }}</span>
+        <span class="v-muted accordion-summary">{{ trackers.filter((a) => a.connected).length }}/{{ trackers.filter((a) => a.implemented).length }}</span>
         <ChevronDown v-if="trackersExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
         <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
       </span>
     </button>
 
     <div v-show="trackersExpanded" class="section-accordion-body">
-    <div class="inline-row" style="justify-content: space-between; margin-top: 0">
-      <p class="v-muted sync-sub" style="margin: 0; flex: 1">{{ t('sync.trackers_subtitle') }}</p>
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        :disabled="flushingQueue"
-        @click="handleFlushQueue"
-      >
-        <Send :size="13" :class="{ spin: flushingQueue }" />
-        {{ t('sync.flush_queue') }}
-        <span v-if="totalPendingQueue > 0" class="v-badge v-badge-accent">{{ totalPendingQueue }}</span>
-      </button>
-    </div>
-
-    <div v-if="devicePrompt" class="oauth-device-box">
-      <span>{{ t('debrid.device_auth_prompt', { url: devicePrompt.verificationUri }) }}</span>
-      <strong class="oauth-user-code">{{ devicePrompt.userCode }}</strong>
-      <div class="inline-row">
+      <div class="inline-row" style="justify-content: space-between; margin-top: 0">
+        <p class="v-muted sync-sub" style="margin: 0; flex: 1">{{ t('sync.trackers_subtitle') }}</p>
         <button
           type="button"
-          class="v-btn v-btn-sm v-btn-primary"
-          @click="
-            vesselApi.openExternalUrl(
-              devicePrompt.verificationUriComplete || devicePrompt.verificationUri,
-            )
-          "
+          class="v-btn v-btn-sm"
+          :disabled="flushingQueue"
+          @click="handleFlushQueue"
         >
-          <ExternalLink :size="13" /> {{ devicePrompt.verificationUri }}
-        </button>
-        <span class="v-muted"><Loader2 :size="13" class="spin" /> {{ t('debrid.device_auth_waiting') }}</span>
-        <button type="button" class="v-btn v-btn-sm" @click="stopDevicePolling">
-          {{ t('common.cancel') }}
+          <Send :size="13" :class="{ spin: flushingQueue }" />
+          {{ t('sync.flush_queue') }}
+          <span v-if="totalPendingQueue > 0" class="v-badge v-badge-accent">{{ totalPendingQueue }}</span>
         </button>
       </div>
-    </div>
 
-    <div class="tracker-list">
-      <div v-for="acc in trackers" :key="acc.provider" class="sync-status-card">
-        <div class="sync-card-head">
-          <div class="sync-meta-row">
-            <strong>{{ acc.displayName }}</strong>
-            <span class="v-badge" :class="acc.connected ? 'v-badge-success' : ''">
-              {{
-                acc.connected
-                  ? acc.username || t('debrid.connected')
-                  : acc.implemented
-                    ? t('debrid.not_configured')
-                    : t('sync.coming_soon_slot')
-              }}
-            </span>
-            <span v-if="!acc.implemented" class="v-badge">Phase 2B</span>
-            <span v-if="acc.pendingQueueCount > 0" class="v-badge v-badge-accent">
-              {{ t('sync.pending_count', { count: acc.pendingQueueCount }) }}
-            </span>
-          </div>
+      <div v-if="devicePrompt" class="oauth-device-box">
+        <span>{{ t('debrid.device_auth_prompt', { url: devicePrompt.verificationUri }) }}</span>
+        <strong class="oauth-user-code">{{ devicePrompt.userCode }}</strong>
+        <div class="inline-row">
+          <button
+            type="button"
+            class="v-btn v-btn-sm v-btn-primary"
+            @click="
+              vesselApi.openExternalUrl(
+                devicePrompt.verificationUriComplete || devicePrompt.verificationUri,
+              )
+            "
+          >
+            <ExternalLink :size="13" /> {{ devicePrompt.verificationUri }}
+          </button>
+          <span class="v-muted"><Loader2 :size="13" class="spin" /> {{ t('debrid.device_auth_waiting') }}</span>
+          <button type="button" class="v-btn v-btn-sm" @click="stopDevicePolling">
+            {{ t('common.cancel') }}
+          </button>
+        </div>
+      </div>
 
-          <div class="inline-row">
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="toggleClientConfig(acc.provider)"
-            >
-              <KeyRound :size="13" /> {{ t('sync.configure_oauth') }}
-            </button>
+      <div class="tracker-list">
+        <div
+          v-for="acc in trackers"
+          :key="acc.provider"
+          class="sync-status-card"
+          :class="{ 'tracker-disabled': !acc.implemented }"
+        >
+          <div class="sync-card-head">
+            <div class="sync-meta-row">
+              <strong>{{ acc.displayName }}</strong>
+              <span class="v-badge" :class="acc.connected ? 'v-badge-success' : ''">
+                {{
+                  acc.connected
+                    ? acc.username || t('debrid.connected')
+                    : acc.implemented
+                      ? t('debrid.not_configured')
+                      : t('sync.coming_soon_slot')
+                }}
+              </span>
+              <span v-if="acc.implemented && acc.hasClientConfig" class="v-badge v-badge-accent">
+                {{ t('sync.builtin_ready') }}
+              </span>
+              <span v-if="acc.pendingQueueCount > 0" class="v-badge v-badge-accent">
+                {{ t('sync.pending_count', { count: acc.pendingQueueCount }) }}
+              </span>
+            </div>
 
-            <template v-if="acc.implemented">
-              <button
-                v-if="acc.provider === 'trakt'"
-                type="button"
-                class="v-btn v-btn-sm"
-                :disabled="busyProvider === acc.provider"
-                @click="startDeviceOAuth(acc.provider)"
-              >
-                <ExternalLink :size="13" /> {{ t('debrid.connect_device') }}
-              </button>
+            <div v-if="acc.implemented" class="inline-row">
               <button
                 type="button"
                 class="v-btn v-btn-sm v-btn-primary"
@@ -599,6 +940,13 @@ onBeforeUnmount(() => {
                 {{ acc.connected ? t('sync.reconnect') : t('sync.connect_oauth') }}
               </button>
               <button
+                type="button"
+                class="v-btn v-btn-sm"
+                @click="toggleClientConfig(acc.provider)"
+              >
+                <KeyRound :size="13" /> {{ t('sync.configure_oauth') }}
+              </button>
+              <button
                 v-if="acc.connected"
                 type="button"
                 class="v-btn v-btn-sm v-btn-danger"
@@ -607,86 +955,94 @@ onBeforeUnmount(() => {
               >
                 <Link2Off :size="13" /> {{ t('debrid.disconnect') }}
               </button>
-            </template>
-          </div>
-        </div>
-
-        <div v-if="showClientConfig[acc.provider]" class="client-config-box">
-          <div class="oauth-guide-card">
-            <div class="oauth-guide-head">
-              <strong>{{ t('sync.oauth_setup_guide') }} ({{ acc.displayName }})</strong>
-              <div class="inline-row">
-                <button
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  @click="copyRedirectUri(OAUTH_GUIDES[acc.provider].redirectUri)"
-                >
-                  <Copy :size="12" /> {{ t('sync.copy_redirect_uri') }}
-                </button>
-                <button
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  @click="vesselApi.openExternalUrl(OAUTH_GUIDES[acc.provider].portalUrl)"
-                >
-                  <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
-                </button>
-              </div>
             </div>
-            <p
-              v-for="step in OAUTH_GUIDES[acc.provider].steps"
-              :key="step"
-              class="v-muted oauth-guide-step"
-            >
-              {{ step }}
-            </p>
           </div>
-          <input
-            v-model="clientIds[acc.provider]"
-            type="text"
-            autocomplete="off"
-            class="v-input"
-            :placeholder="t('sync.client_id_placeholder')"
-          />
-          <input
-            v-model="clientSecrets[acc.provider]"
-            type="password"
-            autocomplete="off"
-            class="v-input"
-            :placeholder="t('sync.client_secret_placeholder')"
-          />
-          <button
-            type="button"
-            class="v-btn v-btn-sm v-btn-primary"
-            :disabled="busyProvider === acc.provider"
-            @click="saveClientConfig(acc.provider)"
-          >
-            {{ t('common.save') }}
-          </button>
-        </div>
 
-        <div v-if="acc.implemented" class="tracker-toggles">
-          <label class="tracker-toggle-chip">
+          <div
+            v-if="acc.implemented && showClientConfig[acc.provider] && getGuideFor(acc.provider)"
+            class="client-config-box"
+          >
+            <div class="oauth-guide-card">
+              <div class="oauth-guide-head">
+                <strong>{{ t('sync.oauth_setup_guide') }} ({{ acc.displayName }})</strong>
+                <div class="inline-row">
+                  <button
+                    v-if="getGuideFor(acc.provider)?.redirectUri"
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    @click="
+                      copyText(
+                        getGuideFor(acc.provider)!.redirectUri!,
+                        `${t('sync.copied_redirect_uri')}: ${getGuideFor(acc.provider)!.redirectUri!}`,
+                      )
+                    "
+                  >
+                    <Copy :size="12" /> {{ t('sync.copy_redirect_uri') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    @click="vesselApi.openExternalUrl(getGuideFor(acc.provider)!.portalUrl)"
+                  >
+                    <ExternalLink :size="12" /> {{ t('sync.open_dev_portal') }}
+                  </button>
+                </div>
+              </div>
+              <p
+                v-for="step in getGuideFor(acc.provider)!.steps"
+                :key="step"
+                class="v-muted oauth-guide-step"
+              >
+                {{ step }}
+              </p>
+            </div>
             <input
-              :checked="acc.autoScrobble"
-              type="checkbox"
-              @change="toggleTrackerPref(acc, 'autoScrobble')"
+              v-model="clientIds[acc.provider]"
+              type="text"
+              autocomplete="off"
+              class="v-input"
+              :placeholder="t('sync.client_id_placeholder')"
             />
-            <span>{{ t('sync.auto_scrobble') }}</span>
-          </label>
-          <label class="tracker-toggle-chip">
             <input
-              :checked="acc.syncLibrary"
-              type="checkbox"
-              @change="toggleTrackerPref(acc, 'syncLibrary')"
+              v-model="clientSecrets[acc.provider]"
+              type="password"
+              autocomplete="off"
+              class="v-input"
+              :placeholder="t('sync.client_secret_placeholder')"
             />
-            <span>{{ t('sync.sync_library') }}</span>
-          </label>
-          <span v-if="acc.lastSyncedAt" class="v-muted sync-details">
-            {{ t('sync.last_synced') }}: {{ acc.lastSyncedAt }}
-          </span>
+            <button
+              type="button"
+              class="v-btn v-btn-sm v-btn-primary"
+              :disabled="busyProvider === acc.provider"
+              @click="saveClientConfig(acc.provider)"
+            >
+              {{ t('common.save') }}
+            </button>
+          </div>
+
+          <div v-if="acc.implemented" class="tracker-toggles">
+            <label class="tracker-toggle-chip">
+              <input
+                :checked="acc.autoScrobble"
+                type="checkbox"
+                @change="toggleTrackerPref(acc, 'autoScrobble')"
+              />
+              <span>{{ t('sync.auto_scrobble') }}</span>
+            </label>
+            <label class="tracker-toggle-chip">
+              <input
+                :checked="acc.syncLibrary"
+                type="checkbox"
+                @change="toggleTrackerPref(acc, 'syncLibrary')"
+              />
+              <span>{{ t('sync.sync_library') }}</span>
+            </label>
+            <span v-if="acc.lastSyncedAt" class="v-muted sync-details">
+              {{ t('sync.last_synced') }}: {{ acc.lastSyncedAt }}
+            </span>
+          </div>
         </div>
       </div>
-    </div>
     </div>
   </div>
 </template>
@@ -704,6 +1060,9 @@ onBeforeUnmount(() => {
   border-radius: var(--vessel-radius);
   background: var(--vessel-bg-elevated);
   border: 1px solid var(--vessel-border);
+}
+.tracker-disabled {
+  opacity: 0.62;
 }
 .sync-card-head {
   display: flex;
@@ -784,8 +1143,53 @@ onBeforeUnmount(() => {
   gap: 0.4rem;
 }
 .oauth-user-code {
-  font-size: 1.2rem;
-  letter-spacing: 0.12em;
+  font-size: 1.35rem;
+  letter-spacing: 0.14em;
   color: var(--vessel-accent);
+}
+.pairing-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pairing-copy {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.pairing-qr-svg {
+  width: 116px;
+  height: 116px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.recovery-key-code {
+  word-break: break-all;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  background: var(--vessel-bg-elevated);
+}
+.advanced-drive-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.advanced-drive-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--vessel-radius);
+  background: var(--vessel-bg-surface);
+  border: 1px solid var(--vessel-border);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.84rem;
 }
 </style>

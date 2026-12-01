@@ -5,7 +5,7 @@ use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vessel_domain::{
-    DomainGrantSource, LibraryItem, LibraryStatus, MediaRef, PlaybackProgress, PluginId,
+    DomainGrantSource, HomeFeed, LibraryItem, LibraryStatus, MediaRef, PlaybackProgress, PluginId,
     StoragePort, UiPreferences, VesselError, VesselResult,
 };
 
@@ -154,6 +154,121 @@ impl SqliteStorage {
                         (&hash, &js),
                     )
                     .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Reads persisted SWR `HomeFeed` for `(plugin_id, cursor)` along with cache timestamp (epoch ms).
+    pub async fn get_cached_home_feed(
+        &self,
+        plugin_id: &PluginId,
+        cursor: Option<&str>,
+    ) -> VesselResult<Option<(i64, HomeFeed)>> {
+        let pid = plugin_id.as_str().to_owned();
+        let cur = cursor.unwrap_or("").to_owned();
+        self.actor
+            .execute(move |db| {
+                let row: Option<(i64, String)> = db
+                    .conn()
+                    .query_row(
+                        "SELECT cached_at_epoch_ms, feed_json FROM home_feed_cache
+                         WHERE plugin_id = ?1 AND cursor = ?2",
+                        (&pid, &cur),
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(map_sql_err)?;
+                match row {
+                    Some((ts, raw)) => {
+                        let parsed = serde_json::from_str::<HomeFeed>(&raw).ok();
+                        Ok(parsed.map(|feed| (ts, feed)))
+                    }
+                    None => Ok(None),
+                }
+            })
+            .await
+    }
+
+    /// Persists a `HomeFeed` response in `home_feed_cache` for instant SWR startup.
+    pub async fn set_cached_home_feed(
+        &self,
+        plugin_id: &PluginId,
+        cursor: Option<&str>,
+        feed: &HomeFeed,
+    ) -> VesselResult<()> {
+        let pid = plugin_id.as_str().to_owned();
+        let cur = cursor.unwrap_or("").to_owned();
+        let json = serde_json::to_string(feed)
+            .map_err(|err| VesselError::Storage(format!("encode home_feed_cache: {err}")))?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        self.actor
+            .execute(move |db| {
+                db.conn()
+                    .execute(
+                        "INSERT INTO home_feed_cache (plugin_id, cursor, feed_json, cached_at_epoch_ms)
+                         VALUES (?1, ?2, ?3, ?4)
+                         ON CONFLICT(plugin_id, cursor) DO UPDATE SET
+                             feed_json = excluded.feed_json,
+                             cached_at_epoch_ms = excluded.cached_at_epoch_ms",
+                        (&pid, &cur, &json, now_ms),
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Loads all persisted root (`cursor = ''`) cached home feeds in bulk for instant UI hydration.
+    pub async fn list_cached_home_feeds(&self) -> VesselResult<Vec<(String, i64, HomeFeed)>> {
+        self.actor
+            .execute(|db| {
+                let mut stmt = db
+                    .conn()
+                    .prepare(
+                        "SELECT plugin_id, cached_at_epoch_ms, feed_json
+                         FROM home_feed_cache
+                         WHERE cursor = ''",
+                    )
+                    .map_err(map_sql_err)?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, i64>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
+                    .map_err(map_sql_err)?;
+                let mut out = Vec::new();
+                for row in rows {
+                    let (pid, ts, raw) = row.map_err(map_sql_err)?;
+                    if let Ok(feed) = serde_json::from_str::<HomeFeed>(&raw) {
+                        out.push((pid, ts, feed));
+                    }
+                }
+                Ok(out)
+            })
+            .await
+    }
+
+    /// Clears persisted SWR `home_feed_cache` (all or a specific plugin).
+    pub async fn clear_home_feed_cache(&self, plugin_id: Option<&PluginId>) -> VesselResult<()> {
+        let pid = plugin_id.map(|p| p.as_str().to_owned());
+        self.actor
+            .execute(move |db| {
+                if let Some(p) = pid {
+                    db.conn()
+                        .execute("DELETE FROM home_feed_cache WHERE plugin_id = ?1", [&p])
+                        .map_err(map_sql_err)?;
+                } else {
+                    db.conn()
+                        .execute("DELETE FROM home_feed_cache", [])
+                        .map_err(map_sql_err)?;
+                }
                 Ok(())
             })
             .await
@@ -639,5 +754,133 @@ mod tests {
         assert_eq!(cw[0].media.native_id, "movie/newer");
         assert_eq!(cw[1].media.native_id, "movie/older");
         assert!(!cw[0].last_watched_at.trim().is_empty());
+    }
+
+    #[tokio::test]
+    async fn batch_marks_episodes_computes_stats_and_persists_swr_home_cache() {
+        let actor = StorageActor::open_in_memory().await.expect("open actor");
+        let storage = SqliteStorage::new(actor);
+
+        let pid = PluginId::new("diziwatch").expect("plugin");
+        let series = MediaRef::new(pid.clone(), "series/1").expect("series");
+        let movie = MediaRef::new(pid.clone(), "movie/1").expect("movie");
+
+        storage
+            .upsert_library(&LibraryItem {
+                media: series.clone(),
+                canonical_id: None,
+                media_type: MediaType::Series,
+                is_anime: false,
+                title: "Test Series".into(),
+                poster_url: None,
+                year: Some(2025),
+                status: LibraryStatus::Completed,
+                added_at: "2026-11-29T10:00:00Z".into(),
+                updated_at: "2026-11-29T10:00:00Z".into(),
+            })
+            .await
+            .expect("upsert series");
+        storage
+            .upsert_library(&LibraryItem {
+                media: movie.clone(),
+                canonical_id: None,
+                media_type: MediaType::Movie,
+                is_anime: false,
+                title: "Test Movie".into(),
+                poster_url: None,
+                year: Some(2025),
+                status: LibraryStatus::Completed,
+                added_at: "2026-11-29T10:00:00Z".into(),
+                updated_at: "2026-11-29T10:00:00Z".into(),
+            })
+            .await
+            .expect("upsert movie");
+
+        let batch = vec![
+            vessel_domain::EpisodeProgressBatchItem {
+                stream_id: "ep1".into(),
+                season: 1,
+                episode: 1,
+                absolute_episode: Some(1),
+                episode_title: Some("Ep 1".into()),
+            },
+            vessel_domain::EpisodeProgressBatchItem {
+                stream_id: "ep2".into(),
+                season: 1,
+                episode: 2,
+                absolute_episode: Some(2),
+                episode_title: Some("Ep 2".into()),
+            },
+        ];
+        storage
+            .batch_set_episodes_watched(&series, None, Some("Test Series"), None, None, &batch, true)
+            .await
+            .expect("batch mark watched");
+        // Mark movie completed too (should NOT inflate watched_episodes).
+        storage
+            .upsert_watch_progress(&PlaybackProgress {
+                media: movie.clone(),
+                stream_id: "mv1".into(),
+                canonical_id: None,
+                season: 1,
+                episode: 1,
+                absolute_episode: None,
+                title: Some("Test Movie".into()),
+                poster_url: None,
+                backdrop_url: None,
+                episode_title: None,
+                position_ms: 5_000,
+                duration_ms: 5_000,
+                completed: true,
+                last_watched_at: "2026-11-29T10:05:00Z".into(),
+            })
+            .await
+            .expect("movie progress");
+
+        let stats = storage.get_library_stats().await.expect("library stats");
+        assert_eq!(stats.total_items, 2);
+        assert_eq!(stats.completed, 2);
+        assert_eq!(stats.completed_movies, 1);
+        assert_eq!(stats.completed_series, 1);
+        assert_eq!(stats.watched_episodes, 2);
+
+        // Unwatch ep2 via batch
+        storage
+            .batch_set_episodes_watched(
+                &series,
+                None,
+                None,
+                None,
+                None,
+                &batch[1..2],
+                false,
+            )
+            .await
+            .expect("batch unwatch");
+        let stats_after = storage.get_library_stats().await.expect("library stats after");
+        assert_eq!(stats_after.watched_episodes, 1);
+
+        // SWR home feed cache
+        let feed = vessel_domain::HomeFeed {
+            sections: vec![vessel_domain::HomeSection {
+                id: "latest".into(),
+                title: "Latest".into(),
+                layout: vessel_domain::HomeSectionLayout::Poster,
+                items: vec![],
+                next_cursor: None,
+            }],
+        };
+        storage
+            .set_cached_home_feed(&pid, None, &feed)
+            .await
+            .expect("save swr feed");
+        let cached = storage.list_cached_home_feeds().await.expect("list swr feeds");
+        assert_eq!(cached.len(), 1);
+        assert_eq!(cached[0].0, "diziwatch");
+        storage
+            .clear_home_feed_cache(Some(&pid))
+            .await
+            .expect("clear swr feed");
+        assert!(storage.list_cached_home_feeds().await.expect("empty").is_empty());
     }
 }

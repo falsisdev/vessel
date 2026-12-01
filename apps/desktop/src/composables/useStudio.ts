@@ -637,18 +637,10 @@ export function useStudio() {
     const activeId = activeProfile.value.tabSession.activeTabId
     if (!activeId) return
     const prev = activeProfile.value.tabSession.tabs.find((t) => t.id === activeId)
-    if (prev && prev.route.startsWith('/watch/') && !routePath.startsWith('/watch/')) {
-      if (activeProfile.value.tabSession.backgroundMediaMode !== 'pause') {
-        backgroundPlaybackTab.value = {
-          tabId: prev.id,
-          title: prev.title,
-          route: prev.route,
-          muted: prev.muted,
-        }
-      }
-    } else if (routePath.startsWith('/watch/')) {
+    if (routePath.startsWith('/watch/')) {
       backgroundPlaybackTab.value = null
     }
+    void prev
     mutateActiveProfile((p) => ({
       ...p,
       tabSession: {

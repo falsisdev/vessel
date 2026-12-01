@@ -211,8 +211,18 @@ export function useVesselEvents() {
     }
   }
 
-  async function startHomeFeedsStream(pluginIds?: string[] | null): Promise<string> {
-    homeStreamShelves.value = []
+  async function startHomeFeedsStream(
+    pluginIds?: string[] | null,
+    options?: { resetExisting?: boolean },
+  ): Promise<string> {
+    pendingHomeShelves.clear()
+    if (homeFlushTimer !== null) {
+      clearTimeout(homeFlushTimer)
+      homeFlushTimer = null
+    }
+    if (options?.resetExisting) {
+      homeStreamShelves.value = []
+    }
     isLoadingHome.value = true
     try {
       const requestId = await vesselApi.startHomeFeeds(pluginIds)

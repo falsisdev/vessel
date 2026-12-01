@@ -14,7 +14,6 @@ use vessel_domain::{
 use vessel_storage::{SqliteStorage, StoredTrackerAccount};
 
 use anilist::AnilistProvider;
-use trakt::TraktProvider;
 
 /// Authenticated tracker profile metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +58,7 @@ impl TrackerProvider for PlaceholderTracker {
         _client_id: Option<&str>,
     ) -> VesselResult<TrackerProfile> {
         Err(VesselError::NotFound(format!(
-            "{} tracker sync adapter arrives in Phase 2B",
+            "{} tracker sync is not enabled yet",
             self.0.display_name()
         )))
     }
@@ -88,10 +87,14 @@ impl std::fmt::Debug for TrackerManager {
 }
 
 impl TrackerManager {
-    /// Builds a `TrackerManager` with production `Trakt` & `AniList` adapters + extensible slots.
+    /// Builds a `TrackerManager` with production `AniList` adapter + extensible slots
+    /// (`Trakt`, `Simkl`, `MyAnimeList`, and `Kitsu` remain disabled until app keys are added).
     pub fn new(oauth: Arc<OAuthManager>, storage: Arc<SqliteStorage>) -> VesselResult<Self> {
         let mut providers: HashMap<TrackerProviderKind, Arc<dyn TrackerProvider>> = HashMap::new();
-        providers.insert(TrackerProviderKind::Trakt, Arc::new(TraktProvider::new()?));
+        providers.insert(
+            TrackerProviderKind::Trakt,
+            Arc::new(PlaceholderTracker(TrackerProviderKind::Trakt)),
+        );
         providers.insert(TrackerProviderKind::Anilist, Arc::new(AnilistProvider::new()?));
         providers.insert(
             TrackerProviderKind::Simkl,
@@ -137,7 +140,7 @@ impl TrackerManager {
         let mut out = Vec::with_capacity(order.len());
         for kind in order {
             let oauth_kind = kind.oauth_provider();
-            let has_client_config = self.oauth.get_client_config(oauth_kind).await?.is_some();
+            let has_client_config = self.oauth.has_client_config(oauth_kind).await?;
             let connected = self.oauth.get_token_bundle(oauth_kind).await?.is_some();
             let row = saved_map.get(kind.as_str());
             let implemented = self
@@ -449,5 +452,25 @@ mod tests {
             TrackerSyncStatus::from(vessel_domain::LibraryStatus::Completed),
             TrackerSyncStatus::Completed
         );
+    }
+
+    #[tokio::test]
+    async fn only_anilist_is_enabled_by_default() {
+        let actor = StorageActor::open_in_memory().await.expect("actor");
+        let storage = Arc::new(SqliteStorage::new(actor));
+        let secrets: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
+        let oauth = Arc::new(OAuthManager::new(secrets).expect("oauth"));
+        let mgr = TrackerManager::new(oauth, storage).expect("mgr");
+
+        let accounts = mgr.list_accounts_status().await.expect("accounts");
+        assert_eq!(accounts.len(), 5);
+        for acc in accounts {
+            if acc.provider == TrackerProviderKind::Anilist {
+                assert!(acc.implemented);
+                assert!(acc.has_client_config);
+            } else {
+                assert!(!acc.implemented);
+            }
+        }
     }
 }

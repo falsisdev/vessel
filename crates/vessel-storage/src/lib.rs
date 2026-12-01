@@ -47,6 +47,8 @@ const MIGRATION_004_PLUGIN_SOURCE_URL: &str =
     include_str!("../migrations/004_plugin_source_url.sql");
 const MIGRATION_005_SYNC_AND_TRACKERS: &str =
     include_str!("../migrations/005_sync_and_trackers.sql");
+const MIGRATION_006_HOME_FEED_CACHE: &str =
+    include_str!("../migrations/006_home_feed_cache.sql");
 
 /// Versioned SQL migrations embedded at compile time.
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -55,6 +57,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, MIGRATION_003_DOWNLOADS_AND_PROGRESS),
     (4, MIGRATION_004_PLUGIN_SOURCE_URL),
     (5, MIGRATION_005_SYNC_AND_TRACKERS),
+    (6, MIGRATION_006_HOME_FEED_CACHE),
 ];
 
 /// Converts a SQLite driver error into a domain `VesselError::Storage`.
@@ -206,7 +209,7 @@ mod tests {
     #[test]
     fn applies_initial_migration_and_supports_fts5_triggers() {
         let db = StorageDb::open_in_memory().expect("open in-memory storage");
-        assert_eq!(db.schema_version().expect("read schema version"), 5);
+        assert_eq!(db.schema_version().expect("read schema version"), 6);
 
         let conn = &db.conn;
         conn.execute(
@@ -252,7 +255,7 @@ mod tests {
         let paths = VesselPaths::new(&temp.0).expect("valid VesselPaths");
 
         let db = StorageDb::open_with_paths(&paths).expect("open StorageDb");
-        assert_eq!(db.schema_version().expect("version"), 5);
+        assert_eq!(db.schema_version().expect("version"), 6);
         for dir in paths.required_dirs() {
             assert!(dir.is_dir(), "expected dir {} to exist", dir.display());
         }
@@ -272,6 +275,6 @@ mod tests {
         drop(db);
 
         let reopened = StorageDb::open_with_paths(&paths).expect("reopen StorageDb idempotently");
-        assert_eq!(reopened.schema_version().expect("version after reopen"), 5);
+        assert_eq!(reopened.schema_version().expect("version after reopen"), 6);
     }
 }

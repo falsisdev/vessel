@@ -327,6 +327,9 @@ function isLikelyUnsupportedInWebView(
   if (isMatroska && el.canPlayType('video/x-matroska') === '') {
     return true
   }
+  if (/\b(?:hevc|h\.?265|x265|ac3|eac3|ddp|dts|truehd|10bit|hi10p)\b/.test(meta)) {
+    return true
+  }
   if (/\.(?:avi|flv|wmv)$/.test(pathWithoutQuery)) {
     return true
   }
@@ -2269,7 +2272,7 @@ async function attachMediaSource(
     isPlaying.value = false
     controlsVisible.value = true
     playbackError.value = t('player.error_failed')
-  }, 12_000)
+  }, embeddedMpvCapable.value ? 4_500 : 10_000)
 }
 
 let attachSeq = 0

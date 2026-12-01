@@ -226,10 +226,39 @@ pub enum TrackerSyncAction {
     },
 }
 
-/// Google Drive cross-device synchronization summary exposed to Settings UI.
+/// Active cloud synchronization backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudSyncProviderKind {
+    VesselCloud,
+    GoogleDrive,
+}
+
+/// 6-digit PIN + QR pairing prompt shown on a new device waiting for approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VesselCloudPairingPrompt {
+    pub pin: String,
+    pub qr_payload: String,
+    #[serde(default)]
+    pub qr_rows: Vec<String>,
+    pub expires_in_secs: u64,
+}
+
+/// Cross-device synchronization summary (Vessel Cloud + Google Drive) exposed to Settings UI.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudSyncStatus {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_provider: Option<CloudSyncProviderKind>,
+    #[serde(default)]
+    pub vessel_cloud_connected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vessel_cloud_key_preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vessel_cloud_last_synced_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vessel_cloud_last_error: Option<String>,
     pub connected: bool,
     pub has_client_config: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

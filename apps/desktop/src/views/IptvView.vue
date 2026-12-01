@@ -843,7 +843,7 @@ onActivated(() => {
           :class="{ 'v-btn-accent': studioEditMode }"
           @click="studioEditMode = !studioEditMode"
         >
-          Stüdyo
+          {{ t('studio.short_label') }}
         </button>
       </div>
     </header>

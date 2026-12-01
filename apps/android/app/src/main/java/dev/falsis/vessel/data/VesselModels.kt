@@ -792,7 +792,20 @@ data class TrackerAccountStatus(
 )
 
 @Serializable
+data class VesselCloudPairingPrompt(
+    val pin: String = "",
+    val qrPayload: String = "",
+    val qrRows: List<String> = emptyList(),
+    val expiresInSecs: Long = 180,
+)
+
+@Serializable
 data class CloudSyncStatus(
+    val activeProvider: String? = null,
+    val vesselCloudConnected: Boolean = false,
+    val vesselCloudKeyPreview: String? = null,
+    val vesselCloudLastSyncedAt: String? = null,
+    val vesselCloudLastError: String? = null,
     val connected: Boolean = false,
     val hasClientConfig: Boolean = false,
     val accountEmail: String? = null,
@@ -844,9 +857,85 @@ data class ScreenWidgetPlacement(
 )
 
 @Serializable
+data class TopBarConfig(
+    val enabled: Boolean = true,
+    val scrollBehavior: String = "enter_always",
+    val actions: List<String> = listOf("search", "downloads", "extensions", "studio"),
+    val tabs: List<String> = emptyList(),
+    val showProfilePill: Boolean = true,
+)
+
+@Serializable
+data class ToolbarAppearanceConfig(
+    val layout: String = "expanded_sidebar",
+    val position: String = "bottom",
+    val iconSizePx: Int = 20,
+    val barThicknessPx: Int = 64,
+    val labelMode: String = "auto",
+    val activeStyle: String = "pill",
+    val systemSectionPlacement: String = "end",
+)
+
+@Serializable
 data class PlatformBlueprint(
+    val toolbar: ToolbarAppearanceConfig = ToolbarAppearanceConfig(),
+    val topBar: TopBarConfig = TopBarConfig(),
     val widgets: List<ScreenWidgetPlacement> = emptyList(),
     val hiddenWidgetIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class LibraryStats(
+    val totalItems: Long = 0L,
+    val watching: Long = 0L,
+    val completed: Long = 0L,
+    val planToWatch: Long = 0L,
+    val onHold: Long = 0L,
+    val dropped: Long = 0L,
+    val completedMovies: Long = 0L,
+    val completedSeries: Long = 0L,
+    val watchedEpisodes: Long = 0L,
+    val totalWatchTimeMs: Long = 0L,
+)
+
+@Serializable
+data class EpisodeProgressBatchItem(
+    val streamId: String,
+    val season: Int,
+    val episode: Int,
+    val absoluteEpisode: Int? = null,
+    val episodeTitle: String? = null,
+)
+
+@Serializable
+data class BatchMarkEpisodesPayload(
+    val pluginId: String,
+    val nativeId: String,
+    val canonicalId: String? = null,
+    val title: String? = null,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val episodes: List<EpisodeProgressBatchItem>,
+    val completed: Boolean,
+)
+
+@Serializable
+data class CachedHomeShelf(
+    val pluginId: String,
+    val pluginName: String,
+    val sections: List<HomeSection> = emptyList(),
+    val cachedAtEpochMs: Long = 0L,
+)
+
+@Serializable
+data class AutomationRule(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val trigger: JsonElement? = null,
+    val conditionLogic: String = "all",
+    val conditions: List<JsonElement> = emptyList(),
+    val actions: List<JsonElement> = emptyList(),
 )
 
 @Serializable
@@ -884,6 +973,15 @@ data class StudioState(
     val schemaVersion: Int = 1,
     val activeProfileId: String = "standard",
     val profiles: List<WorkspaceProfile> = listOf(WorkspaceProfile()),
+)
+
+@Serializable
+data class HomeFeedPartialEvent(
+    val requestId: String,
+    val pluginId: String,
+    val pluginName: String,
+    val sections: List<HomeSection> = emptyList(),
+    val error: String? = null,
 )
 
 @Serializable

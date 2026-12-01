@@ -3,7 +3,7 @@ resolver = "2"
 members = ["apps/desktop/src-tauri", "crates/vessel-auth", "crates/vessel-debrid", "crates/vessel-domain", "crates/vessel-downloader", "crates/vessel-engine", "crates/vessel-ffi", "crates/vessel-iptv", "crates/vessel-metadata", "crates/vessel-player-mpv", "crates/vessel-plugin-rt", "crates/vessel-proxy", "crates/vessel-storage", "crates/vessel-trackers"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.89"
 license = "GPL-3.0-or-later"
@@ -26,6 +26,7 @@ hmac = "0.13"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 md-5 = "0.11"
 oxc = { version = "0.159", features = ["codegen", "semantic", "transformer"] }
+qrcode = { version = "0.14", default-features = false }
 quick-xml = "0.42"
 reqwest = { version = "0.13", default-features = false, features = ["charset", "http2", "json", "query", "rustls", "stream"] }
 rquickjs = { version = "0.14", features = ["futures", "loader", "macro", "parallel"] }

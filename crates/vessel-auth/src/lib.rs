@@ -23,6 +23,50 @@ use vessel_domain::{
 /// Default Android App Link redirect URI registered in `AndroidManifest.xml`.
 pub const ANDROID_OAUTH_REDIRECT_PREFIX: &str = "vessel://oauth";
 
+/// Preferred Desktop OAuth loopback port so providers requiring exact redirect URIs
+/// (such as AniList, Simkl, and MyAnimeList) match `http://127.0.0.1:48921/callback`.
+pub const DEFAULT_OAUTH_LOOPBACK_PORT: u16 = 48921;
+
+/// Returns built-in app OAuth client credentials for `(provider, flow)` when available.
+/// User-configured credentials in `SecretStore` always take precedence.
+pub fn builtin_client_config(
+    provider: OAuthProviderKind,
+    flow: OAuthFlowKind,
+) -> Option<OAuthClientConfig> {
+    match (provider, flow) {
+        (OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce) => Some(OAuthClientConfig {
+            client_id: "58551".into(),
+            client_secret: Some("H6Dzwp1FSsaRqCu66ncQqBZLDIFPGVdnpjJHfLxE".into()),
+        }),
+        (OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce) => Some(OAuthClientConfig {
+            client_id: "58550".into(),
+            client_secret: Some("U7vMzV17wIhZiM5WwR3zZ42mEdR4sSmWZyVZdSYN".into()),
+        }),
+        _ => None,
+    }
+}
+
+fn default_platform_flow() -> OAuthFlowKind {
+    #[cfg(target_os = "android")]
+    {
+        OAuthFlowKind::AppLinkPkce
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        OAuthFlowKind::LoopbackPkce
+    }
+}
+
+fn requires_fixed_loopback_port(provider: OAuthProviderKind) -> bool {
+    matches!(
+        provider,
+        OAuthProviderKind::Anilist
+            | OAuthProviderKind::Simkl
+            | OAuthProviderKind::MyAnimeList
+            | OAuthProviderKind::Kitsu
+    )
+}
+
 /// Static OAuth 2.0 endpoint specification for a supported provider.
 #[derive(Debug, Clone)]
 pub struct OAuthProviderSpec {
@@ -112,6 +156,7 @@ pub fn default_provider_spec(kind: OAuthProviderKind) -> OAuthProviderSpec {
 #[derive(Debug, Clone)]
 struct PendingAuthFlow {
     provider: OAuthProviderKind,
+    flow: OAuthFlowKind,
     code_verifier: Option<String>,
     redirect_uri: String,
 }
@@ -191,7 +236,7 @@ impl OAuthManager {
             .await
     }
 
-    /// Reads OAuth client credentials from `SecretStore`.
+    /// Reads OAuth client credentials from `SecretStore` (custom override only).
     pub async fn get_client_config(
         &self,
         provider: OAuthProviderKind,
@@ -206,6 +251,28 @@ impl OAuthManager {
         let cfg = serde_json::from_str(&raw)
             .map_err(|err| VesselError::Storage(format!("decode oauth client config: {err}")))?;
         Ok(Some(cfg))
+    }
+
+    /// Resolves effective OAuth client credentials: custom `SecretStore` override first,
+    /// then built-in app credentials for `(provider, flow)`.
+    pub async fn get_effective_client_config(
+        &self,
+        provider: OAuthProviderKind,
+        flow: OAuthFlowKind,
+    ) -> VesselResult<Option<OAuthClientConfig>> {
+        if let Some(custom) = self.get_client_config(provider).await? {
+            return Ok(Some(custom));
+        }
+        Ok(builtin_client_config(provider, flow))
+    }
+
+    /// Returns `true` when `provider` has either user-configured or built-in client credentials
+    /// for the current platform's primary browser flow.
+    pub async fn has_client_config(&self, provider: OAuthProviderKind) -> VesselResult<bool> {
+        Ok(self
+            .get_effective_client_config(provider, default_platform_flow())
+            .await?
+            .is_some())
     }
 
     /// Persists an `OAuthTokenBundle` inside `SecretStore`.
@@ -282,7 +349,9 @@ impl OAuthManager {
             return Ok(OAuthStartResult::DevicePrompt(prompt));
         }
 
-        let cfg = self.require_client_config(provider).await?;
+        let cfg = self
+            .require_client_config(provider, OAuthFlowKind::DeviceCode)
+            .await?;
         let spec = self.spec(provider)?;
         let redirect_uri = redirect_uri.into();
         let state = random_urlsafe(24)?;
@@ -325,6 +394,7 @@ impl OAuthManager {
             state.clone(),
             PendingAuthFlow {
                 provider,
+                flow,
                 code_verifier,
                 redirect_uri: redirect_uri.clone(),
             },
@@ -338,15 +408,26 @@ impl OAuthManager {
         })
     }
 
-    /// Starts a temporary `127.0.0.1:0` loopback HTTP server for desktop browser OAuth + PKCE,
-    /// returning the browser prompt and a oneshot receiver that resolves when the redirect completes.
+    /// Starts a temporary loopback HTTP server (preferring `127.0.0.1:48921`) for desktop browser
+    /// OAuth + PKCE, returning the browser prompt and a oneshot receiver that resolves on redirect.
     pub async fn start_loopback_pkce_session(
         self: &Arc<Self>,
         provider: OAuthProviderKind,
     ) -> VesselResult<(OAuthStartResult, oneshot::Receiver<VesselResult<OAuthTokenBundle>>)> {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .map_err(|err| VesselError::Network(format!("bind oauth loopback port: {err}")))?;
+        let fixed_addr = format!("127.0.0.1:{DEFAULT_OAUTH_LOOPBACK_PORT}");
+        let listener = match TcpListener::bind(&fixed_addr).await {
+            Ok(l) => l,
+            Err(err) => {
+                if requires_fixed_loopback_port(provider) {
+                    return Err(VesselError::Network(format!(
+                        "bind oauth loopback port {DEFAULT_OAUTH_LOOPBACK_PORT}: {err}"
+                    )));
+                }
+                TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .map_err(|bind_err| VesselError::Network(format!("bind oauth loopback port: {bind_err}")))?
+            }
+        };
         let port = listener
             .local_addr()
             .map_err(|err| VesselError::Network(format!("read oauth loopback addr: {err}")))?
@@ -431,7 +512,9 @@ impl OAuthManager {
             .remove(state)
             .ok_or_else(|| VesselError::InvalidInput("unknown or expired oauth state".into()))?;
 
-        let cfg = self.require_client_config(pending.provider).await?;
+        let cfg = self
+            .require_client_config(pending.provider, pending.flow)
+            .await?;
         let spec = self.spec(pending.provider)?;
 
         let mut form: Vec<(&str, String)> = vec![
@@ -487,7 +570,9 @@ impl OAuthManager {
                 provider.as_str()
             ))
         })?;
-        let cfg = self.require_client_config(provider).await?;
+        let cfg = self
+            .require_client_config(provider, OAuthFlowKind::DeviceCode)
+            .await?;
 
         #[derive(Serialize)]
         struct DeviceReq<'a> {
@@ -571,7 +656,9 @@ impl OAuthManager {
             .device_token_url
             .as_deref()
             .unwrap_or(spec.token_url.as_str());
-        let cfg = self.require_client_config(provider).await?;
+        let cfg = self
+            .require_client_config(provider, OAuthFlowKind::DeviceCode)
+            .await?;
 
         let resp = if provider == OAuthProviderKind::GoogleDrive {
             let mut form: Vec<(&str, String)> = vec![
@@ -632,7 +719,9 @@ impl OAuthManager {
         provider: OAuthProviderKind,
         refresh_token: &str,
     ) -> VesselResult<OAuthTokenBundle> {
-        let cfg = self.require_client_config(provider).await?;
+        let cfg = self
+            .require_client_config(provider, default_platform_flow())
+            .await?;
         let spec = self.spec(provider)?;
         let mut form: Vec<(&str, String)> = vec![
             ("grant_type", "refresh_token".into()),
@@ -686,13 +775,19 @@ impl OAuthManager {
         parse_token_response(&text, fallback_refresh)
     }
 
-    async fn require_client_config(&self, provider: OAuthProviderKind) -> VesselResult<OAuthClientConfig> {
-        self.get_client_config(provider).await?.ok_or_else(|| {
-            VesselError::InvalidInput(format!(
-                "OAuth clientId is not configured for {}",
-                provider.as_str()
-            ))
-        })
+    async fn require_client_config(
+        &self,
+        provider: OAuthProviderKind,
+        flow: OAuthFlowKind,
+    ) -> VesselResult<OAuthClientConfig> {
+        self.get_effective_client_config(provider, flow)
+            .await?
+            .ok_or_else(|| {
+                VesselError::InvalidInput(format!(
+                    "OAuth clientId is not configured for {}",
+                    provider.as_str()
+                ))
+            })
     }
 
     fn spec(&self, provider: OAuthProviderKind) -> VesselResult<&OAuthProviderSpec> {
@@ -783,8 +878,8 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::Mutex;
     use vessel_domain::{
-        OAuthClientConfig, OAuthProviderKind, OAuthStartResult, OAuthTokenBundle, SecretStore,
-        VesselResult,
+        OAuthClientConfig, OAuthFlowKind, OAuthProviderKind, OAuthStartResult, OAuthTokenBundle,
+        SecretStore, VesselResult,
     };
 
     use super::{OAuthManager, OAuthProviderSpec};
@@ -939,5 +1034,46 @@ mod tests {
             .await
             .expect("device code");
         assert_eq!(prompt.user_code, "ABCD-1234");
+    }
+
+    #[tokio::test]
+    async fn anilist_builtin_credentials_and_override_precedence() {
+        let secrets = Arc::new(MemSecrets::default());
+        let mgr = OAuthManager::new(secrets).expect("oauth manager");
+
+        let desktop = mgr
+            .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce)
+            .await
+            .expect("desktop cfg")
+            .expect("some desktop cfg");
+        assert_eq!(desktop.client_id, "58551");
+        assert!(desktop.client_secret.is_some());
+
+        let android = mgr
+            .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce)
+            .await
+            .expect("android cfg")
+            .expect("some android cfg");
+        assert_eq!(android.client_id, "58550");
+        assert!(android.client_secret.is_some());
+
+        assert!(mgr.has_client_config(OAuthProviderKind::Anilist).await.expect("has"));
+
+        // Custom user config must override built-in credentials.
+        mgr.save_client_config(
+            OAuthProviderKind::Anilist,
+            OAuthClientConfig {
+                client_id: "custom-id".into(),
+                client_secret: None,
+            },
+        )
+        .await
+        .expect("save override");
+        let overridden = mgr
+            .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce)
+            .await
+            .expect("override cfg")
+            .expect("some override");
+        assert_eq!(overridden.client_id, "custom-id");
     }
 }

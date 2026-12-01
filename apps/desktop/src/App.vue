@@ -35,7 +35,7 @@ const router = useRouter()
 const isPlayerRoute = computed(() => route.name === 'player')
 const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
-const { refreshLocales, currentLang, setLocale } = useI18n()
+const { t, refreshLocales, currentLang, setLocale } = useI18n()
 const { uiPreferences, navCustomizeMode, loadPreferences, savePreferences } = useUiPreferences()
 const { activeSession, activePlayableUrl, activePlaybackPositionMs } = usePlayerSession()
 const {
@@ -271,7 +271,6 @@ watch(
       prevName === 'player' &&
       name !== 'player' &&
       !backgroundPlaybackTab.value &&
-      tabsEnabled.value &&
       tabSession.value.backgroundMediaMode !== 'pause' &&
       (playerState.value?.isPlaying || activePlayableUrl.value)
     ) {
@@ -390,29 +389,29 @@ onUnmounted(() => {
           aria-hidden="true"
         >
           <div class="os-snap-preview" :style="snapZoneStyle">
-            <span class="os-snap-label">Bırakarak Bölünmüş Görünüm Oluştur</span>
+            <span class="os-snap-label">{{ t('studio.snap_drop_label') }}</span>
           </div>
         </div>
         <div v-if="studioEditMode && !isPlayerRoute" class="studio-edit-banner">
           <div style="display: flex; align-items: center; gap: 0.5rem">
             <Sliders :size="15" aria-hidden="true" />
-            <strong>Vessel Studio Düzenleme Modu</strong>
+            <strong>{{ t('studio.edit_banner_title') }}</strong>
             <span class="v-muted" style="font-size: 0.78rem">
-              Bileşenleri yeniden sırala, genişliğini değiştir veya Widget Store’dan yeni blok ekle.
+              {{ t('studio.edit_banner_desc') }}
             </span>
           </div>
           <div class="studio-edit-banner-actions">
             <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
-              <Puzzle :size="13" aria-hidden="true" /> Widget Store
+              <Puzzle :size="13" aria-hidden="true" /> {{ t('studio.widget_store') }}
             </button>
             <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
-              <Palette :size="13" aria-hidden="true" /> Tema Stüdyosu
+              <Palette :size="13" aria-hidden="true" /> {{ t('studio.theme_studio') }}
             </button>
             <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
-              <Zap :size="13" aria-hidden="true" /> Profiller &amp; Kestirmeler
+              <Zap :size="13" aria-hidden="true" /> {{ t('studio.profiles_automation') }}
             </button>
             <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="studioEditMode = false">
-              <Check :size="13" aria-hidden="true" /> Düzenlemeyi Bitir
+              <Check :size="13" aria-hidden="true" /> {{ t('studio.edit_done') }}
             </button>
           </div>
         </div>

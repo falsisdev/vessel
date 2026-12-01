@@ -26,6 +26,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.6.0" date="2026-12-01">
+      <description>
+        <p>Introduced Vessel Cloud (end-to-end encrypted AES-256-GCM cross-device sync via Cloudflare Workers + R2 with 6-digit PIN and QR code pairing, vessel://pair deep-link, recovery keys, and debounced background auto-sync), added built-in AniList OAuth client credentials for Desktop and Android with fixed loopback port 48921 and corrected Google Drive setup guides, added selectable Desktop Material 3 Expressive design system alongside Classic style, fixed keyless TMDB and MyAnimeList Fix Match search, replaced Hero and Details background trailer auto-play with modal playback, fixed Desktop Mini Player stream handoff, disabled Android TV pull-to-refresh on D-Pad up, and localized all remaining UI strings across 12 languages.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-11-28">
       <description>
         <p>Introduced Vessel Studio (v0.5.0): 12-column responsive Bento widget grids per screen and device blueprint, interactive Widget Store with sandboxed plugin Declarative UI DSL (~25 components across Desktop Vue 3 and Android Compose), 5 built-in workspace profiles, live Theme Studio with customizable radius, scale, fonts, opt-in surface glass blur and idle-callback adaptive accent, pointer-event draggable Desktop toolbar with movable system actions (Customize/Settings at start or end), optional Desktop and Tablet-only Browser Tabs with 4-pane Split View and draggable background playback Mini Preview/Music Bar, Shortcuts-style Automation Engine, LAN 180s PIN TV Blueprint Companion Sync, TV Studio D-Pad ordering, and per-provider OAuth setup guides with copyable Redirect URIs across Google Drive, Trakt, AniList, Simkl, MyAnimeList, and Kitsu.</p>

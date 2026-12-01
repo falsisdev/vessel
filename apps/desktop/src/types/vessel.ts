@@ -640,6 +640,7 @@ export interface UiPreferences {
     density: UiDensity
     fontScalePercent: number
     cornerStyle: CornerStyle
+    uiStyle?: 'material3' | 'classic'
     reducedMotion: boolean
   }
   home: {
@@ -867,7 +868,21 @@ export interface TrackerAccountStatus {
   pendingQueueCount: number
 }
 
+export type CloudSyncProviderKind = 'vessel_cloud' | 'google_drive'
+
+export interface VesselCloudPairingPrompt {
+  pin: string
+  qrPayload: string
+  qrRows: string[]
+  expiresInSecs: number
+}
+
 export interface CloudSyncStatus {
+  activeProvider?: CloudSyncProviderKind
+  vesselCloudConnected: boolean
+  vesselCloudKeyPreview?: string
+  vesselCloudLastSyncedAt?: string
+  vesselCloudLastError?: string
   connected: boolean
   hasClientConfig: boolean
   accountEmail?: string
@@ -1015,8 +1030,45 @@ export interface ScreenWidgetPlacement {
   config: Record<string, unknown>
 }
 
+export interface TopBarConfig {
+  enabled: boolean
+  scrollBehavior: 'enter_always' | 'pinned' | 'hidden'
+  actions: string[]
+  tabs: string[]
+  showProfilePill: boolean
+}
+
+export interface LibraryStats {
+  totalItems: number
+  watching: number
+  completed: number
+  planToWatch: number
+  onHold: number
+  dropped: number
+  completedMovies: number
+  completedSeries: number
+  watchedEpisodes: number
+  totalWatchTimeMs: number
+}
+
+export interface EpisodeProgressBatchItem {
+  streamId: string
+  season: number
+  episode: number
+  absoluteEpisode?: number
+  episodeTitle?: string
+}
+
+export interface CachedHomeShelf {
+  pluginId: string
+  pluginName: string
+  sections: HomeSection[]
+  cachedAtEpochMs: number
+}
+
 export interface PlatformBlueprint {
   toolbar: ToolbarAppearanceConfig
+  topBar?: TopBarConfig
   navItems: NavItemEntry[]
   widgets: ScreenWidgetPlacement[]
   hiddenWidgetIds: string[]

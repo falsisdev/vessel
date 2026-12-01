@@ -31,10 +31,16 @@ export function extractYouTubeVideoId(url?: string | null): string | null {
   return YOUTUBE_ID_REGEX.exec(raw)?.[1] ?? null
 }
 
-export function youtubeAmbientEmbedUrl(videoId: string, proxyBaseUrl?: string): string {
+export function youtubeAmbientEmbedUrl(
+  videoId: string,
+  proxyBaseUrl?: string,
+  options?: { muted?: boolean; controls?: boolean },
+): string {
   const id = encodeURIComponent(videoId)
+  const muted = options?.muted === false ? 0 : 1
+  const controls = options?.controls ? 1 : 0
   if (proxyBaseUrl) {
-    return `${proxyBaseUrl.replace(/\/+$/, '')}/trailer/${id}`
+    return `${proxyBaseUrl.replace(/\/+$/, '')}/trailer/${id}?muted=${muted}&controls=${controls}`
   }
-  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&loop=1&playlist=${id}&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&enablejsapi=1`
+  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=${muted}&controls=${controls}&disablekb=${controls ? 0 : 1}&fs=${controls}&loop=1&playlist=${id}&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3`
 }

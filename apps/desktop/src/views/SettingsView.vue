@@ -261,7 +261,7 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           :class="{ 'v-btn-accent': studioEditMode }"
           @click="studioEditMode = !studioEditMode"
         >
-          Stüdyo
+          {{ t('studio.short_label') }}
         </button>
         <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
           <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
@@ -325,38 +325,57 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>Vessel Studio &amp; Tema Stüdyosu</strong>
+          <strong>{{ t('studio.title') }}</strong>
           <span class="v-muted">
-            Çalışma alanı profilleri, canlı renk/cam/ölçek düzenleyici, widget mağazası ve kestirmeler.
+            {{ t('studio.subtitle') }}
           </span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.4rem">
           <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
-            <Palette :size="13" aria-hidden="true" /> Tema Stüdyosu
+            <Palette :size="13" aria-hidden="true" /> {{ t('studio.theme_studio') }}
           </button>
           <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
-            <Sparkles :size="13" aria-hidden="true" /> Widget Store
+            <Sparkles :size="13" aria-hidden="true" /> {{ t('studio.widget_store') }}
           </button>
           <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
-            Profiller &amp; Kestirmeler
+            {{ t('studio.profiles_automation') }}
           </button>
         </div>
       </div>
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>Aktif Çalışma Alanı Profili</strong>
-          <span class="v-muted">Hero, kataloglar, tema ve sekme düzenini tek tıkla değiştir.</span>
+          <strong>{{ t('studio.active_profile') }}</strong>
+          <span class="v-muted">{{ t('studio.active_profile_desc') }}</span>
         </div>
         <select
           :value="activeProfile.id"
-          aria-label="Workspace profile"
+          :aria-label="t('studio.active_profile')"
           class="v-select v-setting-control"
           @change="activateProfile(($event.target as HTMLSelectElement).value)"
         >
           <option v-for="prof in studioState.profiles" :key="prof.id" :value="prof.id">
             {{ prof.name }}
           </option>
+        </select>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.ui_style') }}</strong>
+          <span class="v-muted">{{ t('settings.ui_style_desc') }}</span>
+        </div>
+        <select
+          :value="uiPreferences.shell.uiStyle || 'material3'"
+          :aria-label="t('settings.ui_style')"
+          class="v-select v-setting-control"
+          @change="
+            uiPreferences.shell.uiStyle = ($event.target as HTMLSelectElement).value as 'material3' | 'classic';
+            persistUi()
+          "
+        >
+          <option value="material3">{{ t('settings.ui_style_material3') }}</option>
+          <option value="classic">{{ t('settings.ui_style_classic') }}</option>
         </select>
       </div>
     </div>
@@ -512,8 +531,8 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>Ana Sayfa &amp; Ekran Bento Stüdyosu</strong>
-          <span class="v-muted">Ana sayfa ve detay widget’larını sürükleyip yeniden boyutlandır.</span>
+          <strong>{{ t('studio.bento_studio') }}</strong>
+          <span class="v-muted">{{ t('studio.bento_studio_desc') }}</span>
         </div>
         <button
           type="button"
@@ -521,14 +540,14 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           :class="studioEditMode ? 'v-btn-primary' : ''"
           @click="studioEditMode = !studioEditMode"
         >
-          {{ studioEditMode ? 'Stüdyo Modunu Kapat' : 'Stüdyo Düzenleme Modu' }}
+          {{ studioEditMode ? t('studio.edit_mode_on') : t('studio.edit_mode_off') }}
         </button>
       </div>
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>Masaüstü Tarayıcı Sekmeleri</strong>
-          <span class="v-muted">İsteğe bağlı çoklu sekme, sabitleme, grup ve 4 bölmeli split-view desteği.</span>
+          <strong>{{ t('studio.desktop_tabs') }}</strong>
+          <span class="v-muted">{{ t('studio.desktop_tabs_desc') }}</span>
         </div>
         <label class="v-switch">
           <input

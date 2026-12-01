@@ -85,6 +85,27 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _widgetCatalog = MutableStateFlow<List<WidgetCatalogEntry>>(emptyList())
     val widgetCatalog: StateFlow<List<WidgetCatalogEntry>> = _widgetCatalog.asStateFlow()
 
+    private val _automationRules = MutableStateFlow<List<AutomationRule>>(emptyList())
+    val automationRules: StateFlow<List<AutomationRule>> = _automationRules.asStateFlow()
+
+    private val _homeFeedShelves = MutableStateFlow<List<HomeShelfResult>>(emptyList())
+    val homeFeedShelves: StateFlow<List<HomeShelfResult>> = _homeFeedShelves.asStateFlow()
+
+    private val _homeFeedLoading = MutableStateFlow(false)
+    val homeFeedLoading: StateFlow<Boolean> = _homeFeedLoading.asStateFlow()
+
+    private val _continueWatching = MutableStateFlow<List<ContinueWatchingEntry>>(emptyList())
+    val continueWatching: StateFlow<List<ContinueWatchingEntry>> = _continueWatching.asStateFlow()
+
+    private val _libraryStats = MutableStateFlow(LibraryStats())
+    val libraryStats: StateFlow<LibraryStats> = _libraryStats.asStateFlow()
+
+    @Volatile
+    private var activeHomeStreamRequestId: String? = null
+
+    @Volatile
+    private var homeInitialBackgroundSyncDone: Boolean = false
+
     private val _plugins = MutableStateFlow<List<PluginListEntry>>(emptyList())
     val plugins: StateFlow<List<PluginListEntry>> = _plugins.asStateFlow()
 
@@ -208,6 +229,32 @@ class VesselRepository private constructor(private val appContext: Context) {
             "search_completed" -> {
                 val sid = obj["searchId"]?.jsonPrimitive?.content ?: return
                 _searchEvents.tryEmit(SearchResultEvent(searchId = sid, done = true))
+            }
+            "home_feed_partial_result" -> {
+                runCatching { json.decodeFromJsonElement<HomeFeedPartialEvent>(obj) }
+                    .onSuccess { ev ->
+                        if (activeHomeStreamRequestId == null || ev.requestId == activeHomeStreamRequestId) {
+                            val nextShelf = HomeShelfResult(
+                                pluginId = ev.pluginId,
+                                pluginName = ev.pluginName,
+                                sections = ev.sections,
+                                error = ev.error,
+                            )
+                            val merged = _homeFeedShelves.value
+                                .filterNot { it.pluginId == ev.pluginId } + nextShelf
+                            _homeFeedShelves.value = merged
+                            if (ev.sections.isNotEmpty()) {
+                                _homeFeedLoading.value = false
+                            }
+                        }
+                    }
+            }
+            "home_feed_completed" -> {
+                val rid = obj["requestId"]?.jsonPrimitive?.content
+                if (rid == null || rid == activeHomeStreamRequestId) {
+                    _homeFeedLoading.value = false
+                    homeInitialBackgroundSyncDone = true
+                }
             }
             "download_progress" -> {
                 runCatching { json.decodeFromJsonElement<DownloadProgressSnapshot>(obj) }
@@ -365,6 +412,17 @@ class VesselRepository private constructor(private val appContext: Context) {
         runCatching {
             _widgetCatalog.value = json.decodeFromString<List<WidgetCatalogEntry>>(c.listWidgetCatalogJson())
         }
+        runCatching {
+            val rawRules = c.getAppSettingJson("studio_automation_rules")
+            _automationRules.value = if (rawRules.isNullOrBlank()) {
+                emptyList()
+            } else {
+                json.decodeFromString<List<AutomationRule>>(rawRules)
+            }
+        }
+        runCatching {
+            _libraryStats.value = json.decodeFromString<LibraryStats>(c.getLibraryStatsJson())
+        }
     }
 
     fun setLocale(code: String) {
@@ -456,6 +514,65 @@ class VesselRepository private constructor(private val appContext: Context) {
         json.decodeFromString(requireCore().getHomeFeedsJson(pluginIds))
     }
 
+    suspend fun loadHomeFeedsProgressive(
+        pluginIds: List<String>,
+        forceRefresh: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        val c = core ?: return@withContext
+        val targetSet = pluginIds.toSet()
+        if (pluginIds.isEmpty()) {
+            _homeFeedShelves.value = emptyList()
+            _homeFeedLoading.value = false
+            return@withContext
+        }
+
+        if (forceRefresh) {
+            runCatching { c.clearRuntimeCaches() }
+            homeInitialBackgroundSyncDone = false
+        } else {
+            // Keep existing loaded shelves and drop only deselected plugins immediately.
+            _homeFeedShelves.value = _homeFeedShelves.value.filter { it.pluginId in targetSet }
+            if (_homeFeedShelves.value.isEmpty()) {
+                runCatching {
+                    val cached = json.decodeFromString<List<CachedHomeShelf>>(c.getCachedHomeFeedsJson(pluginIds))
+                    if (cached.isNotEmpty()) {
+                        _homeFeedShelves.value = cached.map {
+                            HomeShelfResult(
+                                pluginId = it.pluginId,
+                                pluginName = it.pluginName,
+                                sections = it.sections,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val alreadyPresent = _homeFeedShelves.value
+            .filter { it.sections.isNotEmpty() }
+            .map { it.pluginId }
+            .toSet()
+        val idsToFetch = when {
+            forceRefresh -> pluginIds
+            !homeInitialBackgroundSyncDone -> pluginIds
+            else -> pluginIds.filterNot { it in alreadyPresent }
+        }
+        if (idsToFetch.isEmpty()) {
+            _homeFeedLoading.value = false
+            return@withContext
+        }
+
+        _homeFeedLoading.value = _homeFeedShelves.value.isEmpty()
+        runCatching {
+            activeHomeStreamRequestId = c.startHomeFeedsStream(idsToFetch)
+        }.onFailure {
+            _homeFeedLoading.value = false
+        }
+    }
+
+    suspend fun refreshContinueWatching(limit: Int = 20): List<ContinueWatchingEntry> =
+        listContinueWatching(limit)
+
     suspend fun searchStreams(query: String, pluginIds: List<String>? = null): String = withContext(Dispatchers.IO) {
         requireCore().searchStreams(query, null, 1u, pluginIds)
     }
@@ -530,7 +647,9 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun listContinueWatching(limit: Int = 20): List<ContinueWatchingEntry> = withContext(Dispatchers.IO) {
         val c = core ?: return@withContext emptyList()
-        json.decodeFromString(c.listContinueWatchingJson(limit.toUInt()))
+        val list = json.decodeFromString<List<ContinueWatchingEntry>>(c.listContinueWatchingJson(limit.toUInt()))
+        _continueWatching.value = list
+        list
     }
 
     suspend fun listMediaWatchProgress(pluginId: String, nativeId: String): List<PlaybackProgress> = withContext(Dispatchers.IO) {
@@ -540,6 +659,9 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun deleteWatchProgress(pluginId: String, nativeId: String) = withContext(Dispatchers.IO) {
         requireCore().deleteWatchProgress(pluginId, nativeId)
+        _continueWatching.value = _continueWatching.value.filterNot {
+            it.progress.media.pluginId == pluginId && it.progress.media.nativeId == nativeId
+        }
     }
 
     suspend fun listLibrary(status: String? = null): List<LibraryItem> = withContext(Dispatchers.IO) {
@@ -549,10 +671,28 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun upsertLibrary(item: LibraryItem) = withContext(Dispatchers.IO) {
         requireCore().upsertLibraryJson(json.encodeToString(item))
+        refreshLibraryStats()
     }
 
     suspend fun deleteLibraryItem(pluginId: String, nativeId: String) = withContext(Dispatchers.IO) {
         requireCore().deleteLibraryItem(pluginId, nativeId)
+        refreshLibraryStats()
+    }
+
+    suspend fun batchMarkEpisodesWatched(payload: BatchMarkEpisodesPayload) = withContext(Dispatchers.IO) {
+        requireCore().batchMarkEpisodesWatchedJson(json.encodeToString(payload))
+        refreshLibraryStats()
+    }
+
+    suspend fun getLibraryStats(): LibraryStats = withContext(Dispatchers.IO) {
+        val c = core ?: return@withContext _libraryStats.value
+        val stats = json.decodeFromString<LibraryStats>(c.getLibraryStatsJson())
+        _libraryStats.value = stats
+        stats
+    }
+
+    suspend fun refreshLibraryStats() {
+        runCatching { getLibraryStats() }
     }
 
     suspend fun listPlugins(): List<PluginListEntry> = withContext(Dispatchers.IO) {
@@ -1188,7 +1328,7 @@ class VesselRepository private constructor(private val appContext: Context) {
     suspend fun startOAuthBrowserFlow(
         provider: String,
         flow: String = "app_link_pkce",
-        redirectUri: String = "vessel://oauth/callback",
+        redirectUri: String = "vessel://oauth/$provider",
     ): OAuthStartResult = withContext(Dispatchers.IO) {
         json.decodeFromString(requireCore().startOauthBrowserFlowJson(provider, flow, redirectUri))
     }
@@ -1245,6 +1385,47 @@ class VesselRepository private constructor(private val appContext: Context) {
         requireCore().disconnectGoogleDrive()
     }
 
+    suspend fun vesselCloudCreateKey(): CloudSyncResult = withContext(Dispatchers.IO) {
+        val res = json.decodeFromString<CloudSyncResult>(requireCore().vesselCloudCreateKeyJson())
+        refreshCoreState()
+        res
+    }
+
+    suspend fun vesselCloudGetRecoveryKey(): String = withContext(Dispatchers.IO) {
+        requireCore().vesselCloudGetRecoveryKey()
+    }
+
+    suspend fun vesselCloudConnectKey(recoveryKey: String): CloudSyncResult = withContext(Dispatchers.IO) {
+        val res = json.decodeFromString<CloudSyncResult>(requireCore().vesselCloudConnectKeyJson(recoveryKey))
+        refreshCoreState()
+        res
+    }
+
+    suspend fun vesselCloudStartPairing(): VesselCloudPairingPrompt = withContext(Dispatchers.IO) {
+        json.decodeFromString(requireCore().vesselCloudStartPairingJson())
+    }
+
+    suspend fun vesselCloudPollPairing(pin: String): CloudSyncResult? = withContext(Dispatchers.IO) {
+        val raw = requireCore().vesselCloudPollPairingJson(pin) ?: return@withContext null
+        val res = json.decodeFromString<CloudSyncResult>(raw)
+        refreshCoreState()
+        res
+    }
+
+    suspend fun vesselCloudApprovePairing(pin: String) = withContext(Dispatchers.IO) {
+        requireCore().vesselCloudApprovePairing(pin)
+    }
+
+    suspend fun vesselCloudSyncNow(): CloudSyncResult = withContext(Dispatchers.IO) {
+        val res = json.decodeFromString<CloudSyncResult>(requireCore().vesselCloudSyncNowJson())
+        refreshCoreState()
+        res
+    }
+
+    suspend fun vesselCloudDisconnect() = withContext(Dispatchers.IO) {
+        requireCore().vesselCloudDisconnect()
+    }
+
     suspend fun saveStudioState(next: StudioState): StudioState = withContext(Dispatchers.IO) {
         val saved = json.decodeFromString<StudioState>(
             requireCore().saveStudioStateJson(json.encodeToString(next)),
@@ -1259,12 +1440,156 @@ class VesselRepository private constructor(private val appContext: Context) {
         )
         _studioState.value = saved
         val prof = saved.profiles.firstOrNull { it.id == saved.activeProfileId }
-        if (prof != null && prof.themeId.isNotBlank()) {
-            withContext(Dispatchers.Main) {
-                selectTheme(prof.themeId)
+        if (prof != null) {
+            if (prof.themeId.isNotBlank()) {
+                withContext(Dispatchers.Main) {
+                    selectTheme(prof.themeId)
+                }
+            }
+            val mappedMobileLayout = if (prof.mobileBlueprint.toolbar.layout == "floating_bottom") "floating_bottom" else "standard"
+            val mappedTvLayout = when (prof.tvBlueprint.toolbar.layout) {
+                "expanded_sidebar", "pinned_sidebar", "top_navbar", "collapsed_rail" -> prof.tvBlueprint.toolbar.layout
+                else -> _uiPreferences.value.shell.tvNavLayout
+            }
+            val curShell = _uiPreferences.value.shell
+            if (curShell.mobileNavLayout != mappedMobileLayout || curShell.tvNavLayout != mappedTvLayout) {
+                runCatching {
+                    saveUiPreferences(
+                        _uiPreferences.value.copy(
+                            shell = curShell.copy(
+                                mobileNavLayout = mappedMobileLayout,
+                                tvNavLayout = mappedTvLayout,
+                            ),
+                        ),
+                    )
+                }
             }
         }
         saved
+    }
+
+    suspend fun deleteStudioWidget(isTv: Boolean, instanceId: String) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val remaining = bp.widgets.filterNot { it.instanceId == instanceId }
+                    .mapIndexed { i, w -> w.copy(order = i) }
+                val nextBp = bp.copy(widgets = remaining)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun updateStudioWidgetConfig(isTv: Boolean, instanceId: String, config: JsonElement) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val nextWidgets = bp.widgets.map { w ->
+                    if (w.instanceId == instanceId) w.copy(config = config) else w
+                }
+                val nextBp = bp.copy(widgets = nextWidgets)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun updateTopBarConfig(isTv: Boolean, topBar: TopBarConfig) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val nextBp = bp.copy(topBar = topBar)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun updateToolbarConfig(isTv: Boolean, toolbar: ToolbarAppearanceConfig) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof
+            else {
+                val bp = if (isTv) prof.tvBlueprint else prof.mobileBlueprint
+                val nextBp = bp.copy(toolbar = toolbar)
+                if (isTv) prof.copy(tvBlueprint = nextBp) else prof.copy(mobileBlueprint = nextBp)
+            }
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+        if (!isTv) {
+            val mapped = if (toolbar.layout == "floating_bottom") "floating_bottom" else "standard"
+            val curShell = _uiPreferences.value.shell
+            if (curShell.mobileNavLayout != mapped) {
+                runCatching { saveUiPreferences(_uiPreferences.value.copy(shell = curShell.copy(mobileNavLayout = mapped))) }
+            }
+        }
+    }
+
+    suspend fun updateActiveProfileAppearance(appearance: AppearanceTokens) {
+        val cur = _studioState.value
+        val updatedProfiles = cur.profiles.map { prof ->
+            if (prof.id != cur.activeProfileId) prof else prof.copy(appearance = appearance)
+        }
+        saveStudioState(cur.copy(profiles = updatedProfiles))
+    }
+
+    suspend fun saveAutomationRules(rules: List<AutomationRule>): List<AutomationRule> = withContext(Dispatchers.IO) {
+        requireCore().setAppSettingJson("studio_automation_rules", json.encodeToString(rules))
+        _automationRules.value = rules
+        rules
+    }
+
+    suspend fun evaluateStudioAutomations(
+        triggerType: String,
+        screen: String? = null,
+        mediaType: String? = null,
+        pluginId: String? = null,
+    ) {
+        val rules = _automationRules.value.filter { it.enabled }
+        if (rules.isEmpty()) return
+        for (rule in rules) {
+            val trig = rule.trigger as? JsonObject ?: continue
+            val tType = trig["type"]?.jsonPrimitive?.content ?: continue
+            if (tType != triggerType) continue
+            if (triggerType == "screen_enter") {
+                val expectedScreen = trig["screen"]?.jsonPrimitive?.content
+                if (expectedScreen != null && expectedScreen != screen) continue
+            }
+            if (triggerType == "playback_start") {
+                val expectedMt = trig["mediaType"]?.jsonPrimitive?.content
+                val expectedPid = trig["pluginId"]?.jsonPrimitive?.content
+                if (!expectedMt.isNullOrBlank() && !expectedMt.equals(mediaType, ignoreCase = true)) continue
+                if (!expectedPid.isNullOrBlank() && expectedPid != pluginId) continue
+            }
+            for (actEl in rule.actions) {
+                val act = actEl as? JsonObject ?: continue
+                when (act["type"]?.jsonPrimitive?.content) {
+                    "switch_workspace_profile" -> {
+                        val pid = act["profileId"]?.jsonPrimitive?.content
+                        if (!pid.isNullOrBlank() && pid != _studioState.value.activeProfileId) {
+                            runCatching { activateWorkspaceProfile(pid) }
+                        }
+                    }
+                    "apply_theme" -> {
+                        val tid = act["themeId"]?.jsonPrimitive?.content
+                        if (!tid.isNullOrBlank() && tid != _activeTheme.value.id) {
+                            withContext(Dispatchers.Main) { selectTheme(tid) }
+                        }
+                    }
+                    "show_notification" -> {
+                        val msg = act["message"]?.jsonPrimitive?.content ?: act["title"]?.jsonPrimitive?.content
+                        if (!msg.isNullOrBlank()) notify(msg)
+                    }
+                }
+            }
+        }
     }
 
     suspend fun moveStudioWidget(isTv: Boolean, fromIdx: Int, toIdx: Int) {

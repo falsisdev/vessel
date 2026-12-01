@@ -177,12 +177,28 @@ impl MpvEmbeddedPlayer {
             } else {
                 lib.set_option_string(handle, "vo", "libmpv")?;
             }
+            lib.set_option_string(handle, "profile", "fast")?;
             lib.set_option_string(handle, "hwdec", "auto-safe")?;
+            lib.set_option_string(handle, "framedrop", "vo")?;
             lib.set_option_string(handle, "keep-open", "yes")?;
             lib.set_option_string(handle, "idle", "yes")?;
+            lib.set_option_string(handle, "ytdl", "no")?;
+            lib.set_option_string(handle, "load-scripts", "no")?;
+            lib.set_option_string(handle, "osd-level", "0")?;
+            lib.set_option_string(handle, "tls-verify", "no")?;
             lib.set_option_string(handle, "cache", "yes")?;
-            lib.set_option_string(handle, "demuxer-max-bytes", "67108864")?;
-            lib.set_option_string(handle, "demuxer-max-back-bytes", "16710886")?;
+            lib.set_option_string(handle, "cache-secs", "15")?;
+            lib.set_option_string(handle, "demuxer-readahead-secs", "10")?;
+            lib.set_option_string(handle, "demuxer-max-bytes", "33554432")?;
+            lib.set_option_string(handle, "demuxer-max-back-bytes", "8388608")?;
+            lib.set_option_string(handle, "demuxer-lavf-probesize", "524288")?;
+            lib.set_option_string(handle, "demuxer-lavf-analyzeduration", "1.5")?;
+            lib.set_option_string(handle, "network-timeout", "15")?;
+            lib.set_option_string(
+                handle,
+                "stream-lavf-o",
+                "reconnect=1,reconnect_streamed=1,reconnect_delay_max=3",
+            )?;
             lib.set_option_string(handle, "input-default-bindings", "no")?;
             lib.set_option_string(handle, "input-vo-keyboard", "no")?;
             lib.set_option_string(handle, "osc", "no")?;
@@ -447,7 +463,9 @@ impl MpvEmbeddedPlayer {
 
     pub fn seek(&self, position_ms: u64) -> VesselResult<()> {
         let secs = format!("{:.3}", position_ms as f64 / 1000.0);
-        self.with_core(|lib, handle| lib.command_async(handle, 2, &["seek", &secs, "absolute"]))
+        self.with_core(|lib, handle| {
+            lib.command_async(handle, 2, &["seek", &secs, "absolute+keyframes"])
+        })
     }
 
     pub fn set_volume(&self, volume_0_to_1: f64) -> VesselResult<()> {

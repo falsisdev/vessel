@@ -67,12 +67,16 @@ private class VesselMpvSurfaceView(
         mpv.setOptionString("input-builtin-bindings", "no")
         mpv.setOptionString("osd-level", "0")
 
-        // Bounded network streaming & demuxer cache (24 MiB fwd / 8 MiB back)
+        // Fast demuxer probing + bounded network streaming cache (24 MiB fwd / 8 MiB back)
         mpv.setOptionString("tls-verify", "no")
         mpv.setOptionString("ytdl", "no")
+        mpv.setOptionString("vd-lavc-threads", "4")
+        mpv.setOptionString("demuxer-lavf-probesize", "524288")
+        mpv.setOptionString("demuxer-lavf-analyzeduration", "1.5")
         mpv.setOptionString("cache", "yes")
-        mpv.setOptionString("cache-secs", "20")
-        mpv.setOptionString("demuxer-readahead-secs", "15")
+        mpv.setOptionString("cache-pause-initial", "no")
+        mpv.setOptionString("cache-secs", "12")
+        mpv.setOptionString("demuxer-readahead-secs", "10")
         mpv.setOptionString("demuxer-max-bytes", "25165824")
         mpv.setOptionString("demuxer-max-back-bytes", "8388608")
         mpv.setOptionString("network-timeout", "15")
@@ -514,7 +518,7 @@ class MpvKitController(private val context: Context) : VesselPlayerController {
         lastPositionEmitAtMs = 0L
         activeMpvOrNull()?.let { mpv ->
             runCatching {
-                mpv.command("seek", String.format(Locale.US, "%.2f", sec), "absolute")
+                mpv.command("seek", String.format(Locale.US, "%.2f", sec), "absolute+keyframes")
             }
         }
         _state.update { it.copy(positionMs = clampedMs) }

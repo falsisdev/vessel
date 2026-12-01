@@ -330,14 +330,23 @@ const featuredDetail = computed<MediaDetail | null>(() => {
 })
 
 const heroTrailerReady = shallowRef(false)
+const showHeroTrailerModal = shallowRef(false)
 const trailerProxyBase = useTrailerProxyBase()
 const featuredTrailerVideoId = computed(() => {
-  if (uiPreferences.value.home.heroAutoPlayTrailer === false) return ''
   return extractYouTubeVideoId(featuredDetail.value?.trailerUrl) ?? ''
 })
+const featuredTrailerAmbientVideoId = computed(() => {
+  if (uiPreferences.value.home.heroAutoPlayTrailer === false || showHeroTrailerModal.value) return ''
+  return featuredTrailerVideoId.value
+})
 const featuredTrailerEmbedUrl = computed(() => {
-  const id = featuredTrailerVideoId.value
+  const id = featuredTrailerAmbientVideoId.value
   return id ? youtubeAmbientEmbedUrl(id, trailerProxyBase.value) : ''
+})
+const heroTrailerModalUrl = computed(() => {
+  const id = featuredTrailerVideoId.value
+  if (!id || !showHeroTrailerModal.value) return ''
+  return youtubeAmbientEmbedUrl(id, trailerProxyBase.value, { muted: false, controls: true })
 })
 watch(featuredTrailerEmbedUrl, () => {
   heroTrailerReady.value = false
@@ -444,8 +453,16 @@ function stepHero(delta: -1 | 1): void {
 
 watch(homeStreamShelves, (next) => {
   if (!activeHomeRequestId.value) return
-  shelves.value = next
-  if (next.some((s) => s.sections.length > 0)) {
+  const allowed = new Set([...activeHomePluginIds.value, ...activeHeroPluginIds.value])
+  const merged = new Map<string, HomeShelfResult>()
+  for (const s of shelves.value) {
+    if (allowed.has(s.pluginId)) merged.set(s.pluginId, s)
+  }
+  for (const s of next) {
+    if (allowed.has(s.pluginId)) merged.set(s.pluginId, s)
+  }
+  shelves.value = Array.from(merged.values())
+  if (shelves.value.some((s) => s.sections.length > 0)) {
     loading.value = false
   }
 })
@@ -472,6 +489,7 @@ async function loadHome(forceRefresh = false): Promise<void> {
   }
 
   const targetIds = Array.from(new Set([...activeHomePluginIds.value, ...activeHeroPluginIds.value]))
+  const targetSet = new Set(targetIds)
   const targetKey = `${activeHomePluginIds.value.slice().sort().join(',')}|${activeHeroPluginIds.value.slice().sort().join(',')}`
 
   // Always silently refresh Continue Watching & library status so Home return feels instant and accurate
@@ -499,18 +517,56 @@ async function loadHome(forceRefresh = false): Promise<void> {
     return
   }
 
-  loading.value = true
-  pendingFilterKey.value = targetKey
-  if (forceRefresh) {
-    shelves.value = []
+  // Prune deselected plugins immediately without blanking already-loaded catalogs
+  shelves.value = shelves.value.filter((s) => targetSet.has(s.pluginId))
+
+  if (!forceRefresh && shelves.value.length === 0) {
+    try {
+      const cached = await vesselApi.getCachedHomeFeeds(targetIds)
+      if (cached.length > 0) {
+        shelves.value = cached.map((c) => ({
+          pluginId: c.pluginId,
+          pluginName: c.pluginName,
+          sections: c.sections,
+        }))
+        homeStreamShelves.value = shelves.value.slice()
+      }
+    } catch {
+      // Non-fatal
+    }
   }
+
+  const existingIds = new Set(
+    shelves.value.filter((s) => s.sections.length > 0).map((s) => s.pluginId),
+  )
+  const idsToFetch = forceRefresh
+    ? targetIds
+    : !hasLoadedOnce.value
+      ? targetIds
+      : targetIds.filter((id) => !existingIds.has(id))
+
+  if (idsToFetch.length === 0) {
+    cachedFilterKey.value = targetKey
+    hasLoadedOnce.value = true
+    loading.value = false
+    await cwPromise
+    return
+  }
+
+  loading.value = shelves.value.length === 0
+  pendingFilterKey.value = targetKey
   try {
     await startListening()
     if (forceRefresh) {
       await vesselApi.clearRuntimeCaches().catch(() => {})
     }
-    await Promise.all([startHomeFeedsStream(targetIds), cwPromise])
-    heroIndex.value = 0
+    await Promise.all([
+      startHomeFeedsStream(idsToFetch, { resetExisting: forceRefresh }),
+      cwPromise,
+    ])
+    if (forceRefresh) {
+      heroIndex.value = 0
+    }
   } catch (err) {
     pushToast('error', String(err))
     loading.value = false
@@ -532,6 +588,7 @@ async function toggleHomePlugin(pluginId: string): Promise<void> {
   else next.push(pluginId)
   uiPreferences.value.home.selectedPlugins = next
   await savePreferences(uiPreferences.value)
+  void loadHome(false)
 }
 
 async function toggleHeroPlugin(pluginId: string): Promise<void> {
@@ -542,12 +599,14 @@ async function toggleHeroPlugin(pluginId: string): Promise<void> {
   uiPreferences.value.home.heroPlugins = next.length > 0 ? next : null
   heroIndex.value = 0
   await savePreferences(uiPreferences.value)
+  void loadHome(false)
 }
 
 async function clearHeroPlugins(): Promise<void> {
   uiPreferences.value.home.heroPlugins = null
   heroIndex.value = 0
   await savePreferences(uiPreferences.value)
+  void loadHome(false)
 }
 
 async function setHeroBannerMode(mode: HeroBannerMode): Promise<void> {
@@ -1088,7 +1147,7 @@ onUnmounted(() => {
             @click="studioEditMode = !studioEditMode"
           >
             <Pencil :size="14" aria-hidden="true" />
-            Stüdyo
+            {{ t('studio.short_label') }}
           </button>
           <button
             type="button"
@@ -1117,7 +1176,7 @@ onUnmounted(() => {
               @click="studioEditMode = !studioEditMode"
             >
               <Pencil :size="14" aria-hidden="true" />
-              Stüdyo
+              {{ t('studio.short_label') }}
             </button>
             <button
               type="button"
@@ -1147,20 +1206,6 @@ onUnmounted(() => {
                 decoding="async"
                 class="hero-art"
               />
-              <div v-if="featuredTrailerEmbedUrl" class="hero-trailer-wrap" aria-hidden="true">
-                <iframe
-                  :key="featuredTrailerEmbedUrl"
-                  :src="featuredTrailerEmbedUrl"
-                  title="Trailer"
-                  tabindex="-1"
-                  aria-hidden="true"
-                  allow="autoplay; encrypted-media"
-                  referrerpolicy="strict-origin-when-cross-origin"
-                  class="hero-trailer-frame"
-                  :class="{ 'is-ready': heroTrailerReady }"
-                  @load="onHeroTrailerFrameLoad"
-                />
-              </div>
             <div class="hero-vignette" aria-hidden="true" />
 
             <div class="hero-content">
@@ -1211,16 +1256,24 @@ onUnmounted(() => {
                 >
                   <Info :size="16" aria-hidden="true" /> {{ t('home.more_info') }}
                 </button>
+                <button
+                  v-if="showHeroButton('trailer') && featuredTrailerVideoId"
+                  type="button"
+                  class="v-btn"
+                  @click="showHeroTrailerModal = true"
+                >
+                  <Play :size="16" aria-hidden="true" /> Fragman
+                </button>
                 <template v-if="studioEditMode">
                   <button
-                    v-for="bKey in ['watch', 'details']"
+                    v-for="bKey in ['watch', 'details', 'trailer']"
                     :key="`hero-cfg-${bKey}`"
                     type="button"
                     class="v-btn v-btn-sm"
                     :class="{ 'v-btn-accent': showHeroButton(bKey) }"
                     @click="toggleHeroButton(bKey)"
                   >
-                    {{ showHeroButton(bKey) ? '✓' : '+' }} {{ bKey === 'watch' ? 'Şimdi İzle' : 'Detaylar' }}
+                    {{ showHeroButton(bKey) ? '✓' : '+' }} {{ bKey === 'watch' ? t('home.watch_now') : bKey === 'details' ? t('home.details') : t('details.trailer') }}
                   </button>
                 </template>
               </div>
@@ -1875,6 +1928,42 @@ onUnmounted(() => {
         </div>
       </Transition>
     </Teleport>
+
+    <!-- Watch Trailer Modal -->
+    <Teleport to="body">
+      <Transition name="modal-pop">
+        <div
+          v-if="showHeroTrailerModal && heroTrailerModalUrl"
+          class="trailer-modal-backdrop"
+          @click="showHeroTrailerModal = false"
+        >
+          <div class="v-card trailer-modal-card" @click.stop>
+            <div class="trailer-modal-head">
+              <strong>{{ featuredItem?.title || 'Fragman' }} · Fragman</strong>
+              <button
+                type="button"
+                class="v-btn v-btn-icon v-btn-sm"
+                aria-label="Kapat"
+                @click="showHeroTrailerModal = false"
+              >
+                <X :size="15" aria-hidden="true" />
+              </button>
+            </div>
+            <div class="trailer-modal-frame-wrap">
+              <iframe
+                :key="heroTrailerModalUrl"
+                :src="heroTrailerModalUrl"
+                title="Trailer Player"
+                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+                class="trailer-modal-frame"
+              />
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </section>
 </template>
 
@@ -2166,20 +2255,31 @@ onUnmounted(() => {
   background: linear-gradient(90deg, var(--vessel-text-primary), var(--vessel-accent));
 }
 
-.hero-crossfade-enter-active,
-.hero-crossfade-leave-active {
+.hero-crossfade-enter-active {
+  z-index: 2;
   transition:
-    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.hero-crossfade-leave-active {
+  z-index: 1;
+  pointer-events: none;
+  transition:
+    opacity 0.75s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.85s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity, transform;
 }
 
 .hero-crossfade-enter-from {
   opacity: 0;
-  transform: scale(1.03);
+  transform: scale(1.015) translate3d(0, 6px, 0);
 }
 
 .hero-crossfade-leave-to {
   opacity: 0;
+  transform: scale(0.992);
 }
 
 .home-rails-body {
@@ -2869,6 +2969,50 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.trailer-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(5, 6, 12, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.trailer-modal-card {
+  width: min(920px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 1rem;
+}
+
+.trailer-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.trailer-modal-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+}
+
+.trailer-modal-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .spin {

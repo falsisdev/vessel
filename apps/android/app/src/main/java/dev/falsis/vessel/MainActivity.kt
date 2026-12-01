@@ -30,15 +30,19 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -54,10 +58,19 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,6 +78,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -83,6 +98,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -102,6 +118,7 @@ import dev.falsis.vessel.ui.components.TabletWorkspaceTabBar
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
+import dev.falsis.vessel.ui.components.VesselStudioScreen
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
@@ -120,7 +137,10 @@ import dev.falsis.vessel.ui.screens.SettingsScreen
 import dev.falsis.vessel.ui.screens.SettingsSubPageScreen
 import dev.falsis.vessel.ui.screens.SettingsSubSection
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
+import dev.falsis.vessel.ui.theme.LocalOpenStudio
+import dev.falsis.vessel.ui.theme.LocalTopBarEnabled
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
+import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.VesselTheme
 import kotlinx.coroutines.delay
@@ -135,6 +155,7 @@ enum class TopTab(val key: String, val icon: ImageVector) {
 }
 
 sealed interface OverlayRoute {
+    data object Studio : OverlayRoute
     data object Downloads : OverlayRoute
     data class Extensions(val initialSource: String? = null) : OverlayRoute
     data class SettingsSubPage(val section: SettingsSubSection) : OverlayRoute
@@ -198,6 +219,16 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return
         if (uri.scheme == "vessel" && uri.host == "install") {
             deepLinkSource = uri.getQueryParameter("src") ?: uri.toString()
+        } else if (uri.scheme == "vessel" && uri.host == "pair") {
+            val pin = uri.getQueryParameter("pin").orEmpty().trim()
+            if (pin.length == 6 && pin.all { it.isDigit() }) {
+                lifecycleScope.launch {
+                    val repo = VesselRepository.get(this@MainActivity)
+                    runCatching { repo.vesselCloudApprovePairing(pin) }
+                        .onSuccess { repo.notify(VesselI18n.tr("sync.vessel_cloud_pin_approved")) }
+                        .onFailure { err -> repo.notifyError(err, "Vessel Cloud pairing failed") }
+                }
+            }
         } else if (uri.scheme == "vessel" && uri.host == "oauth") {
             val rawUri = uri.toString()
             lifecycleScope.launch {
@@ -216,6 +247,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VesselAndroidApp(
     repo: VesselRepository,
@@ -268,23 +300,36 @@ fun VesselAndroidApp(
         }
     }
 
-    LaunchedEffect(selectedTab, startupTabApplied) {
+    LaunchedEffect(selectedTab, startupTabApplied, isReady) {
         if (!startupTabApplied) return@LaunchedEffect
         val key = when (TopTab.entries.getOrNull(selectedTab)) {
             TopTab.HOME -> "home"
             TopTab.SEARCH -> "search"
             TopTab.LIBRARY -> "library"
             TopTab.LIVE_TV -> "live_tv"
+            TopTab.SETTINGS -> "settings"
             else -> null
         }
         if (key != null) {
-            repo.setLastVisitedTab(key)
+            if (key != "settings") repo.setLastVisitedTab(key)
+            if (isReady) {
+                repo.evaluateStudioAutomations("screen_enter", screen = key)
+            }
         }
     }
+
+    LaunchedEffect(isReady) {
+        if (isReady) {
+            repo.evaluateStudioAutomations("app_launch")
+            repo.refreshLibraryStats()
+        }
+    }
+
     val searchSessionState = remember { SearchSessionState() }
     val liveTvSessionState = remember { LiveTvSessionState() }
     var splashAnimDone by remember { mutableStateOf(false) }
     val showSplash = !splashAnimDone || (!isReady && initError == null)
+    var feedsRequestTick by remember { mutableIntStateOf(0) }
 
     // Keep collecting streaming search results even when navigating to Details and returning back
     LaunchedEffect(repo, searchSessionState) {
@@ -300,6 +345,32 @@ fun VesselAndroidApp(
     }
 
     val overlay = overlayStack.lastOrNull()
+    var prevOverlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    LaunchedEffect(overlay, isReady) {
+        if (!isReady) {
+            prevOverlay = overlay
+            return@LaunchedEffect
+        }
+        val prev = prevOverlay
+        if (overlay is OverlayRoute.Player && prev !is OverlayRoute.Player) {
+            repo.evaluateStudioAutomations(
+                triggerType = "playback_start",
+                mediaType = overlay.detail.type,
+                pluginId = overlay.pluginId,
+            )
+        } else if (prev is OverlayRoute.Player && overlay !is OverlayRoute.Player) {
+            repo.evaluateStudioAutomations("playback_end")
+            repo.refreshContinueWatching()
+            repo.refreshLibraryStats()
+        } else if (prev is OverlayRoute.Details && overlay == null) {
+            repo.refreshContinueWatching()
+            repo.refreshLibraryStats()
+        }
+        prevOverlay = overlay
+    }
+
+    val activeStudioProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+        ?: studioState.profiles.firstOrNull()
 
     fun pushOverlay(route: OverlayRoute) {
         overlayStack = overlayStack + route
@@ -331,7 +402,7 @@ fun VesselAndroidApp(
 
     val dir = if (VesselI18n.isRtl(locale)) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    VesselTheme(themeSpec = theme, shell = prefs.shell) {
+    VesselTheme(themeSpec = theme, shell = prefs.shell, appearance = activeStudioProfile?.appearance) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
@@ -370,6 +441,10 @@ fun VesselAndroidApp(
                             label = "overlay_nav_transition",
                         ) { activeOverlay ->
                             when (activeOverlay) {
+                                is OverlayRoute.Studio -> VesselStudioScreen(
+                                    repo = repo,
+                                    onBack = { popOverlay() },
+                                )
                                 is OverlayRoute.Player -> PlayerScreen(
                                     repo = repo,
                                     pluginId = activeOverlay.pluginId,
@@ -480,6 +555,7 @@ fun VesselAndroidApp(
                                                         repo = repo,
                                                         isActive = overlayStack.isEmpty() && TopTab.entries[selectedTab] == TopTab.HOME,
                                                         heroEntryFocusRequester = homeHeroEntryFocus,
+                                                        openFeedsSignal = feedsRequestTick,
                                                         onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
                                                         onResumeEntry = { entry ->
                                                             scope.launch {
@@ -571,10 +647,174 @@ fun VesselAndroidApp(
                                     val isTvLayout = LocalIsTvLayout.current
                                     val isTvDevice = LocalIsTvDevice.current
                                     val isTabletScreen = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
-                                    val activeStudioProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
                                     val showTabletTabs = !isTvDevice && isTabletScreen && (activeStudioProfile?.tabSession?.tabsEnabled == true)
+                                    val activeMobileBp = activeStudioProfile?.mobileBlueprint
+                                    val topBarCfg = activeMobileBp?.topBar
+                                    val showMobileTopBar = !isTvLayout && topBarCfg != null && topBarCfg.enabled && topBarCfg.scrollBehavior != "hidden"
+                                    val topBarScrollBehavior = if (showMobileTopBar) {
+                                        if (topBarCfg?.scrollBehavior == "pinned") {
+                                            TopAppBarDefaults.pinnedScrollBehavior()
+                                        } else {
+                                            TopAppBarDefaults.enterAlwaysScrollBehavior()
+                                        }
+                                    } else null
+
+                                    fun topTabKey(tab: TopTab): String = when (tab) {
+                                        TopTab.HOME -> "home"
+                                        TopTab.SEARCH -> "search"
+                                        TopTab.LIBRARY -> "library"
+                                        TopTab.LIVE_TV -> "live_tv"
+                                        TopTab.SETTINGS -> "settings"
+                                    }
+
+                                    val pinnedTopTabs = if (showMobileTopBar && topBarCfg != null) {
+                                        TopTab.entries.filter { topTabKey(it) in topBarCfg.tabs }
+                                    } else emptyList()
+                                    val bottomBarTabs = if (showMobileTopBar && topBarCfg != null && topBarCfg.tabs.isNotEmpty()) {
+                                        TopTab.entries.filterNot { topTabKey(it) in topBarCfg.tabs }.ifEmpty { listOf(TopTab.HOME) }
+                                    } else {
+                                        TopTab.entries
+                                    }
+
+                                    @Composable
+                                    fun MobileTopBarHost(content: @Composable (Modifier) -> Unit) {
+                                        if (!showMobileTopBar || topBarCfg == null || topBarScrollBehavior == null) {
+                                            CompositionLocalProvider(
+                                                LocalVesselNestedScroll provides null,
+                                                LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) },
+                                                LocalTopBarEnabled provides false,
+                                            ) {
+                                                content(Modifier.fillMaxSize())
+                                            }
+                                        } else {
+                                            val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
+                                            Scaffold(
+                                                containerColor = MaterialTheme.colorScheme.background,
+                                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                                topBar = {
+                                                    TopAppBar(
+                                                        windowInsets = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout),
+                                                        scrollBehavior = topBarScrollBehavior,
+                                                        colors = TopAppBarDefaults.topAppBarColors(
+                                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                                        ),
+                                                        title = {
+                                                            if (pinnedTopTabs.isNotEmpty()) {
+                                                                Row(
+                                                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                ) {
+                                                                    pinnedTopTabs.forEach { pt ->
+                                                                        val active = curTab == pt
+                                                                        FilterChip(
+                                                                            selected = active,
+                                                                            onClick = { selectedTab = pt.ordinal },
+                                                                            leadingIcon = {
+                                                                                Icon(pt.icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                                            },
+                                                                            label = {
+                                                                                Text(VesselI18n.tr(pt.key), maxLines = 1, softWrap = false)
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                ) {
+                                                                    Text(
+                                                                        text = VesselI18n.tr(curTab.key),
+                                                                        style = MaterialTheme.typography.titleMedium,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                    if (topBarCfg.showProfilePill && activeStudioProfile != null) {
+                                                                        Surface(
+                                                                            shape = RoundedCornerShape(999.dp),
+                                                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                                                            modifier = Modifier
+                                                                                .clip(RoundedCornerShape(999.dp))
+                                                                                .clickable { pushOverlay(OverlayRoute.Studio) },
+                                                                        ) {
+                                                                            Text(
+                                                                                text = activeStudioProfile.name,
+                                                                                style = MaterialTheme.typography.labelSmall,
+                                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                                fontWeight = FontWeight.SemiBold,
+                                                                                maxLines = 1,
+                                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        actions = {
+                                                            if (topBarCfg.actions.contains("search")) {
+                                                                IconButton(onClick = { selectedTab = TopTab.SEARCH.ordinal }) {
+                                                                    Icon(Icons.Default.Search, contentDescription = VesselI18n.tr("nav.search"))
+                                                                }
+                                                            }
+                                                            if (topBarCfg.actions.contains("feeds")) {
+                                                                IconButton(onClick = {
+                                                                    selectedTab = TopTab.HOME.ordinal
+                                                                    feedsRequestTick += 1
+                                                                }) {
+                                                                    Icon(Icons.Default.RssFeed, contentDescription = "Kaynaklar")
+                                                                }
+                                                            }
+                                                            if (topBarCfg.actions.contains("downloads")) {
+                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Downloads) }) {
+                                                                    Icon(Icons.Default.Download, contentDescription = VesselI18n.tr("downloads.title"))
+                                                                }
+                                                            }
+                                                            if (topBarCfg.actions.contains("extensions")) {
+                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Extensions(null)) }) {
+                                                                    Icon(Icons.Default.Extension, contentDescription = VesselI18n.tr("extensions.title"))
+                                                                }
+                                                            }
+                                                            if (topBarCfg.actions.contains("refresh")) {
+                                                                IconButton(onClick = {
+                                                                    scope.launch {
+                                                                        val ids = repo.plugins.value.filter { it.enabled }.map { it.manifest.id }
+                                                                        repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
+                                                                    }
+                                                                }) {
+                                                                    Icon(Icons.Default.Refresh, contentDescription = "Yenile")
+                                                                }
+                                                            }
+                                                            if (topBarCfg.actions.contains("studio")) {
+                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Studio) }) {
+                                                                    Icon(Icons.Default.AutoAwesome, contentDescription = "Vessel Studio")
+                                                                }
+                                                            }
+                                                        },
+                                                    )
+                                                },
+                                            ) { topInner ->
+                                                CompositionLocalProvider(
+                                                    LocalVesselNestedScroll provides topBarScrollBehavior.nestedScrollConnection,
+                                                    LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) },
+                                                    LocalTopBarEnabled provides true,
+                                                ) {
+                                                    content(
+                                                        Modifier
+                                                            .fillMaxSize()
+                                                            .padding(topInner),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     if (isTvLayout && !showTabletTabs) {
-                                        val tvLayout = prefs.shell.tvNavLayout
+                                        CompositionLocalProvider(LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) }) {
+                                            val tvLayout = prefs.shell.tvNavLayout
                                         if (tvLayout == "top_navbar") {
                                             Column(modifier = Modifier.fillMaxSize()) {
                                                 Surface(
@@ -720,68 +960,71 @@ fun VesselAndroidApp(
                                                 tabBody(Modifier.weight(1f).fillMaxHeight())
                                             }
                                         }
+                                        }
                                     } else if (prefs.shell.mobileNavLayout == "floating_bottom") {
                                         CompositionLocalProvider(LocalVesselFloatingNavInset provides 86.dp) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                tabBody(Modifier.fillMaxSize())
-                                                Surface(
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    color = palette.bgSurface.copy(alpha = 0.86f),
-                                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.72f)),
-                                                    shadowElevation = 20.dp,
-                                                    tonalElevation = 8.dp,
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomCenter)
-                                                        .navigationBarsPadding()
-                                                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                                                        .widthIn(max = 440.dp)
-                                                        .fillMaxWidth(),
-                                                ) {
-                                                    Row(
+                                            MobileTopBarHost { hostMod ->
+                                                Box(modifier = hostMod) {
+                                                    tabBody(Modifier.fillMaxSize())
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = palette.bgSurface.copy(alpha = 0.86f),
+                                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.72f)),
+                                                        shadowElevation = 20.dp,
+                                                        tonalElevation = 8.dp,
                                                         modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                                            .align(Alignment.BottomCenter)
+                                                            .navigationBarsPadding()
+                                                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                                                            .widthIn(max = 440.dp)
+                                                            .fillMaxWidth(),
                                                     ) {
-                                                        TopTab.entries.forEachIndexed { idx, tab ->
-                                                            val isSelected = selectedTab == idx
-                                                            val pillColor by animateColorAsState(
-                                                                targetValue = if (isSelected) palette.accent.copy(alpha = 0.22f) else palette.bgSurface.copy(alpha = 0f),
-                                                                animationSpec = tween(200),
-                                                                label = "float_nav_bg",
-                                                            )
-                                                            val contentTint by animateColorAsState(
-                                                                targetValue = if (isSelected) palette.accent else palette.textMuted,
-                                                                animationSpec = tween(200),
-                                                                label = "float_nav_tint",
-                                                            )
-                                                            Column(
-                                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                                verticalArrangement = Arrangement.Center,
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .clip(RoundedCornerShape(999.dp))
-                                                                    .background(pillColor)
-                                                                    .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                                                    .clickable { selectedTab = idx }
-                                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = tab.icon,
-                                                                    contentDescription = VesselI18n.tr(tab.key),
-                                                                    tint = contentTint,
-                                                                    modifier = Modifier.size(19.dp),
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                                        ) {
+                                                            bottomBarTabs.forEach { tab ->
+                                                                val isSelected = selectedTab == tab.ordinal
+                                                                val pillColor by animateColorAsState(
+                                                                    targetValue = if (isSelected) palette.accent.copy(alpha = 0.22f) else palette.bgSurface.copy(alpha = 0f),
+                                                                    animationSpec = tween(200),
+                                                                    label = "float_nav_bg",
                                                                 )
-                                                                Text(
-                                                                    text = VesselI18n.tr(tab.key),
-                                                                    color = contentTint,
-                                                                    maxLines = 1,
-                                                                    softWrap = false,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    textAlign = TextAlign.Center,
-                                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                val contentTint by animateColorAsState(
+                                                                    targetValue = if (isSelected) palette.accent else palette.textMuted,
+                                                                    animationSpec = tween(200),
+                                                                    label = "float_nav_tint",
                                                                 )
+                                                                Column(
+                                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                                    verticalArrangement = Arrangement.Center,
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clip(RoundedCornerShape(999.dp))
+                                                                        .background(pillColor)
+                                                                        .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                                                        .clickable { selectedTab = tab.ordinal }
+                                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = tab.icon,
+                                                                        contentDescription = VesselI18n.tr(tab.key),
+                                                                        tint = contentTint,
+                                                                        modifier = Modifier.size(19.dp),
+                                                                    )
+                                                                    Text(
+                                                                        text = VesselI18n.tr(tab.key),
+                                                                        color = contentTint,
+                                                                        maxLines = 1,
+                                                                        softWrap = false,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                        textAlign = TextAlign.Center,
+                                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -791,10 +1034,10 @@ fun VesselAndroidApp(
                                     } else {
                                         NavigationSuiteScaffold(
                                             navigationSuiteItems = {
-                                                TopTab.entries.forEachIndexed { idx, tab ->
+                                                bottomBarTabs.forEach { tab ->
                                                     item(
-                                                        selected = selectedTab == idx,
-                                                        onClick = { selectedTab = idx },
+                                                        selected = selectedTab == tab.ordinal,
+                                                        onClick = { selectedTab = tab.ordinal },
                                                         icon = { Icon(tab.icon, contentDescription = VesselI18n.tr(tab.key)) },
                                                         label = {
                                                             Text(
@@ -810,83 +1053,85 @@ fun VesselAndroidApp(
                                                 }
                                             },
                                         ) {
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                if (showTabletTabs) {
-                                                    val profileForTabs = requireNotNull(activeStudioProfile)
-                                                    TabletWorkspaceTabBar(
-                                                        tabs = profileForTabs.tabSession.tabs.ifEmpty {
-                                                            listOf(TabEntry(id = "tab-home", title = "Ana Sayfa", route = "/"))
-                                                        },
-                                                        activeTabId = profileForTabs.tabSession.activeTabId ?: "tab-home",
-                                                        onSelectTab = { tab ->
-                                                            selectedTab = when {
-                                                                tab.route.startsWith("/search") -> TopTab.SEARCH.ordinal
-                                                                tab.route.startsWith("/library") -> TopTab.LIBRARY.ordinal
-                                                                tab.route.startsWith("/iptv") -> TopTab.LIVE_TV.ordinal
-                                                                tab.route.startsWith("/settings") -> TopTab.SETTINGS.ordinal
-                                                                else -> TopTab.HOME.ordinal
-                                                            }
-                                                            scope.launch {
-                                                                val updated = studioState.copy(
-                                                                    profiles = studioState.profiles.map { p ->
-                                                                        if (p.id != profileForTabs.id) p
-                                                                        else p.copy(tabSession = p.tabSession.copy(activeTabId = tab.id))
-                                                                    },
+                                            MobileTopBarHost { hostMod ->
+                                                Column(modifier = hostMod) {
+                                                    if (showTabletTabs) {
+                                                        val profileForTabs = requireNotNull(activeStudioProfile)
+                                                        TabletWorkspaceTabBar(
+                                                            tabs = profileForTabs.tabSession.tabs.ifEmpty {
+                                                                listOf(TabEntry(id = "tab-home", title = "Ana Sayfa", route = "/"))
+                                                            },
+                                                            activeTabId = profileForTabs.tabSession.activeTabId ?: "tab-home",
+                                                            onSelectTab = { tab ->
+                                                                selectedTab = when {
+                                                                    tab.route.startsWith("/search") -> TopTab.SEARCH.ordinal
+                                                                    tab.route.startsWith("/library") -> TopTab.LIBRARY.ordinal
+                                                                    tab.route.startsWith("/iptv") -> TopTab.LIVE_TV.ordinal
+                                                                    tab.route.startsWith("/settings") -> TopTab.SETTINGS.ordinal
+                                                                    else -> TopTab.HOME.ordinal
+                                                                }
+                                                                scope.launch {
+                                                                    val updated = studioState.copy(
+                                                                        profiles = studioState.profiles.map { p ->
+                                                                            if (p.id != profileForTabs.id) p
+                                                                            else p.copy(tabSession = p.tabSession.copy(activeTabId = tab.id))
+                                                                        },
+                                                                    )
+                                                                    repo.saveStudioState(updated)
+                                                                }
+                                                            },
+                                                            onAddTab = {
+                                                                val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
+                                                                val routePath = when (curTab) {
+                                                                    TopTab.SEARCH -> "/search"
+                                                                    TopTab.LIBRARY -> "/library"
+                                                                    TopTab.LIVE_TV -> "/iptv"
+                                                                    TopTab.SETTINGS -> "/settings"
+                                                                    else -> "/"
+                                                                }
+                                                                val nextTab = TabEntry(
+                                                                    id = "tab-${System.currentTimeMillis()}",
+                                                                    title = VesselI18n.tr(curTab.key),
+                                                                    route = routePath,
                                                                 )
-                                                                repo.saveStudioState(updated)
-                                                            }
-                                                        },
-                                                        onAddTab = {
-                                                            val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
-                                                            val routePath = when (curTab) {
-                                                                TopTab.SEARCH -> "/search"
-                                                                TopTab.LIBRARY -> "/library"
-                                                                TopTab.LIVE_TV -> "/iptv"
-                                                                TopTab.SETTINGS -> "/settings"
-                                                                else -> "/"
-                                                            }
-                                                            val nextTab = TabEntry(
-                                                                id = "tab-${System.currentTimeMillis()}",
-                                                                title = VesselI18n.tr(curTab.key),
-                                                                route = routePath,
-                                                            )
-                                                            scope.launch {
-                                                                val updated = studioState.copy(
-                                                                    profiles = studioState.profiles.map { p ->
-                                                                        if (p.id != profileForTabs.id) p
-                                                                        else p.copy(
-                                                                            tabSession = p.tabSession.copy(
-                                                                                activeTabId = nextTab.id,
-                                                                                tabs = p.tabSession.tabs + nextTab,
-                                                                            ),
-                                                                        )
-                                                                    },
-                                                                )
-                                                                repo.saveStudioState(updated)
-                                                            }
-                                                        },
-                                                        onCloseTab = { id ->
-                                                            scope.launch {
-                                                                val updated = studioState.copy(
-                                                                    profiles = studioState.profiles.map { p ->
-                                                                        if (p.id != profileForTabs.id) p
-                                                                        else {
-                                                                            val remaining = p.tabSession.tabs.filterNot { it.id == id }
-                                                                            p.copy(
+                                                                scope.launch {
+                                                                    val updated = studioState.copy(
+                                                                        profiles = studioState.profiles.map { p ->
+                                                                            if (p.id != profileForTabs.id) p
+                                                                            else p.copy(
                                                                                 tabSession = p.tabSession.copy(
-                                                                                    tabs = remaining,
-                                                                                    activeTabId = remaining.firstOrNull()?.id,
+                                                                                    activeTabId = nextTab.id,
+                                                                                    tabs = p.tabSession.tabs + nextTab,
                                                                                 ),
                                                                             )
-                                                                        }
-                                                                    },
-                                                                )
-                                                                repo.saveStudioState(updated)
-                                                            }
-                                                        },
-                                                    )
+                                                                        },
+                                                                    )
+                                                                    repo.saveStudioState(updated)
+                                                                }
+                                                            },
+                                                            onCloseTab = { id ->
+                                                                scope.launch {
+                                                                    val updated = studioState.copy(
+                                                                        profiles = studioState.profiles.map { p ->
+                                                                            if (p.id != profileForTabs.id) p
+                                                                            else {
+                                                                                val remaining = p.tabSession.tabs.filterNot { it.id == id }
+                                                                                p.copy(
+                                                                                    tabSession = p.tabSession.copy(
+                                                                                        tabs = remaining,
+                                                                                        activeTabId = remaining.firstOrNull()?.id,
+                                                                                    ),
+                                                                                )
+                                                                            }
+                                                                        },
+                                                                    )
+                                                                    repo.saveStudioState(updated)
+                                                                }
+                                                            },
+                                                        )
+                                                    }
+                                                    tabBody(Modifier.weight(1f).fillMaxWidth())
                                                 }
-                                                tabBody(Modifier.weight(1f).fillMaxWidth())
                                             }
                                         }
                                     }

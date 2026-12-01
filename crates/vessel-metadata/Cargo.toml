@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 reqwest.workspace = true
+scraper.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

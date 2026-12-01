@@ -1,4 +1,4 @@
-name: Release Desktop Builds
+name: Release Builds
 
 on:
   push:

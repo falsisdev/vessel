@@ -9,6 +9,7 @@ mod plugins_ops;
 pub mod pool;
 pub mod studio_ops;
 pub mod sync_ops;
+pub mod vessel_cloud_sync;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -23,9 +24,10 @@ use tokio_util::sync::CancellationToken;
 use vessel_auth::OAuthManager;
 use vessel_debrid::DebridManager;
 use vessel_domain::{
-    ContentProvider, DebridResolution, EngineEvent, EventSink, ExternalIds, HomeFeed, LibraryItem,
-    LibraryStatus, LinkedMediaSource, LogLevel, MediaDetail, MediaRef, MediaType,
-    PlaybackProgress, PlaybackRequest, PlaybackStats, PlayerBackend, PluginCapability, PluginId,
+    ContentProvider, DebridResolution, EngineEvent, EpisodeProgressBatchItem, EventSink,
+    ExternalIds, HomeFeed, HomeSection, LibraryItem, LibraryStats, LibraryStatus,
+    LinkedMediaSource, LogLevel, MediaDetail, MediaRef, MediaType, PlaybackProgress,
+    PlaybackRequest, PlaybackStats, PlayerBackend, PluginCapability, PluginId,
     ResolveDebridRequest, SearchPage, SecretStore, SkipSegment, StoragePort, StreamCandidate,
     StreamKind, StreamResult, SubtitleCandidate, SubtitleFormat, SubtitleProvider, SubtitleQuery,
     SubtitleSource, SubtitleTrack, UiPreferences, VesselError, VesselPaths, VesselResult,
@@ -41,6 +43,7 @@ use vessel_trackers::TrackerManager;
 
 use drive_sync::GoogleDriveSyncClient;
 pub use drive_sync::{CloudSyncResult, SyncMergeStatsReport};
+use vessel_cloud_sync::VesselCloudSyncClient;
 pub use pool::{DEFAULT_IDLE_TTL, DEFAULT_MAX_WARM_PLUGINS, PluginPool};
 pub use studio_ops::CompanionShareOffer;
 pub use vessel_downloader::{DownloadManager, DownloadRequest};
@@ -220,8 +223,20 @@ pub struct SearchHandle {
 
 const HOME_FEED_CACHE_TTL: Duration = Duration::from_secs(180);
 const DETAILS_CACHE_TTL: Duration = Duration::from_secs(300);
+const HOME_FEED_PLUGIN_TIMEOUT: Duration = Duration::from_secs(10);
+const SEARCH_PLUGIN_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HOME_FEED_CACHE_ENTRIES: usize = 24;
 const MAX_DETAILS_CACHE_ENTRIES: usize = 32;
+
+/// Cached home feed shelf returned immediately from persistent SWR SQLite/RAM cache.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedHomeShelf {
+    pub plugin_id: String,
+    pub plugin_name: String,
+    pub sections: Vec<HomeSection>,
+    pub cached_at_epoch_ms: i64,
+}
 
 type HomeFeedCacheMap = HashMap<(PluginId, Option<String>), (Instant, HomeFeed)>;
 type DetailsCacheMap = HashMap<(PluginId, String), (Instant, MediaDetail)>;
@@ -242,6 +257,9 @@ pub struct VesselEngine {
     oauth: Arc<OAuthManager>,
     trackers: Arc<TrackerManager>,
     drive_sync: Arc<GoogleDriveSyncClient>,
+    vessel_cloud: Arc<VesselCloudSyncClient>,
+    cloud_sync_notify: Arc<tokio::sync::Notify>,
+    auto_sync_task: Option<JoinHandle<()>>,
     pool: Arc<PluginPool>,
     always_proxy: AtomicBool,
     metadata_enabled: AtomicBool,
@@ -258,6 +276,14 @@ impl std::fmt::Debug for VesselEngine {
             .field("proxy_base_url", &self.proxy.base_url())
             .field("always_proxy", &self.always_proxy.load(Ordering::Relaxed))
             .finish_non_exhaustive()
+    }
+}
+
+impl Drop for VesselEngine {
+    fn drop(&mut self) {
+        if let Some(handle) = self.auto_sync_task.take() {
+            handle.abort();
+        }
     }
 }
 
@@ -354,6 +380,17 @@ impl VesselEngine {
             Arc::clone(&oauth),
             Arc::clone(&storage),
         )?);
+        let vessel_cloud = Arc::new(VesselCloudSyncClient::new(
+            Arc::clone(&secrets),
+            Arc::clone(&storage),
+        )?);
+        let cloud_sync_notify = Arc::new(tokio::sync::Notify::new());
+        let auto_sync_task = sync_ops::spawn_auto_cloud_sync_worker(
+            Arc::clone(&storage),
+            Arc::clone(&vessel_cloud),
+            Arc::clone(&drive_sync),
+            Arc::clone(&cloud_sync_notify),
+        );
 
         Ok(Self {
             storage,
@@ -370,6 +407,9 @@ impl VesselEngine {
             oauth,
             trackers,
             drive_sync,
+            vessel_cloud,
+            cloud_sync_notify,
+            auto_sync_task,
             pool,
             always_proxy: AtomicBool::new(always_proxy),
             metadata_enabled: AtomicBool::new(true),
@@ -454,7 +494,9 @@ impl VesselEngine {
 
     /// Persists declarative modular UI preferences (`ui_preferences`) into SQLite.
     pub async fn set_ui_preferences(&self, prefs: &UiPreferences) -> VesselResult<()> {
-        self.storage.set_ui_preferences(prefs).await
+        self.storage.set_ui_preferences(prefs).await?;
+        self.trigger_auto_cloud_sync();
+        Ok(())
     }
 
     /// Reads an auxiliary app-level setting from SQLite `settings` (e.g. `app_setting:*`).
@@ -488,15 +530,86 @@ impl VesselEngine {
     }
 
     /// Inserts or updates a user library entry.
+    ///
+    /// When a series is marked `Completed`, all known episodes are batch-marked as watched
+    /// in `watch_progress` (preserving existing playback timestamps).
     pub async fn upsert_library(&self, item: &LibraryItem) -> VesselResult<()> {
         self.storage.upsert_library(item).await?;
+        if item.status == LibraryStatus::Completed && item.media_type == MediaType::Series {
+            if let Ok(Ok(detail)) = tokio::time::timeout(
+                Duration::from_secs(8),
+                self.details(&item.media.plugin_id, &item.media.native_id),
+            )
+            .await
+                && !detail.episodes.is_empty()
+            {
+                let batch: Vec<EpisodeProgressBatchItem> = detail
+                    .episodes
+                    .iter()
+                    .map(|ep| EpisodeProgressBatchItem {
+                        stream_id: ep.stream_id.clone(),
+                        season: ep.season,
+                        episode: ep.episode,
+                        absolute_episode: ep.absolute_episode,
+                        episode_title: ep.title.clone(),
+                    })
+                    .collect();
+                let _ = self
+                    .storage
+                    .batch_set_episodes_watched(
+                        &item.media,
+                        item.canonical_id.as_deref(),
+                        Some(&detail.title),
+                        detail.poster.as_deref().or(item.poster_url.as_deref()),
+                        detail.backdrop.as_deref(),
+                        &batch,
+                        true,
+                    )
+                    .await;
+            }
+        }
         self.spawn_library_tracker_dispatch(item);
+        self.trigger_auto_cloud_sync();
         Ok(())
+    }
+
+    /// Batch-marks a list of episodes as watched or unwatched for `media`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn batch_mark_episodes_watched(
+        &self,
+        media: &MediaRef,
+        canonical_id: Option<&str>,
+        title: Option<&str>,
+        poster_url: Option<&str>,
+        backdrop_url: Option<&str>,
+        episodes: &[EpisodeProgressBatchItem],
+        completed: bool,
+    ) -> VesselResult<()> {
+        self.storage
+            .batch_set_episodes_watched(
+                media,
+                canonical_id,
+                title,
+                poster_url,
+                backdrop_url,
+                episodes,
+                completed,
+            )
+            .await?;
+        self.trigger_auto_cloud_sync();
+        Ok(())
+    }
+
+    /// Returns aggregated library item counts, watched episode count, and total watch time.
+    pub async fn get_library_stats(&self) -> VesselResult<LibraryStats> {
+        self.storage.get_library_stats().await
     }
 
     /// Removes a media reference from the user library.
     pub async fn delete_library_item(&self, media: &MediaRef) -> VesselResult<()> {
-        self.storage.delete_library_item(media).await
+        self.storage.delete_library_item(media).await?;
+        self.trigger_auto_cloud_sync();
+        Ok(())
     }
 
     /// Exports a `.backup.vessel` JSON snapshot.
@@ -681,9 +794,18 @@ impl VesselEngine {
                         watcher_cancel.cancel();
                     });
 
-                    let outcome = provider
-                        .search_cancellable(&q, &f, page, &call_cancel)
-                        .await;
+                    let outcome = match tokio::time::timeout(
+                        SEARCH_PLUGIN_TIMEOUT,
+                        provider.search_cancellable(&q, &f, page, &call_cancel),
+                    )
+                    .await
+                    {
+                        Ok(res) => res,
+                        Err(_) => {
+                            call_cancel.cancel();
+                            Err(VesselError::Timeout)
+                        }
+                    };
                     cancel_watcher.abort();
 
                     if token.is_cancelled() {
@@ -739,10 +861,11 @@ impl VesselEngine {
         }
     }
 
-    /// Clears in-memory `home_feed` and `details` caches (used when user hits manual Refresh).
+    /// Clears in-memory and persistent SWR `home_feed` and `details` caches (used when user hits manual Refresh).
     pub async fn clear_runtime_caches(&self) {
         self.home_feed_cache.lock().await.clear();
         self.details_cache.lock().await.clear();
+        let _ = self.storage.clear_home_feed_cache(None).await;
     }
 
     async fn clear_plugin_caches(&self, plugin_id: &PluginId) {
@@ -754,10 +877,12 @@ impl VesselEngine {
             .lock()
             .await
             .retain(|(pid, _), _| pid != plugin_id);
+        let _ = self.storage.clear_home_feed_cache(Some(plugin_id)).await;
     }
 
     async fn fetch_home_feed_cached(
         pool: &PluginPool,
+        storage: &SqliteStorage,
         home_feed_cache: &Mutex<HomeFeedCacheMap>,
         plugin_id: &PluginId,
         cursor: Option<&str>,
@@ -773,8 +898,12 @@ impl VesselEngine {
             }
         }
 
-        let provider = pool.get_or_load(plugin_id).await?;
-        let feed = provider.home_feed(cursor).await?;
+        let provider = tokio::time::timeout(HOME_FEED_PLUGIN_TIMEOUT, pool.get_or_load(plugin_id))
+            .await
+            .map_err(|_| VesselError::Timeout)??;
+        let feed = tokio::time::timeout(HOME_FEED_PLUGIN_TIMEOUT, provider.home_feed(cursor))
+            .await
+            .map_err(|_| VesselError::Timeout)??;
 
         let mut cache = home_feed_cache.lock().await;
         if cache.len() >= MAX_HOME_FEED_CACHE_ENTRIES {
@@ -790,7 +919,77 @@ impl VesselEngine {
             }
         }
         cache.insert(key, (Instant::now(), feed.clone()));
+        drop(cache);
+
+        if !feed.sections.is_empty() {
+            let _ = storage.set_cached_home_feed(plugin_id, cursor, &feed).await;
+        }
         Ok(feed)
+    }
+
+    /// Returns cached home feeds from RAM and SQLite SWR storage immediately without network I/O.
+    pub async fn get_cached_home_feeds(
+        &self,
+        target_plugins: Option<Vec<PluginId>>,
+    ) -> VesselResult<Vec<CachedHomeShelf>> {
+        let plugins = self.list_plugins().await?;
+        let filter_set: Option<HashSet<PluginId>> =
+            target_plugins.map(|ids| ids.into_iter().collect());
+        let name_map: HashMap<String, String> = plugins
+            .iter()
+            .filter(|p| {
+                p.enabled
+                    && p.manifest
+                        .capabilities
+                        .iter()
+                        .any(|cap| matches!(cap, PluginCapability::Vod | PluginCapability::LiveTv))
+                    && filter_set
+                        .as_ref()
+                        .is_none_or(|allowed| allowed.contains(&p.manifest.id))
+            })
+            .map(|p| (p.manifest.id.to_string(), p.manifest.name.clone()))
+            .collect();
+
+        if name_map.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut shelves_by_pid: HashMap<String, CachedHomeShelf> = HashMap::new();
+        for (pid_str, ts, feed) in self.storage.list_cached_home_feeds().await? {
+            if let Some(pname) = name_map.get(&pid_str)
+                && !feed.sections.is_empty()
+            {
+                shelves_by_pid.insert(
+                    pid_str.clone(),
+                    CachedHomeShelf {
+                        plugin_id: pid_str,
+                        plugin_name: pname.clone(),
+                        sections: feed.sections,
+                        cached_at_epoch_ms: ts,
+                    },
+                );
+            }
+        }
+
+        let ram = self.home_feed_cache.lock().await;
+        for ((pid, cursor), (_, feed)) in ram.iter() {
+            if cursor.is_none()
+                && let Some(pname) = name_map.get(pid.as_str())
+                && !feed.sections.is_empty()
+            {
+                shelves_by_pid.insert(
+                    pid.to_string(),
+                    CachedHomeShelf {
+                        plugin_id: pid.to_string(),
+                        plugin_name: pname.clone(),
+                        sections: feed.sections.clone(),
+                        cached_at_epoch_ms: i64::MAX,
+                    },
+                );
+            }
+        }
+
+        Ok(shelves_by_pid.into_values().collect())
     }
 
     /// Fetches home feed shelves from a single plugin (serving fresh entries from a 3-min RAM cache).
@@ -799,7 +998,14 @@ impl VesselEngine {
         plugin_id: &PluginId,
         cursor: Option<&str>,
     ) -> VesselResult<HomeFeed> {
-        Self::fetch_home_feed_cached(&self.pool, &self.home_feed_cache, plugin_id, cursor).await
+        Self::fetch_home_feed_cached(
+            &self.pool,
+            &self.storage,
+            &self.home_feed_cache,
+            plugin_id,
+            cursor,
+        )
+        .await
     }
 
     /// Streams home feed shelves per plugin via `EngineEvent::HomeFeedPartialResult` / `HomeFeedCompleted`.
@@ -835,6 +1041,7 @@ impl VesselEngine {
         }
 
         let pool = Arc::clone(&self.pool);
+        let storage = Arc::clone(&self.storage);
         let cache = Arc::clone(&self.home_feed_cache);
         let sink = Arc::clone(&self.event_sink);
         let rid = request_id.clone();
@@ -845,6 +1052,7 @@ impl VesselEngine {
 
             for (pid, pname) in targets {
                 let pool = Arc::clone(&pool);
+                let storage = Arc::clone(&storage);
                 let cache = Arc::clone(&cache);
                 let sink = Arc::clone(&sink);
                 let sem = Arc::clone(&sem);
@@ -852,7 +1060,7 @@ impl VesselEngine {
 
                 set.spawn(async move {
                     let _permit = sem.acquire_owned().await;
-                    match Self::fetch_home_feed_cached(&pool, &cache, &pid, None).await {
+                    match Self::fetch_home_feed_cached(&pool, &storage, &cache, &pid, None).await {
                         Ok(feed) => {
                             sink.emit(EngineEvent::HomeFeedPartialResult {
                                 request_id: rid_inner,
@@ -1500,6 +1708,7 @@ impl VesselEngine {
     pub async fn record_progress(&self, progress: &PlaybackProgress) -> VesselResult<()> {
         self.storage.upsert_progress(progress).await?;
         self.spawn_progress_tracker_dispatch(progress);
+        self.trigger_auto_cloud_sync();
         Ok(())
     }
 
@@ -1545,7 +1754,9 @@ impl VesselEngine {
     ) -> VesselResult<()> {
         self.storage
             .delete_watch_progress(plugin_id, native_id)
-            .await
+            .await?;
+        self.trigger_auto_cloud_sync();
+        Ok(())
     }
 
     /// Resolves validated skip intervals (`intro`, `recap`, `credits`, `preview`) from plugin

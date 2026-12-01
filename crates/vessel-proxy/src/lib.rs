@@ -233,6 +233,7 @@ struct AppState {
     signer: Arc<HmacSigner>,
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
+    trailer_cache: Arc<RwLock<HashMap<String, (Instant, String)>>>,
 }
 
 async fn health_handler() -> Json<HealthResponse> {
@@ -249,16 +250,171 @@ fn is_valid_youtube_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-async fn trailer_embed_handler(Path(video_id): Path<String>, State(state): State<AppState>) -> Response {
+#[derive(Deserialize)]
+struct TrailerQuery {
+    muted: Option<u8>,
+    controls: Option<u8>,
+}
+
+const TRAILER_CACHE_TTL: Duration = Duration::from_secs(20 * 60);
+
+async fn query_innertube_stream_url(
+    client: &reqwest::Client,
+    video_id: &str,
+    client_ctx: serde_json::Value,
+    user_agent: &str,
+) -> Option<String> {
+    let body = serde_json::json!({
+        "videoId": video_id,
+        "context": { "client": client_ctx },
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+    let resp = client
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header(USER_AGENT, user_agent)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json: serde_json::Value = resp.json().await.ok()?;
+    let streaming = json.get("streamingData")?;
+
+    if let Some(formats) = streaming.get("formats").and_then(|v| v.as_array()) {
+        // Prefer progressive MP4 with audio+video (720p itag 22, then 360p itag 18, then highest height).
+        let mut best: Option<(u64, String)> = None;
+        for fmt in formats {
+            let Some(url) = fmt.get("url").and_then(|v| v.as_str()).filter(|u| !u.is_empty()) else {
+                continue;
+            };
+            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+            if !mime.contains("video/mp4") {
+                continue;
+            }
+            let height = fmt.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+            let score = match fmt.get("itag").and_then(|v| v.as_u64()) {
+                Some(22) => 10_000,
+                Some(18) => 5_000,
+                _ => height,
+            };
+            if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                best = Some((score, url.to_owned()));
+            }
+        }
+        if let Some((_, url)) = best {
+            return Some(url);
+        }
+    }
+
+    streaming
+        .get("hlsManifestUrl")
+        .and_then(|v| v.as_str())
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned)
+}
+
+async fn resolve_youtube_trailer_stream_url(state: &AppState, video_id: &str) -> Option<String> {
+    if let Ok(guard) = state.trailer_cache.read()
+        && let Some((ts, cached_url)) = guard.get(video_id)
+        && ts.elapsed() < TRAILER_CACHE_TTL
+    {
+        return Some(cached_url.clone());
+    }
+
+    let resolved = query_innertube_stream_url(
+        &state.client,
+        video_id,
+        serde_json::json!({
+            "clientName": "ANDROID_VR",
+            "clientVersion": "1.60.19",
+            "deviceMake": "Oculus",
+            "deviceModel": "Quest 3",
+            "androidSdkVersion": 32,
+            "osName": "Android",
+            "osVersion": "12L",
+            "hl": "en",
+            "gl": "US"
+        }),
+        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+    )
+    .await
+    .or(
+        query_innertube_stream_url(
+            &state.client,
+            video_id,
+            serde_json::json!({
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
+                "hl": "en",
+                "gl": "US"
+            }),
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)",
+        )
+        .await,
+    );
+
+    if let Some(ref url) = resolved
+        && let Ok(mut guard) = state.trailer_cache.write()
+    {
+        if guard.len() >= 64 {
+            guard.retain(|_, (ts, _)| ts.elapsed() < TRAILER_CACHE_TTL);
+        }
+        guard.insert(video_id.to_owned(), (Instant::now(), url.clone()));
+    }
+    resolved
+}
+
+async fn trailer_stream_handler(
+    method: Method,
+    Path(video_id): Path<String>,
+    State(state): State<AppState>,
+    req_headers: HeaderMap,
+) -> Response {
     if !is_valid_youtube_id(&video_id) {
         return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
     }
-    let origin = &state.base_url;
+    let Some(upstream_url) = resolve_youtube_trailer_stream_url(&state, &video_id).await else {
+        return (StatusCode::NOT_FOUND, "trailer stream unavailable").into_response();
+    };
+    let mut headers = BTreeMap::new();
+    headers.insert("User-Agent".to_owned(), DEFAULT_PROXY_USER_AGENT.to_owned());
+    let token = state
+        .sessions
+        .register(upstream_url.clone(), headers.clone())
+        .unwrap_or_else(|_| "trailer".to_owned());
+    stream_upstream_target(&state, &method, &token, &upstream_url, &headers, &req_headers).await
+}
+
+async fn trailer_embed_handler(
+    Path(video_id): Path<String>,
+    Query(query): Query<TrailerQuery>,
+    State(state): State<AppState>,
+) -> Response {
+    if !is_valid_youtube_id(&video_id) {
+        return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
+    }
+    let muted = query.muted.unwrap_or(1) != 0;
+    let controls = query.controls.unwrap_or(0) != 0;
+    let stream_url = format!("{}/trailer/stream/{video_id}", state.base_url);
+    let muted_attr = if muted { "muted" } else { "" };
+    let controls_attr = if controls { "controls" } else { "" };
+    let yt_mute = if muted { 1 } else { 0 };
+    let yt_controls = if controls { 1 } else { 0 };
     let html = format!(
         r#"<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
   html, body {{
@@ -273,25 +429,34 @@ async fn trailer_embed_handler(Path(video_id): Path<String>, State(state): State
     position: fixed;
     inset: 0;
     overflow: hidden;
-    pointer-events: none;
   }}
-  #yt-player, .stage iframe {{
+  #v-trailer {{
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    background: #000;
+  }}
+  #yt-fallback {{
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: max(100vw, 177.78vh);
-    height: max(100vh, 56.25vw);
-    transform: translate(-50%, -50%) scale(1.24);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     border: 0;
-    pointer-events: none;
+    display: none;
   }}
 </style>
 </head>
 <body>
-  <div class="stage"><div id="yt-player"></div></div>
-  <script src="https://www.youtube.com/iframe_api"></script>
+  <div class="stage">
+    <video id="v-trailer" src="{stream_url}" autoplay playsinline loop {muted_attr} {controls_attr} preload="auto"></video>
+    <iframe id="yt-fallback" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+  </div>
   <script>
     var videoId = "{video_id}";
+    var vid = document.getElementById("v-trailer");
+    var frame = document.getElementById("yt-fallback");
+    var switchedToIframe = false;
     function postState(playing, failed) {{
       try {{
         if (window.parent) {{
@@ -299,49 +464,25 @@ async fn trailer_embed_handler(Path(video_id): Path<String>, State(state): State
         }}
       }} catch (e) {{}}
     }}
-    window.onYouTubeIframeAPIReady = function() {{
-      try {{
-        new YT.Player("yt-player", {{
-          videoId: videoId,
-          playerVars: {{
-            autoplay: 1,
-            mute: 1,
-            controls: 0,
-            disablekb: 1,
-            fs: 0,
-            loop: 1,
-            playlist: videoId,
-            modestbranding: 1,
-            playsinline: 1,
-            rel: 0,
-            iv_load_policy: 3,
-            enablejsapi: 1,
-            origin: "{origin}"
-          }},
-          events: {{
-            onReady: function(ev) {{
-              try {{
-                ev.target.mute();
-                ev.target.setVolume(0);
-                ev.target.playVideo();
-              }} catch (e) {{}}
-            }},
-            onStateChange: function(ev) {{
-              if (ev.data === 1) {{
-                postState(true, false);
-              }} else if (ev.data === 0) {{
-                try {{ ev.target.seekTo(0); ev.target.playVideo(); }} catch (e) {{}}
-              }}
-            }},
-            onError: function() {{
-              postState(false, true);
-            }}
-          }}
-        }});
-      }} catch (e) {{
-        postState(false, true);
+    function fallbackToEmbed() {{
+      if (switchedToIframe) return;
+      switchedToIframe = true;
+      vid.style.display = "none";
+      frame.style.display = "block";
+      frame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(videoId) + "?autoplay=1&mute={yt_mute}&controls={yt_controls}&loop=1&playlist=" + encodeURIComponent(videoId) + "&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3";
+      frame.onload = function() {{ postState(true, false); }};
+      frame.onerror = function() {{ postState(false, true); }};
+    }}
+    vid.addEventListener("playing", function() {{ postState(true, false); }});
+    vid.addEventListener("canplay", function() {{
+      try {{ var p = vid.play(); if (p && p.catch) p.catch(function() {{}}); }} catch (e) {{}}
+    }});
+    vid.addEventListener("error", fallbackToEmbed);
+    setTimeout(function() {{
+      if (!switchedToIframe && vid.readyState < 2 && vid.paused) {{
+        fallbackToEmbed();
       }}
-    }};
+    }}, 4500);
   </script>
 </body>
 </html>"#
@@ -836,11 +977,16 @@ impl ProxyServer {
             signer: Arc::clone(&signer),
             client: client.clone(),
             throughput: Arc::clone(&throughput),
+            trailer_cache: Arc::new(RwLock::new(HashMap::new())),
         };
 
         let router = Router::new()
             .route("/health", get(health_handler))
             .route("/trailer/{video_id}", get(trailer_embed_handler))
+            .route(
+                "/trailer/stream/{video_id}",
+                get(trailer_stream_handler).options(options_cors_handler),
+            )
             .route("/s/{token}/master", get(master_stream_handler).options(options_cors_handler))
             .route("/s/{token}/master.m3u8", get(master_stream_handler).options(options_cors_handler))
             .route("/s/{token}/seg", get(seg_stream_handler).options(options_cors_handler))

@@ -323,7 +323,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
           :class="{ 'v-btn-accent': studioEditMode }"
           @click="studioEditMode = !studioEditMode"
         >
-          Stüdyo
+          {{ t('studio.short_label') }}
         </button>
       </div>
     </header>

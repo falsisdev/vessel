@@ -995,6 +995,30 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -1011,6 +1035,8 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
     fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_activate_workspace_profile_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_batch_mark_episodes_watched_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_search(
 ): Short
@@ -1046,6 +1072,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_flush_tracker_queue(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_app_setting_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_cached_home_feeds_json(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_cloud_sync_status_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_debrid_overview_json(
@@ -1057,6 +1085,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_engine_info_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_epg_now_next_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_home_feeds_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_library_stats_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_linked_sources_json(
 ): Short
@@ -1202,6 +1232,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_ui_preferences_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_shutdown(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_home_feeds_stream(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_oauth_browser_flow_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_oauth_device_code_json(
@@ -1225,6 +1257,22 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_update_plugin_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_upsert_iptv_profile_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_upsert_library_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_approve_pairing(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_connect_key_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_create_key_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_disconnect(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_get_recovery_key(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_poll_pairing_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_start_pairing_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_sync_now_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_constructor_vesselmobilecore_open(
 ): Short
@@ -1297,6 +1345,8 @@ fun uniffi_vessel_ffi_fn_constructor_vesselmobilecore_open(`rootDir`: RustBuffer
 ): Pointer
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_activate_workspace_profile_json(`ptr`: Pointer,`profileId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_batch_mark_episodes_watched_json(`ptr`: Pointer,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_cancel_search(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugin_updates_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1331,6 +1381,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_flush_tracker_queue(`ptr`: Poin
 ): Int
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_app_setting_json(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_cached_home_feeds_json(`ptr`: Pointer,`pluginIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_cloud_sync_status_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_debrid_overview_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1342,6 +1394,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_engine_info_json(`ptr`: Poi
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_epg_now_next_json(`ptr`: Pointer,`profileId`: RustBuffer.ByValue,`tvgId`: RustBuffer.ByValue,`nowTs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_home_feeds_json(`ptr`: Pointer,`pluginIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_library_stats_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_linked_sources_json(`ptr`: Pointer,`pluginId`: RustBuffer.ByValue,`nativeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1487,6 +1541,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_set_ui_preferences_json(`ptr`: 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_start_home_feeds_stream(`ptr`: Pointer,`pluginIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_start_oauth_browser_flow_json(`ptr`: Pointer,`provider`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`redirectUri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_start_oauth_device_code_json(`ptr`: Pointer,`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1511,6 +1567,22 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_upsert_iptv_profile_json(`ptr`:
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_upsert_library_json(`ptr`: Pointer,`itemJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_approve_pairing(`ptr`: Pointer,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_connect_key_json(`ptr`: Pointer,`recoveryKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_create_key_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_disconnect(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_get_recovery_key(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_poll_pairing_json(`ptr`: Pointer,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_start_pairing_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_sync_now_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_init_callback_vtable_engineeventlistener(`vtable`: UniffiVTableCallbackInterfaceEngineEventListener,
 ): Unit
 fun uniffi_vessel_ffi_fn_init_callback_vtable_nativesecretbridge(`vtable`: UniffiVTableCallbackInterfaceNativeSecretBridge,
@@ -1644,6 +1716,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_activate_workspace_profile_json() != 27425.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_batch_mark_episodes_watched_json() != 31675.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_search() != 19030.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1695,6 +1770,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_app_setting_json() != 22774.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_cached_home_feeds_json() != 11295.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_cloud_sync_status_json() != 951.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1711,6 +1789,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_home_feeds_json() != 17480.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_library_stats_json() != 61870.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_linked_sources_json() != 34314.toShort()) {
@@ -1929,6 +2010,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_shutdown() != 33844.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_home_feeds_stream() != 945.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_oauth_browser_flow_json() != 42979.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1963,6 +2047,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_upsert_library_json() != 20282.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_approve_pairing() != 62216.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_connect_key_json() != 17187.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_create_key_json() != 7271.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_disconnect() != 60922.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_get_recovery_key() != 38206.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_poll_pairing_json() != 2421.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_start_pairing_json() != 42078.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_vessel_cloud_sync_now_json() != 12026.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_constructor_vesselmobilecore_open() != 50175.toShort()) {
@@ -2389,6 +2497,8 @@ public interface VesselMobileCoreInterface {
     
     fun `activateWorkspaceProfileJson`(`profileId`: kotlin.String): kotlin.String
     
+    fun `batchMarkEpisodesWatchedJson`(`payloadJson`: kotlin.String)
+    
     fun `cancelSearch`()
     
     fun `checkPluginUpdatesJson`(): kotlin.String
@@ -2423,6 +2533,8 @@ public interface VesselMobileCoreInterface {
     
     fun `getAppSettingJson`(`key`: kotlin.String): kotlin.String?
     
+    fun `getCachedHomeFeedsJson`(`pluginIds`: List<kotlin.String>?): kotlin.String
+    
     fun `getCloudSyncStatusJson`(): kotlin.String
     
     fun `getDebridOverviewJson`(): kotlin.String
@@ -2434,6 +2546,8 @@ public interface VesselMobileCoreInterface {
     fun `getEpgNowNextJson`(`profileId`: kotlin.String, `tvgId`: kotlin.String, `nowTs`: kotlin.Long?): kotlin.String
     
     fun `getHomeFeedsJson`(`pluginIds`: List<kotlin.String>?): kotlin.String
+    
+    fun `getLibraryStatsJson`(): kotlin.String
     
     fun `getLinkedSourcesJson`(`pluginId`: kotlin.String, `nativeId`: kotlin.String): kotlin.String
     
@@ -2579,6 +2693,8 @@ public interface VesselMobileCoreInterface {
     
     fun `shutdown`()
     
+    fun `startHomeFeedsStream`(`pluginIds`: List<kotlin.String>?): kotlin.String
+    
     fun `startOauthBrowserFlowJson`(`provider`: kotlin.String, `flow`: kotlin.String, `redirectUri`: kotlin.String): kotlin.String
     
     fun `startOauthDeviceCodeJson`(`provider`: kotlin.String): kotlin.String
@@ -2602,6 +2718,22 @@ public interface VesselMobileCoreInterface {
     fun `upsertIptvProfileJson`(`payloadJson`: kotlin.String): kotlin.String
     
     fun `upsertLibraryJson`(`itemJson`: kotlin.String)
+    
+    fun `vesselCloudApprovePairing`(`pin`: kotlin.String)
+    
+    fun `vesselCloudConnectKeyJson`(`recoveryKey`: kotlin.String): kotlin.String
+    
+    fun `vesselCloudCreateKeyJson`(): kotlin.String
+    
+    fun `vesselCloudDisconnect`()
+    
+    fun `vesselCloudGetRecoveryKey`(): kotlin.String
+    
+    fun `vesselCloudPollPairingJson`(`pin`: kotlin.String): kotlin.String?
+    
+    fun `vesselCloudStartPairingJson`(): kotlin.String
+    
+    fun `vesselCloudSyncNowJson`(): kotlin.String
     
     companion object
 }
@@ -2702,6 +2834,18 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     }
     )
     }
+    
+
+    
+    @Throws(FfiException::class)override fun `batchMarkEpisodesWatchedJson`(`payloadJson`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_batch_mark_episodes_watched_json(
+        it, FfiConverterString.lower(`payloadJson`),_status)
+}
+    }
+    
     
 
     override fun `cancelSearch`()
@@ -2915,6 +3059,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    @Throws(FfiException::class)override fun `getCachedHomeFeedsJson`(`pluginIds`: List<kotlin.String>?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_cached_home_feeds_json(
+        it, FfiConverterOptionalSequenceString.lower(`pluginIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `getCloudSyncStatusJson`(): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -2986,6 +3143,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_home_feeds_json(
         it, FfiConverterOptionalSequenceString.lower(`pluginIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `getLibraryStatsJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_library_stats_json(
+        it, _status)
 }
     }
     )
@@ -3905,6 +4075,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    @Throws(FfiException::class)override fun `startHomeFeedsStream`(`pluginIds`: List<kotlin.String>?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_start_home_feeds_stream(
+        it, FfiConverterOptionalSequenceString.lower(`pluginIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `startOauthBrowserFlowJson`(`provider`: kotlin.String, `flow`: kotlin.String, `redirectUri`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -4056,6 +4239,108 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
 }
     }
     
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudApprovePairing`(`pin`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_approve_pairing(
+        it, FfiConverterString.lower(`pin`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudConnectKeyJson`(`recoveryKey`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_connect_key_json(
+        it, FfiConverterString.lower(`recoveryKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudCreateKeyJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_create_key_json(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudDisconnect`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_disconnect(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudGetRecoveryKey`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_get_recovery_key(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudPollPairingJson`(`pin`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_poll_pairing_json(
+        it, FfiConverterString.lower(`pin`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudStartPairingJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_start_pairing_json(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `vesselCloudSyncNowJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_sync_now_json(
+        it, _status)
+}
+    }
+    )
+    }
     
 
     

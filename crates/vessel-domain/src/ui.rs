@@ -169,6 +169,15 @@ pub enum CornerStyle {
     Pill,
 }
 
+/// Overall visual design language for Desktop UI (`Material 3` expressive or `Classic` Vessel).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiStyleMode {
+    #[default]
+    Material3,
+    Classic,
+}
+
 /// Mobile navigation bar style on Android.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -238,6 +247,8 @@ pub struct ShellPreferences {
     pub font_scale_percent: u16,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub corner_style: CornerStyle,
+    #[serde(default, deserialize_with = "deserialize_or_default")]
+    pub ui_style: UiStyleMode,
     pub reduced_motion: bool,
 }
 
@@ -263,6 +274,7 @@ impl Default for ShellPreferences {
             density: UiDensity::default(),
             font_scale_percent: 100,
             corner_style: CornerStyle::default(),
+            ui_style: UiStyleMode::default(),
             reduced_motion: false,
         }
     }

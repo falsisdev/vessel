@@ -20,6 +20,7 @@ const { studioEditMode } = useStudio()
 
 const activeFilter = shallowRef<LibraryStatus | 'all'>('all')
 const items = shallowRef<LibraryItem[]>([])
+const libraryStats = shallowRef<import('@/types/vessel').LibraryStats | null>(null)
 const loading = shallowRef(isTauriRuntime())
 
 const mappedEntries = computed<Array<{ entry: LibraryItem; card: MediaSummary }>>(() =>
@@ -56,7 +57,12 @@ async function loadLibrary(filter = activeFilter.value): Promise<void> {
   }
   loading.value = true
   try {
-    items.value = await vesselApi.listLibrary(filter === 'all' ? undefined : filter)
+    const [list, stats] = await Promise.all([
+      vesselApi.listLibrary(filter === 'all' ? undefined : filter),
+      vesselApi.getLibraryStats().catch(() => null),
+    ])
+    items.value = list
+    if (stats) libraryStats.value = stats
     if (filter === 'all') {
       void refreshLibraryState()
     }
@@ -103,7 +109,7 @@ onActivated(() => {
           :class="{ 'v-btn-accent': studioEditMode }"
           @click="studioEditMode = !studioEditMode"
         >
-          Stüdyo
+          {{ t('studio.short_label') }}
         </button>
         <button
           v-for="tab in FILTERS"
@@ -118,6 +124,33 @@ onActivated(() => {
     </header>
 
     <BentoGridHost screen="library" style="margin-bottom: 1rem" />
+
+    <div v-if="libraryStats" class="v-card lib-stats-strip">
+      <div class="lib-stat-pill">
+        <span class="v-muted">Toplam</span>
+        <strong>{{ libraryStats.totalItems }}</strong>
+      </div>
+      <div class="lib-stat-pill">
+        <span class="v-muted">{{ t('library.watching') }}</span>
+        <strong>{{ libraryStats.watching }}</strong>
+      </div>
+      <div class="lib-stat-pill">
+        <span class="v-muted">{{ t('library.completed') }}</span>
+        <strong>{{ libraryStats.completed }}</strong>
+      </div>
+      <div class="lib-stat-pill">
+        <span class="v-muted">{{ t('library.plan_to_watch') }}</span>
+        <strong>{{ libraryStats.planToWatch }}</strong>
+      </div>
+      <div class="lib-stat-pill is-accent">
+        <span class="v-muted">{{ t('library.watched_episodes') }}</span>
+        <strong>{{ libraryStats.watchedEpisodes }}</strong>
+      </div>
+      <div class="lib-stat-pill">
+        <span class="v-muted">{{ t('library.watch_time') }}</span>
+        <strong>{{ Math.round((libraryStats.totalWatchTimeMs / 3_600_000) * 10) / 10 }} sa</strong>
+      </div>
+    </div>
 
     <div v-if="loading && !items.length" class="v-grid">
       <div v-for="n in 8" :key="n" class="lib-skeleton-card">
@@ -169,6 +202,27 @@ onActivated(() => {
 
 .lib-card-wrap {
   position: relative;
+}
+
+.lib-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+}
+
+.lib-stat-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: var(--vessel-bg-elevated);
+  font-size: 0.82rem;
+}
+
+.lib-stat-pill.is-accent strong {
+  color: var(--vessel-accent);
 }
 
 .lib-skeleton-card {

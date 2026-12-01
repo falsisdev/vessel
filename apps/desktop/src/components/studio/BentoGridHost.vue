@@ -44,6 +44,20 @@ const { uiPreferences } = useUiPreferences()
 const dslDocs = shallowRef<Record<string, UiDslDocument>>({})
 const loadingModules = shallowRef<Record<string, boolean>>({})
 const localCwList = shallowRef<ContinueWatchingEntry[]>([])
+const libraryStats = shallowRef<import('@/types/vessel').LibraryStats | null>(null)
+
+async function refreshStats(): Promise<void> {
+  if (!isTauriRuntime()) return
+  try {
+    libraryStats.value = await vesselApi.getLibraryStats()
+  } catch {
+    // Non-fatal
+  }
+}
+
+watch(libraryMap, () => {
+  void refreshStats()
+})
 
 const effectiveCwList = computed(() =>
   cachedContinueWatching.value.length > 0 ? cachedContinueWatching.value : localCwList.value,
@@ -171,6 +185,7 @@ watch(
 )
 
 onMounted(async () => {
+  void refreshStats()
   for (const w of widgets.value) {
     if (w.visible && parsePluginWidgetId(w.widgetId)) {
       void refreshPluginWidget(w)
@@ -238,12 +253,16 @@ function widgetTitle(w: ScreenWidgetPlacement): string {
 }
 
 const libraryCounts = computed(() => {
+  const s = libraryStats.value
   const items = Object.values(libraryMap.value)
+  const watchedHours = s ? Math.round((s.totalWatchTimeMs / 3_600_000) * 10) / 10 : 0
   return {
-    total: items.length,
-    watching: items.filter((i) => i.status === 'watching').length,
-    completed: items.filter((i) => i.status === 'completed').length,
-    planned: items.filter((i) => i.status === 'plan_to_watch').length,
+    total: s?.totalItems ?? items.length,
+    watching: s?.watching ?? items.filter((i) => i.status === 'watching').length,
+    completed: s?.completed ?? items.filter((i) => i.status === 'completed').length,
+    planned: s?.planToWatch ?? items.filter((i) => i.status === 'plan_to_watch').length,
+    watchedEpisodes: s?.watchedEpisodes ?? 0,
+    watchHoursLabel: watchedHours > 0 ? `${watchedHours} sa` : '0 sa',
   }
 })
 
@@ -468,6 +487,8 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
               <div class="sm-tile"><span class="v-muted">İzleniyor</span><strong>{{ libraryCounts.watching }}</strong></div>
               <div class="sm-tile"><span class="v-muted">Tamamlanan</span><strong>{{ libraryCounts.completed }}</strong></div>
               <div class="sm-tile"><span class="v-muted">Planlanan</span><strong>{{ libraryCounts.planned }}</strong></div>
+              <div class="sm-tile"><span class="v-muted">İzlenen Bölüm</span><strong>{{ libraryCounts.watchedEpisodes }}</strong></div>
+              <div class="sm-tile"><span class="v-muted">İzleme Süresi</span><strong>{{ libraryCounts.watchHoursLabel }}</strong></div>
             </div>
           </div>
 

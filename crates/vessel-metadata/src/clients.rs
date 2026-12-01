@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use vessel_domain::{ExternalIds, MediaDetail, MediaType, VesselError, VesselResult};
 
@@ -1675,16 +1676,7 @@ impl MetadataClients {
             |p: MetadataProviderFilter| provider == MetadataProviderFilter::All || provider == p;
         let mut notes = Vec::new();
 
-        if want(MetadataProviderFilter::Tmdb)
-            && tmdb_key.is_none()
-            && provider == MetadataProviderFilter::Tmdb
-        {
-            notes.push("TMDB search needs an optional TMDB API key in Settings (keyless IMDb, AniList, MyAnimeList & Kitsu work without a key).".into());
-        }
-        if want(MetadataProviderFilter::Simkl)
-            && simkl_key.is_none()
-            && provider == MetadataProviderFilter::Simkl
-        {
+        if want(MetadataProviderFilter::Simkl) && simkl_key.is_none() {
             notes.push("Simkl search requires a Simkl Client ID in Settings (or enter a manual Simkl ID below).".into());
         }
 
@@ -1721,7 +1713,7 @@ impl MetadataClients {
                 if let Some(ref key) = tmdb_key {
                     self.search_tmdb_hits(&q, preferred_lang, key).await
                 } else {
-                    Vec::new()
+                    self.search_tmdb_hits_keyless(&q, preferred_lang).await
                 }
             } else {
                 Vec::new()
@@ -1789,10 +1781,18 @@ impl MetadataClients {
     }
 
     async fn search_mal_hits(&self, query: &str) -> Vec<MetadataSearchHit> {
+        // Primary: MyAnimeList official prefix search (no API key, resilient when Jikan is slow/blocked).
+        if let Ok(hits) = self.search_mal_prefix_hits(query).await
+            && !hits.is_empty()
+        {
+            return hits;
+        }
+        // Fallback: Jikan v4 with a short 4s timeout.
         let Ok(resp) = self
             .http
             .get(format!("{}/anime", self.endpoints.jikan_base))
             .query(&[("q", query), ("limit", "8")])
+            .timeout(Duration::from_secs(4))
             .send()
             .await
         else {
@@ -1822,6 +1822,87 @@ impl MetadataClients {
                 }
             })
             .collect()
+    }
+
+    async fn search_mal_prefix_hits(&self, query: &str) -> VesselResult<Vec<MetadataSearchHit>> {
+        #[derive(Deserialize)]
+        struct MalPrefixResp {
+            #[serde(default)]
+            categories: Vec<MalPrefixCategory>,
+        }
+        #[derive(Deserialize)]
+        struct MalPrefixCategory {
+            #[serde(rename = "type")]
+            kind: Option<String>,
+            #[serde(default)]
+            items: Vec<MalPrefixItem>,
+        }
+        #[derive(Deserialize)]
+        struct MalPrefixItem {
+            id: u64,
+            name: String,
+            image_url: Option<String>,
+            payload: Option<MalPrefixPayload>,
+        }
+        #[derive(Deserialize)]
+        struct MalPrefixPayload {
+            start_year: Option<u16>,
+            media_type: Option<String>,
+        }
+
+        let resp = self
+            .http
+            .get("https://myanimelist.net/search/prefix.json")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+            )
+            .query(&[("type", "anime"), ("keyword", query)])
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+            .map_err(|err| VesselError::Network(format!("mal prefix search: {err}")))?;
+        if !resp.status().is_success() {
+            return Ok(Vec::new());
+        }
+        let parsed: MalPrefixResp = resp
+            .json()
+            .await
+            .map_err(|err| VesselError::Network(format!("decode mal prefix: {err}")))?;
+
+        let mut out = Vec::new();
+        for cat in parsed.categories {
+            if cat.kind.as_deref() != Some("anime") {
+                continue;
+            }
+            for item in cat.items.into_iter().take(8) {
+                let year = item.payload.as_ref().and_then(|p| p.start_year);
+                let sub = item
+                    .payload
+                    .as_ref()
+                    .and_then(|p| p.media_type.as_deref())
+                    .unwrap_or("anime");
+                out.push(MetadataSearchHit {
+                    canonical_id: format!("mal:{}", item.id),
+                    provider: "mal".into(),
+                    title: item.name,
+                    original_title: None,
+                    year,
+                    media_type: Some(if sub.eq_ignore_ascii_case("Movie") {
+                        "movie".into()
+                    } else {
+                        "anime".into()
+                    }),
+                    poster: item.image_url,
+                    synopsis: None,
+                    external_ids: ExternalIds {
+                        mal: Some(item.id),
+                        ..ExternalIds::default()
+                    },
+                });
+            }
+        }
+        Ok(out)
     }
 
     async fn search_kitsu_hits(&self, query: &str) -> Vec<MetadataSearchHit> {
@@ -2019,6 +2100,141 @@ impl MetadataClients {
             .collect()
     }
 
+    async fn search_tmdb_hits_keyless(
+        &self,
+        query: &str,
+        preferred_lang: &str,
+    ) -> Vec<MetadataSearchHit> {
+        let lang = map_tmdb_lang(preferred_lang);
+        let Ok(resp) = self
+            .http
+            .get("https://www.themoviedb.org/search")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+            )
+            .query(&[("query", query), ("language", &lang)])
+            .timeout(Duration::from_secs(7))
+            .send()
+            .await
+        else {
+            return Vec::new();
+        };
+        if !resp.status().is_success() {
+            return Vec::new();
+        }
+        let Ok(html_text) = resp.text().await else {
+            return Vec::new();
+        };
+
+        let doc = Html::parse_document(&html_text);
+        let Ok(card_sel) = Selector::parse("div[data-object-id]") else {
+            return Vec::new();
+        };
+        let Ok(link_sel) = Selector::parse("a[data-media-type][href]") else {
+            return Vec::new();
+        };
+        let Ok(h2_span_sel) = Selector::parse("h2 span") else {
+            return Vec::new();
+        };
+        let Ok(date_sel) = Selector::parse("span.release_date") else {
+            return Vec::new();
+        };
+        let Ok(img_sel) = Selector::parse("img.poster") else {
+            return Vec::new();
+        };
+        let Ok(p_sel) = Selector::parse("p") else {
+            return Vec::new();
+        };
+
+        let mut out = Vec::new();
+        for card in doc.select(&card_sel) {
+            if out.len() >= 8 {
+                break;
+            }
+            let Some(link) = card.select(&link_sel).next() else {
+                continue;
+            };
+            let media_type_attr = link.value().attr("data-media-type").unwrap_or_default();
+            let mtype = match media_type_attr {
+                "movie" => "movie",
+                "tv" => "tv",
+                _ => continue,
+            };
+            let href = link.value().attr("href").unwrap_or_default();
+            let Some(tmdb_id) = parse_tmdb_id_from_href(href, mtype) else {
+                continue;
+            };
+
+            let mut spans = card.select(&h2_span_sel);
+            let title = spans
+                .next()
+                .map(|s| s.text().collect::<String>().trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let Some(title) = title else {
+                continue;
+            };
+            let original_title = spans
+                .next()
+                .map(|s| {
+                    s.text()
+                        .collect::<String>()
+                        .trim()
+                        .trim_start_matches('(')
+                        .trim_end_matches(')')
+                        .trim()
+                        .to_owned()
+                })
+                .filter(|s| !s.is_empty());
+
+            let year = card
+                .select(&date_sel)
+                .next()
+                .map(|s| s.text().collect::<String>())
+                .and_then(|s| {
+                    s.split(|c: char| !c.is_ascii_digit())
+                        .find(|tok| tok.len() == 4)
+                        .and_then(|tok| tok.parse::<u16>().ok())
+                });
+
+            let poster = card
+                .select(&img_sel)
+                .next()
+                .and_then(|img| img.value().attr("src"))
+                .map(|src| {
+                    src.replace("w94_and_h141_face", "w342")
+                        .replace("w188_and_h282_face", "w342")
+                });
+
+            let synopsis = card
+                .select(&p_sel)
+                .next()
+                .map(|p| p.text().collect::<String>().trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.chars().take(220).collect());
+
+            out.push(MetadataSearchHit {
+                canonical_id: format!("tmdb:{mtype}:{tmdb_id}"),
+                provider: "tmdb".into(),
+                title,
+                original_title,
+                year,
+                media_type: Some(if mtype == "tv" {
+                    "series".into()
+                } else {
+                    "movie".into()
+                }),
+                poster,
+                synopsis,
+                external_ids: ExternalIds {
+                    tmdb: Some(tmdb_id),
+                    ..ExternalIds::default()
+                },
+            });
+        }
+        out
+    }
+
     async fn search_simkl_hits(&self, query: &str, client_id: &str) -> Vec<MetadataSearchHit> {
         let mut out = Vec::new();
         for kind in ["tv", "anime", "movie"] {
@@ -2078,6 +2294,13 @@ fn json_u64(val: Option<&serde_json::Value>) -> Option<u64> {
     let v = val?;
     v.as_u64()
         .or_else(|| v.as_str()?.trim().parse::<u64>().ok())
+}
+
+fn parse_tmdb_id_from_href(href: &str, mtype: &str) -> Option<u64> {
+    let prefix = format!("/{mtype}/");
+    let rest = href.split(&prefix).nth(1)?;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<u64>().ok()
 }
 
 fn simkl_ids_to_external(simkl_id: u64, ids: &SimklIds) -> ExternalIds {

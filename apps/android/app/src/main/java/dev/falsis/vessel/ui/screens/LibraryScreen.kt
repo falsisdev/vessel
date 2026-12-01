@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,37 +48,70 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.falsis.vessel.data.LibraryItem
 import dev.falsis.vessel.data.MediaSummary
+import dev.falsis.vessel.data.UiDslDocument
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.MediaPosterCard
+import dev.falsis.vessel.ui.components.VesselPullToRefreshBox
+import dev.falsis.vessel.ui.components.PluginDslComposeRenderer
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselSearchField
 import dev.falsis.vessel.ui.components.scaledAdaptiveCardMinSize
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
 import dev.falsis.vessel.ui.i18n.VesselI18n
+import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
+import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(
     repo: VesselRepository,
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
+    val isTv = LocalIsTvDevice.current
+    val nestedScrollConn = LocalVesselNestedScroll.current
     val scope = rememberCoroutineScope()
     val prefs by repo.uiPreferences.collectAsState()
+    val libraryStats by repo.libraryStats.collectAsState()
+    val studioState by repo.studioState.collectAsState()
     var selectedFilter by remember { mutableStateOf<String?>(null) }
     var searchText by remember { mutableStateOf("") }
     var itemsList by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    val customLibraryWidgets = remember(studioState, isTv) {
+        val prof = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+        val bp = if (isTv) prof?.tvBlueprint else prof?.mobileBlueprint
+        bp?.widgets?.filter { it.screen == "library" && it.visible && it.widgetId.startsWith("plugin:") }
+            ?.sortedBy { it.order } ?: emptyList()
+    }
+    val dslDocs = remember { mutableStateMapOf<String, UiDslDocument>() }
+    LaunchedEffect(customLibraryWidgets) {
+        customLibraryWidgets.forEach { w ->
+            val parts = w.widgetId.split(":")
+            if (parts.size >= 3 && !dslDocs.containsKey(w.instanceId)) {
+                runCatching { repo.renderPluginUiModule(parts[1], parts.drop(2).joinToString(":")) }
+                    .getOrNull()?.let { dslDocs[w.instanceId] = it }
+            }
+        }
+    }
 
     suspend fun reload() {
-        runCatching { itemsList = repo.listLibrary(selectedFilter) }
+        runCatching {
+            itemsList = repo.listLibrary(selectedFilter)
+            repo.refreshLibraryStats()
+        }
     }
 
     LaunchedEffect(selectedFilter) { reload() }
@@ -80,6 +120,11 @@ fun LibraryScreen(
         val q = searchText.trim().lowercase()
         if (q.isEmpty()) itemsList else itemsList.filter { it.title.lowercase().contains(q) }
     }
+
+    val watchMins = (libraryStats.totalWatchTimeMs / 60_000L).coerceAtLeast(0L)
+    val watchHours = watchMins / 60L
+    val watchRemMins = watchMins % 60L
+    val watchDurationText = if (watchHours > 0L) "${watchHours}s ${watchRemMins}dk" else "${watchRemMins}dk"
 
     Column(
         modifier = Modifier
@@ -101,6 +146,46 @@ fun LibraryScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                )
+            }
+        }
+
+        ElevatedCard(
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "${VesselI18n.tr("library.all")}: ${libraryStats.totalItems}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${VesselI18n.tr("library.watching")}: ${libraryStats.watching}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "${VesselI18n.tr("library.completed")}: ${libraryStats.completed}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.success,
+                )
+                Text(
+                    text = "${VesselI18n.tr("library.watched_episodes")}: ${libraryStats.watchedEpisodes}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                    text = "${VesselI18n.tr("library.watch_time")}: $watchDurationText",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -137,70 +222,118 @@ fun LibraryScreen(
             )
         }
 
-        AnimatedContent(
-            targetState = filteredItems.isEmpty(),
-            transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
-            label = "library_grid_transition",
-            modifier = Modifier.fillMaxSize(),
-        ) { isEmpty ->
-            if (isEmpty) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+        VesselPullToRefreshBox(
+            enabled = !isTv,
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    reload()
+                    refreshing = false
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = scaledAdaptiveCardMinSize(prefs.cards)),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp + LocalVesselFloatingNavInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(filteredItems, key = { "${it.media.pluginId}:${it.media.nativeId}" }) { item ->
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            MediaPosterCard(
-                                item = MediaSummary(
-                                    nativeId = item.media.nativeId,
-                                    pluginId = item.media.pluginId,
-                                    type = item.mediaType,
-                                    isAnime = item.isAnime,
-                                    title = item.title,
-                                    poster = item.posterUrl,
-                                    year = item.year,
-                                ),
-                                cards = prefs.cards,
-                                currentStatus = item.status,
-                                fillGridWidth = true,
-                                onClick = { onOpenDetails(item.media.pluginId, item.media.nativeId) },
-                                onQuickStatus = { newStatus ->
-                                    scope.launch {
-                                        repo.upsertLibrary(item.copy(status = newStatus))
-                                        reload()
-                                    }
-                                },
-                            )
-                            // D-Pad accessible remove icon at top-left
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(4.dp)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.45f))
-                                    .vesselFocusBorder(CircleShape)
-                                    .clickable {
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            AnimatedContent(
+                targetState = filteredItems.isEmpty() && dslDocs.isEmpty(),
+                transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
+                label = "library_grid_transition",
+                modifier = Modifier.fillMaxSize(),
+            ) { isEmpty ->
+                if (isEmpty) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = scaledAdaptiveCardMinSize(prefs.cards)),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp + LocalVesselFloatingNavInset.current),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
+                    ) {
+                        items(filteredItems, key = { "${it.media.pluginId}:${it.media.nativeId}" }) { item ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                MediaPosterCard(
+                                    item = MediaSummary(
+                                        nativeId = item.media.nativeId,
+                                        pluginId = item.media.pluginId,
+                                        type = item.mediaType,
+                                        isAnime = item.isAnime,
+                                        title = item.title,
+                                        poster = item.posterUrl,
+                                        year = item.year,
+                                    ),
+                                    cards = prefs.cards,
+                                    currentStatus = item.status,
+                                    fillGridWidth = true,
+                                    onClick = { onOpenDetails(item.media.pluginId, item.media.nativeId) },
+                                    onQuickStatus = { newStatus ->
                                         scope.launch {
-                                            repo.deleteLibraryItem(item.media.pluginId, item.media.nativeId)
+                                            repo.upsertLibrary(item.copy(status = newStatus))
                                             reload()
                                         }
                                     },
-                            ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = VesselI18n.tr("library.remove_item"),
-                                    tint = Color.White.copy(alpha = 0.88f),
-                                    modifier = Modifier.size(14.dp),
                                 )
+                                // D-Pad accessible remove icon at top-left
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(4.dp)
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.45f))
+                                        .vesselFocusBorder(CircleShape)
+                                        .clickable {
+                                            scope.launch {
+                                                repo.deleteLibraryItem(item.media.pluginId, item.media.nativeId)
+                                                reload()
+                                            }
+                                        },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = VesselI18n.tr("library.remove_item"),
+                                        tint = Color.White.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        customLibraryWidgets.forEach { w ->
+                            val doc = dslDocs[w.instanceId]
+                            val parts = w.widgetId.split(":")
+                            if (doc != null && parts.size >= 3) {
+                                val pid = parts[1]
+                                val mid = parts.drop(2).joinToString(":")
+                                item(key = "lib-dsl-${w.instanceId}", span = { GridItemSpan(maxLineSpan) }) {
+                                    PluginDslComposeRenderer(
+                                        node = doc.root,
+                                        onAction = { act ->
+                                            val kind = (act["kind"] as? JsonPrimitive)?.content
+                                            when (kind) {
+                                                "open_details" -> (act["nativeId"] as? JsonPrimitive)?.content?.let { nid ->
+                                                    onOpenDetails(pid, nid)
+                                                }
+                                                "refresh_module" -> scope.launch {
+                                                    runCatching { repo.renderPluginUiModule(pid, mid) }
+                                                        .getOrNull()?.let { dslDocs[w.instanceId] = it }
+                                                }
+                                                "show_toast" -> (act["message"] as? JsonPrimitive)?.content?.let { repo.notify(it) }
+                                            }
+                                        },
+                                        onInteract = { actionId, payload ->
+                                            scope.launch {
+                                                repo.dispatchPluginUiAction(pid, mid, actionId, payload.toString())
+                                                    ?.let { dslDocs[w.instanceId] = it }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

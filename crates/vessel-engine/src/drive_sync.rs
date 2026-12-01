@@ -131,6 +131,7 @@ impl GoogleDriveSyncClient {
             last_synced_at,
             last_error,
             active_tombstones,
+            ..Default::default()
         })
     }
 

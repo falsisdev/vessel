@@ -15,7 +15,7 @@ use vessel_domain::{
     OAuthFlowKind, OAuthProviderKind, PlaybackProgress, PlaybackRequest, PlayerBackend, PluginId,
     PluginManifest, RepoIndex, ResolveDebridRequest, SecretStore, SkipSegment, StreamCandidate,
     SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec, TrackerProviderKind, UiPreferences,
-    VesselError, VesselPaths, VesselResult,
+    VesselCloudPairingPrompt, VesselError, VesselPaths, VesselResult,
 };
 use vessel_engine::{
     DownloadRequest, IptvKind, IptvProfile, MetadataProviderFilter, PlayCandidateRequest,
@@ -895,6 +895,42 @@ impl VesselMobileCore {
         to_json(&results)
     }
 
+    pub fn get_cached_home_feeds_json(
+        &self,
+        plugin_ids: Option<Vec<String>>,
+    ) -> Result<String, FfiError> {
+        let parsed_plugins = match plugin_ids {
+            Some(ids) if !ids.is_empty() => Some(
+                ids.into_iter()
+                    .map(PluginId::new)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            _ => None,
+        };
+        let cached = self
+            .runtime
+            .block_on(self.engine.get_cached_home_feeds(parsed_plugins))?;
+        to_json(&cached)
+    }
+
+    pub fn start_home_feeds_stream(
+        &self,
+        plugin_ids: Option<Vec<String>>,
+    ) -> Result<String, FfiError> {
+        let parsed_plugins = match plugin_ids {
+            Some(ids) if !ids.is_empty() => Some(
+                ids.into_iter()
+                    .map(PluginId::new)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            _ => None,
+        };
+        let req_id = self
+            .runtime
+            .block_on(self.engine.start_home_feeds_stream(parsed_plugins))?;
+        Ok(req_id)
+    }
+
     pub fn search_streams(
         &self,
         query: String,
@@ -1413,6 +1449,40 @@ impl VesselMobileCore {
         Ok(())
     }
 
+    pub fn batch_mark_episodes_watched_json(&self, payload_json: String) -> Result<(), FfiError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct BatchPayload {
+            plugin_id: String,
+            native_id: String,
+            canonical_id: Option<String>,
+            title: Option<String>,
+            poster_url: Option<String>,
+            backdrop_url: Option<String>,
+            episodes: Vec<vessel_domain::EpisodeProgressBatchItem>,
+            completed: bool,
+        }
+        let payload: BatchPayload = from_json(&payload_json, "BatchMarkEpisodesPayload")?;
+        let media =
+            vessel_domain::MediaRef::new(PluginId::new(payload.plugin_id)?, payload.native_id)?;
+        self.runtime
+            .block_on(self.engine.batch_mark_episodes_watched(
+                &media,
+                payload.canonical_id.as_deref(),
+                payload.title.as_deref(),
+                payload.poster_url.as_deref(),
+                payload.backdrop_url.as_deref(),
+                &payload.episodes,
+                payload.completed,
+            ))?;
+        Ok(())
+    }
+
+    pub fn get_library_stats_json(&self) -> Result<String, FfiError> {
+        let stats = self.runtime.block_on(self.engine.get_library_stats())?;
+        to_json(&stats)
+    }
+
     pub fn list_iptv_profiles_json(&self) -> Result<String, FfiError> {
         let list = self.runtime.block_on(self.engine.list_iptv_profiles())?;
         to_json(&list)
@@ -1697,6 +1767,60 @@ impl VesselMobileCore {
     pub fn disconnect_google_drive(&self) -> Result<(), FfiError> {
         self.runtime
             .block_on(self.engine.disconnect_google_drive())?;
+        Ok(())
+    }
+
+    pub fn vessel_cloud_create_key_json(&self) -> Result<String, FfiError> {
+        let res = self
+            .runtime
+            .block_on(self.engine.vessel_cloud_create_key())?;
+        to_json(&res)
+    }
+
+    pub fn vessel_cloud_get_recovery_key(&self) -> Result<String, FfiError> {
+        Ok(self
+            .runtime
+            .block_on(self.engine.vessel_cloud_get_recovery_key())?)
+    }
+
+    pub fn vessel_cloud_connect_key_json(&self, recovery_key: String) -> Result<String, FfiError> {
+        let res = self
+            .runtime
+            .block_on(self.engine.vessel_cloud_connect_key(&recovery_key))?;
+        to_json(&res)
+    }
+
+    pub fn vessel_cloud_start_pairing_json(&self) -> Result<String, FfiError> {
+        let prompt: VesselCloudPairingPrompt = self.engine.vessel_cloud_start_pairing()?;
+        to_json(&prompt)
+    }
+
+    pub fn vessel_cloud_poll_pairing_json(&self, pin: String) -> Result<Option<String>, FfiError> {
+        let maybe = self
+            .runtime
+            .block_on(self.engine.vessel_cloud_poll_pairing(&pin))?;
+        match maybe {
+            Some(res) => Ok(Some(to_json(&res)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn vessel_cloud_approve_pairing(&self, pin: String) -> Result<(), FfiError> {
+        self.runtime
+            .block_on(self.engine.vessel_cloud_approve_pairing(&pin))?;
+        Ok(())
+    }
+
+    pub fn vessel_cloud_sync_now_json(&self) -> Result<String, FfiError> {
+        let res = self
+            .runtime
+            .block_on(self.engine.vessel_cloud_sync_now())?;
+        to_json(&res)
+    }
+
+    pub fn vessel_cloud_disconnect(&self) -> Result<(), FfiError> {
+        self.runtime
+            .block_on(self.engine.vessel_cloud_disconnect())?;
         Ok(())
     }
 

@@ -616,7 +616,7 @@ function handleBarContextMenu(): void {
               @click="studioEditMode = !studioEditMode"
             >
               <Pencil :size="13" aria-hidden="true" />
-              {{ studioEditMode ? 'Studio Düzenleme: Açık' : 'Studio Düzenleme Modu' }}
+              {{ studioEditMode ? t('studio.edit_active') : t('studio.edit_mode_off') }}
             </button>
             <button
               type="button"
@@ -624,21 +624,21 @@ function handleBarContextMenu(): void {
               @click="widgetStoreOpen = true; emit('update:customizing', false)"
             >
               <Plus :size="13" aria-hidden="true" />
-              Widget Store
+              {{ t('studio.widget_store') }}
             </button>
             <button
               type="button"
               class="v-btn v-btn-sm"
               @click="themeStudioOpen = true; emit('update:customizing', false)"
             >
-              Tema Stüdyosu
+              {{ t('studio.theme_studio') }}
             </button>
             <button
               type="button"
               class="v-btn v-btn-sm"
               @click="automationModalOpen = true; emit('update:customizing', false)"
             >
-              Çalışma Alanı &amp; Kestirmeler
+              {{ t('studio.profiles_automation') }}
             </button>
             <button
               type="button"
@@ -646,7 +646,7 @@ function handleBarContextMenu(): void {
               :class="{ 'v-btn-accent': tabsEnabled }"
               @click="setTabsEnabled(!tabsEnabled)"
             >
-              {{ tabsEnabled ? 'Sekmeler: Açık' : 'Sekmeler: Kapalı' }}
+              {{ tabsEnabled ? t('studio.tabs_on') : t('studio.tabs_off') }}
             </button>
           </div>
         </div>
@@ -841,46 +841,6 @@ function handleBarContextMenu(): void {
   color: var(--vessel-text-primary);
   font-weight: 600;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vessel-accent) 34%, transparent);
-}
-
-.nav-pill.is-active::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--vessel-accent);
-  box-shadow: 0 0 14px var(--vessel-accent);
-}
-
-.nuvio-nav.pos-right .nav-pill.is-active::before {
-  left: auto;
-  right: -4px;
-}
-
-.nuvio-nav.is-horizontal .nav-pill.is-active::before {
-  left: 12px;
-  right: 12px;
-  top: auto;
-  bottom: -2px;
-  width: auto;
-  height: 3px;
-}
-
-.nuvio-nav.is-horizontal.pos-bottom .nav-pill.is-active::before {
-  top: -2px;
-  bottom: auto;
-}
-
-.nuvio-nav.is-floating .nav-pill.is-active::before {
-  left: 12px;
-  right: 12px;
-  top: auto;
-  bottom: 2px;
-  width: auto;
-  height: 3px;
 }
 
 .nav-pill.is-draggable {

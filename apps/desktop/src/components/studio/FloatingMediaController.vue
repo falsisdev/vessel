@@ -51,6 +51,13 @@ async function attachMiniVideo(): Promise<void> {
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (!paused.value) void el.play().catch(() => {})
     })
+    hls.on(Hls.Events.ERROR, (_evt, data) => {
+      if (data.fatal) {
+        destroyMiniHls()
+        el.src = src
+        void el.play().catch(() => {})
+      }
+    })
     hls.loadSource(src)
     hls.attachMedia(el)
     return

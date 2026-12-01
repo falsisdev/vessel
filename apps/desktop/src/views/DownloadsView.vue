@@ -672,7 +672,7 @@ onMounted(() => {
           :class="{ 'v-btn-accent': studioEditMode }"
           @click="studioEditMode = !studioEditMode"
         >
-          Stüdyo
+          {{ t('studio.short_label') }}
         </button>
         <button type="button" class="v-btn" @click="refresh">
           <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}

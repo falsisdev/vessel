@@ -16,6 +16,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,8 +59,13 @@ import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -276,18 +284,21 @@ fun VesselSlider(
 }
 
 /**
- * Reliable D-Pad long-press + Menu key handler for Android TV remotes.
- * Triggers [onLongPress] after holding Center/Enter (via both timer and native repeat/longPress),
- * and consumes the subsequent KeyUp so [clickable]/[combinedClickable] never fires a short click.
+ * Reliable D-Pad click + long-press + Menu key handler for Android TV remotes.
+ * Handles Center/Enter presses deterministically in `onPreviewKeyEvent` so focus shifts
+ * when opening a dialog never leak a stray `KeyUp` into `combinedClickable` or the dialog.
  */
 fun Modifier.vesselDpadLongPress(
     enabled: Boolean = true,
+    onShortClick: (() -> Unit)? = null,
     onLongPress: () -> Unit,
 ): Modifier = composed {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val isTv = LocalIsTvDevice.current
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     var longPressFired by remember { mutableStateOf(false) }
+    var pressActive by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -301,7 +312,7 @@ fun Modifier.vesselDpadLongPress(
             if (!state.isFocused && !state.hasFocus) {
                 longPressJob?.cancel()
                 longPressJob = null
-                longPressFired = false
+                pressActive = false
             }
         }
         .onPreviewKeyEvent { ev ->
@@ -313,7 +324,7 @@ fun Modifier.vesselDpadLongPress(
                         onLongPress()
                         true
                     } else {
-                        false
+                        ev.type == KeyEventType.KeyUp
                     }
                 }
                 Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
@@ -321,20 +332,23 @@ fun Modifier.vesselDpadLongPress(
                         KeyEventType.KeyDown -> {
                             val native = ev.nativeKeyEvent
                             if (native.repeatCount == 0 && !native.isLongPress) {
+                                pressActive = true
                                 longPressFired = false
                                 longPressJob?.cancel()
                                 longPressJob = scope.launch {
                                     delay(440L)
                                     longPressFired = true
+                                    pressActive = false
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onLongPress()
                                 }
-                                false
+                                isTv && onShortClick != null
                             } else {
                                 if (!longPressFired) {
                                     longPressJob?.cancel()
                                     longPressJob = null
                                     longPressFired = true
+                                    pressActive = false
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onLongPress()
                                 }
@@ -342,12 +356,19 @@ fun Modifier.vesselDpadLongPress(
                             }
                         }
                         KeyEventType.KeyUp -> {
+                            val jobWasRunning = longPressJob?.isActive == true
                             longPressJob?.cancel()
                             longPressJob = null
                             if (longPressFired) {
                                 longPressFired = false
+                                pressActive = false
+                                true
+                            } else if (isTv && onShortClick != null && pressActive && jobWasRunning) {
+                                pressActive = false
+                                onShortClick()
                                 true
                             } else {
+                                pressActive = false
                                 false
                             }
                         }
@@ -593,44 +614,34 @@ fun VesselFilterChip(
 ) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
-    val bg by animateColorAsState(
-        targetValue = if (selected) palette.accent.copy(alpha = 0.18f) else palette.bgSurface,
-        animationSpec = tween(180),
-        label = "chip_bg",
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) palette.accent.copy(alpha = 0.72f) else palette.border.copy(alpha = 0.65f),
-        animationSpec = tween(180),
-        label = "chip_border",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) palette.accent else palette.textMuted,
-        animationSpec = tween(180),
-        label = "chip_fg",
-    )
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = bg,
-        border = BorderStroke(1.dp, border),
-        modifier = modifier
-            .height(tokens.chipHeight)
-            .clip(RoundedCornerShape(999.dp))
-            .vesselFocusBorder(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = (13f * tokens.scale).dp),
-        ) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = fg,
                 maxLines = 1,
             )
-        }
-    }
+        },
+        shape = RoundedCornerShape(999.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = palette.border.copy(alpha = 0.55f),
+            selectedBorderColor = palette.accent.copy(alpha = 0.72f),
+        ),
+        modifier = modifier
+            .height(tokens.chipHeight)
+            .vesselFocusBorder(RoundedCornerShape(999.dp)),
+    )
 }
 
 @Composable
@@ -941,7 +952,7 @@ fun MediaPosterCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .vesselFocusBorder(RoundedCornerShape(12.dp))
-                .vesselDpadLongPress(enabled = onQuickStatus != null) { showMenu = true }
+                .vesselDpadLongPress(enabled = onQuickStatus != null, onShortClick = onClick) { showMenu = true }
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { if (onQuickStatus != null) showMenu = true },
@@ -1110,35 +1121,81 @@ fun MediaPosterCard(
                     }
                 }
                 val firstStatusFocus = remember { FocusRequester() }
+                var menuOpenedAtMs by remember { mutableStateOf(0L) }
                 LaunchedEffect(showMenu) {
                     if (showMenu) {
-                        delay(50)
+                        menuOpenedAtMs = android.os.SystemClock.uptimeMillis()
+                        delay(160)
                         runCatching { firstStatusFocus.requestFocus() }
                     }
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    listOf(
-                        "watching" to VesselI18n.tr("library.watching"),
-                        "plan_to_watch" to VesselI18n.tr("library.plan_to_watch"),
-                        "completed" to VesselI18n.tr("library.completed"),
-                        "on_hold" to VesselI18n.tr("library.on_hold"),
-                        "dropped" to VesselI18n.tr("library.dropped"),
-                    ).forEachIndexed { idx, (statusKey, label) ->
-                        DropdownMenuItem(
-                            modifier = (if (idx == 0) Modifier.focusRequester(firstStatusFocus) else Modifier)
-                                .vesselFocusBorder(RoundedCornerShape(8.dp)),
-                            text = {
+                if (showMenu) {
+                    Dialog(onDismissRequest = { showMenu = false }) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
+                            shadowElevation = 18.dp,
+                            modifier = Modifier
+                                .widthIn(min = 250.dp, max = 360.dp)
+                                .fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(
-                                    text = label,
-                                    fontWeight = if (currentStatus == statusKey) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (currentStatus == statusKey) palette.accent else LocalContentColor.current,
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onQuickStatus(statusKey)
-                            },
-                        )
+                                HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                listOf(
+                                    "watching" to VesselI18n.tr("library.watching"),
+                                    "plan_to_watch" to VesselI18n.tr("library.plan_to_watch"),
+                                    "completed" to VesselI18n.tr("library.completed"),
+                                    "on_hold" to VesselI18n.tr("library.on_hold"),
+                                    "dropped" to VesselI18n.tr("library.dropped"),
+                                ).forEachIndexed { idx, (statusKey, label) ->
+                                    val isCurrent = currentStatus == statusKey
+                                    Surface(
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isCurrent) palette.accent.copy(alpha = 0.55f) else palette.border.copy(alpha = 0.35f),
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.medium)
+                                            .then(if (idx == 0) Modifier.focusRequester(firstStatusFocus) else Modifier)
+                                            .vesselFocusBorder(MaterialTheme.shapes.medium)
+                                            .clickable {
+                                                if (android.os.SystemClock.uptimeMillis() - menuOpenedAtMs >= 260L) {
+                                                    showMenu = false
+                                                    onQuickStatus(statusKey)
+                                                }
+                                            },
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                        )
+                                    }
+                                }
+                                VesselTextButton(
+                                    onClick = { showMenu = false },
+                                    modifier = Modifier.align(Alignment.End),
+                                ) {
+                                    Text(VesselI18n.tr("common.close"))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1175,10 +1232,12 @@ fun ContinueWatchingCard(
     val cardFocus = remember { FocusRequester() }
     val editFocus = remember { FocusRequester() }
     val firstMenuFocus = remember { FocusRequester() }
+    var menuOpenedAtMs by remember { mutableStateOf(0L) }
 
     LaunchedEffect(showMenu) {
         if (showMenu) {
-            delay(50)
+            menuOpenedAtMs = android.os.SystemClock.uptimeMillis()
+            delay(160)
             runCatching { firstMenuFocus.requestFocus() }
         }
     }
@@ -1194,7 +1253,7 @@ fun ContinueWatchingCard(
                     up = editFocus
                 }
                 .vesselFocusBorder(RoundedCornerShape(12.dp))
-                .vesselDpadLongPress { showMenu = true }
+                .vesselDpadLongPress(onShortClick = onResume) { showMenu = true }
                 .combinedClickable(
                     onClick = onResume,
                     onLongClick = { showMenu = true },
@@ -1399,7 +1458,11 @@ fun ContinueWatchingCard(
                                     .clip(RoundedCornerShape(12.dp))
                                     .then(if (idx == 0) Modifier.focusRequester(firstMenuFocus) else Modifier)
                                     .vesselFocusBorder(RoundedCornerShape(12.dp))
-                                    .clickable { onAction() },
+                                    .clickable {
+                                        if (android.os.SystemClock.uptimeMillis() - menuOpenedAtMs >= 260L) {
+                                            onAction()
+                                        }
+                                    },
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1460,4 +1523,25 @@ fun DomainPromptDialog(
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VesselPullToRefreshBox(
+    enabled: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (enabled) {
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        Box(modifier = modifier, content = content)
+    }
 }

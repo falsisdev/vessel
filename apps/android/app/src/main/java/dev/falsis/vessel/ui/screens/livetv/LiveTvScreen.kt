@@ -88,6 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -125,6 +126,7 @@ import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveTvPlugin
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
+import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
 import kotlinx.coroutines.delay
@@ -935,12 +937,13 @@ fun LiveTvScreen(
 
                     @Composable
                     fun IptvChannelsContent(modifier: Modifier = Modifier) {
+                        val liveNested = LocalVesselNestedScroll.current
                         LazyVerticalGrid(
                             columns = iptvGridCols,
                             verticalArrangement = Arrangement.spacedBy(iptvSpacing),
                             horizontalArrangement = Arrangement.spacedBy(iptvSpacing),
                             contentPadding = PaddingValues(bottom = 24.dp + LocalVesselFloatingNavInset.current),
-                            modifier = modifier,
+                            modifier = modifier.then(liveNested?.let { Modifier.nestedScroll(it) } ?: Modifier),
                         ) {
                             itemsIndexed(channels, key = { _, it -> it.id }) { idx, ch ->
                                 val chNum = idx + 1

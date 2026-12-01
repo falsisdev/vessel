@@ -203,6 +203,35 @@ impl PlaybackProgress {
     }
 }
 
+/// Aggregated user library and episode watch statistics.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryStats {
+    pub total_items: u64,
+    pub watching: u64,
+    pub completed: u64,
+    pub plan_to_watch: u64,
+    pub on_hold: u64,
+    pub dropped: u64,
+    pub completed_movies: u64,
+    pub completed_series: u64,
+    pub watched_episodes: u64,
+    pub total_watch_time_ms: u64,
+}
+
+/// Lightweight episode target passed to batch watch-state updates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeProgressBatchItem {
+    pub stream_id: String,
+    pub season: u32,
+    pub episode: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absolute_episode: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode_title: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ContentRating, MediaDetail, MediaSummary, MediaType, PlaybackProgress};

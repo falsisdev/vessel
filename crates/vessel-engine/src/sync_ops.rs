@@ -1,16 +1,21 @@
-//! OAuth 2.0, media tracker scrobbling, and Google Drive cloud sync orchestration on `VesselEngine`.
+//! OAuth 2.0, media tracker scrobbling, Vessel Cloud, and Google Drive cloud sync orchestration on `VesselEngine`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 use vessel_domain::{
-    CloudSyncStatus, EngineEvent, ExternalIds, LibraryItem, MediaType, OAuthClientConfig,
-    OAuthDevicePrompt, OAuthFlowKind, OAuthProviderKind, OAuthStartResult, PlaybackProgress,
-    TrackerAccountStatus, TrackerProviderKind, TrackerSyncAction, TrackerSyncStatus, VesselError,
-    VesselResult,
+    CloudSyncProviderKind, CloudSyncStatus, EngineEvent, ExternalIds, LibraryItem, MediaType,
+    OAuthClientConfig, OAuthDevicePrompt, OAuthFlowKind, OAuthProviderKind, OAuthStartResult,
+    PlaybackProgress, TrackerAccountStatus, TrackerProviderKind, TrackerSyncAction,
+    TrackerSyncStatus, VesselCloudPairingPrompt, VesselError, VesselResult,
 };
+use vessel_storage::SqliteStorage;
 
 use crate::VesselEngine;
-use crate::drive_sync::CloudSyncResult;
+use crate::drive_sync::{CloudSyncResult, GoogleDriveSyncClient};
+use crate::vessel_cloud_sync::VesselCloudSyncClient;
 
 impl VesselEngine {
     /// Stores OAuth 2.0 client credentials (`client_id` / optional `client_secret`) in `SecretStore`.
@@ -22,9 +27,9 @@ impl VesselEngine {
         self.oauth.save_client_config(provider, config).await
     }
 
-    /// Returns `true` when `provider` has saved OAuth client credentials.
+    /// Returns `true` when `provider` has saved or built-in OAuth client credentials.
     pub async fn has_oauth_client_config(&self, provider: OAuthProviderKind) -> VesselResult<bool> {
-        Ok(self.oauth.get_client_config(provider).await?.is_some())
+        self.oauth.has_client_config(provider).await
     }
 
     /// Starts a Desktop loopback HTTP OAuth + PKCE browser login session and refreshes profile on finish.
@@ -154,24 +159,102 @@ impl VesselEngine {
         self.trackers.flush_queue().await
     }
 
-    /// Reads current Google Drive cloud sync status and tombstone count.
+    /// Reads combined Vessel Cloud + Google Drive sync status and tombstone count.
     pub async fn get_cloud_sync_status(&self) -> VesselResult<CloudSyncStatus> {
-        self.drive_sync.status().await
+        let base = self.drive_sync.status().await?;
+        self.enrich_cloud_status(base).await
     }
 
-    /// Enables or disables automatic background Google Drive sync.
+    /// Enables or disables automatic background cloud sync (Vessel Cloud & Google Drive).
     pub async fn set_cloud_sync_auto(&self, enabled: bool) -> VesselResult<()> {
-        self.drive_sync.set_auto_sync(enabled).await
+        self.drive_sync.set_auto_sync(enabled).await?;
+        if enabled {
+            self.trigger_auto_cloud_sync();
+        }
+        Ok(())
+    }
+
+    /// Creates a new Vessel Cloud recovery key and runs an initial encrypted sync.
+    pub async fn vessel_cloud_create_key(&self) -> VesselResult<CloudSyncResult> {
+        let mut res = self.vessel_cloud.create_new_cloud().await?;
+        res.status = self.get_cloud_sync_status().await?;
+        Ok(res)
+    }
+
+    /// Returns the raw Vessel Cloud recovery key stored on this device.
+    pub async fn vessel_cloud_get_recovery_key(&self) -> VesselResult<String> {
+        self.vessel_cloud.get_recovery_key().await
+    }
+
+    /// Connects this device to Vessel Cloud using an existing recovery key and syncs immediately.
+    pub async fn vessel_cloud_connect_key(&self, raw_key: &str) -> VesselResult<CloudSyncResult> {
+        let mut res = self.vessel_cloud.connect_with_recovery_key(raw_key).await?;
+        res.status = self.get_cloud_sync_status().await?;
+        Ok(res)
+    }
+
+    /// Starts a 6-digit temporary pairing PIN + QR prompt on a new device.
+    pub fn vessel_cloud_start_pairing(&self) -> VesselResult<VesselCloudPairingPrompt> {
+        self.vessel_cloud.start_pairing_pin()
+    }
+
+    /// Polls once for a paired Vessel Cloud key; returns `Some(result)` when paired and synced.
+    pub async fn vessel_cloud_poll_pairing(&self, pin: &str) -> VesselResult<Option<CloudSyncResult>> {
+        let Some(mut res) = self.vessel_cloud.poll_pairing_pin(pin).await? else {
+            return Ok(None);
+        };
+        res.status = self.get_cloud_sync_status().await?;
+        Ok(Some(res))
+    }
+
+    /// Approves a 6-digit pairing PIN from an already-connected Vessel Cloud device.
+    pub async fn vessel_cloud_approve_pairing(&self, pin: &str) -> VesselResult<()> {
+        self.vessel_cloud.approve_pairing_pin(pin).await
+    }
+
+    /// Executes an immediate two-way encrypted sync with Vessel Cloud.
+    pub async fn vessel_cloud_sync_now(&self) -> VesselResult<CloudSyncResult> {
+        let mut res = self.vessel_cloud.sync_now().await?;
+        res.status = self.get_cloud_sync_status().await?;
+        Ok(res)
+    }
+
+    /// Disconnects Vessel Cloud on this device.
+    pub async fn vessel_cloud_disconnect(&self) -> VesselResult<()> {
+        self.vessel_cloud.disconnect().await
     }
 
     /// Executes an immediate two-way LWW + tombstone sync with Google Drive `appDataFolder`.
     pub async fn sync_google_drive_now(&self) -> VesselResult<CloudSyncResult> {
-        self.drive_sync.sync_now().await
+        let mut res = self.drive_sync.sync_now().await?;
+        res.status = self.enrich_cloud_status(res.status).await?;
+        Ok(res)
     }
 
     /// Disconnects Google Drive sync and deletes its OAuth tokens.
     pub async fn disconnect_google_drive(&self) -> VesselResult<()> {
         self.drive_sync.disconnect().await
+    }
+
+    /// Signals the background auto-sync worker after local library/progress/settings mutations.
+    pub(crate) fn trigger_auto_cloud_sync(&self) {
+        self.cloud_sync_notify.notify_one();
+    }
+
+    async fn enrich_cloud_status(&self, mut status: CloudSyncStatus) -> VesselResult<CloudSyncStatus> {
+        let vc = self.vessel_cloud.local_status().await?;
+        status.vessel_cloud_connected = vc.connected;
+        status.vessel_cloud_key_preview = vc.key_preview;
+        status.vessel_cloud_last_synced_at = vc.last_synced_at;
+        status.vessel_cloud_last_error = vc.last_error;
+        status.active_provider = if vc.connected {
+            Some(CloudSyncProviderKind::VesselCloud)
+        } else if status.connected {
+            Some(CloudSyncProviderKind::GoogleDrive)
+        } else {
+            None
+        };
+        Ok(status)
     }
 
     pub(crate) fn spawn_progress_tracker_dispatch(&self, progress: &PlaybackProgress) {
@@ -355,4 +438,60 @@ fn parse_external_ids_from_canonical(canonical_id: Option<&str>) -> ExternalIds 
         ids.simkl = rest.parse().ok();
     }
     ids
+}
+
+pub(crate) fn spawn_auto_cloud_sync_worker(
+    storage: Arc<SqliteStorage>,
+    vessel_cloud: Arc<VesselCloudSyncClient>,
+    drive_sync: Arc<GoogleDriveSyncClient>,
+    notify: Arc<Notify>,
+) -> Option<JoinHandle<()>> {
+    if tokio::runtime::Handle::try_current().is_err() {
+        return None;
+    }
+    Some(tokio::spawn(async move {
+        // Initial startup sync after 4s settle delay.
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        run_auto_sync_once(&storage, &vessel_cloud, &drive_sync).await;
+
+        loop {
+            notify.notified().await;
+            // Coalesce bursts of progress/library mutations using a 12-second debounce window.
+            loop {
+                let timer = tokio::time::sleep(Duration::from_secs(12));
+                tokio::pin!(timer);
+                tokio::select! {
+                    () = &mut timer => break,
+                    () = notify.notified() => {}
+                }
+            }
+            run_auto_sync_once(&storage, &vessel_cloud, &drive_sync).await;
+        }
+    }))
+}
+
+async fn run_auto_sync_once(
+    storage: &SqliteStorage,
+    vessel_cloud: &VesselCloudSyncClient,
+    drive_sync: &GoogleDriveSyncClient,
+) {
+    let auto_enabled = storage
+        .get_sync_state("google_drive_auto_sync")
+        .await
+        .ok()
+        .flatten()
+        .is_none_or(|v| v != "false");
+    if !auto_enabled {
+        return;
+    }
+    if vessel_cloud.is_connected().await.unwrap_or(false) {
+        let _ = vessel_cloud.sync_now().await;
+    } else if drive_sync
+        .status()
+        .await
+        .map(|s| s.connected)
+        .unwrap_or(false)
+    {
+        let _ = drive_sync.sync_now().await;
+    }
 }

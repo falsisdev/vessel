@@ -194,33 +194,17 @@ watch(lastEnrichedDetail, (enriched) => {
   }
 })
 
-const detailsTrailerReady = shallowRef(false)
+const showDetailsTrailerModal = shallowRef(false)
 const trailerProxyBase = useTrailerProxyBase()
-const detailsTrailerVideoId = computed(() => {
-  if (uiPreferences.value.details.autoPlayTrailer === false || !detail.value) return ''
+const detailsTrailerRawVideoId = computed(() => {
+  if (!detail.value) return ''
   return extractYouTubeVideoId(detail.value.trailerUrl) ?? ''
 })
-const detailsTrailerEmbedUrl = computed(() => {
-  const id = detailsTrailerVideoId.value
-  return id ? youtubeAmbientEmbedUrl(id, trailerProxyBase.value) : ''
+const detailsTrailerModalUrl = computed(() => {
+  const id = detailsTrailerRawVideoId.value
+  if (!id || !showDetailsTrailerModal.value) return ''
+  return youtubeAmbientEmbedUrl(id, trailerProxyBase.value, { muted: false, controls: true })
 })
-watch(detailsTrailerEmbedUrl, () => {
-  detailsTrailerReady.value = false
-})
-
-function handleDetailsTrailerMessage(ev: MessageEvent): void {
-  const data = ev.data as { type?: string; videoId?: string; playing?: boolean } | null
-  if (!data || data.type !== 'vessel-trailer-state') return
-  if (data.videoId && data.videoId === detailsTrailerVideoId.value && data.playing) {
-    detailsTrailerReady.value = true
-  }
-}
-
-function onDetailsTrailerFrameLoad(): void {
-  if (!trailerProxyBase.value) {
-    detailsTrailerReady.value = true
-  }
-}
 
 async function setEpisodeLayout(layout: EpisodeListLayout): Promise<void> {
   const next = {
@@ -363,10 +347,182 @@ async function saveLibrary(status: LibraryStatus): Promise<void> {
       year: detail.value.year,
       status,
     })
+    if (status === 'completed') {
+      await refreshResumeState()
+    }
     pushToast('info', `${detail.value.title} · ${t(`library.${status}`)}`)
   } catch (err) {
     pushToast('error', String(err))
   }
+}
+
+// Episode multi-select & batch watch marking
+const episodeSelectionMode = shallowRef(false)
+const selectedEpisodeKeys = ref<Set<string>>(new Set())
+const selectionAnchorKey = shallowRef<string>('')
+const batchMarkingBusy = shallowRef(false)
+let epLongPressTimer: number | null = null
+let epLongPressFired = false
+
+function episodeKey(ep: Episode): string {
+  return `${ep.season}:${ep.episode}:${ep.streamId}`
+}
+
+function isEpisodeSelected(ep: Episode): boolean {
+  return selectedEpisodeKeys.value.has(episodeKey(ep))
+}
+
+function enterEpisodeSelection(ep?: Episode): void {
+  episodeSelectionMode.value = true
+  if (ep) {
+    const k = episodeKey(ep)
+    const next = new Set(selectedEpisodeKeys.value)
+    next.add(k)
+    selectedEpisodeKeys.value = next
+    selectionAnchorKey.value = k
+  }
+}
+
+function exitEpisodeSelection(): void {
+  episodeSelectionMode.value = false
+  selectedEpisodeKeys.value = new Set()
+  selectionAnchorKey.value = ''
+}
+
+function toggleEpisodeSelection(ep: Episode): void {
+  const k = episodeKey(ep)
+  const next = new Set(selectedEpisodeKeys.value)
+  if (next.has(k)) next.delete(k)
+  else next.add(k)
+  selectedEpisodeKeys.value = next
+  selectionAnchorKey.value = k
+}
+
+function selectAllInSeason(): void {
+  selectedEpisodeKeys.value = new Set(filteredEpisodes.value.map(episodeKey))
+}
+
+function selectAllSeasons(): void {
+  if (!detail.value) return
+  selectedEpisodeKeys.value = new Set(detail.value.episodes.map(episodeKey))
+}
+
+function resolveAnchorIndex(): number {
+  const list = filteredEpisodes.value
+  if (!list.length) return -1
+  if (selectionAnchorKey.value) {
+    const idx = list.findIndex((e) => episodeKey(e) === selectionAnchorKey.value)
+    if (idx >= 0) return idx
+  }
+  const firstSel = list.findIndex((e) => selectedEpisodeKeys.value.has(episodeKey(e)))
+  return firstSel >= 0 ? firstSel : 0
+}
+
+function selectFromAnchorAfter(): void {
+  const list = filteredEpisodes.value
+  const idx = resolveAnchorIndex()
+  if (idx < 0) return
+  const next = new Set(selectedEpisodeKeys.value)
+  for (let i = idx; i < list.length; i++) {
+    const ep = list[i]
+    if (ep) next.add(episodeKey(ep))
+  }
+  selectedEpisodeKeys.value = next
+}
+
+function selectBeforeAnchor(): void {
+  const list = filteredEpisodes.value
+  const idx = resolveAnchorIndex()
+  if (idx < 0) return
+  const next = new Set(selectedEpisodeKeys.value)
+  for (let i = 0; i <= idx; i++) {
+    const ep = list[i]
+    if (ep) next.add(episodeKey(ep))
+  }
+  selectedEpisodeKeys.value = next
+}
+
+function invertSeasonSelection(): void {
+  const next = new Set(selectedEpisodeKeys.value)
+  for (const ep of filteredEpisodes.value) {
+    const k = episodeKey(ep)
+    if (next.has(k)) next.delete(k)
+    else next.add(k)
+  }
+  selectedEpisodeKeys.value = next
+}
+
+async function applyBatchEpisodesWatched(episodes: Episode[], completed: boolean): Promise<void> {
+  if (!detail.value || !episodes.length || batchMarkingBusy.value) return
+  batchMarkingBusy.value = true
+  try {
+    await vesselApi.batchMarkEpisodesWatched({
+      pluginId: props.pluginId,
+      nativeId: props.nativeId,
+      title: detail.value.title,
+      posterUrl: detail.value.poster,
+      backdropUrl: detail.value.backdrop,
+      episodes: episodes.map((ep) => ({
+        streamId: ep.streamId,
+        season: ep.season,
+        episode: ep.episode,
+        absoluteEpisode: ep.absoluteEpisode,
+        episodeTitle: ep.title,
+      })),
+      completed,
+    })
+    await refreshResumeState()
+    exitEpisodeSelection()
+    pushToast(
+      'info',
+      completed ? `${episodes.length} bölüm izlendi işaretlendi` : `${episodes.length} bölüm izlenmedi yapıldı`,
+    )
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    batchMarkingBusy.value = false
+  }
+}
+
+async function applySelectedEpisodesWatched(completed: boolean): Promise<void> {
+  if (!detail.value) return
+  const chosen = detail.value.episodes.filter((ep) => selectedEpisodeKeys.value.has(episodeKey(ep)))
+  await applyBatchEpisodesWatched(chosen, completed)
+}
+
+async function toggleSingleEpisodeWatched(ep: Episode): Promise<void> {
+  const already = findEpisodeProgress(ep)?.completed === true
+  await applyBatchEpisodesWatched([ep], !already)
+}
+
+function onEpisodePointerDown(ep: Episode, ev: PointerEvent): void {
+  if (ev.button !== 0 || episodeSelectionMode.value) return
+  epLongPressFired = false
+  if (epLongPressTimer !== null) window.clearTimeout(epLongPressTimer)
+  epLongPressTimer = window.setTimeout(() => {
+    epLongPressTimer = null
+    epLongPressFired = true
+    enterEpisodeSelection(ep)
+  }, 460)
+}
+
+function cancelEpisodePointerPress(): void {
+  if (epLongPressTimer !== null) {
+    window.clearTimeout(epLongPressTimer)
+    epLongPressTimer = null
+  }
+}
+
+function handleEpisodeCardClick(ep: Episode): void {
+  if (epLongPressFired) {
+    epLongPressFired = false
+    return
+  }
+  if (episodeSelectionMode.value) {
+    toggleEpisodeSelection(ep)
+    return
+  }
+  void openSourceResolver(ep)
 }
 
 async function runFixMatchSearch(): Promise<void> {
@@ -788,12 +944,10 @@ async function downloadCandidate(ep: Episode, candidate: StreamCandidate): Promi
 
 onMounted(() => {
   void loadTrailerProxyBase()
-  window.addEventListener('message', handleDetailsTrailerMessage)
   void loadDetails()
 })
 
 onUnmounted(() => {
-  window.removeEventListener('message', handleDetailsTrailerMessage)
 })
 
 onActivated(() => {
@@ -838,12 +992,11 @@ onActivated(() => {
     <div v-else-if="detail" key="details-loaded" class="details-loaded-shell">
       <!-- Dissolving Full-Bleed Atmospheric Backdrop extending past Hero -->
       <div
-        v-if="(uiPreferences.details.showBackdrop && (detail.backdrop || detail.poster)) || detailsTrailerEmbedUrl"
+        v-if="uiPreferences.details.showBackdrop && (detail.backdrop || detail.poster)"
         class="hero-backdrop-layer"
         aria-hidden="true"
       >
         <img
-          v-if="uiPreferences.details.showBackdrop && (detail.backdrop || detail.poster)"
           :src="detail.backdrop || detail.poster"
           :alt="detail.title"
           width="1440"
@@ -851,20 +1004,6 @@ onActivated(() => {
           fetchpriority="high"
           class="hero-backdrop"
         />
-        <div v-if="detailsTrailerEmbedUrl" class="hero-trailer-wrap">
-          <iframe
-            :key="detailsTrailerEmbedUrl"
-            :src="detailsTrailerEmbedUrl"
-            title="Trailer"
-            tabindex="-1"
-            aria-hidden="true"
-            allow="autoplay; encrypted-media"
-            referrerpolicy="strict-origin-when-cross-origin"
-            class="hero-backdrop-trailer"
-            :class="{ 'is-ready': detailsTrailerReady }"
-            @load="onDetailsTrailerFrameLoad"
-          />
-        </div>
         <div
           class="hero-scrim"
           :style="{
@@ -888,7 +1027,7 @@ onActivated(() => {
               :class="{ 'v-btn-accent': studioEditMode }"
               @click="studioEditMode = !studioEditMode"
             >
-              Stüdyo
+              {{ t('studio.short_label') }}
             </button>
             <button
               v-if="linkedSources.length"
@@ -1005,6 +1144,15 @@ onActivated(() => {
                   <option value="dropped">{{ t('library.dropped') }}</option>
                 </select>
               </div>
+
+              <button
+                v-if="detailsTrailerRawVideoId"
+                type="button"
+                class="v-btn"
+                @click="showDetailsTrailerModal = true"
+              >
+                <Play :size="15" aria-hidden="true" /> {{ t('details.trailer') }}
+              </button>
             </div>
           </div>
         </div>
@@ -1031,6 +1179,28 @@ onActivated(() => {
                 {{ t('details.season') }} {{ s }}
               </button>
             </div>
+
+            <button
+              v-if="filteredEpisodes.length && detail.type !== 'movie'"
+              type="button"
+              class="v-btn v-btn-sm"
+              :disabled="batchMarkingBusy"
+              @click="applyBatchEpisodesWatched(filteredEpisodes, true)"
+            >
+              <CheckCircle2 :size="14" aria-hidden="true" />
+              Sezonu İzlendi İşaretle
+            </button>
+
+            <button
+              v-if="filteredEpisodes.length && detail.type !== 'movie'"
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': episodeSelectionMode }"
+              @click="episodeSelectionMode ? exitEpisodeSelection() : enterEpisodeSelection()"
+            >
+              <Check :size="14" aria-hidden="true" />
+              {{ episodeSelectionMode ? 'Seçimi Kapat' : 'Bölüm Seç' }}
+            </button>
 
             <div class="layout-switcher" role="group" aria-label="Episode layout mode">
               <button
@@ -1067,6 +1237,55 @@ onActivated(() => {
           </div>
         </div>
 
+        <div v-if="episodeSelectionMode" class="v-card ep-selection-bar">
+          <div class="ep-sel-summary">
+            <strong>{{ selectedEpisodeKeys.size }} bölüm seçildi</strong>
+            <span class="v-muted">Sağ tık veya uzun basma ile seçebilirsin</span>
+          </div>
+          <div class="ep-sel-actions">
+            <button type="button" class="v-btn v-btn-sm" @click="selectAllInSeason">
+              Tümünü Seç (Sezon)
+            </button>
+            <button
+              v-if="seasonNumbers.length > 1"
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="selectAllSeasons"
+            >
+              Tüm Sezonları Seç
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="selectFromAnchorAfter">
+              Buradan Sonrasını Seç
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="selectBeforeAnchor">
+              Buradan Öncesini Seç
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="invertSeasonSelection">
+              Bunun Haricini Seç
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm v-btn-primary"
+              :disabled="!selectedEpisodeKeys.size || batchMarkingBusy"
+              @click="applySelectedEpisodesWatched(true)"
+            >
+              <CheckCircle2 :size="14" aria-hidden="true" />
+              İzlendi Yap
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :disabled="!selectedEpisodeKeys.size || batchMarkingBusy"
+              @click="applySelectedEpisodesWatched(false)"
+            >
+              İzlenmedi Yap
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="exitEpisodeSelection">
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
         <div v-if="!filteredEpisodes.length" class="v-card v-muted">
           {{ t('details.no_episodes') }}
         </div>
@@ -1076,13 +1295,22 @@ onActivated(() => {
             v-for="ep in filteredEpisodes"
             :key="ep.streamId"
             class="nuvio-ep-item"
+            :class="{
+              'is-selection-mode': episodeSelectionMode,
+              'is-selected': episodeSelectionMode && isEpisodeSelected(ep),
+            }"
+            @contextmenu.prevent="enterEpisodeSelection(ep)"
+            @pointerdown="onEpisodePointerDown(ep, $event)"
+            @pointerup="cancelEpisodePointerPress"
+            @pointercancel="cancelEpisodePointerPress"
+            @pointerleave="cancelEpisodePointerPress"
           >
             <button
               v-if="episodeLayout !== 'compact_rows'"
               type="button"
               class="ep-thumb-btn"
               :aria-label="`Find sources for Episode ${ep.episode}`"
-              @click="openSourceResolver(ep)"
+              @click="handleEpisodeCardClick(ep)"
             >
               <img
                 v-if="!uiPreferences.details.hideEpisodeThumbnails && (ep.thumbnail || detail.backdrop || detail.poster)"
@@ -1102,7 +1330,14 @@ onActivated(() => {
                 S{{ ep.season }}·E{{ ep.episode }}
               </span>
               <span
-                v-if="findEpisodeProgress(ep)?.completed"
+                v-if="episodeSelectionMode"
+                class="ep-select-badge"
+                :class="{ 'is-checked': isEpisodeSelected(ep) }"
+              >
+                <Check v-if="isEpisodeSelected(ep)" :size="14" aria-hidden="true" />
+              </span>
+              <span
+                v-else-if="findEpisodeProgress(ep)?.completed"
                 class="ep-watched-corner"
                 :title="t('details.watched_badge')"
               >
@@ -1117,7 +1352,7 @@ onActivated(() => {
               </div>
             </button>
 
-            <button type="button" class="ep-content-btn" @click="openSourceResolver(ep)">
+            <button type="button" class="ep-content-btn" @click="handleEpisodeCardClick(ep)">
               <span class="ep-title">
                 <span v-if="episodeLayout === 'compact_rows' && detail.type !== 'movie'" class="compact-num">
                   E{{ String(ep.episode).padStart(2, '0') }}
@@ -1162,11 +1397,20 @@ onActivated(() => {
             <div class="ep-controls">
               <button
                 type="button"
+                class="v-btn v-btn-icon v-btn-sm"
+                :class="{ 'v-btn-accent': findEpisodeProgress(ep)?.completed }"
+                :title="findEpisodeProgress(ep)?.completed ? 'İzlenmedi yap' : 'İzlendi işaretle'"
+                @click.stop="toggleSingleEpisodeWatched(ep)"
+              >
+                <CheckCircle2 :size="14" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
                 class="v-btn v-btn-sm"
                 :aria-label="`Find sources for Episode ${ep.episode}`"
-                @click="openSourceResolver(ep)"
+                @click="handleEpisodeCardClick(ep)"
               >
-                <Server :size="14" aria-hidden="true" /> {{ t('details.sources') }}
+                <Server :size="14" aria-hidden="true" /> {{ episodeSelectionMode ? (isEpisodeSelected(ep) ? 'Seçili' : 'Seç') : t('details.sources') }}
               </button>
             </div>
           </article>
@@ -1650,6 +1894,41 @@ onActivated(() => {
                 >
                   {{ t('debrid.open_debrid_settings') }}
                 </button>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
+      <!-- Watch Trailer Modal -->
+      <Teleport to="body">
+        <Transition name="modal-pop">
+          <div
+            v-if="showDetailsTrailerModal && detailsTrailerModalUrl"
+            class="trailer-modal-backdrop"
+            @click="showDetailsTrailerModal = false"
+          >
+            <div class="v-card trailer-modal-card" @click.stop>
+              <div class="trailer-modal-head">
+                <strong>{{ detail.title }} · {{ t('details.trailer') }}</strong>
+                <button
+                  type="button"
+                  class="v-btn v-btn-icon v-btn-sm"
+                  aria-label="Kapat"
+                  @click="showDetailsTrailerModal = false"
+                >
+                  <X :size="15" aria-hidden="true" />
+                </button>
+              </div>
+              <div class="trailer-modal-frame-wrap">
+                <iframe
+                  :key="detailsTrailerModalUrl"
+                  :src="detailsTrailerModalUrl"
+                  title="Trailer Player"
+                  allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                  allowfullscreen
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  class="trailer-modal-frame"
+                />
               </div>
             </div>
           </div>
@@ -2652,5 +2931,101 @@ onActivated(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.ep-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--vessel-accent) 45%, var(--vessel-border));
+  background: color-mix(in srgb, var(--vessel-accent) 10%, var(--vessel-bg-surface));
+}
+
+.ep-sel-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.ep-sel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.nuvio-ep-item.is-selected {
+  outline: 2px solid var(--vessel-accent);
+  background: color-mix(in srgb, var(--vessel-accent) 14%, var(--vessel-bg-surface));
+}
+
+.ep-select-badge {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: rgba(12, 13, 20, 0.72);
+  color: #fff;
+}
+
+.ep-select-badge.is-checked {
+  background: var(--vessel-accent);
+  border-color: var(--vessel-accent);
+  color: #0b0b12;
+}
+
+.trailer-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(5, 6, 12, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.trailer-modal-card {
+  width: min(920px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 1rem;
+}
+
+.trailer-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.trailer-modal-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+}
+
+.trailer-modal-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 </style>

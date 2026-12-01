@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use std::sync::OnceLock;
 #[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use vessel_domain::{VesselError, VesselResult};
@@ -18,6 +18,8 @@ static SHARED_PLAYER: OnceLock<Arc<MpvEmbeddedPlayer>> = OnceLock::new();
 static MACOS_GL_VIEW: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_os = "macos")]
 static MACOS_VIEW_GEN: AtomicU64 = AtomicU64::new(1);
+#[cfg(target_os = "macos")]
+static MACOS_REDRAW_PENDING: AtomicBool = AtomicBool::new(false);
 
 /// Holds the shared lazy `MpvEmbeddedPlayer` and binds it to the main Tauri window surface.
 pub struct EmbeddedPlayerHost {
@@ -166,6 +168,7 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
     }
 
     extern "C" fn trigger_view_redraw(ctx: *mut c_void) {
+        MACOS_REDRAW_PENDING.store(false, Ordering::Release);
         if ctx.is_null() {
             return;
         }
@@ -187,7 +190,8 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
         let ctx: *mut AnyObject = unsafe { msg_send![this, openGLContext] };
         if !ctx.is_null() {
             let _: () = unsafe { msg_send![ctx, makeCurrentContext] };
-            let swap_interval: c_int = 1;
+            // Avoid blocking the macOS main UI thread on VSync inside drawRect.
+            let swap_interval: c_int = 0;
             let _: () = unsafe {
                 msg_send![
                     ctx,
@@ -204,6 +208,9 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
             let view_addr = this as usize;
             let view_gen = MACOS_VIEW_GEN.load(Ordering::Acquire);
             player.set_render_update_callback(Arc::new(move || unsafe {
+                if MACOS_REDRAW_PENDING.swap(true, Ordering::AcqRel) {
+                    return;
+                }
                 let boxed = Box::into_raw(Box::new(MacosRedrawToken {
                     view_addr,
                     generation: view_gen,

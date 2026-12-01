@@ -22,6 +22,8 @@ const DEVICE_LOCAL_SETTING_KEYS: &[&str] = &[
     "vessel.keyring_key_index",
     "sync.google_drive.last_synced_at",
     "sync.google_drive.last_error",
+    "sync.vessel_cloud.last_synced_at",
+    "sync.vessel_cloud.last_error",
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -18,8 +18,9 @@ use vessel_domain::{
     PluginManifest, RealDebridDeviceAuthPoll, RealDebridDeviceAuthStart, RepoIndex,
     ResolveDebridRequest, ResolvedHttpLink, SearchPage, SkipSegment, StreamCandidate, StreamResult,
     StudioPresetBundle, StudioState, SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec,
-    TrackerAccountStatus, TrackerProviderKind, UiDslDocument, UiPreferences, VesselError,
-    VesselPaths, VesselResult, WidgetCatalogEntry, WorkspaceProfile,
+    TrackerAccountStatus, TrackerProviderKind, UiDslDocument, UiPreferences,
+    VesselCloudPairingPrompt, VesselError, VesselPaths, VesselResult, WidgetCatalogEntry,
+    WorkspaceProfile,
 };
 use vessel_engine::{
     CloudSyncResult, CompanionShareOffer, DownloadRequest, EpgNowNext, IptvKind, IptvProfile,
@@ -752,6 +753,23 @@ pub async fn get_home_feeds(
 }
 
 #[tauri::command]
+pub async fn get_cached_home_feeds(
+    state: State<'_, AppState>,
+    plugin_ids: Option<Vec<String>>,
+) -> Result<Vec<vessel_engine::CachedHomeShelf>, String> {
+    let parsed_plugins = match plugin_ids {
+        Some(ids) if !ids.is_empty() => Some(
+            ids.into_iter()
+                .map(PluginId::new)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?,
+        ),
+        _ => None,
+    };
+    map_err(state.engine.get_cached_home_feeds(parsed_plugins).await)
+}
+
+#[tauri::command]
 pub async fn start_home_feeds(
     state: State<'_, AppState>,
     plugin_ids: Option<Vec<String>>,
@@ -1129,6 +1147,49 @@ pub async fn delete_library_item(
     let pid = map_err(PluginId::new(plugin_id))?;
     let media = map_err(MediaRef::new(pid, native_id))?;
     map_err(state.engine.delete_library_item(&media).await)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchMarkEpisodesPayload {
+    pub plugin_id: String,
+    pub native_id: String,
+    pub canonical_id: Option<String>,
+    pub title: Option<String>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub episodes: Vec<vessel_domain::EpisodeProgressBatchItem>,
+    pub completed: bool,
+}
+
+#[tauri::command]
+pub async fn batch_mark_episodes_watched(
+    state: State<'_, AppState>,
+    payload: BatchMarkEpisodesPayload,
+) -> Result<(), String> {
+    let pid = map_err(PluginId::new(payload.plugin_id))?;
+    let media = map_err(MediaRef::new(pid, payload.native_id))?;
+    map_err(
+        state
+            .engine
+            .batch_mark_episodes_watched(
+                &media,
+                payload.canonical_id.as_deref(),
+                payload.title.as_deref(),
+                payload.poster_url.as_deref(),
+                payload.backdrop_url.as_deref(),
+                &payload.episodes,
+                payload.completed,
+            )
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn get_library_stats(
+    state: State<'_, AppState>,
+) -> Result<vessel_domain::LibraryStats, String> {
+    map_err(state.engine.get_library_stats().await)
 }
 
 #[tauri::command]
@@ -1799,6 +1860,57 @@ pub async fn sync_google_drive_now(
 #[tauri::command]
 pub async fn disconnect_google_drive(state: State<'_, AppState>) -> Result<(), String> {
     map_err(state.engine.disconnect_google_drive().await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_create_key(state: State<'_, AppState>) -> Result<CloudSyncResult, String> {
+    map_err(state.engine.vessel_cloud_create_key().await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_get_recovery_key(state: State<'_, AppState>) -> Result<String, String> {
+    map_err(state.engine.vessel_cloud_get_recovery_key().await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_connect_key(
+    state: State<'_, AppState>,
+    recovery_key: String,
+) -> Result<CloudSyncResult, String> {
+    map_err(state.engine.vessel_cloud_connect_key(&recovery_key).await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_start_pairing(
+    state: State<'_, AppState>,
+) -> Result<VesselCloudPairingPrompt, String> {
+    map_err(state.engine.vessel_cloud_start_pairing())
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_poll_pairing(
+    state: State<'_, AppState>,
+    pin: String,
+) -> Result<Option<CloudSyncResult>, String> {
+    map_err(state.engine.vessel_cloud_poll_pairing(&pin).await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_approve_pairing(
+    state: State<'_, AppState>,
+    pin: String,
+) -> Result<(), String> {
+    map_err(state.engine.vessel_cloud_approve_pairing(&pin).await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_sync_now(state: State<'_, AppState>) -> Result<CloudSyncResult, String> {
+    map_err(state.engine.vessel_cloud_sync_now().await)
+}
+
+#[tauri::command]
+pub async fn vessel_cloud_disconnect(state: State<'_, AppState>) -> Result<(), String> {
+    map_err(state.engine.vessel_cloud_disconnect().await)
 }
 
 #[tauri::command]

@@ -23,6 +23,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import dev.falsis.vessel.data.AppearanceTokens
 import dev.falsis.vessel.data.ShellPreferences
 import dev.falsis.vessel.data.ThemeColors
 import dev.falsis.vessel.data.ThemeSpec
@@ -79,6 +82,9 @@ val LocalVesselUiTokens = staticCompositionLocalOf { DefaultUiTokens }
 val LocalVesselFloatingNavInset = staticCompositionLocalOf<Dp> { 0.dp }
 val LocalIsTvDevice = staticCompositionLocalOf { false }
 val LocalIsTvLayout = staticCompositionLocalOf { false }
+val LocalVesselNestedScroll = staticCompositionLocalOf<NestedScrollConnection?> { null }
+val LocalOpenStudio = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalTopBarEnabled = staticCompositionLocalOf { false }
 
 fun parseHexColor(raw: String, fallback: Color): Color {
     val hex = raw.trim().removePrefix("#")
@@ -128,35 +134,78 @@ fun ColorScheme.toVesselPalette(isDark: Boolean): VesselPalette = VesselPalette(
 
 fun VesselPalette.toColorScheme(): ColorScheme {
     val onAccent = if (isDark) Color(0xFF11111B) else Color.White
+    val primaryContainer = lerp(bgElevated, accent, if (isDark) 0.24f else 0.18f)
+    val onPrimaryContainer = if (isDark) lerp(textPrimary, accent, 0.35f) else lerp(textPrimary, accent, 0.55f)
+    val secondaryContainer = lerp(bgElevated, accentSecondary, if (isDark) 0.22f else 0.16f)
+    val onSecondaryContainer = if (isDark) lerp(textPrimary, accentSecondary, 0.35f) else lerp(textPrimary, accentSecondary, 0.55f)
+    val tertiaryColor = lerp(accent, accentSecondary, 0.5f)
+    val tertiaryContainer = lerp(bgElevated, tertiaryColor, if (isDark) 0.20f else 0.16f)
+    val surfaceLowest = lerp(bgBase, Color.Black, if (isDark) 0.28f else 0.0f).let {
+        if (isDark) it else Color.White
+    }
+    val surfaceStd = lerp(bgBase, bgSurface, 0.55f)
+    val surfaceHighest = lerp(bgElevated, textPrimary, if (isDark) 0.08f else 0.04f)
     return if (isDark) {
         darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
             secondary = accentSecondary,
             onSecondary = onAccent,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiaryColor,
+            onTertiary = onAccent,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = textPrimary,
             background = bgBase,
             onBackground = textPrimary,
             surface = bgSurface,
             onSurface = textPrimary,
             surfaceVariant = bgElevated,
             onSurfaceVariant = textMuted,
+            surfaceTint = accent,
+            surfaceContainerLowest = surfaceLowest,
+            surfaceContainerLow = bgSurface,
+            surfaceContainer = surfaceStd,
+            surfaceContainerHigh = bgElevated,
+            surfaceContainerHighest = surfaceHighest,
             outline = border,
+            outlineVariant = border.copy(alpha = 0.55f),
             error = danger,
+            onError = onAccent,
         )
     } else {
         lightColorScheme(
             primary = accent,
             onPrimary = onAccent,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
             secondary = accentSecondary,
             onSecondary = onAccent,
+            secondaryContainer = secondaryContainer,
+            onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiaryColor,
+            onTertiary = Color.White,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = textPrimary,
             background = bgBase,
             onBackground = textPrimary,
             surface = bgSurface,
             onSurface = textPrimary,
             surfaceVariant = bgElevated,
             onSurfaceVariant = textMuted,
+            surfaceTint = accent,
+            surfaceContainerLowest = surfaceLowest,
+            surfaceContainerLow = bgSurface,
+            surfaceContainer = surfaceStd,
+            surfaceContainerHigh = bgElevated,
+            surfaceContainerHighest = surfaceHighest,
             outline = border,
+            outlineVariant = border.copy(alpha = 0.55f),
             error = danger,
+            onError = Color.White,
         )
     }
 }
@@ -165,6 +214,7 @@ fun VesselPalette.toColorScheme(): ColorScheme {
 fun VesselTheme(
     themeSpec: ThemeSpec = ThemeSpec(),
     shell: ShellPreferences = ShellPreferences(),
+    appearance: AppearanceTokens? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -183,17 +233,19 @@ fun VesselTheme(
         else -> isHardwareTv to (isHardwareTv || isHardwareTablet)
     }
     val systemDark = isSystemInDarkTheme()
-    val fontScale = (shell.fontScalePercent.coerceIn(85, 130) / 100f)
+    val studioScale = ((appearance?.uiScalePct ?: 100).coerceIn(85, 130) / 100f)
+    val fontScale = ((shell.fontScalePercent.coerceIn(85, 130) / 100f) * studioScale).coerceIn(0.82f, 1.38f)
     val densityScale = when (shell.density) {
         "compact" -> 0.90f
         "spacious" -> 1.12f
         else -> 1.00f
     }
     val sizeFactor = (fontScale * densityScale).coerceIn(0.82f, 1.38f)
-    val baseCorner = when (shell.cornerStyle) {
-        "sharp" -> 4.dp
-        "pill" -> 18.dp
-        else -> 11.dp
+    val baseCorner = when {
+        appearance != null && appearance.borderRadiusPx != 12 -> appearance.borderRadiusPx.coerceIn(2, 24).dp
+        shell.cornerStyle == "sharp" -> 4.dp
+        shell.cornerStyle == "pill" -> 18.dp
+        else -> 12.dp
     }
     val uiTokens = VesselUiTokens(
         scale = sizeFactor,

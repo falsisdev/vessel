@@ -2,3 +2,8 @@
 -keep class uniffi.** { *; }
 -keep class dev.falsis.vessel.data.** { *; }
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+-keep class is.xyz.mpv.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keepattributes *Annotation*,InnerClasses
+-dontwarn kotlinx.serialization.**
+-dontwarn com.sun.jna.**

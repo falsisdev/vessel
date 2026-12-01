@@ -13,6 +13,7 @@ getrandom.workspace = true
 hmac.workspace = true
 reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tokio-util = { workspace = true, features = ["io"] }

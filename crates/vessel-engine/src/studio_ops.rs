@@ -18,6 +18,7 @@ use crate::VesselEngine;
 const STUDIO_STATE_KEY: &str = "studio_state";
 const STUDIO_RULES_KEY: &str = "studio_automation_rules";
 const STUDIO_USER_THEMES_KEY: &str = "studio_user_themes";
+const STUDIO_MOBILE_PRESET_MIGRATION_KEY: &str = "studio_mobile_presets_v2";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,9 +71,39 @@ impl VesselEngine {
         if state.profiles.is_empty() {
             state = StudioState::default();
         } else {
-            for builtin in builtin_studio_profiles() {
-                if !state.profiles.iter().any(|p| p.id == builtin.id) {
+            let builtins = builtin_studio_profiles();
+            let already_migrated = self
+                .storage
+                .get_json_setting::<bool>(STUDIO_MOBILE_PRESET_MIGRATION_KEY)
+                .await?
+                .unwrap_or(false);
+            let default_widgets = vessel_domain::studio::default_home_widgets();
+            let mut upgraded = false;
+
+            for builtin in builtins {
+                if let Some(existing) = state.profiles.iter_mut().find(|p| p.id == builtin.id) {
+                    if !already_migrated && existing.is_builtin {
+                        if existing.mobile_blueprint.widgets == default_widgets {
+                            existing.mobile_blueprint = builtin.mobile_blueprint;
+                            upgraded = true;
+                        }
+                        if existing.tv_blueprint.widgets == default_widgets {
+                            existing.tv_blueprint = builtin.tv_blueprint;
+                            upgraded = true;
+                        }
+                    }
+                } else {
                     state.profiles.push(builtin);
+                    upgraded = true;
+                }
+            }
+            if !already_migrated {
+                let _ = self
+                    .storage
+                    .set_json_setting(STUDIO_MOBILE_PRESET_MIGRATION_KEY, &true)
+                    .await;
+                if upgraded {
+                    let _ = self.storage.set_json_setting(STUDIO_STATE_KEY, &state).await;
                 }
             }
             if !state
@@ -101,6 +132,7 @@ impl VesselEngine {
         self.storage
             .set_json_setting(STUDIO_STATE_KEY, &state)
             .await?;
+        self.trigger_auto_cloud_sync();
         Ok(state)
     }
 
@@ -116,6 +148,7 @@ impl VesselEngine {
         self.storage
             .set_json_setting(STUDIO_STATE_KEY, &state)
             .await?;
+        self.trigger_auto_cloud_sync();
         Ok(state)
     }
 

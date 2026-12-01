@@ -50,9 +50,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,6 +88,7 @@ import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
+import dev.falsis.vessel.ui.components.VesselSearchField
 import dev.falsis.vessel.ui.components.VesselSlider
 import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.components.VesselTextButton
@@ -95,7 +100,9 @@ import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
+import dev.falsis.vessel.ui.theme.LocalOpenStudio
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
+import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
 import dev.falsis.vessel.ui.theme.parseHexColor
@@ -117,35 +124,33 @@ private fun SettingsMenuRow(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
-    val palette = LocalVesselPalette.current
-    Row(
+    ListItem(
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0f),
+        ),
+        leadingContent = {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        },
+        headlineContent = {
+            Text(title, fontWeight = FontWeight.SemiBold)
+        },
+        supportingContent = if (!subtitle.isNullOrBlank()) {
+            {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else null,
+        trailingContent = {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .vesselFocusBorder(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f).padding(end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                    )
-                }
-            }
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted)
-    }
+            .clickable(onClick = onClick),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -158,6 +163,8 @@ fun SettingsScreen(
 ) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
+    val openStudio = LocalOpenStudio.current
+    val nestedScrollConn = LocalVesselNestedScroll.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
@@ -171,6 +178,11 @@ fun SettingsScreen(
     val downloadingUpdate by repo.downloadingUpdate.collectAsState()
     val updatePercent by repo.updateDownloadPercent.collectAsState()
     val updateError by repo.updateError.collectAsState()
+
+    var searchQuery by remember { mutableStateOf("") }
+    val q = searchQuery.trim().lowercase()
+    fun matches(vararg terms: String): Boolean =
+        q.isEmpty() || terms.any { it.lowercase().contains(q) }
 
     var showThemeMenu by remember { mutableStateOf(false) }
     var showLocaleMenu by remember { mutableStateOf(false) }
@@ -191,7 +203,8 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bgBase)
-            .vesselTopSafeInset(),
+            .vesselTopSafeInset()
+            .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
         contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp + LocalVesselFloatingNavInset.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -219,73 +232,104 @@ fun SettingsScreen(
             }
         }
 
-        // Quick Tools: Extensions & Downloads
         item {
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SettingsMenuRow(
-                        icon = Icons.Default.Extension,
-                        title = VesselI18n.tr("nav.extensions"),
-                        subtitle = "${plugins.count { it.enabled }} / ${plugins.size}",
-                        onClick = onOpenExtensions,
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.Download,
-                        title = VesselI18n.tr("nav.downloads"),
-                        onClick = onOpenDownloads,
-                    )
+            VesselSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = VesselI18n.tr("settings.search_placeholder"),
+                imeAction = ImeAction.Done,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Quick Tools: Extensions & Downloads
+        if (matches("eklenti", "extension", "indirme", "download", VesselI18n.tr("nav.extensions"), VesselI18n.tr("nav.downloads"))) {
+            item {
+                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (matches("eklenti", "extension", VesselI18n.tr("nav.extensions"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Extension,
+                                title = VesselI18n.tr("nav.extensions"),
+                                subtitle = "${plugins.count { it.enabled }} / ${plugins.size}",
+                                onClick = onOpenExtensions,
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("indirme", "download", VesselI18n.tr("nav.downloads"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Download,
+                                title = VesselI18n.tr("nav.downloads"),
+                                onClick = onOpenDownloads,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         // Dedicated Sub-Pages Menu (UI Customization, Playback & Privacy, Debrid, Cloud Sync, Watch Trackers)
-        item {
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SettingsMenuRow(
-                        icon = Icons.Default.Tune,
-                        title = "Vessel Studio",
-                        subtitle = "Profiller, Widget Store, Tema Stüdyosu ve Masaüstü PIN Eşleme",
-                        onClick = { showStudioDialog = true },
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.Tune,
-                        title = VesselI18n.tr("settings.ui_customization"),
-                        onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.Security,
-                        title = VesselI18n.tr("settings.playback_privacy"),
-                        onClick = { onOpenSubSection(SettingsSubSection.PLAYBACK_PRIVACY) },
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.CloudDownload,
-                        title = VesselI18n.tr("debrid.title"),
-                        subtitle = VesselI18n.tr("debrid.subtitle"),
-                        onClick = { onOpenSubSection(SettingsSubSection.DEBRID) },
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.Cloud,
-                        title = VesselI18n.tr("sync.drive_title"),
-                        onClick = { onOpenSubSection(SettingsSubSection.CLOUD_SYNC) },
-                    )
-                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                    SettingsMenuRow(
-                        icon = Icons.Default.AutoAwesome,
-                        title = VesselI18n.tr("sync.trackers_title"),
-                        onClick = { onOpenSubSection(SettingsSubSection.WATCH_TRACKERS) },
-                    )
+        if (matches("studio", "arayüz", "ui", "gizlilik", "oynatma", "debrid", "drive", "cloud", "sync", "trakt", "anilist", "simkl")) {
+            item {
+                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (matches("studio", "widget", "profil", "üst bar", "düzen")) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Tune,
+                                title = "Vessel Studio",
+                                subtitle = VesselI18n.tr("settings.studio_subtitle"),
+                                onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("arayüz", "ui", "özelleştir", VesselI18n.tr("settings.ui_customization"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Tune,
+                                title = VesselI18n.tr("settings.ui_customization"),
+                                onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("oynatma", "gizlilik", "playback", "privacy", "mpv", "exoplayer", VesselI18n.tr("settings.playback_privacy"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Security,
+                                title = VesselI18n.tr("settings.playback_privacy"),
+                                onClick = { onOpenSubSection(SettingsSubSection.PLAYBACK_PRIVACY) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("debrid", "real-debrid", "torbox", "alldebrid", "torrent", VesselI18n.tr("debrid.title"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.CloudDownload,
+                                title = VesselI18n.tr("debrid.title"),
+                                subtitle = VesselI18n.tr("debrid.subtitle"),
+                                onClick = { onOpenSubSection(SettingsSubSection.DEBRID) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("drive", "cloud", "sync", "senkron", VesselI18n.tr("sync.drive_title"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Cloud,
+                                title = VesselI18n.tr("sync.drive_title"),
+                                onClick = { onOpenSubSection(SettingsSubSection.CLOUD_SYNC) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("trakt", "anilist", "simkl", "izleme", "tracker", VesselI18n.tr("sync.trackers_title"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.AutoAwesome,
+                                title = VesselI18n.tr("sync.trackers_title"),
+                                onClick = { onOpenSubSection(SettingsSubSection.WATCH_TRACKERS) },
+                            )
+                        }
+                    }
                 }
             }
         }
 
         // Appearance & Language + Theme JSON Import
-        item {
+        if (matches("görünüm", "tema", "dil", "theme", "locale", "material", VesselI18n.tr("settings.appearance"))) {
+            item {
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -379,8 +423,10 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Backup & Restore
+        if (matches("yedek", "backup", "restore", "export", "import", VesselI18n.tr("settings.backup_title"))) {
         item {
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -475,8 +521,10 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Updates & Release Notes
+        if (matches("güncelleme", "update", "apk", "sürüm", "github", VesselI18n.tr("settings.updates_title"))) {
         item {
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -631,6 +679,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 

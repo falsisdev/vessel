@@ -17,6 +17,7 @@ export function defaultUiPreferences(): UiPreferences {
       density: 'comfortable',
       fontScalePercent: 100,
       cornerStyle: 'rounded',
+      uiStyle: 'material3',
       reducedMotion: false,
     },
     home: {
@@ -110,6 +111,7 @@ function applyRootPreferences(prefs: UiPreferences): void {
   const cardScale = Math.min(150, Math.max(70, prefs.cards.scalePercent || 100)) / 100
   document.documentElement.style.setProperty('--vessel-font-scale', String(scale))
   document.documentElement.style.setProperty('--vessel-card-scale', String(cardScale))
+  document.documentElement.dataset.uiStyle = prefs.shell.uiStyle || 'material3'
   applyCustomCss(prefs.advanced.customCssEnabled, prefs.advanced.customCss)
 }
 

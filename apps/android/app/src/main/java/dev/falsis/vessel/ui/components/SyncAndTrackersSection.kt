@@ -3,7 +3,11 @@ package dev.falsis.vessel.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,13 +20,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +50,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -48,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import dev.falsis.vessel.data.CloudSyncStatus
 import dev.falsis.vessel.data.OAuthDevicePrompt
 import dev.falsis.vessel.data.TrackerAccountStatus
+import dev.falsis.vessel.data.VesselCloudPairingPrompt
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
@@ -58,66 +74,39 @@ import kotlinx.coroutines.launch
 
 private data class OAuthSetupGuide(
     val portalUrl: String,
-    val redirectUri: String,
+    val redirectUri: String?,
     val steps: List<String>,
 )
 
-private val androidOAuthGuides: Map<String, OAuthSetupGuide> = mapOf(
-    "google_drive" to OAuthSetupGuide(
+private fun androidGuideFor(provider: String, isTv: Boolean): OAuthSetupGuide? = when (provider) {
+    "google_drive" -> OAuthSetupGuide(
         portalUrl = "https://console.cloud.google.com/apis/credentials",
-        redirectUri = "vessel://oauth",
-        steps = listOf(
-            "1. Google Cloud Console > Google Drive API etkinleştirin.",
-            "2. OAuth Consent Screen kısmında kendinizi Test Users listesine ekleyin.",
-            "3. Credentials > Create OAuth Client ID (TVs and Limited Input veya Desktop App) oluşturup aşağıya kaydedin.",
-        ),
-    ),
-    "trakt" to OAuthSetupGuide(
-        portalUrl = "https://trakt.tv/oauth/applications",
-        redirectUri = "vessel://oauth",
-        steps = listOf(
-            "1. Trakt OAuth Applications üzerinden yeni uygulama açın.",
-            "2. Redirect URI alanına vessel://oauth ve http://127.0.0.1 ekleyin.",
-            "3. Client ID / Secret bilgisini aşağıya kaydedin (TV için Kod ile Bağla da çalışır).",
-        ),
-    ),
-    "anilist" to OAuthSetupGuide(
+        redirectUri = null,
+        steps = if (isTv) {
+            listOf(
+                VesselI18n.tr("sync.guide_google_drive_tv_1"),
+                VesselI18n.tr("sync.guide_google_drive_tv_2"),
+                VesselI18n.tr("sync.guide_google_drive_tv_3"),
+            )
+        } else {
+            listOf(
+                VesselI18n.tr("sync.guide_google_drive_android_1"),
+                VesselI18n.tr("sync.guide_google_drive_android_2"),
+                VesselI18n.tr("sync.guide_google_drive_android_3"),
+            )
+        },
+    )
+    "anilist" -> OAuthSetupGuide(
         portalUrl = "https://anilist.co/settings/developer",
-        redirectUri = "vessel://oauth",
+        redirectUri = "vessel://oauth/anilist",
         steps = listOf(
-            "1. AniList Settings > Developer > Create New Client açın.",
-            "2. Redirect URL olarak vessel://oauth girin.",
-            "3. Oluşan Client ID ve Secret bilgilerini aşağıya kaydedin.",
+            VesselI18n.tr("sync.guide_anilist_android_1"),
+            VesselI18n.tr("sync.guide_anilist_android_2"),
+            VesselI18n.tr("sync.guide_anilist_android_3"),
         ),
-    ),
-    "simkl" to OAuthSetupGuide(
-        portalUrl = "https://simkl.com/settings/developer/",
-        redirectUri = "vessel://oauth",
-        steps = listOf(
-            "1. Simkl Developer Dashboard > New App oluşturun.",
-            "2. Redirect URI kısmına vessel://oauth adresini yazın.",
-            "3. Client ID / Secret değerlerini aşağıya kaydedin.",
-        ),
-    ),
-    "myanimelist" to OAuthSetupGuide(
-        portalUrl = "https://myanimelist.net/apiconfig",
-        redirectUri = "vessel://oauth",
-        steps = listOf(
-            "1. MyAnimeList API Config > Create ID ile uygulama oluşturun.",
-            "2. App Redirect URL kısmına vessel://oauth ekleyin (PKCE destekli).",
-            "3. Oluşan Client ID bilgisini aşağıya kaydedin.",
-        ),
-    ),
-    "kitsu" to OAuthSetupGuide(
-        portalUrl = "https://kitsu.app/",
-        redirectUri = "vessel://oauth",
-        steps = listOf(
-            "1. Kitsu OAuth uygulamanızın Client ID / Secret bilgisini alın.",
-            "2. Redirect URI olarak vessel://oauth tanımlayın.",
-            "3. Bilgileri kaydedip OAuth ile bağlanın.",
-        ),
-    ),
-)
+    )
+    else -> null
+}
 
 @Composable
 fun CloudSyncSection(repo: VesselRepository) {
@@ -144,16 +133,27 @@ private fun SyncAndTrackersContent(
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
     val isTv = LocalIsTvLayout.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
     var cloudStatus by remember { mutableStateOf<CloudSyncStatus?>(null) }
     var trackers by remember { mutableStateOf<List<TrackerAccountStatus>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var syncingCloud by remember { mutableStateOf(false) }
     var syncingDrive by remember { mutableStateOf(false) }
     var flushingQueue by remember { mutableStateOf(false) }
     var busyProvider by remember { mutableStateOf<String?>(null) }
     var devicePrompt by remember { mutableStateOf<OAuthDevicePrompt?>(null) }
+
+    // Vessel Cloud pairing & recovery states
+    var pairingPrompt by remember { mutableStateOf<VesselCloudPairingPrompt?>(null) }
+    var showRecoveryConnect by remember { mutableStateOf(false) }
+    var recoveryInput by remember { mutableStateOf("") }
+    var showApprovePin by remember { mutableStateOf(false) }
+    var approvePinInput by remember { mutableStateOf("") }
+    var revealedRecoveryKey by remember { mutableStateOf<String?>(null) }
+    var advancedDriveExpanded by remember { mutableStateOf(false) }
 
     val expandedConfig = remember { mutableStateMapOf<String, Boolean>() }
     val clientIds = remember { mutableStateMapOf<String, String>() }
@@ -184,6 +184,33 @@ private fun SyncAndTrackersContent(
         }
     }
 
+    // Poll Vessel Cloud 6-digit pairing PIN
+    LaunchedEffect(pairingPrompt?.pin) {
+        val active = pairingPrompt ?: return@LaunchedEffect
+        val maxAttempts = (active.expiresInSecs.coerceAtLeast(30L) / 2L).toInt()
+        for (i in 0 until maxAttempts) {
+            delay(2500L)
+            if (pairingPrompt?.pin != active.pin) break
+            val res = runCatching { repo.vesselCloudPollPairing(active.pin) }
+                .onFailure { err ->
+                    pairingPrompt = null
+                    repo.notifyError(err, "Pairing failed")
+                }
+                .getOrNull()
+            if (res != null) {
+                pairingPrompt = null
+                cloudStatus = res.status
+                repo.notify(VesselI18n.tr("sync.vessel_cloud_paired"))
+                refreshAll()
+                break
+            }
+        }
+        if (pairingPrompt?.pin == active.pin) {
+            pairingPrompt = null
+        }
+    }
+
+    // Poll OAuth Device Code (e.g. Google Drive on Android/TV)
     LaunchedEffect(devicePrompt?.deviceCode) {
         val active = devicePrompt ?: return@LaunchedEffect
         val intervalMs = (active.intervalSecs.coerceAtLeast(3L)) * 1000L
@@ -273,7 +300,6 @@ private fun SyncAndTrackersContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showCloud) {
-            // Google Drive Cloud Sync Card
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -291,6 +317,8 @@ private fun SyncAndTrackersContent(
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         val cloud = cloudStatus ?: CloudSyncStatus()
+
+                        // Primary Card: Vessel Cloud
                         Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -300,21 +328,32 @@ private fun SyncAndTrackersContent(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Text("Google Drive", fontWeight = FontWeight.SemiBold)
+                                    Text(VesselI18n.tr("sync.vessel_cloud_title"), fontWeight = FontWeight.SemiBold)
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = if (cloud.connected) Color(0x2822C55E) else palette.bgSurface,
+                                        color = if (cloud.vesselCloudConnected) Color(0x2822C55E) else palette.bgSurface,
                                     ) {
                                         Text(
-                                            text = if (cloud.connected) {
-                                                cloud.accountEmail ?: VesselI18n.tr("debrid.connected")
+                                            text = if (cloud.vesselCloudConnected) {
+                                                VesselI18n.tr("sync.vessel_cloud_connected_badge")
                                             } else {
                                                 VesselI18n.tr("debrid.not_configured")
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (cloud.connected) Color(0xFF4ADE80) else palette.textMuted,
+                                            color = if (cloud.vesselCloudConnected) Color(0xFF4ADE80) else palette.textMuted,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                         )
+                                    }
+                                    cloud.vesselCloudKeyPreview?.let { preview ->
+                                        Surface(shape = RoundedCornerShape(999.dp), color = palette.accent.copy(alpha = 0.16f)) {
+                                            Text(
+                                                text = preview,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = palette.accent,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                     Surface(shape = RoundedCornerShape(999.dp), color = palette.bgSurface) {
                                         Text(
@@ -326,16 +365,22 @@ private fun SyncAndTrackersContent(
                                     }
                                 }
 
+                                Text(
+                                    text = VesselI18n.tr("sync.vessel_cloud_subtitle"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                )
+
                                 val meta = buildList {
-                                    if (cloud.deviceId.isNotBlank()) add("Device ${cloud.deviceId.take(12)}")
-                                    if (!cloud.lastSyncedAt.isNullOrBlank()) {
-                                        add("${VesselI18n.tr("sync.last_synced")}: ${cloud.lastSyncedAt.take(19)}")
+                                    if (cloud.deviceId.isNotBlank()) add("${VesselI18n.tr("sync.device_label")} ${cloud.deviceId.take(12)}")
+                                    if (!cloud.vesselCloudLastSyncedAt.isNullOrBlank()) {
+                                        add("${VesselI18n.tr("sync.last_synced")}: ${cloud.vesselCloudLastSyncedAt.take(19)}")
                                     }
                                 }.joinToString(" · ")
                                 if (meta.isNotBlank()) {
                                     Text(meta, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                                 }
-                                cloud.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                                cloud.vesselCloudLastError?.takeIf { it.isNotBlank() }?.let { err ->
                                     Text(err, style = MaterialTheme.typography.labelSmall, color = palette.danger)
                                 }
 
@@ -343,45 +388,72 @@ private fun SyncAndTrackersContent(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    VesselOutlinedButton(
-                                        height = tokens.compactButtonHeight,
-                                        onClick = {
-                                            expandedConfig["google_drive"] = !(expandedConfig["google_drive"] ?: false)
-                                        },
-                                    ) {
-                                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(VesselI18n.tr("sync.configure_oauth"), style = MaterialTheme.typography.labelSmall)
-                                    }
-
-                                    VesselButton(
-                                        height = tokens.compactButtonHeight,
-                                        enabled = busyProvider != "google_drive",
-                                        onClick = { startOAuth("google_drive", preferDevice = false) },
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            if (cloud.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("sync.connect_google_drive"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    }
-
-                                    if (cloud.connected) {
-                                        VesselOutlinedButton(
+                                    if (!cloud.vesselCloudConnected) {
+                                        VesselButton(
                                             height = tokens.compactButtonHeight,
-                                            enabled = !syncingDrive,
+                                            enabled = busyProvider != "vessel_cloud",
                                             onClick = {
-                                                syncingDrive = true
+                                                busyProvider = "vessel_cloud"
                                                 scope.launch {
-                                                    runCatching { repo.syncGoogleDriveNow() }
+                                                    runCatching { repo.vesselCloudCreateKey() }
                                                         .onSuccess { res ->
                                                             cloudStatus = res.status
                                                             val total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
                                                             repo.notify(VesselI18n.tr("sync.drive_synced").replace("{count}", total.toString()))
                                                         }
-                                                        .onFailure { repo.notifyError(it, "Cloud sync failed") }
-                                                    syncingDrive = false
+                                                        .onFailure { repo.notifyError(it, "Vessel Cloud creation failed") }
+                                                    busyProvider = null
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(VesselI18n.tr("sync.vessel_cloud_create"), style = MaterialTheme.typography.labelSmall)
+                                        }
+
+                                        VesselOutlinedButton(
+                                            height = tokens.compactButtonHeight,
+                                            enabled = busyProvider != "vessel_cloud_pair",
+                                            onClick = {
+                                                busyProvider = "vessel_cloud_pair"
+                                                scope.launch {
+                                                    runCatching { repo.vesselCloudStartPairing() }
+                                                        .onSuccess { prompt -> pairingPrompt = prompt }
+                                                        .onFailure { repo.notifyError(it, "Failed to start pairing") }
+                                                    busyProvider = null
+                                                }
+                                            },
+                                        ) {
+                                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(VesselI18n.tr("sync.vessel_cloud_pair_pin"), style = MaterialTheme.typography.labelSmall)
+                                        }
+
+                                        if (!isTv) {
+                                            VesselOutlinedButton(
+                                                height = tokens.compactButtonHeight,
+                                                onClick = { showRecoveryConnect = !showRecoveryConnect },
+                                            ) {
+                                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(VesselI18n.tr("sync.vessel_cloud_connect_key"), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    } else {
+                                        VesselButton(
+                                            height = tokens.compactButtonHeight,
+                                            enabled = !syncingCloud,
+                                            onClick = {
+                                                syncingCloud = true
+                                                scope.launch {
+                                                    runCatching { repo.vesselCloudSyncNow() }
+                                                        .onSuccess { res ->
+                                                            cloudStatus = res.status
+                                                            val total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+                                                            repo.notify(VesselI18n.tr("sync.drive_synced").replace("{count}", total.toString()))
+                                                        }
+                                                        .onFailure { repo.notifyError(it, "Vessel Cloud sync failed") }
+                                                    syncingCloud = false
                                                 }
                                             },
                                         ) {
@@ -392,12 +464,49 @@ private fun SyncAndTrackersContent(
 
                                         VesselOutlinedButton(
                                             height = tokens.compactButtonHeight,
-                                            enabled = busyProvider != "google_drive",
+                                            onClick = { showApprovePin = !showApprovePin },
+                                        ) {
+                                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(VesselI18n.tr("sync.vessel_cloud_approve_pin"), style = MaterialTheme.typography.labelSmall)
+                                        }
+
+                                        VesselOutlinedButton(
+                                            height = tokens.compactButtonHeight,
                                             onClick = {
-                                                busyProvider = "google_drive"
+                                                if (revealedRecoveryKey != null) {
+                                                    revealedRecoveryKey = null
+                                                } else {
+                                                    scope.launch {
+                                                        runCatching { repo.vesselCloudGetRecoveryKey() }
+                                                            .onSuccess { revealedRecoveryKey = it }
+                                                            .onFailure { repo.notifyError(it, "Failed to read recovery key") }
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                if (revealedRecoveryKey != null) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                if (revealedRecoveryKey != null) VesselI18n.tr("sync.vessel_cloud_hide_key") else VesselI18n.tr("sync.vessel_cloud_show_key"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+
+                                        VesselOutlinedButton(
+                                            height = tokens.compactButtonHeight,
+                                            enabled = busyProvider != "vessel_cloud",
+                                            onClick = {
+                                                busyProvider = "vessel_cloud"
                                                 scope.launch {
-                                                    runCatching { repo.disconnectGoogleDrive() }
+                                                    runCatching { repo.vesselCloudDisconnect() }
                                                         .onSuccess {
+                                                            revealedRecoveryKey = null
+                                                            showApprovePin = false
                                                             repo.notify(VesselI18n.tr("sync.disconnected"))
                                                             refreshAll()
                                                         }
@@ -413,17 +522,154 @@ private fun SyncAndTrackersContent(
                                     }
                                 }
 
-                                if (expandedConfig["google_drive"] == true) {
-                                    OAuthClientFields(
-                                        repo = repo,
-                                        provider = "google_drive",
-                                        clientId = clientIds["google_drive"].orEmpty(),
-                                        clientSecret = clientSecrets["google_drive"].orEmpty(),
-                                        busy = busyProvider == "google_drive",
-                                        onClientIdChange = { clientIds["google_drive"] = it },
-                                        onClientSecretChange = { clientSecrets["google_drive"] = it },
-                                        onSave = { saveClient("google_drive") },
+                                // 6-digit PIN + QR display on new device
+                                pairingPrompt?.let { prompt ->
+                                    val spacedPin = if (prompt.pin.length == 6) "${prompt.pin.take(3)} ${prompt.pin.drop(3)}" else prompt.pin
+                                    Surface(shape = RoundedCornerShape(12.dp), color = palette.accent.copy(alpha = 0.12f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = VesselI18n.tr("sync.vessel_cloud_pin_prompt"),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                                Text(
+                                                    text = spacedPin,
+                                                    style = MaterialTheme.typography.headlineMedium,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.accent,
+                                                )
+                                                Text(
+                                                    text = VesselI18n.tr("sync.vessel_cloud_pin_waiting"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted,
+                                                )
+                                                VesselOutlinedButton(
+                                                    height = tokens.compactButtonHeight,
+                                                    onClick = { pairingPrompt = null },
+                                                ) {
+                                                    Text(VesselI18n.tr("common.cancel"), style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                            if (prompt.qrRows.isNotEmpty()) {
+                                                QrMatrixBox(rows = prompt.qrRows)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Manual recovery key entry
+                                if (showRecoveryConnect && !cloud.vesselCloudConnected) {
+                                    VesselOutlinedTextField(
+                                        value = recoveryInput,
+                                        onValueChange = { recoveryInput = it },
+                                        placeholder = { Text(VesselI18n.tr("sync.vessel_cloud_key_placeholder")) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().vesselDpadInputEscape(isTextEmpty = recoveryInput.isEmpty()),
                                     )
+                                    VesselButton(
+                                        height = tokens.compactButtonHeight,
+                                        enabled = busyProvider != "vessel_cloud_connect" && recoveryInput.isNotBlank(),
+                                        onClick = {
+                                            val key = recoveryInput.trim()
+                                            busyProvider = "vessel_cloud_connect"
+                                            scope.launch {
+                                                runCatching { repo.vesselCloudConnectKey(key) }
+                                                    .onSuccess { res ->
+                                                        cloudStatus = res.status
+                                                        recoveryInput = ""
+                                                        showRecoveryConnect = false
+                                                        val total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+                                                        repo.notify(VesselI18n.tr("sync.drive_synced").replace("{count}", total.toString()))
+                                                    }
+                                                    .onFailure { repo.notifyError(it, "Connect failed") }
+                                                busyProvider = null
+                                            }
+                                        },
+                                    ) {
+                                        Text(VesselI18n.tr("sync.vessel_cloud_connect_btn"), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+
+                                // Approve another device by 6-digit PIN
+                                if (showApprovePin && cloud.vesselCloudConnected) {
+                                    Text(
+                                        text = VesselI18n.tr("sync.vessel_cloud_approve_pin_hint"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                    )
+                                    VesselOutlinedTextField(
+                                        value = approvePinInput,
+                                        onValueChange = { next ->
+                                            val filtered = next.filter { it.isDigit() }.take(6)
+                                            approvePinInput = filtered
+                                        },
+                                        placeholder = { Text(VesselI18n.tr("sync.vessel_cloud_pin_placeholder")) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().vesselDpadInputEscape(isTextEmpty = approvePinInput.isEmpty()),
+                                    )
+                                    VesselButton(
+                                        height = tokens.compactButtonHeight,
+                                        enabled = busyProvider != "vessel_cloud_approve" && approvePinInput.length == 6,
+                                        onClick = {
+                                            val pin = approvePinInput.trim()
+                                            busyProvider = "vessel_cloud_approve"
+                                            scope.launch {
+                                                runCatching { repo.vesselCloudApprovePairing(pin) }
+                                                    .onSuccess {
+                                                        approvePinInput = ""
+                                                        showApprovePin = false
+                                                        repo.notify(VesselI18n.tr("sync.vessel_cloud_pin_approved"))
+                                                    }
+                                                    .onFailure { repo.notifyError(it, "Approval failed") }
+                                                busyProvider = null
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(VesselI18n.tr("sync.vessel_cloud_approve_btn"), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+
+                                // Revealed recovery key
+                                revealedRecoveryKey?.let { key ->
+                                    Surface(shape = RoundedCornerShape(10.dp), color = palette.bgSurface) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = VesselI18n.tr("sync.vessel_cloud_recovery_key"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                            )
+                                            Text(
+                                                text = key,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = FontFamily.Monospace,
+                                            )
+                                            VesselOutlinedButton(
+                                                height = tokens.compactButtonHeight,
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Vessel Cloud Recovery Key", key))
+                                                    repo.notify(VesselI18n.tr("sync.vessel_cloud_key_copied"))
+                                                },
+                                            ) {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(VesselI18n.tr("sync.vessel_cloud_copy_key"), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -440,13 +686,164 @@ private fun SyncAndTrackersContent(
                                 }
                             },
                         )
+
+                        // Collapsible Advanced Section: Google Drive
+                        Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { advancedDriveExpanded = !advancedDriveExpanded }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(
+                                            if (advancedDriveExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = VesselI18n.tr("sync.advanced_google_drive"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (cloud.connected) Color(0x2822C55E) else palette.bgSurface,
+                                    ) {
+                                        Text(
+                                            text = if (cloud.connected) {
+                                                cloud.accountEmail ?: VesselI18n.tr("debrid.connected")
+                                            } else {
+                                                VesselI18n.tr("debrid.not_configured")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (cloud.connected) Color(0xFF4ADE80) else palette.textMuted,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+
+                                if (advancedDriveExpanded) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        cloud.lastSyncedAt?.takeIf { it.isNotBlank() }?.let { syncedAt ->
+                                            Text(
+                                                text = "${VesselI18n.tr("sync.last_synced")}: ${syncedAt.take(19)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                            )
+                                        }
+                                        cloud.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                                            Text(err, style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                                        }
+
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            VesselOutlinedButton(
+                                                height = tokens.compactButtonHeight,
+                                                onClick = {
+                                                    expandedConfig["google_drive"] = !(expandedConfig["google_drive"] ?: false)
+                                                },
+                                            ) {
+                                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(VesselI18n.tr("sync.configure_oauth"), style = MaterialTheme.typography.labelSmall)
+                                            }
+
+                                            VesselButton(
+                                                height = tokens.compactButtonHeight,
+                                                enabled = busyProvider != "google_drive",
+                                                onClick = { startOAuth("google_drive", preferDevice = true) },
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    if (cloud.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("debrid.connect_device"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            }
+
+                                            if (cloud.connected) {
+                                                VesselOutlinedButton(
+                                                    height = tokens.compactButtonHeight,
+                                                    enabled = !syncingDrive,
+                                                    onClick = {
+                                                        syncingDrive = true
+                                                        scope.launch {
+                                                            runCatching { repo.syncGoogleDriveNow() }
+                                                                .onSuccess { res ->
+                                                                    cloudStatus = res.status
+                                                                    val total = res.merge.libraryApplied + res.merge.progressApplied + res.merge.overridesApplied
+                                                                    repo.notify(VesselI18n.tr("sync.drive_synced").replace("{count}", total.toString()))
+                                                                }
+                                                                .onFailure { repo.notifyError(it, "Cloud sync failed") }
+                                                            syncingDrive = false
+                                                        }
+                                                    },
+                                                ) {
+                                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(VesselI18n.tr("sync.sync_now"), style = MaterialTheme.typography.labelSmall)
+                                                }
+
+                                                VesselOutlinedButton(
+                                                    height = tokens.compactButtonHeight,
+                                                    enabled = busyProvider != "google_drive",
+                                                    onClick = {
+                                                        busyProvider = "google_drive"
+                                                        scope.launch {
+                                                            runCatching { repo.disconnectGoogleDrive() }
+                                                                .onSuccess {
+                                                                    repo.notify(VesselI18n.tr("sync.disconnected"))
+                                                                    refreshAll()
+                                                                }
+                                                                .onFailure { repo.notifyError(it, "Disconnect failed") }
+                                                            busyProvider = null
+                                                        }
+                                                    },
+                                                ) {
+                                                    Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(VesselI18n.tr("debrid.disconnect"), style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+
+                                        if (expandedConfig["google_drive"] == true) {
+                                            OAuthClientFields(
+                                                repo = repo,
+                                                provider = "google_drive",
+                                                isTv = isTv,
+                                                clientId = clientIds["google_drive"].orEmpty(),
+                                                clientSecret = clientSecrets["google_drive"].orEmpty(),
+                                                busy = busyProvider == "google_drive",
+                                                onClientIdChange = { clientIds["google_drive"] = it },
+                                                onClientSecretChange = { clientSecrets["google_drive"] = it },
+                                                onSave = { saveClient("google_drive") },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         if (showTrackers) {
-            // Watch Trackers Card
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -534,7 +931,11 @@ private fun SyncAndTrackersContent(
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         trackers.forEach { acc ->
-                            Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.bgElevated,
+                                modifier = Modifier.alpha(if (acc.implemented) 1f else 0.62f),
+                            ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -559,6 +960,16 @@ private fun SyncAndTrackersContent(
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                             )
                                         }
+                                        if (acc.implemented && acc.hasClientConfig) {
+                                            Surface(shape = RoundedCornerShape(999.dp), color = palette.accent.copy(alpha = 0.16f)) {
+                                                Text(
+                                                    text = VesselI18n.tr("sync.builtin_ready"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.accent,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
                                         if (acc.pendingQueueCount > 0) {
                                             Surface(shape = RoundedCornerShape(999.dp), color = palette.accent.copy(alpha = 0.16f)) {
                                                 Text(
@@ -571,47 +982,35 @@ private fun SyncAndTrackersContent(
                                         }
                                     }
 
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        VesselOutlinedButton(
-                                            height = tokens.compactButtonHeight,
-                                            onClick = {
-                                                expandedConfig[acc.provider] = !(expandedConfig[acc.provider] ?: false)
-                                            },
+                                    if (acc.implemented) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(VesselI18n.tr("sync.configure_oauth"), style = MaterialTheme.typography.labelSmall)
-                                        }
+                                            VesselButton(
+                                                height = tokens.compactButtonHeight,
+                                                enabled = busyProvider != acc.provider,
+                                                onClick = { startOAuth(acc.provider, preferDevice = false) },
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    if (acc.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("sync.connect_oauth"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            }
 
-                                        if (acc.implemented) {
-                                            if (acc.provider == "trakt") {
-                                                VesselOutlinedButton(
-                                                    height = tokens.compactButtonHeight,
-                                                    enabled = busyProvider != acc.provider,
-                                                    onClick = { startOAuth(acc.provider, preferDevice = true) },
-                                                ) {
-                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(VesselI18n.tr("debrid.connect_device"), style = MaterialTheme.typography.labelSmall)
-                                                }
+                                            VesselOutlinedButton(
+                                                height = tokens.compactButtonHeight,
+                                                onClick = {
+                                                    expandedConfig[acc.provider] = !(expandedConfig[acc.provider] ?: false)
+                                                },
+                                            ) {
+                                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(VesselI18n.tr("sync.configure_oauth"), style = MaterialTheme.typography.labelSmall)
                                             }
-                                            if (!isTv || acc.provider != "trakt") {
-                                                VesselButton(
-                                                    height = tokens.compactButtonHeight,
-                                                    enabled = busyProvider != acc.provider,
-                                                    onClick = { startOAuth(acc.provider, preferDevice = false) },
-                                                ) {
-                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(
-                                                        if (acc.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("sync.connect_oauth"),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                    )
-                                                }
-                                            }
+
                                             if (acc.connected) {
                                                 VesselOutlinedButton(
                                                     height = tokens.compactButtonHeight,
@@ -633,22 +1032,21 @@ private fun SyncAndTrackersContent(
                                                 }
                                             }
                                         }
-                                    }
 
-                                    if (expandedConfig[acc.provider] == true) {
-                                        OAuthClientFields(
-                                            repo = repo,
-                                            provider = acc.provider,
-                                            clientId = clientIds[acc.provider].orEmpty(),
-                                            clientSecret = clientSecrets[acc.provider].orEmpty(),
-                                            busy = busyProvider == acc.provider,
-                                            onClientIdChange = { clientIds[acc.provider] = it },
-                                            onClientSecretChange = { clientSecrets[acc.provider] = it },
-                                            onSave = { saveClient(acc.provider) },
-                                        )
-                                    }
+                                        if (expandedConfig[acc.provider] == true) {
+                                            OAuthClientFields(
+                                                repo = repo,
+                                                provider = acc.provider,
+                                                isTv = isTv,
+                                                clientId = clientIds[acc.provider].orEmpty(),
+                                                clientSecret = clientSecrets[acc.provider].orEmpty(),
+                                                busy = busyProvider == acc.provider,
+                                                onClientIdChange = { clientIds[acc.provider] = it },
+                                                onClientSecretChange = { clientSecrets[acc.provider] = it },
+                                                onSave = { saveClient(acc.provider) },
+                                            )
+                                        }
 
-                                    if (acc.implemented) {
                                         HorizontalDivider(color = palette.border.copy(alpha = 0.25f))
                                         VesselSwitchRow(
                                             title = VesselI18n.tr("sync.auto_scrobble"),
@@ -683,11 +1081,40 @@ private fun SyncAndTrackersContent(
     }
 }
 
+@Composable
+private fun QrMatrixBox(rows: List<String>) {
+    val gridSize = rows.size
+    if (gridSize == 0) return
+    Box(
+        modifier = Modifier
+            .size(116.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White)
+            .padding(6.dp),
+    ) {
+        Canvas(modifier = Modifier.size(104.dp)) {
+            val cellSize = size.width / gridSize.toFloat()
+            rows.forEachIndexed { y, row ->
+                row.forEachIndexed { x, ch ->
+                    if (ch == '1') {
+                        drawRect(
+                            color = Color(0xFF11111B),
+                            topLeft = Offset(x * cellSize, y * cellSize),
+                            size = Size(cellSize + 0.5f, cellSize + 0.5f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OAuthClientFields(
     repo: VesselRepository,
     provider: String,
+    isTv: Boolean,
     clientId: String,
     clientSecret: String,
     busy: Boolean,
@@ -699,7 +1126,7 @@ private fun OAuthClientFields(
     val tokens = LocalVesselUiTokens.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val guide = androidOAuthGuides[provider]
+    val guide = androidGuideFor(provider, isTv)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (guide != null) {
@@ -726,17 +1153,19 @@ private fun OAuthClientFields(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(top = 4.dp),
                     ) {
-                        VesselOutlinedButton(
-                            height = tokens.compactButtonHeight,
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("Redirect URI", guide.redirectUri))
-                                repo.notify("${VesselI18n.tr("sync.copied_redirect_uri")}: ${guide.redirectUri}")
-                            },
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(VesselI18n.tr("sync.copy_redirect_uri"), style = MaterialTheme.typography.labelSmall)
+                        guide.redirectUri?.let { uri ->
+                            VesselOutlinedButton(
+                                height = tokens.compactButtonHeight,
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Redirect URI", uri))
+                                    repo.notify("${VesselI18n.tr("sync.copied_redirect_uri")}: $uri")
+                                },
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(VesselI18n.tr("sync.copy_redirect_uri"), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                         VesselOutlinedButton(
                             height = tokens.compactButtonHeight,

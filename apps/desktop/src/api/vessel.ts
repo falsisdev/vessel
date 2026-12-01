@@ -101,6 +101,10 @@ export const vesselApi = {
     call<HomeShelfResult[]>('get_home_feeds', {
       pluginIds: pluginIds === null ? undefined : pluginIds,
     }),
+  getCachedHomeFeeds: (pluginIds?: string[] | null) =>
+    call<import('@/types/vessel').CachedHomeShelf[]>('get_cached_home_feeds', {
+      pluginIds: pluginIds === null ? undefined : pluginIds,
+    }),
   startHomeFeeds: (pluginIds?: string[] | null) =>
     call<string>('start_home_feeds', {
       pluginIds: pluginIds === null ? undefined : pluginIds,
@@ -214,6 +218,17 @@ export const vesselApi = {
   upsertLibrary: (item: LibraryItem) => call<void>('upsert_library', { item }),
   deleteLibraryItem: (pluginId: string, nativeId: string) =>
     call<void>('delete_library_item', { pluginId, nativeId }),
+  batchMarkEpisodesWatched: (payload: {
+    pluginId: string
+    nativeId: string
+    canonicalId?: string
+    title?: string
+    posterUrl?: string
+    backdropUrl?: string
+    episodes: import('@/types/vessel').EpisodeProgressBatchItem[]
+    completed: boolean
+  }) => call<void>('batch_mark_episodes_watched', { payload }),
+  getLibraryStats: () => call<import('@/types/vessel').LibraryStats>('get_library_stats'),
 
   preparePlaybackUrl: (candidate: StreamCandidate) =>
     call<string>('prepare_playback_url', { candidate }),
@@ -373,6 +388,20 @@ export const vesselApi = {
   syncGoogleDriveNow: () =>
     call<import('@/types/vessel').CloudSyncResult>('sync_google_drive_now'),
   disconnectGoogleDrive: () => call<void>('disconnect_google_drive'),
+  vesselCloudCreateKey: () =>
+    call<import('@/types/vessel').CloudSyncResult>('vessel_cloud_create_key'),
+  vesselCloudGetRecoveryKey: () => call<string>('vessel_cloud_get_recovery_key'),
+  vesselCloudConnectKey: (recoveryKey: string) =>
+    call<import('@/types/vessel').CloudSyncResult>('vessel_cloud_connect_key', { recoveryKey }),
+  vesselCloudStartPairing: () =>
+    call<import('@/types/vessel').VesselCloudPairingPrompt>('vessel_cloud_start_pairing'),
+  vesselCloudPollPairing: (pin: string) =>
+    call<import('@/types/vessel').CloudSyncResult | null>('vessel_cloud_poll_pairing', { pin }),
+  vesselCloudApprovePairing: (pin: string) =>
+    call<void>('vessel_cloud_approve_pairing', { pin }),
+  vesselCloudSyncNow: () =>
+    call<import('@/types/vessel').CloudSyncResult>('vessel_cloud_sync_now'),
+  vesselCloudDisconnect: () => call<void>('vessel_cloud_disconnect'),
 
   getUpdatePreferences: () => call<UpdatePreferences>('get_update_preferences'),
   setAutoCheckUpdates: (enabled: boolean) => call<void>('set_auto_check_updates', { enabled }),

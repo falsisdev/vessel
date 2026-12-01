@@ -51,6 +51,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -60,20 +62,25 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +124,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -135,6 +143,8 @@ import dev.falsis.vessel.data.LibraryItem
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
 import dev.falsis.vessel.data.MediaSummary
+import dev.falsis.vessel.data.ScreenWidgetPlacement
+import dev.falsis.vessel.data.StoredIptvChannel
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.UiDslDocument
 import dev.falsis.vessel.data.VesselRepository
@@ -143,6 +153,8 @@ import dev.falsis.vessel.ui.components.MediaPosterCard
 import dev.falsis.vessel.ui.components.PluginDslComposeRenderer
 import dev.falsis.vessel.ui.components.StudioCenterDialog
 import dev.falsis.vessel.ui.components.TrailerBackgroundLayer
+import dev.falsis.vessel.ui.components.TrailerPlayerDialog
+import dev.falsis.vessel.ui.components.VesselPullToRefreshBox
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
@@ -157,7 +169,15 @@ import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveTvPlugin
 import dev.falsis.vessel.ui.resolveLiveGroupName
+import dev.falsis.vessel.ui.theme.LocalOpenStudio
+import dev.falsis.vessel.ui.theme.LocalTopBarEnabled
+import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -242,12 +262,13 @@ private fun pickDefaultStarterPlugins(homeEligible: List<dev.falsis.vessel.data.
     return picked
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     repo: VesselRepository,
     isActive: Boolean = true,
     heroEntryFocusRequester: FocusRequester? = null,
+    openFeedsSignal: Int = 0,
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onResumeEntry: (ContinueWatchingEntry) -> Unit,
     onPlayHero: (
@@ -263,26 +284,51 @@ fun HomeScreen(
 ) {
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
+    val openStudio = LocalOpenStudio.current
+    val nestedScrollConn = LocalVesselNestedScroll.current
+    val topBarActive = LocalTopBarEnabled.current
     val isReady by repo.isReady.collectAsState()
     val initError by repo.initError.collectAsState()
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
+    val loading by repo.homeFeedLoading.collectAsState()
+    val shelves by repo.homeFeedShelves.collectAsState()
+    val continueWatching by repo.continueWatching.collectAsState()
+    val libraryStats by repo.libraryStats.collectAsState()
+    val engineInfo by repo.engineInfo.collectAsState()
 
-    var loading by remember { mutableStateOf(true) }
     var launchingHeroKey by remember { mutableStateOf<String?>(null) }
-    var shelves by remember { mutableStateOf<List<HomeShelfResult>>(emptyList()) }
-    var continueWatching by remember { mutableStateOf<List<ContinueWatchingEntry>>(emptyList()) }
     var showFeedsModal by remember { mutableStateOf(false) }
     var showStudioDialog by remember { mutableStateOf(false) }
+    var activeHeroTrailer by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var recentIptvChannels by remember { mutableStateOf<List<StoredIptvChannel>>(emptyList()) }
+    var libraryPool by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
+    var randomPick by remember { mutableStateOf<Pair<String, MediaSummary>?>(null) }
+
+    LaunchedEffect(openFeedsSignal) {
+        if (openFeedsSignal > 0) {
+            showFeedsModal = true
+        }
+    }
+
     val studioState by repo.studioState.collectAsState()
     val isTvStudio = LocalIsTvDevice.current
-    val activeStudioWidgets = remember(studioState, isTvStudio) {
-        val prof = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
-        val bp = if (isTvStudio) prof?.tvBlueprint else prof?.mobileBlueprint
-        bp?.widgets?.filter { it.screen == "home" } ?: emptyList()
+    val activeStudioProfile = remember(studioState) {
+        studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+            ?: studioState.profiles.firstOrNull()
     }
-    val customPluginHomeWidgets = remember(activeStudioWidgets) {
-        activeStudioWidgets.filter { it.visible && it.widgetId.startsWith("plugin:") }
+    val activeStudioWidgets = remember(activeStudioProfile, isTvStudio) {
+        val bp = if (isTvStudio) activeStudioProfile?.tvBlueprint else activeStudioProfile?.mobileBlueprint
+        bp?.widgets?.filter { it.screen == "home" }?.sortedBy { it.order } ?: emptyList()
+    }
+    val visibleHomeWidgets = remember(activeStudioWidgets) {
+        activeStudioWidgets.filter { it.visible }
+    }
+    val cardCornerDp = remember(activeStudioProfile) {
+        (activeStudioProfile?.appearance?.borderRadiusPx ?: 12).coerceIn(4, 24).dp
+    }
+    val customPluginHomeWidgets = remember(visibleHomeWidgets) {
+        visibleHomeWidgets.filter { it.widgetId.startsWith("plugin:") }
     }
     val studioDslDocs = remember { mutableStateMapOf<String, UiDslDocument>() }
     LaunchedEffect(customPluginHomeWidgets) {
@@ -440,21 +486,23 @@ fun HomeScreen(
     }
 
     suspend fun loadHome(forceRefresh: Boolean = false) {
-        if (initError != null) {
-            loading = false
-            return
-        }
-        loading = true
+        if (initError != null) return
         if (forceRefresh) {
             runCatching { repo.clearRuntimeCaches() }
         }
-        runCatching { continueWatching = repo.listContinueWatching(prefs.home.continueWatchingLimit) }
+        runCatching { repo.refreshContinueWatching(prefs.home.continueWatchingLimit) }
             .onFailure { Log.e("VesselHome", "listContinueWatching failed", it) }
-        val targetFeedIds = (effectiveHomeIds + effectiveHeroIds).distinct()
+        runCatching { repo.refreshLibraryStats() }
+        runCatching { libraryPool = repo.listLibrary() }
         runCatching {
-            shelves = if (targetFeedIds.isEmpty()) emptyList() else repo.getHomeFeeds(targetFeedIds)
-        }.onFailure { Log.e("VesselHome", "getHomeFeeds failed", it) }
-        loading = false
+            val profiles = repo.listIptvProfiles()
+            if (profiles.isNotEmpty()) {
+                val favs = repo.searchIptvChannels(profiles.first().id, favoritesOnly = true)
+                recentIptvChannels = favs.ifEmpty { repo.searchIptvChannels(profiles.first().id, favoritesOnly = false) }.take(12)
+            }
+        }
+        val targetFeedIds = (effectiveHomeIds + effectiveHeroIds).distinct()
+        repo.loadHomeFeedsProgressive(targetFeedIds, forceRefresh = forceRefresh)
     }
 
     LaunchedEffect(isReady, effectiveHomeIds, effectiveHeroIds) {
@@ -502,13 +550,38 @@ fun HomeScreen(
     }
     val hasEnabledPlugins = homeEligibleIds.isNotEmpty()
 
-    LazyColumn(
+    val heroPlacement = visibleHomeWidgets.firstOrNull { it.widgetId == "core.home.hero" }
+    val heroButtonsList = remember(heroPlacement) {
+        val obj = heroPlacement?.config as? JsonObject
+        obj?.get("buttons")?.let { el ->
+            runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.content } }.getOrNull()
+        } ?: listOf("watch", "details", "trailer")
+    }
+    val showHeroWidget = (heroPlacement != null || visibleHomeWidgets.isEmpty()) && prefs.home.heroBanner != "hidden"
+    val effectiveHomeLayoutWidgets = remember(visibleHomeWidgets) {
+        if (visibleHomeWidgets.isNotEmpty()) visibleHomeWidgets
+        else listOf(
+            ScreenWidgetPlacement(instanceId = "fb-hero", widgetId = "core.home.hero", order = 0),
+            ScreenWidgetPlacement(instanceId = "fb-cw", widgetId = "core.home.continue_watching", order = 1),
+            ScreenWidgetPlacement(instanceId = "fb-cat", widgetId = "core.home.plugin_catalogs", order = 2),
+        )
+    }
+
+    VesselPullToRefreshBox(
+        enabled = !LocalIsTvDevice.current && !LocalIsTvLayout.current,
+        isRefreshing = loading && shelves.isNotEmpty(),
+        onRefresh = { scope.launch { loadHome(forceRefresh = true) } },
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bgBase),
-        contentPadding = PaddingValues(bottom = 24.dp + LocalVesselFloatingNavInset.current),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
+            contentPadding = PaddingValues(bottom = 24.dp + LocalVesselFloatingNavInset.current),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
         // Native FFI warning banner if .so isn't built yet
         initError?.let { err ->
             item {
@@ -527,8 +600,92 @@ fun HomeScreen(
             }
         }
 
-        // CloudStream-style Full-Bleed Hero Stage with Ken Burns zoom & smooth looping swiper
-        if (hasEnabledPlugins && prefs.home.heroBanner != "hidden") {
+        if (hasEnabledPlugins && !showHeroWidget && !topBarActive) {
+            item(key = "home-nohero-bar") {
+                val topTokens = LocalVesselUiTokens.current
+                val feedsBtnFocus = remember { FocusRequester() }
+                val studioBtnFocus = remember { FocusRequester() }
+                val refreshBtnFocus = remember { FocusRequester() }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VesselOutlinedButton(
+                        onClick = { showFeedsModal = true },
+                        height = topTokens.smallIconButtonSize,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .focusRequester(feedsBtnFocus)
+                            .focusProperties { right = studioBtnFocus },
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})", style = MaterialTheme.typography.labelMedium)
+                    }
+                    VesselCompactIconButton(
+                        onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
+                        size = topTokens.smallIconButtonSize,
+                        containerColor = palette.bgSurface,
+                        borderColor = palette.border.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .focusRequester(studioBtnFocus)
+                            .focusProperties {
+                                left = feedsBtnFocus
+                                right = refreshBtnFocus
+                            },
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = "Vessel Studio", modifier = Modifier.size(15.dp))
+                    }
+                    VesselCompactIconButton(
+                        onClick = { scope.launch { loadHome(forceRefresh = true) } },
+                        size = topTokens.smallIconButtonSize,
+                        containerColor = palette.bgSurface,
+                        borderColor = palette.border.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .focusRequester(refreshBtnFocus)
+                            .focusProperties { left = studioBtnFocus },
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        if (!hasEnabledPlugins) {
+            item(key = "home-no-plugins") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 72.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    VesselLogoMark(modifier = Modifier.size(56.dp))
+                    Text(
+                        text = VesselI18n.tr("home.hero_title"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = VesselI18n.tr("home.empty_plugins"),
+                        color = palette.textMuted,
+                        textAlign = TextAlign.Center,
+                    )
+                    VesselButton(onClick = onOpenExtensions) {
+                        Text(VesselI18n.tr("nav.extensions"))
+                    }
+                }
+            }
+        }
+
+        effectiveHomeLayoutWidgets.forEach { studioWidget ->
+            when (studioWidget.widgetId) {
+                "core.home.hero" -> if (hasEnabledPlugins && prefs.home.heroBanner != "hidden") {
             val heroHeight = if (prefs.home.heroBanner == "compact") 280.dp else 400.dp
             item(key = "spotlight-hero") {
                 val isTv = LocalIsTvDevice.current
@@ -680,13 +837,6 @@ fun HomeScreen(
                                     )
                                 }
 
-                                TrailerBackgroundLayer(
-                                    trailerUrl = detail?.trailerUrl,
-                                    enabled = prefs.home.heroAutoPlayTrailer,
-                                    active = isActive && isActiveSlide && !pagerState.isScrollInProgress && !showFeedsModal && editingCwEntry == null,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
                                 // Subtle top scrim for floating status / action controls
                                 Box(
                                     modifier = Modifier
@@ -808,64 +958,94 @@ fun HomeScreen(
                                         modifier = Modifier.padding(top = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        VesselButton(
-                                            onClick = { watchHeroNow(hero.pluginId, hero.summary.nativeId) },
-                                            enabled = launchingHeroKey == null,
-                                            height = homeTokens.compactButtonHeight,
-                                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
-                                            modifier = Modifier
-                                                .then(if (isCurrentHeroPage) Modifier.focusRequester(heroWatchFocus) else Modifier)
-                                                .focusProperties {
-                                                    up = if (loopEnabled) heroPrevFocus else feedsBtnFocus
-                                                    if (isCurrentHeroPage) {
-                                                        right = heroInfoFocus
-                                                    }
-                                                },
-                                        ) {
-                                            if (isHeroLaunching) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(14.dp),
-                                                    strokeWidth = 2.dp,
-                                                    color = Color(0xFF11111B),
-                                                )
-                                            } else {
-                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            }
-                                            Spacer(Modifier.width(5.dp))
-                                            Text(
-                                                text = VesselI18n.tr("home.watch_now"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(homeTokens.cornerRadius),
-                                            color = Color.Black.copy(alpha = 0.44f),
-                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                                            modifier = Modifier
-                                                .height(homeTokens.compactButtonHeight)
-                                                .clip(RoundedCornerShape(homeTokens.cornerRadius))
-                                                .then(if (isCurrentHeroPage) Modifier.focusRequester(heroInfoFocus) else Modifier)
-                                                .focusProperties {
-                                                    up = if (loopEnabled) heroNextFocus else feedsBtnFocus
-                                                    if (isCurrentHeroPage) {
-                                                        left = heroWatchFocus
-                                                    }
-                                                }
-                                                .vesselFocusBorder(RoundedCornerShape(homeTokens.cornerRadius))
-                                                .clickable { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                        if (heroButtonsList.contains("watch")) {
+                                            VesselButton(
+                                                onClick = { watchHeroNow(hero.pluginId, hero.summary.nativeId) },
+                                                enabled = launchingHeroKey == null,
+                                                height = homeTokens.compactButtonHeight,
+                                                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
+                                                modifier = Modifier
+                                                    .then(if (isCurrentHeroPage) Modifier.focusRequester(heroWatchFocus) else Modifier)
+                                                    .focusProperties {
+                                                        up = if (loopEnabled) heroPrevFocus else feedsBtnFocus
+                                                        if (isCurrentHeroPage) {
+                                                            right = heroInfoFocus
+                                                        }
+                                                    },
                                             ) {
-                                                Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                                if (isHeroLaunching) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(14.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = Color(0xFF11111B),
+                                                    )
+                                                } else {
+                                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                }
                                                 Spacer(Modifier.width(5.dp))
                                                 Text(
-                                                    text = VesselI18n.tr("home.more_info"),
+                                                    text = VesselI18n.tr("home.watch_now"),
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
                                                 )
+                                            }
+                                        }
+                                        if (heroButtonsList.contains("details")) {
+                                            Surface(
+                                                shape = RoundedCornerShape(homeTokens.cornerRadius),
+                                                color = Color.Black.copy(alpha = 0.44f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                                                modifier = Modifier
+                                                    .height(homeTokens.compactButtonHeight)
+                                                    .clip(RoundedCornerShape(homeTokens.cornerRadius))
+                                                    .then(if (isCurrentHeroPage) Modifier.focusRequester(heroInfoFocus) else Modifier)
+                                                    .focusProperties {
+                                                        up = if (loopEnabled) heroNextFocus else feedsBtnFocus
+                                                        if (isCurrentHeroPage) {
+                                                            left = heroWatchFocus
+                                                        }
+                                                    }
+                                                    .vesselFocusBorder(RoundedCornerShape(homeTokens.cornerRadius))
+                                                    .clickable { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                                ) {
+                                                    Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text(
+                                                        text = VesselI18n.tr("home.more_info"),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = Color.White,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        val trailerUrl = detail?.trailerUrl?.takeIf { it.isNotBlank() }
+                                        if (heroButtonsList.contains("trailer") && trailerUrl != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(homeTokens.cornerRadius),
+                                                color = Color.Black.copy(alpha = 0.44f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                                                modifier = Modifier
+                                                    .height(homeTokens.compactButtonHeight)
+                                                    .clip(RoundedCornerShape(homeTokens.cornerRadius))
+                                                    .vesselFocusBorder(RoundedCornerShape(homeTokens.cornerRadius))
+                                                    .clickable { activeHeroTrailer = hero.summary.title to trailerUrl },
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 11.dp),
+                                                ) {
+                                                    Icon(Icons.Default.Theaters, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "Fragman",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = Color.White,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1068,7 +1248,7 @@ fun HomeScreen(
                             }
                         }
                         VesselCompactIconButton(
-                            onClick = { showStudioDialog = true },
+                            onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
                             size = heroTopTokens.smallIconButtonSize,
                             containerColor = Color.Black.copy(alpha = 0.48f),
                             borderColor = Color.White.copy(alpha = 0.18f),
@@ -1113,160 +1293,321 @@ fun HomeScreen(
                     }
                 }
             }
-        } else if (hasEnabledPlugins) {
-            item {
-                val topTokens = LocalVesselUiTokens.current
-                val feedsBtnFocus = remember { FocusRequester() }
-                val studioBtnFocus = remember { FocusRequester() }
-                val refreshBtnFocus = remember { FocusRequester() }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
-                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    VesselOutlinedButton(
-                        onClick = { showFeedsModal = true },
-                        height = topTokens.smallIconButtonSize,
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .focusRequester(feedsBtnFocus)
-                            .focusProperties { right = studioBtnFocus },
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})", style = MaterialTheme.typography.labelMedium)
-                    }
-                    VesselCompactIconButton(
-                        onClick = { showStudioDialog = true },
-                        size = topTokens.smallIconButtonSize,
-                        containerColor = palette.bgSurface,
-                        borderColor = palette.border.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .focusRequester(studioBtnFocus)
-                            .focusProperties {
-                                left = feedsBtnFocus
-                                right = refreshBtnFocus
-                            },
-                    ) {
-                        Icon(Icons.Default.Palette, contentDescription = "Vessel Studio", modifier = Modifier.size(15.dp))
-                    }
-                    VesselCompactIconButton(
-                        onClick = { scope.launch { loadHome(forceRefresh = true) } },
-                        size = topTokens.smallIconButtonSize,
-                        containerColor = palette.bgSurface,
-                        borderColor = palette.border.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .focusRequester(refreshBtnFocus)
-                            .focusProperties { left = studioBtnFocus },
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
         }
 
-        // Continue Watching Rail
-        if (prefs.home.showContinueWatching && visibleContinueWatching.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = VesselI18n.tr("home.continue_watching"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(visibleContinueWatching, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
-                            ContinueWatchingCard(
-                                entry = entry,
-                                cardScalePercent = prefs.cards.scalePercent,
-                                onResume = { onResumeEntry(entry) },
-                                onGoToDetails = {
-                                    onOpenDetails(entry.progress.media.pluginId, entry.progress.media.nativeId)
-                                },
-                                onEdit = {
-                                    editingCwEntry = entry
-                                },
-                                onRemove = {
-                                    scope.launch {
-                                        repo.deleteWatchProgress(
-                                            entry.progress.media.pluginId,
-                                            entry.progress.media.nativeId,
-                                        )
-                                        loadHome()
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!hasEnabledPlugins) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 72.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    VesselLogoMark(modifier = Modifier.size(56.dp))
-                    Text(
-                        text = VesselI18n.tr("home.hero_title"),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = VesselI18n.tr("home.empty_plugins"),
-                        color = palette.textMuted,
-                        textAlign = TextAlign.Center,
-                    )
-                    VesselButton(onClick = onOpenExtensions) {
-                        Text(VesselI18n.tr("nav.extensions"))
-                    }
-                }
-            }
-        } else if (loading && orderedCatalogs.isEmpty() && orderedShelves.isEmpty()) {
-            item {
-                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
-                }
-            }
-        } else {
-            orderedShelves.forEach { result ->
-                if (!result.error.isNullOrBlank()) {
-                    item(key = "${result.pluginId}:err") {
-                        Surface(
-                            color = palette.danger.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                "core.home.continue_watching" -> {
+                    val cwLimit = (studioWidget.config as? JsonObject)?.get("limit")?.jsonPrimitive?.intOrNull
+                        ?: prefs.home.continueWatchingLimit
+                    val cwItems = visibleContinueWatching.take(cwLimit.coerceAtLeast(1))
+                    if (prefs.home.showContinueWatching && cwItems.isNotEmpty()) {
+                        item(key = "widget-cw-${studioWidget.instanceId}") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "${result.pluginName} • ${VesselI18n.tr("home.plugin_error", "Feed error")}",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = studioWidget.titleOverride ?: VesselI18n.tr("home.continue_watching"),
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.danger,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
-                                Text(result.error, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(cwItems, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
+                                        ContinueWatchingCard(
+                                            entry = entry,
+                                            cardScalePercent = prefs.cards.scalePercent,
+                                            onResume = { onResumeEntry(entry) },
+                                            onGoToDetails = {
+                                                onOpenDetails(entry.progress.media.pluginId, entry.progress.media.nativeId)
+                                            },
+                                            onEdit = {
+                                                editingCwEntry = entry
+                                            },
+                                            onRemove = {
+                                                scope.launch {
+                                                    repo.deleteWatchProgress(
+                                                        entry.progress.media.pluginId,
+                                                        entry.progress.media.nativeId,
+                                                    )
+                                                    repo.refreshContinueWatching(prefs.home.continueWatchingLimit)
+                                                    repo.refreshLibraryStats()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (orderedCatalogs.isNotEmpty()) {
-                item(key = "home-section-view-bar") {
+
+                "core.home.library_stats" -> {
+                    item(key = "widget-stats-${studioWidget.instanceId}") {
+                        val watchMins = (libraryStats.totalWatchTimeMs / 60_000L).coerceAtLeast(0L)
+                        val hours = watchMins / 60L
+                        val mins = watchMins % 60L
+                        val durationLabel = if (hours > 0L) "${hours}s ${mins}dk" else "${mins}dk"
+                        ElevatedCard(
+                            shape = RoundedCornerShape(cardCornerDp),
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.BarChart,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = studioWidget.titleOverride ?: "Kütüphane İstatistikleri",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(
+                                        "Toplam" to "${libraryStats.totalItems}",
+                                        "İzleniyor" to "${libraryStats.watching}",
+                                        "Tamamlandı" to "${libraryStats.completed}",
+                                        "Planlandı" to "${libraryStats.planToWatch}",
+                                        "İzlenen Bölüm" to "${libraryStats.watchedEpisodes}",
+                                        "Süre" to durationLabel,
+                                    ).forEach { (lbl, valText) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                                Text(
+                                                    text = valText,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Text(
+                                                    text = lbl,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "core.home.quick_random" -> {
+                    item(key = "widget-random-${studioWidget.instanceId}") {
+                        val srcMode = (studioWidget.config as? JsonObject)?.get("source")?.jsonPrimitive?.content ?: "all"
+                        val pool = remember(shelves, libraryPool, srcMode, livePluginIds) {
+                            val catPool = if (srcMode == "library") emptyList() else shelves.filter { it.pluginId !in livePluginIds }
+                                .flatMap { sh ->
+                                    sh.sections.flatMap { sec ->
+                                        sec.items.filter { it.type != "live" }.map { (it.pluginId ?: sh.pluginId) to it }
+                                    }
+                                }
+                            val libPool = if (srcMode == "catalog") emptyList() else libraryPool.map {
+                                it.media.pluginId to MediaSummary(
+                                    nativeId = it.media.nativeId,
+                                    pluginId = it.media.pluginId,
+                                    type = it.mediaType,
+                                    isAnime = it.isAnime,
+                                    title = it.title,
+                                    year = it.year,
+                                    poster = it.posterUrl,
+                                )
+                            }
+                            (catPool + libPool).distinctBy { "${it.first}:${it.second.nativeId}" }
+                        }
+                        ElevatedCard(
+                            shape = RoundedCornerShape(cardCornerDp),
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                val pick = randomPick
+                                if (pick != null && !pick.second.poster.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = pick.second.poster,
+                                        contentDescription = pick.second.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(48.dp)
+                                            .height(68.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(palette.bgElevated),
+                                    )
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(44.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Casino, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = pick?.second?.title ?: (studioWidget.titleOverride ?: "Ne İzlesem?"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = pick?.let {
+                                            listOfNotNull(
+                                                if (it.second.isAnime) "Anime" else it.second.type.uppercase(Locale.US),
+                                                it.second.year?.toString(),
+                                            ).joinToString(" · ")
+                                        } ?: "Katalog ve kütüphanenden rastgele öneri seç",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (pick != null) {
+                                    VesselOutlinedButton(
+                                        height = 34.dp,
+                                        onClick = { onOpenDetails(pick.first, pick.second.nativeId) },
+                                    ) {
+                                        Text("Aç", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                VesselButton(
+                                    height = 34.dp,
+                                    enabled = pool.isNotEmpty(),
+                                    onClick = {
+                                        if (pool.isNotEmpty()) {
+                                            randomPick = pool.random()
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Zar At", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "core.home.recent_iptv" -> {
+                    if (recentIptvChannels.isNotEmpty()) {
+                        item(key = "widget-iptv-${studioWidget.instanceId}") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = studioWidget.titleOverride ?: "Canlı TV Hızlı Erişim",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    items(recentIptvChannels, key = { it.id }) { ch ->
+                                        Surface(
+                                            shape = RoundedCornerShape(cardCornerDp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier
+                                                .width(148.dp)
+                                                .clip(RoundedCornerShape(cardCornerDp))
+                                                .vesselFocusBorder(RoundedCornerShape(cardCornerDp))
+                                                .clickable {
+                                                    repo.notify("${ch.name} — Canlı TV sekmesinden oynatabilirsiniz")
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.LiveTv,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Text(
+                                                    text = ch.name,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "core.home.plugin_catalogs" -> {
+                    if (hasEnabledPlugins && loading && orderedCatalogs.isEmpty() && orderedShelves.isEmpty()) {
+                        item(key = "home-loading-${studioWidget.instanceId}") {
+                            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                            }
+                        }
+                    } else if (hasEnabledPlugins) {
+                        orderedShelves.forEach { result ->
+                            if (!result.error.isNullOrBlank()) {
+                                item(key = "${result.pluginId}:err") {
+                                    Surface(
+                                        color = palette.danger.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = "${result.pluginName} • ${VesselI18n.tr("home.plugin_error", "Feed error")}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.danger,
+                                            )
+                                            Text(result.error, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (orderedCatalogs.isNotEmpty()) {
+                            item(key = "home-section-view-bar") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1507,50 +1848,63 @@ fun HomeScreen(
                     }
                 }
             }
-        }
+                    }
+                }
 
-        customPluginHomeWidgets.forEach { w ->
-            val parts = w.widgetId.split(":")
-            if (parts.size >= 3) {
-                val pid = parts[1]
-                val mid = parts.drop(2).joinToString(":")
-                val doc = studioDslDocs[w.instanceId]
-                if (doc != null) {
-                    item(key = "studio-dsl-${w.instanceId}") {
-                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                            PluginDslComposeRenderer(
-                                node = doc.root,
-                                onAction = { actionObj ->
-                                    val kind = (actionObj["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                    when (kind) {
-                                        "open_details" -> {
-                                            val nid = (actionObj["nativeId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                            if (!nid.isNullOrBlank()) onOpenDetails(pid, nid)
-                                        }
-                                        "refresh_module" -> {
-                                            scope.launch {
-                                                runCatching { repo.renderPluginUiModule(pid, mid) }
-                                                    .getOrNull()?.let { studioDslDocs[w.instanceId] = it }
+                else -> if (studioWidget.widgetId.startsWith("plugin:")) {
+                    val parts = studioWidget.widgetId.split(":")
+                    if (parts.size >= 3) {
+                        val pid = parts[1]
+                        val mid = parts.drop(2).joinToString(":")
+                        val doc = studioDslDocs[studioWidget.instanceId]
+                        if (doc != null) {
+                            item(key = "studio-dsl-${studioWidget.instanceId}") {
+                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                    PluginDslComposeRenderer(
+                                        node = doc.root,
+                                        onAction = { actionObj ->
+                                            val kind = (actionObj["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                            when (kind) {
+                                                "open_details" -> {
+                                                    val nid = (actionObj["nativeId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                                    if (!nid.isNullOrBlank()) onOpenDetails(pid, nid)
+                                                }
+                                                "refresh_module" -> {
+                                                    scope.launch {
+                                                        runCatching { repo.renderPluginUiModule(pid, mid) }
+                                                            .getOrNull()?.let { studioDslDocs[studioWidget.instanceId] = it }
+                                                    }
+                                                }
+                                                "show_toast" -> {
+                                                    val msg = (actionObj["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                                    if (!msg.isNullOrBlank()) repo.notify(msg)
+                                                }
                                             }
-                                        }
-                                        "show_toast" -> {
-                                            val msg = (actionObj["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                            if (!msg.isNullOrBlank()) repo.notify(msg)
-                                        }
-                                    }
-                                },
-                                onInteract = { actionId, payload ->
-                                    scope.launch {
-                                        repo.dispatchPluginUiAction(pid, mid, actionId, payload.toString())
-                                            ?.let { studioDslDocs[w.instanceId] = it }
-                                    }
-                                },
-                            )
+                                        },
+                                        onInteract = { actionId, payload ->
+                                            scope.launch {
+                                                repo.dispatchPluginUiAction(pid, mid, actionId, payload.toString())
+                                                    ?.let { studioDslDocs[studioWidget.instanceId] = it }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    }
+
+    activeHeroTrailer?.let { (trailerTitle, trailerUrl) ->
+        TrailerPlayerDialog(
+            trailerUrl = trailerUrl,
+            title = trailerTitle,
+            proxyBaseUrl = engineInfo?.proxyBaseUrl,
+            onDismiss = { activeHeroTrailer = null },
+        )
     }
 
     if (showStudioDialog) {

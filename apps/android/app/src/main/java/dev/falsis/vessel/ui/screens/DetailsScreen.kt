@@ -3,8 +3,11 @@ package dev.falsis.vessel.ui.screens
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,8 +40,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
@@ -47,15 +55,20 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -86,9 +99,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.falsis.vessel.data.BatchMarkEpisodesPayload
 import dev.falsis.vessel.data.DebridResolution
 import dev.falsis.vessel.data.EnqueueDownloadPayload
 import dev.falsis.vessel.data.Episode
+import dev.falsis.vessel.data.EpisodeProgressBatchItem
 import dev.falsis.vessel.data.LibraryItem
 import dev.falsis.vessel.data.LinkedMediaSource
 import dev.falsis.vessel.data.MediaDetail
@@ -102,7 +117,7 @@ import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.formatSizeBytes
-import dev.falsis.vessel.ui.components.TrailerBackgroundLayer
+import dev.falsis.vessel.ui.components.TrailerPlayerDialog
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
@@ -110,6 +125,7 @@ import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
+import dev.falsis.vessel.ui.components.vesselDpadLongPress
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveMediaIdentifier
@@ -136,7 +152,7 @@ private fun isTorrentCandidate(cand: StreamCandidate): Boolean =
         cand.torrent != null ||
         cand.url.startsWith("magnet:", ignoreCase = true)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailsScreen(
     repo: VesselRepository,
@@ -153,6 +169,7 @@ fun DetailsScreen(
     val scope = rememberCoroutineScope()
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
+    val engineInfo by repo.engineInfo.collectAsState()
     val activePlugin = remember(plugins, pluginId) { plugins.firstOrNull { it.manifest.id == pluginId } }
 
     var loading by remember { mutableStateOf(true) }
@@ -165,6 +182,11 @@ fun DetailsScreen(
     var showStatusMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showIncludeSources by remember { mutableStateOf(false) }
+    var showTrailerDialog by remember { mutableStateOf(false) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedEpisodeKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lastSelectedEpKey by remember { mutableStateOf<String?>(null) }
+    var batchMarking by remember { mutableStateOf(false) }
     var linkedSources by remember { mutableStateOf<List<LinkedMediaSource>>(emptyList()) }
 
     var activeEpisodeForSources by remember { mutableStateOf<Episode?>(null) }
@@ -239,8 +261,74 @@ fun DetailsScreen(
         }
     }
 
+    fun epSelKey(ep: Episode): String = "${ep.season}:${ep.episode}:${ep.streamId}"
+
     fun progressFor(ep: Episode): PlaybackProgress? =
         progressList.firstOrNull { it.season == ep.season && it.episode == ep.episode }
+
+    fun toggleEpisodeSelection(ep: Episode) {
+        val k = epSelKey(ep)
+        val next = selectedEpisodeKeys.toMutableSet()
+        if (k in next) {
+            next.remove(k)
+        } else {
+            next.add(k)
+            lastSelectedEpKey = k
+        }
+        selectedEpisodeKeys = next
+    }
+
+    fun enterSelectionWithEpisode(ep: Episode) {
+        val k = epSelKey(ep)
+        selectionMode = true
+        selectedEpisodeKeys = selectedEpisodeKeys + k
+        lastSelectedEpKey = k
+    }
+
+    fun markEpisodesBatch(episodes: List<Episode>, completed: Boolean) {
+        val d = detail ?: return
+        if (episodes.isEmpty() || batchMarking) return
+        batchMarking = true
+        scope.launch {
+            runCatching {
+                repo.batchMarkEpisodesWatched(
+                    BatchMarkEpisodesPayload(
+                        pluginId = pluginId,
+                        nativeId = nativeId,
+                        title = d.title,
+                        posterUrl = d.poster,
+                        backdropUrl = d.backdrop,
+                        episodes = episodes.map { ep ->
+                            EpisodeProgressBatchItem(
+                                streamId = ep.streamId,
+                                season = ep.season,
+                                episode = ep.episode,
+                                absoluteEpisode = ep.absoluteEpisode,
+                                episodeTitle = ep.title,
+                            )
+                        },
+                        completed = completed,
+                    ),
+                )
+                progressList = repo.listMediaWatchProgress(pluginId, nativeId)
+                repo.refreshLibraryStats()
+                repo.refreshContinueWatching()
+            }.onSuccess {
+                selectionMode = false
+                selectedEpisodeKeys = emptySet()
+                repo.notify(
+                    if (completed) {
+                        "${episodes.size} bölüm izlendi olarak işaretlendi"
+                    } else {
+                        "${episodes.size} bölüm izlenmedi olarak işaretlendi"
+                    },
+                )
+            }.onFailure { err ->
+                repo.notifyError(err, "Bölümler güncellenemedi")
+            }
+            batchMarking = false
+        }
+    }
 
     suspend fun resolveAndLaunchCandidate(
         d: MediaDetail,
@@ -577,12 +665,6 @@ fun DetailsScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                TrailerBackgroundLayer(
-                    trailerUrl = d.trailerUrl,
-                    enabled = prefs.details.autoPlayTrailer,
-                    active = isActive && !showFixMatch && !showIncludeSources && activeEpisodeForSources == null && uncachedPrompt == null && !showNoDebridDialog,
-                    modifier = Modifier.fillMaxSize(),
-                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -811,6 +893,21 @@ fun DetailsScreen(
                     }
                 }
 
+                if (!d.trailerUrl.isNullOrBlank()) {
+                    VesselOutlinedButton(
+                        onClick = { showTrailerDialog = true },
+                        modifier = if (downFromHeroTarget != null) {
+                            Modifier.focusProperties { down = downFromHeroTarget }
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Icon(Icons.Default.Theaters, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(VesselI18n.tr("details.trailer"))
+                    }
+                }
+
                 Box {
                     VesselOutlinedButton(
                         onClick = { showStatusMenu = true },
@@ -846,6 +943,32 @@ fun DetailsScreen(
                                             ),
                                         )
                                         currentLibraryStatus = status
+                                        if (status == "completed") {
+                                            if (d.episodes.isNotEmpty()) {
+                                                repo.batchMarkEpisodesWatched(
+                                                    BatchMarkEpisodesPayload(
+                                                        pluginId = pluginId,
+                                                        nativeId = nativeId,
+                                                        title = d.title,
+                                                        posterUrl = d.poster,
+                                                        backdropUrl = d.backdrop,
+                                                        episodes = d.episodes.map { ep ->
+                                                            EpisodeProgressBatchItem(
+                                                                streamId = ep.streamId,
+                                                                season = ep.season,
+                                                                episode = ep.episode,
+                                                                absoluteEpisode = ep.absoluteEpisode,
+                                                                episodeTitle = ep.title,
+                                                            )
+                                                        },
+                                                        completed = true,
+                                                    ),
+                                                )
+                                            }
+                                            progressList = repo.listMediaWatchProgress(pluginId, nativeId)
+                                        }
+                                        repo.refreshLibraryStats()
+                                        repo.refreshContinueWatching()
                                         repo.notify("${d.title} · ${VesselI18n.tr("library.$status")}")
                                     }
                                 },
@@ -915,8 +1038,8 @@ fun DetailsScreen(
             }
         }
 
-        // Season Selector + Episode Layout Switcher
-        if (seasons.size > 1 || d.episodes.size > 1) {
+        // Season Selector + Episode Layout Switcher + Batch Selection
+        if (seasons.size > 1 || d.episodes.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier
@@ -953,12 +1076,63 @@ fun DetailsScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (d.episodes.size > 1) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 8.dp),
-                        ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        if (filteredEpisodes.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selectionMode) palette.accent.copy(alpha = 0.24f) else palette.bgSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selectionMode) palette.accent.copy(alpha = 0.7f) else palette.border.copy(alpha = 0.5f),
+                                ),
+                                modifier = Modifier
+                                    .size(if (isTv) 36.dp else 32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .vesselFocusBorder(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        selectionMode = !selectionMode
+                                        if (!selectionMode) {
+                                            selectedEpisodeKeys = emptySet()
+                                            lastSelectedEpKey = null
+                                        }
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Checklist,
+                                        contentDescription = "Bölüm Seç",
+                                        tint = if (selectionMode) palette.accent else palette.textMuted,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = palette.bgSurface,
+                                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .size(if (isTv) 36.dp else 32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .vesselFocusBorder(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !batchMarking) {
+                                        markEpisodesBatch(filteredEpisodes, true)
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.DoneAll,
+                                        contentDescription = "Sezonu İzlendi İşaretle",
+                                        tint = palette.success,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (d.episodes.size > 1) {
                             listOf(
                                 Triple("grid_cards", Icons.Default.GridView, VesselI18n.tr("details.layout_grid", "Grid")),
                                 Triple("detailed_list", Icons.Default.ViewAgenda, VesselI18n.tr("details.layout_detailed", "Detailed")),
@@ -1010,6 +1184,123 @@ fun DetailsScreen(
             }
         }
 
+        if (selectionMode && filteredEpisodes.isNotEmpty()) {
+            item(key = "episode-selection-bar") {
+                val anchorIdx = remember(lastSelectedEpKey, selectedEpisodeKeys, filteredEpisodes) {
+                    val lastIdx = lastSelectedEpKey?.let { lk -> filteredEpisodes.indexOfFirst { epSelKey(it) == lk } } ?: -1
+                    if (lastIdx >= 0) lastIdx
+                    else filteredEpisodes.indexOfFirst { epSelKey(it) in selectedEpisodeKeys }
+                }
+                val selectedEpisodesList = remember(d.episodes, selectedEpisodeKeys) {
+                    d.episodes.filter { epSelKey(it) in selectedEpisodeKeys }
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${selectedEpisodeKeys.size} bölüm seçildi",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            VesselTextButton(
+                                onClick = {
+                                    selectionMode = false
+                                    selectedEpisodeKeys = emptySet()
+                                    lastSelectedEpKey = null
+                                },
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("İptal")
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FilterChip(
+                                selected = filteredEpisodes.all { epSelKey(it) in selectedEpisodeKeys },
+                                onClick = {
+                                    selectedEpisodeKeys = selectedEpisodeKeys + filteredEpisodes.map(::epSelKey)
+                                },
+                                label = { Text("Sezonu Seç") },
+                            )
+                            FilterChip(
+                                selected = d.episodes.all { epSelKey(it) in selectedEpisodeKeys },
+                                onClick = {
+                                    selectedEpisodeKeys = d.episodes.map(::epSelKey).toSet()
+                                },
+                                label = { Text("Tümünü Seç (${d.episodes.size})") },
+                            )
+                            if (anchorIdx >= 0) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val tail = filteredEpisodes.subList(anchorIdx, filteredEpisodes.size).map(::epSelKey)
+                                        selectedEpisodeKeys = selectedEpisodeKeys + tail
+                                    },
+                                    label = { Text("Buradan Sonrasını Seç") },
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val head = filteredEpisodes.subList(0, anchorIdx + 1).map(::epSelKey)
+                                        selectedEpisodeKeys = selectedEpisodeKeys + head
+                                    },
+                                    label = { Text("Buradan Öncesini Seç") },
+                                )
+                            }
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val seasonKeys = filteredEpisodes.map(::epSelKey).toSet()
+                                    val inverted = seasonKeys - selectedEpisodeKeys
+                                    selectedEpisodeKeys = (selectedEpisodeKeys - seasonKeys) + inverted
+                                },
+                                label = { Text("Bunun Haricini Seç") },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            VesselButton(
+                                enabled = selectedEpisodesList.isNotEmpty() && !batchMarking,
+                                onClick = { markEpisodesBatch(selectedEpisodesList, true) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("İzlendi Yap")
+                            }
+                            VesselOutlinedButton(
+                                enabled = selectedEpisodesList.isNotEmpty() && !batchMarking,
+                                onClick = { markEpisodesBatch(selectedEpisodesList, false) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Default.RadioButtonUnchecked, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("İzlenmedi Yap")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Episodes List / Grid
         when (prefs.details.episodeLayout) {
             "grid_cards" -> {
@@ -1036,14 +1327,30 @@ fun DetailsScreen(
                                             ?: "${VesselI18n.tr("downloads.episode_label")} ${ep.episode}"
                                         val isQuickBusy = quickStartingStreamId == ep.streamId
 
+                                        val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
+
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = palette.bgSurface,
+                                            color = if (selectionMode && isEpSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else palette.bgSurface,
+                                            border = if (selectionMode && isEpSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .vesselFocusBorder(RoundedCornerShape(12.dp))
-                                                .clickable { handleEpisodePlayClick(ep) },
+                                                .vesselDpadLongPress(
+                                                    enabled = true,
+                                                    onShortClick = {
+                                                        if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                                    },
+                                                ) {
+                                                    enterSelectionWithEpisode(ep)
+                                                }
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                                    },
+                                                    onLongClick = { enterSelectionWithEpisode(ep) },
+                                                ),
                                         ) {
                                             Column {
                                                 if (!prefs.details.hideEpisodeThumbnails) {
@@ -1151,16 +1458,31 @@ fun DetailsScreen(
                     val epLabel = ep.title?.takeIf { it.isNotBlank() }
                         ?: "${VesselI18n.tr("downloads.episode_label")} ${ep.episode}"
                     val isQuickBusy = quickStartingStreamId == ep.streamId
+                    val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
 
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = palette.bgSurface,
+                        color = if (selectionMode && isEpSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else palette.bgSurface,
+                        border = if (selectionMode && isEpSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 3.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .vesselFocusBorder(RoundedCornerShape(10.dp))
-                            .clickable { handleEpisodePlayClick(ep) },
+                            .vesselDpadLongPress(
+                                enabled = true,
+                                onShortClick = {
+                                    if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                },
+                            ) {
+                                enterSelectionWithEpisode(ep)
+                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                },
+                                onLongClick = { enterSelectionWithEpisode(ep) },
+                            ),
                     ) {
                         Column {
                             Row(
@@ -1168,6 +1490,14 @@ fun DetailsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (selectionMode) {
+                                    Icon(
+                                        imageVector = if (isEpSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                        contentDescription = null,
+                                        tint = if (isEpSelected) MaterialTheme.colorScheme.primary else palette.textMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Surface(
                                     color = palette.bgElevated,
                                     shape = RoundedCornerShape(6.dp),
@@ -1230,19 +1560,42 @@ fun DetailsScreen(
                     val epLabel = ep.title?.takeIf { it.isNotBlank() }
                         ?: "${VesselI18n.tr("downloads.episode_label")} ${ep.episode}"
                     val isQuickBusy = quickStartingStreamId == ep.streamId
+                    val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = palette.bgSurface,
+                        color = if (selectionMode && isEpSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else palette.bgSurface,
+                        border = if (selectionMode && isEpSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .vesselFocusBorder(RoundedCornerShape(12.dp))
-                            .clickable { handleEpisodePlayClick(ep) },
+                            .vesselDpadLongPress(
+                                enabled = true,
+                                onShortClick = {
+                                    if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                },
+                            ) {
+                                enterSelectionWithEpisode(ep)
+                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
+                                },
+                                onLongClick = { enterSelectionWithEpisode(ep) },
+                            ),
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (selectionMode) {
+                                    Icon(
+                                        imageVector = if (isEpSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                        contentDescription = null,
+                                        tint = if (isEpSelected) MaterialTheme.colorScheme.primary else palette.textMuted,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                                 if (!prefs.details.hideEpisodeThumbnails) {
                                     ep.thumbnail?.let { thumb ->
                                         AsyncImage(
@@ -1310,6 +1663,15 @@ fun DetailsScreen(
                 }
             }
         }
+    }
+
+    if (showTrailerDialog && !d.trailerUrl.isNullOrBlank()) {
+        TrailerPlayerDialog(
+            trailerUrl = d.trailerUrl,
+            title = d.title,
+            proxyBaseUrl = engineInfo?.proxyBaseUrl,
+            onDismiss = { showTrailerDialog = false },
+        )
     }
 
     // Source Picker Modal Bottom Sheet

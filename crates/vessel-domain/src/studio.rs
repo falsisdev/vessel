@@ -126,6 +126,37 @@ pub struct NavItemEntry {
     pub visible: bool,
 }
 
+/// Configurable Material 3 top bar layout, scroll behavior, and pinned sections/actions (primarily mobile/tablet).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TopBarConfig {
+    pub enabled: bool,
+    /// `"enter_always" | "pinned" | "hidden"`
+    pub scroll_behavior: String,
+    /// Pinned quick actions (`"search" | "downloads" | "extensions" | "feeds" | "studio" | "refresh"`).
+    pub actions: Vec<String>,
+    /// Core tabs moved into the Top Bar (`"home" | "search" | "library" | "live_tv" | "settings"`).
+    pub tabs: Vec<String>,
+    pub show_profile_pill: bool,
+}
+
+impl Default for TopBarConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            scroll_behavior: "enter_always".into(),
+            actions: vec![
+                "search".into(),
+                "downloads".into(),
+                "extensions".into(),
+                "studio".into(),
+            ],
+            tabs: Vec::new(),
+            show_profile_pill: true,
+        }
+    }
+}
+
 /// Visual styling controls for the toolbar / navigation bar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -230,6 +261,7 @@ fn default_main_slot() -> String {
 #[serde(default, rename_all = "camelCase")]
 pub struct PlatformBlueprint {
     pub toolbar: ToolbarAppearanceConfig,
+    pub top_bar: TopBarConfig,
     pub nav_items: Vec<NavItemEntry>,
     pub widgets: Vec<ScreenWidgetPlacement>,
     pub hidden_widget_ids: Vec<String>,
@@ -239,6 +271,7 @@ impl Default for PlatformBlueprint {
     fn default() -> Self {
         Self {
             toolbar: ToolbarAppearanceConfig::default(),
+            top_bar: TopBarConfig::default(),
             nav_items: default_nav_items(),
             widgets: default_home_widgets(),
             hidden_widget_ids: Vec::new(),
@@ -380,13 +413,35 @@ impl Default for WorkspaceProfile {
             icon: "layout".into(),
             accent_color: "#cba6f7".into(),
             is_builtin: true,
-            desktop_blueprint: PlatformBlueprint::default(),
-            mobile_blueprint: PlatformBlueprint::default(),
+            desktop_blueprint: PlatformBlueprint {
+                top_bar: TopBarConfig {
+                    enabled: false,
+                    ..TopBarConfig::default()
+                },
+                ..PlatformBlueprint::default()
+            },
+            mobile_blueprint: PlatformBlueprint {
+                toolbar: ToolbarAppearanceConfig {
+                    layout: NavLayout::ExpandedSidebar,
+                    position: NavPosition::Bottom,
+                    icon_size_px: 20,
+                    bar_thickness_px: 64,
+                    label_mode: "auto".into(),
+                    active_style: "pill".into(),
+                    system_section_placement: "end".into(),
+                },
+                top_bar: TopBarConfig::default(),
+                ..PlatformBlueprint::default()
+            },
             tv_blueprint: PlatformBlueprint {
                 toolbar: ToolbarAppearanceConfig {
                     layout: NavLayout::CollapsedRail,
                     position: NavPosition::Left,
                     ..ToolbarAppearanceConfig::default()
+                },
+                top_bar: TopBarConfig {
+                    enabled: false,
+                    ..TopBarConfig::default()
                 },
                 ..PlatformBlueprint::default()
             },
@@ -720,6 +775,64 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
         "showTrailer": true,
         "showAddList": false
     });
+    cinema.mobile_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::FloatingBottom,
+        position: NavPosition::Bottom,
+        icon_size_px: 20,
+        bar_thickness_px: 58,
+        label_mode: "icon_only".into(),
+        active_style: "pill".into(),
+        system_section_placement: "end".into(),
+    };
+    cinema.mobile_blueprint.top_bar = TopBarConfig {
+        enabled: true,
+        scroll_behavior: "enter_always".into(),
+        actions: vec!["search".into(), "studio".into()],
+        tabs: Vec::new(),
+        show_profile_pill: false,
+    };
+    cinema.mobile_blueprint.widgets = vec![
+        ScreenWidgetPlacement {
+            instance_id: "cinema-m-hero".into(),
+            widget_id: "core.home.hero".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 0,
+            title_override: None,
+            config: serde_json::json!({ "showWatch": true, "showDetails": true, "showTrailer": true, "showAddList": false }),
+        },
+        ScreenWidgetPlacement {
+            instance_id: "cinema-m-cw".into(),
+            widget_id: "core.home.continue_watching".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 1,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+        ScreenWidgetPlacement {
+            instance_id: "cinema-m-catalogs".into(),
+            widget_id: "core.home.plugin_catalogs".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 2,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+    ];
+    cinema.tv_blueprint.widgets = cinema.mobile_blueprint.widgets.clone();
     cinema.tab_session.tabs_enabled = false;
     cinema.tab_session.background_media_mode = BackgroundMediaMode::Pause;
 
@@ -737,6 +850,37 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
         active_style: "pill".into(),
         system_section_placement: "end".into(),
     };
+    arc.mobile_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::ExpandedSidebar,
+        position: NavPosition::Bottom,
+        icon_size_px: 19,
+        bar_thickness_px: 68,
+        label_mode: "auto".into(),
+        active_style: "pill".into(),
+        system_section_placement: "end".into(),
+    };
+    arc.mobile_blueprint.top_bar = TopBarConfig {
+        enabled: true,
+        scroll_behavior: "pinned".into(),
+        actions: vec![
+            "search".into(),
+            "downloads".into(),
+            "extensions".into(),
+            "feeds".into(),
+            "studio".into(),
+        ],
+        tabs: Vec::new(),
+        show_profile_pill: true,
+    };
+    arc.tv_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::PinnedSidebar,
+        position: NavPosition::Left,
+        icon_size_px: 20,
+        bar_thickness_px: 204,
+        label_mode: "side_label".into(),
+        active_style: "pill".into(),
+        system_section_placement: "end".into(),
+    };
     arc.tab_session.tabs_enabled = true;
     arc.tab_session.tab_bar_position = TabBarPosition::VerticalInNav;
     arc.tab_session.background_media_mode = BackgroundMediaMode::MusicBar;
@@ -746,7 +890,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
     bento.name = "Bento Power".into();
     bento.icon = "sparkles".into();
     bento.accent_color = "#a6e3a1".into();
-    bento.desktop_blueprint.widgets = vec![
+    let bento_widgets = vec![
         ScreenWidgetPlacement {
             instance_id: "bento-hero".into(),
             widget_id: "core.home.hero".into(),
@@ -787,6 +931,19 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             config: serde_json::json!({}),
         },
         ScreenWidgetPlacement {
+            instance_id: "bento-random".into(),
+            widget_id: "core.home.quick_random".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 6,
+            row_span: 1,
+            height_mode: "compact".into(),
+            order: 3,
+            title_override: None,
+            config: serde_json::json!({ "diceMode": "card" }),
+        },
+        ScreenWidgetPlacement {
             instance_id: "bento-catalogs".into(),
             widget_id: "core.home.plugin_catalogs".into(),
             screen: StudioScreenKind::Home,
@@ -795,11 +952,37 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
             col_span: 12,
             row_span: 1,
             height_mode: "standard".into(),
-            order: 3,
+            order: 4,
             title_override: None,
             config: serde_json::json!({}),
         },
     ];
+    bento.desktop_blueprint.widgets = bento_widgets.clone();
+    bento.mobile_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::FloatingBottom,
+        position: NavPosition::Bottom,
+        icon_size_px: 20,
+        bar_thickness_px: 64,
+        label_mode: "auto".into(),
+        active_style: "pill".into(),
+        system_section_placement: "end".into(),
+    };
+    bento.mobile_blueprint.top_bar = TopBarConfig {
+        enabled: true,
+        scroll_behavior: "enter_always".into(),
+        actions: vec![
+            "search".into(),
+            "downloads".into(),
+            "extensions".into(),
+            "feeds".into(),
+            "studio".into(),
+            "refresh".into(),
+        ],
+        tabs: Vec::new(),
+        show_profile_pill: true,
+    };
+    bento.mobile_blueprint.widgets = bento_widgets.clone();
+    bento.tv_blueprint.widgets = bento_widgets;
     bento.tab_session.tabs_enabled = true;
     bento.tab_session.tab_bar_position = TabBarPosition::Top;
     bento.tab_session.split_layout = SplitLayoutMode::DualHorizontal;
@@ -819,6 +1002,86 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
         active_style: "underline".into(),
         system_section_placement: "end".into(),
     };
+    kodi.mobile_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::ExpandedSidebar,
+        position: NavPosition::Bottom,
+        icon_size_px: 20,
+        bar_thickness_px: 62,
+        label_mode: "auto".into(),
+        active_style: "pill".into(),
+        system_section_placement: "end".into(),
+    };
+    kodi.mobile_blueprint.top_bar = TopBarConfig {
+        enabled: true,
+        scroll_behavior: "pinned".into(),
+        actions: vec!["search".into(), "studio".into()],
+        tabs: vec!["live_tv".into()],
+        show_profile_pill: true,
+    };
+    kodi.mobile_blueprint.widgets = vec![
+        ScreenWidgetPlacement {
+            instance_id: "kodi-iptv".into(),
+            widget_id: "core.home.recent_iptv".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "compact".into(),
+            order: 0,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+        ScreenWidgetPlacement {
+            instance_id: "kodi-cw".into(),
+            widget_id: "core.home.continue_watching".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 1,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+        ScreenWidgetPlacement {
+            instance_id: "kodi-stats".into(),
+            widget_id: "core.home.library_stats".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 2,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+        ScreenWidgetPlacement {
+            instance_id: "kodi-catalogs".into(),
+            widget_id: "core.home.plugin_catalogs".into(),
+            screen: StudioScreenKind::Home,
+            slot: "main".into(),
+            visible: true,
+            col_span: 12,
+            row_span: 1,
+            height_mode: "standard".into(),
+            order: 3,
+            title_override: None,
+            config: serde_json::json!({}),
+        },
+    ];
+    kodi.tv_blueprint.toolbar = ToolbarAppearanceConfig {
+        layout: NavLayout::TopNavbar,
+        position: NavPosition::Top,
+        icon_size_px: 19,
+        bar_thickness_px: 58,
+        label_mode: "side_label".into(),
+        active_style: "underline".into(),
+        system_section_placement: "end".into(),
+    };
+    kodi.tv_blueprint.widgets = kodi.mobile_blueprint.widgets.clone();
     kodi.tab_session.tabs_enabled = false;
 
     vec![standard, cinema, arc, bento, kodi]

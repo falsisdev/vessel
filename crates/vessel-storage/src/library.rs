@@ -835,6 +835,205 @@ impl SqliteStorage {
             })
             .await
     }
+
+    /// Batch-marks a list of episodes as watched or unwatched in a single SQLite transaction.
+    ///
+    /// Preserves existing playback timestamps/durations when marking watched so real progress is never lost.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn batch_set_episodes_watched(
+        &self,
+        media: &MediaRef,
+        canonical_id: Option<&str>,
+        title: Option<&str>,
+        poster_url: Option<&str>,
+        backdrop_url: Option<&str>,
+        episodes: &[vessel_domain::EpisodeProgressBatchItem],
+        completed: bool,
+    ) -> VesselResult<()> {
+        if episodes.is_empty() {
+            return Ok(());
+        }
+        let media = media.clone();
+        let canonical_id = canonical_id.map(str::to_owned);
+        let title = title.map(str::to_owned);
+        let poster_url = poster_url.map(str::to_owned);
+        let backdrop_url = backdrop_url.map(str::to_owned);
+        let episodes = episodes.to_vec();
+
+        self.actor()
+            .execute(move |db| {
+                let tx = db.conn_mut().transaction().map_err(map_sql_err)?;
+                if completed {
+                    let mut stmt = tx
+                        .prepare(
+                            "INSERT INTO watch_progress (
+                                 id, plugin_id, native_id, stream_id, canonical_id, season, episode,
+                                 absolute_episode, position_ms, duration_ms, completed, last_watched_at,
+                                 title, poster_url, backdrop_url, episode_title,
+                                 updated_at, deleted_at
+                             ) VALUES (
+                                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1000, 1000, 1,
+                                 strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                                 ?9, ?10, ?11, ?12,
+                                 strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+                                 NULL
+                             )
+                             ON CONFLICT(plugin_id, native_id, season, episode) DO UPDATE SET
+                                 stream_id = COALESCE(NULLIF(excluded.stream_id, ''), watch_progress.stream_id),
+                                 canonical_id = COALESCE(excluded.canonical_id, watch_progress.canonical_id),
+                                 absolute_episode = COALESCE(excluded.absolute_episode, watch_progress.absolute_episode),
+                                 position_ms = CASE
+                                     WHEN watch_progress.duration_ms > 1000 THEN watch_progress.duration_ms
+                                     WHEN watch_progress.position_ms > 1000 THEN watch_progress.position_ms
+                                     ELSE 1000
+                                 END,
+                                 duration_ms = MAX(watch_progress.duration_ms, 1000),
+                                 completed = 1,
+                                 last_watched_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                                 title = COALESCE(NULLIF(excluded.title, ''), watch_progress.title),
+                                 poster_url = COALESCE(NULLIF(excluded.poster_url, ''), watch_progress.poster_url),
+                                 backdrop_url = COALESCE(NULLIF(excluded.backdrop_url, ''), watch_progress.backdrop_url),
+                                 episode_title = COALESCE(NULLIF(excluded.episode_title, ''), watch_progress.episode_title),
+                                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+                                 deleted_at = NULL",
+                        )
+                        .map_err(map_sql_err)?;
+                    for ep in &episodes {
+                        let row_id = format!(
+                            "{}:{}:{}:{}",
+                            media.plugin_id, media.native_id, ep.season, ep.episode
+                        );
+                        stmt.execute(rusqlite::params![
+                            &row_id,
+                            media.plugin_id.as_str(),
+                            &media.native_id,
+                            &ep.stream_id,
+                            &canonical_id,
+                            ep.season,
+                            ep.episode,
+                            ep.absolute_episode,
+                            &title,
+                            &poster_url,
+                            &backdrop_url,
+                            &ep.episode_title,
+                        ])
+                        .map_err(map_sql_err)?;
+                    }
+                } else {
+                    let mut stmt = tx
+                        .prepare(
+                            "UPDATE watch_progress
+                             SET completed = 0,
+                                 position_ms = 0,
+                                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                             WHERE plugin_id = ?1 AND native_id = ?2 AND season = ?3 AND episode = ?4
+                               AND deleted_at IS NULL",
+                        )
+                        .map_err(map_sql_err)?;
+                    for ep in &episodes {
+                        stmt.execute(rusqlite::params![
+                            media.plugin_id.as_str(),
+                            &media.native_id,
+                            ep.season,
+                            ep.episode,
+                        ])
+                        .map_err(map_sql_err)?;
+                    }
+                }
+                tx.commit().map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Computes aggregated library counts, watched episode totals, and total watch time from SQLite.
+    pub async fn get_library_stats(&self) -> VesselResult<vessel_domain::LibraryStats> {
+        self.actor()
+            .execute(|db| {
+                let conn = db.conn();
+                let (total_items, watching, completed, plan_to_watch, on_hold, dropped, completed_movies, completed_series): (
+                    i64,
+                    i64,
+                    i64,
+                    i64,
+                    i64,
+                    i64,
+                    i64,
+                    i64,
+                ) = conn
+                    .query_row(
+                        "SELECT
+                             COUNT(*),
+                             COALESCE(SUM(CASE WHEN status = 'watching' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'plan_to_watch' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'dropped' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'completed' AND media_type = 'movie' THEN 1 ELSE 0 END), 0),
+                             COALESCE(SUM(CASE WHEN status = 'completed' AND media_type = 'series' THEN 1 ELSE 0 END), 0)
+                         FROM library_items
+                         WHERE deleted_at IS NULL",
+                        [],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                            ))
+                        },
+                    )
+                    .map_err(map_sql_err)?;
+
+                let (watched_episodes, total_watch_time_ms): (i64, i64) = conn
+                    .query_row(
+                        "SELECT
+                             COALESCE(SUM(
+                                 CASE
+                                     WHEN wp.completed = 1 AND (
+                                         COALESCE(li.media_type, '') != 'movie'
+                                         OR wp.season > 1
+                                         OR wp.episode > 1
+                                     ) THEN 1
+                                     ELSE 0
+                                 END
+                             ), 0),
+                             COALESCE(SUM(
+                                 CASE
+                                     WHEN wp.completed = 1 AND wp.duration_ms > wp.position_ms THEN wp.duration_ms
+                                     ELSE wp.position_ms
+                                 END
+                             ), 0)
+                         FROM watch_progress wp
+                         LEFT JOIN library_items li
+                           ON li.plugin_id = wp.plugin_id
+                          AND li.native_id = wp.native_id
+                          AND li.deleted_at IS NULL
+                         WHERE wp.deleted_at IS NULL",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .map_err(map_sql_err)?;
+
+                Ok(vessel_domain::LibraryStats {
+                    total_items: total_items.max(0) as u64,
+                    watching: watching.max(0) as u64,
+                    completed: completed.max(0) as u64,
+                    plan_to_watch: plan_to_watch.max(0) as u64,
+                    on_hold: on_hold.max(0) as u64,
+                    dropped: dropped.max(0) as u64,
+                    completed_movies: completed_movies.max(0) as u64,
+                    completed_series: completed_series.max(0) as u64,
+                    watched_episodes: watched_episodes.max(0) as u64,
+                    total_watch_time_ms: total_watch_time_ms.max(0) as u64,
+                })
+            })
+            .await
+    }
 }
 
 /// Enriched Continue Watching card entry backed by `watch_progress`, `library_items`, and `metadata_cache`.
