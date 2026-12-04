@@ -53,7 +53,7 @@ impl TrackerProvider for TraktProvider {
     }
 
     fn is_implemented(&self) -> bool {
-        true
+        false
     }
 
     async fn fetch_profile(

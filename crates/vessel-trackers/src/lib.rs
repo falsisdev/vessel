@@ -108,12 +108,12 @@ impl TrackerManager {
         for kind in order {
             let oauth_kind = kind.oauth_provider();
             let has_client_config = self.oauth.has_client_config(oauth_kind).await?;
-            let connected = self.oauth.get_token_bundle(oauth_kind).await?.is_some();
-            let row = saved_map.get(kind.as_str());
             let implemented = self
                 .providers
                 .get(&kind)
                 .is_some_and(|p| p.is_implemented());
+            let connected = implemented && self.oauth.get_token_bundle(oauth_kind).await?.is_some();
+            let row = saved_map.get(kind.as_str());
 
             out.push(TrackerAccountStatus {
                 provider: kind,
@@ -415,19 +415,24 @@ mod tests {
         mgr.dispatch_or_enqueue(&action).await;
 
         let calls = received.lock().await;
-        assert_eq!(calls.len(), 2);
-        assert!(calls.iter().any(|c| c.starts_with("trakt:")));
+        assert_eq!(calls.len(), 1);
+        assert!(!calls.iter().any(|c| c.starts_with("trakt:")));
         assert!(calls.iter().any(|c| c.starts_with("anilist:")));
 
         let accounts = mgr.list_accounts_status().await.expect("accounts");
         assert_eq!(accounts.len(), 5);
-        assert!(
-            accounts
-                .iter()
-                .find(|a| a.provider == TrackerProviderKind::Trakt)
-                .unwrap()
-                .connected
-        );
+        let trakt = accounts
+            .iter()
+            .find(|a| a.provider == TrackerProviderKind::Trakt)
+            .unwrap();
+        assert!(!trakt.implemented);
+        assert!(!trakt.connected);
+        let anilist = accounts
+            .iter()
+            .find(|a| a.provider == TrackerProviderKind::Anilist)
+            .unwrap();
+        assert!(anilist.implemented);
+        assert!(anilist.connected);
         assert_eq!(
             TrackerSyncStatus::from(vessel_domain::LibraryStatus::Completed),
             TrackerSyncStatus::Completed
@@ -435,7 +440,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn all_five_trackers_are_implemented_with_anilist_builtin_client() {
+    async fn only_anilist_is_implemented_while_others_are_coming_soon() {
         let actor = StorageActor::open_in_memory().await.expect("actor");
         let storage = Arc::new(SqliteStorage::new(actor));
         let secrets: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
@@ -445,9 +450,11 @@ mod tests {
         let accounts = mgr.list_accounts_status().await.expect("accounts");
         assert_eq!(accounts.len(), 5);
         for acc in accounts {
-            assert!(
+            let expected_implemented = acc.provider == TrackerProviderKind::Anilist;
+            assert_eq!(
                 acc.implemented,
-                "{} should be implemented",
+                expected_implemented,
+                "{} implemented state mismatch",
                 acc.display_name
             );
             if acc.provider == TrackerProviderKind::Anilist {

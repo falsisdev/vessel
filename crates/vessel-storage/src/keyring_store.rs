@@ -61,6 +61,12 @@ impl OsKeyringSecretStore {
                 "os keyring disabled via VESSEL_DISABLE_KEYRING".into(),
             ));
         }
+        #[cfg(target_os = "macos")]
+        if std::env::var_os("VESSEL_FORCE_KEYRING").is_none() && !macos_has_developer_team_id() {
+            return Err(VesselError::Storage(
+                "os keyring skipped on unsigned/ad-hoc macOS build".into(),
+            ));
+        }
         let service = self.service_name.clone();
         tokio::task::spawn_blocking(move || {
             let entry = keyring::Entry::new(&service, "__vessel_keyring_probe__")
@@ -167,7 +173,8 @@ impl SecretStore for OsKeyringSecretStore {
 }
 
 /// Opens the best available desktop `SecretStore` (`OsKeyringSecretStore` + one-time SQLite migration),
-/// falling back gracefully to `SqliteSecretStore` only when the host OS has no accessible keyring daemon.
+/// falling back gracefully to `SqliteSecretStore` only when the host OS has no accessible keyring daemon
+/// or when running an unsigned/ad-hoc macOS build that would trigger repeated Keychain password prompts.
 pub async fn open_desktop_secret_store(actor: StorageActor) -> Arc<dyn SecretStore> {
     let legacy = SqliteSecretStore::new(actor.clone());
     let keyring_store = OsKeyringSecretStore::new_default(actor);
@@ -181,4 +188,72 @@ pub async fn open_desktop_secret_store(actor: StorageActor) -> Arc<dyn SecretSto
         }
     }
     Arc::new(legacy)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_has_developer_team_id() -> bool {
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Ok(output) = std::process::Command::new("/usr/bin/codesign")
+        .arg("-dv")
+        .arg(&exe)
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    parse_macos_team_id_signed(&stderr)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_team_id_signed(codesign_output: &str) -> bool {
+    let mut has_team_id = false;
+    for line in codesign_output.lines() {
+        let trimmed = line.trim();
+        if trimmed == "Signature=adhoc" {
+            return false;
+        }
+        if let Some(team) = trimmed.strip_prefix("TeamIdentifier=") {
+            let team = team.trim();
+            if !team.is_empty() && team != "not set" {
+                has_team_id = true;
+            }
+        }
+    }
+    has_team_id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_macos_team_id_signed;
+
+    #[test]
+    fn rejects_adhoc_and_unsigned_macos_codesign_output() {
+        let adhoc = "\
+Executable=/Applications/Vessel.app/Contents/MacOS/vessel-desktop
+Identifier=vessel_desktop
+Signature=adhoc
+TeamIdentifier=not set
+";
+        assert!(!parse_macos_team_id_signed(adhoc));
+        assert!(!parse_macos_team_id_signed(""));
+    }
+
+    #[test]
+    fn accepts_developer_id_signed_macos_codesign_output() {
+        let signed = "\
+Executable=/Applications/Vessel.app/Contents/MacOS/vessel-desktop
+Identifier=dev.falsis.vessel
+Authority=Developer ID Application: Example (ABCDE12345)
+TeamIdentifier=ABCDE12345
+";
+        assert!(parse_macos_team_id_signed(signed));
+    }
 }
