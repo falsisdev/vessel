@@ -1,7 +1,7 @@
 {
   "name": "vessel-monorepo",
   "private": true,
-  "version": "0.6.2",
+  "version": "0.6.21",
   "scripts": {
     "dev:desktop": "pnpm --filter @vessel/desktop dev",
     "build:desktop": "pnpm --filter @vessel/desktop build",
