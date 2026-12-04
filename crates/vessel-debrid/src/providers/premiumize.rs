@@ -173,7 +173,7 @@ impl DebridProvider for PremiumizeProvider {
                 response: Vec<bool>,
             }
             let parsed: CacheResp = parse_json_response("Premiumize", "cache", &body)?;
-            for (h, cached) in chunk.iter().zip(parsed.response.into_iter()) {
+            for (h, cached) in chunk.iter().zip(parsed.response) {
                 result.insert(h.to_ascii_lowercase(), cached);
             }
         }

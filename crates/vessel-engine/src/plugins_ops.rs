@@ -237,11 +237,7 @@ impl VesselEngine {
                 badge,
             } => {
                 let id = package.manifest.id.clone();
-                let origin_url = if raw_input.trim().is_empty() {
-                    resolved_url.clone()
-                } else {
-                    resolved_url.clone()
-                };
+                let origin_url = resolved_url.clone();
                 let dev_path = Path::new(&resolved_url);
                 if dev_path.is_dir() {
                     self.install_package_with_source(

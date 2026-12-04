@@ -4,7 +4,12 @@
 //! without requiring system `libmpv-dev` headers at compile time, while enabling zero-copy
 //! embedded GPU playback whenever `libmpv` is bundled or installed on the host.
 
-#![allow(non_camel_case_types, dead_code)]
+#![allow(
+    non_camel_case_types,
+    dead_code,
+    clippy::not_unsafe_ptr_arg_deref,
+    clippy::missing_safety_doc
+)]
 
 use std::ffi::{CStr, CString, c_char, c_double, c_int, c_void};
 use std::path::{Path, PathBuf};

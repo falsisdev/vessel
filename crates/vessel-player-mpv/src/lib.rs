@@ -476,12 +476,12 @@ impl MpvWindowBackend {
                     if n == 0 {
                         break;
                     }
-                    if let Ok(mut buf) = stderr_buf_task.lock() {
-                        if buf.len() < MAX_STDERR_CAPTURE_BYTES {
-                            let remaining = MAX_STDERR_CAPTURE_BYTES - buf.len();
-                            let take = n.min(remaining);
-                            buf.extend_from_slice(&chunk[..take]);
-                        }
+                    if let Ok(mut buf) = stderr_buf_task.lock()
+                        && buf.len() < MAX_STDERR_CAPTURE_BYTES
+                    {
+                        let remaining = MAX_STDERR_CAPTURE_BYTES - buf.len();
+                        let take = n.min(remaining);
+                        buf.extend_from_slice(&chunk[..take]);
                     }
                 }
             });

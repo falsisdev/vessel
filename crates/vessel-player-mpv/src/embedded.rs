@@ -79,6 +79,8 @@ extern "C" fn on_render_update(ctx: *mut c_void) {
 
 extern "C" fn on_mpv_wakeup(_ctx: *mut c_void) {}
 
+type StateListenerSlot = Arc<Mutex<Option<Arc<dyn Fn(EmbeddedPlayerState) + Send + Sync>>>>;
+
 /// Thread-safe lazy embedded `libmpv` session controller.
 pub struct MpvEmbeddedPlayer {
     core: Mutex<Option<EmbeddedCore>>,
@@ -86,7 +88,7 @@ pub struct MpvEmbeddedPlayer {
     render_lib: Mutex<Option<Arc<LibMpv>>>,
     update_holder: Mutex<Option<Box<UpdateCallbackHolder>>>,
     state: Arc<Mutex<EmbeddedPlayerState>>,
-    state_listener: Arc<Mutex<Option<Arc<dyn Fn(EmbeddedPlayerState) + Send + Sync>>>>,
+    state_listener: StateListenerSlot,
     wid_target: Mutex<Option<i64>>,
 }
 
@@ -288,18 +290,15 @@ impl MpvEmbeddedPlayer {
                                     }
                                 }
                             }
-                            MPV_EVENT_PROPERTY_CHANGE => {
-                                if !ev.data.is_null() {
-                                    let prop = unsafe {
-                                        &*(ev.data as *const crate::libmpv_ffi::MpvEventProperty)
-                                    };
-                                    let is_time_pos = !prop.name.is_null()
-                                        && unsafe { std::ffi::CStr::from_ptr(prop.name) }
-                                            .to_bytes()
-                                            == b"time-pos";
-                                    changed = apply_property_change(&lib_ev, prop, &mut st);
-                                    time_pos_only = is_time_pos;
-                                }
+                            MPV_EVENT_PROPERTY_CHANGE if !ev.data.is_null() => {
+                                let prop = unsafe {
+                                    &*(ev.data as *const crate::libmpv_ffi::MpvEventProperty)
+                                };
+                                let is_time_pos = !prop.name.is_null()
+                                    && unsafe { std::ffi::CStr::from_ptr(prop.name) }.to_bytes()
+                                        == b"time-pos";
+                                changed = apply_property_change(&lib_ev, prop, &mut st);
+                                time_pos_only = is_time_pos;
                             }
                             _ => {}
                         }

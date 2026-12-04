@@ -557,38 +557,38 @@ impl VesselEngine {
     /// in `watch_progress` (preserving existing playback timestamps).
     pub async fn upsert_library(&self, item: &LibraryItem) -> VesselResult<()> {
         self.storage.upsert_library(item).await?;
-        if item.status == LibraryStatus::Completed && item.media_type == MediaType::Series {
-            if let Ok(Ok(detail)) = tokio::time::timeout(
+        if item.status == LibraryStatus::Completed
+            && item.media_type == MediaType::Series
+            && let Ok(Ok(detail)) = tokio::time::timeout(
                 Duration::from_secs(8),
                 self.details(&item.media.plugin_id, &item.media.native_id),
             )
             .await
-                && !detail.episodes.is_empty()
-            {
-                let batch: Vec<EpisodeProgressBatchItem> = detail
-                    .episodes
-                    .iter()
-                    .map(|ep| EpisodeProgressBatchItem {
-                        stream_id: ep.stream_id.clone(),
-                        season: ep.season,
-                        episode: ep.episode,
-                        absolute_episode: ep.absolute_episode,
-                        episode_title: ep.title.clone(),
-                    })
-                    .collect();
-                let _ = self
-                    .storage
-                    .batch_set_episodes_watched(
-                        &item.media,
-                        item.canonical_id.as_deref(),
-                        Some(&detail.title),
-                        detail.poster.as_deref().or(item.poster_url.as_deref()),
-                        detail.backdrop.as_deref(),
-                        &batch,
-                        true,
-                    )
-                    .await;
-            }
+            && !detail.episodes.is_empty()
+        {
+            let batch: Vec<EpisodeProgressBatchItem> = detail
+                .episodes
+                .iter()
+                .map(|ep| EpisodeProgressBatchItem {
+                    stream_id: ep.stream_id.clone(),
+                    season: ep.season,
+                    episode: ep.episode,
+                    absolute_episode: ep.absolute_episode,
+                    episode_title: ep.title.clone(),
+                })
+                .collect();
+            let _ = self
+                .storage
+                .batch_set_episodes_watched(
+                    &item.media,
+                    item.canonical_id.as_deref(),
+                    Some(&detail.title),
+                    detail.poster.as_deref().or(item.poster_url.as_deref()),
+                    detail.backdrop.as_deref(),
+                    &batch,
+                    true,
+                )
+                .await;
         }
         self.spawn_library_tracker_dispatch(item);
         self.trigger_auto_cloud_sync();
@@ -1443,8 +1443,11 @@ impl VesselEngine {
             Vec::new()
         };
 
-        if primary_err.is_some() && linked.is_empty() && stream_addons.is_empty() {
-            return Err(primary_err.expect("checked is_some"));
+        if let Some(ref err) = primary_err
+            && linked.is_empty()
+            && stream_addons.is_empty()
+        {
+            return Err(err.clone());
         }
 
         let mut set = JoinSet::new();
@@ -1996,8 +1999,6 @@ impl VesselEngine {
     pub async fn stop(&self) -> VesselResult<()> {
         self.player.stop().await
     }
-
-    /// Saves or updates an IPTV profile, storing any optional Xtream password in `SecretStore`.
 
     /// Combines local proxy throughput and active `PlayerBackend` telemetry for the Stats HUD.
     pub async fn get_playback_stats(&self) -> PlaybackStats {
