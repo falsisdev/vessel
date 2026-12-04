@@ -12,7 +12,9 @@ use vessel_domain::{
 };
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
-use crate::provider::{encode_form, map_http_err, map_status_err, parse_json_response, require_secret};
+use crate::provider::{
+    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+};
 
 pub const DEBRID_LINK_SECRET_KEY: &str = "debrid.debrid_link.api_key";
 
@@ -227,7 +229,10 @@ impl DebridProvider for DebridLinkProvider {
             .client
             .post(format!("{}/seedbox/add", self.api_base))
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(encode_form(&[("url", magnet_or_hash), ("async", "true")]))
             .send()
             .await
@@ -322,10 +327,7 @@ impl DebridProvider for DebridLinkProvider {
             .map(|t| {
                 let ready = t.download_percent >= 100.0;
                 let links = if ready {
-                    t.files
-                        .into_iter()
-                        .filter_map(|f| f.download_url)
-                        .collect()
+                    t.files.into_iter().filter_map(|f| f.download_url).collect()
                 } else {
                     Vec::new()
                 };

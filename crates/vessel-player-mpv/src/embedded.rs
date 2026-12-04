@@ -272,7 +272,9 @@ impl MpvEmbeddedPlayer {
                             }
                             MPV_EVENT_END_FILE => {
                                 if !ev.data.is_null() {
-                                    let ef = unsafe { &*(ev.data as *const crate::libmpv_ffi::MpvEventEndFile) };
+                                    let ef = unsafe {
+                                        &*(ev.data as *const crate::libmpv_ffi::MpvEventEndFile)
+                                    };
                                     if ef.reason == MPV_END_FILE_REASON_ERROR {
                                         st.error = Some(lib_ev.error_string(ef.error));
                                         st.is_playing = false;
@@ -292,7 +294,8 @@ impl MpvEmbeddedPlayer {
                                         &*(ev.data as *const crate::libmpv_ffi::MpvEventProperty)
                                     };
                                     let is_time_pos = !prop.name.is_null()
-                                        && unsafe { std::ffi::CStr::from_ptr(prop.name) }.to_bytes()
+                                        && unsafe { std::ffi::CStr::from_ptr(prop.name) }
+                                            .to_bytes()
                                             == b"time-pos";
                                     changed = apply_property_change(&lib_ev, prop, &mut st);
                                     time_pos_only = is_time_pos;
@@ -342,7 +345,10 @@ impl MpvEmbeddedPlayer {
     /// Must be invoked with a valid, current OpenGL/CGL/EGL context bound on the calling thread.
     pub unsafe fn ensure_opengl_render_context(
         &self,
-        get_proc_address: unsafe extern "C" fn(ctx: *mut c_void, name: *const c_char) -> *mut c_void,
+        get_proc_address: unsafe extern "C" fn(
+            ctx: *mut c_void,
+            name: *const c_char,
+        ) -> *mut c_void,
         get_proc_address_ctx: *mut c_void,
     ) -> VesselResult<()> {
         if !self.render_ctx.load(Ordering::Acquire).is_null() {
@@ -353,8 +359,11 @@ impl MpvEmbeddedPlayer {
             return Err(VesselError::Player("libmpv core not initialized".into()));
         };
         let rctx = unsafe {
-            core.lib
-                .create_opengl_render_context(core.handle, get_proc_address, get_proc_address_ctx)?
+            core.lib.create_opengl_render_context(
+                core.handle,
+                get_proc_address,
+                get_proc_address_ctx,
+            )?
         };
         if let Some(holder) = self.update_holder.lock().expect("lock holder").as_ref() {
             let ptr = holder.as_ref() as *const UpdateCallbackHolder as *mut c_void;
@@ -755,14 +764,10 @@ mod tests {
         if super::MpvEmbeddedPlayer::probe_availability().is_none() {
             return;
         }
-        let mkv_path = std::env::temp_dir().join(format!(
-            "vessel-mpv-smoke-{}.mkv",
-            std::process::id()
-        ));
-        let srt_path = std::env::temp_dir().join(format!(
-            "vessel-mpv-smoke-{}.srt",
-            std::process::id()
-        ));
+        let mkv_path =
+            std::env::temp_dir().join(format!("vessel-mpv-smoke-{}.mkv", std::process::id()));
+        let srt_path =
+            std::env::temp_dir().join(format!("vessel-mpv-smoke-{}.srt", std::process::id()));
         if std::fs::write(
             &srt_path,
             "1\n00:00:00,000 --> 00:00:01,500\nVessel Subtitle Check\n",
@@ -790,20 +795,8 @@ mod tests {
             ])
             .arg(&srt_path)
             .args([
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0",
-                "-map",
-                "2:a:0",
-                "-map",
-                "3:s:0",
-                "-c:v",
-                "libx264",
-                "-c:a",
-                "aac",
-                "-c:s",
-                "srt",
+                "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0", "-map", "3:s:0", "-c:v",
+                "libx264", "-c:a", "aac", "-c:s", "srt",
             ])
             .arg(&mkv_path)
             .output();
@@ -869,7 +862,10 @@ mod tests {
                 break;
             }
         }
-        assert!(switched, "expected subtitle and second audio track selection to stick");
+        assert!(
+            switched,
+            "expected subtitle and second audio track selection to stick"
+        );
         player.destroy();
 
         // Cycle 2 after destroy must re-initialize and load cleanly.
@@ -886,7 +882,10 @@ mod tests {
                 break;
             }
         }
-        assert!(loaded_cycle2, "expected cycle 2 playback after destroy to succeed");
+        assert!(
+            loaded_cycle2,
+            "expected cycle 2 playback after destroy to succeed"
+        );
         player.destroy();
 
         let _ = std::fs::remove_file(&srt_path);

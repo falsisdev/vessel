@@ -172,6 +172,7 @@ import dev.falsis.vessel.ui.screens.player.ExoPlayerController
 import dev.falsis.vessel.ui.screens.player.MpvKitController
 import dev.falsis.vessel.ui.screens.player.PlayerBackendEngine
 import dev.falsis.vessel.ui.screens.player.VesselPlayerController
+import dev.falsis.vessel.ui.theme.LocalIsInPipMode
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.parseHexColor
@@ -685,6 +686,23 @@ fun PlayerScreen(
         }
     }
 
+    val isInPipMode = LocalIsInPipMode.current
+    val prefetchedNextStreams = remember(pluginId, nativeId) { mutableMapOf<String, StreamResult>() }
+    val nextEpPrefetchKey = remember(nextEpisode, isLive) {
+        if (!isLive) nextEpisode?.streamId else null
+    }
+    LaunchedEffect(nextEpPrefetchKey, currentPosMs, totalDurMs) {
+        val nextSid = nextEpPrefetchKey ?: return@LaunchedEffect
+        if (totalDurMs > 120_000L && (totalDurMs - currentPosMs) in 1L..90_000L && !prefetchedNextStreams.containsKey(nextSid)) {
+            runCatching { repo.getStreams(pluginId, nextSid) }
+                .onSuccess { sr ->
+                    if (sr.streams.isNotEmpty()) {
+                        prefetchedNextStreams[nextSid] = sr
+                    }
+                }
+        }
+    }
+
     fun playEpisode(target: Episode) {
         if (switchingEpisode) return
         val directChannelCands = channelStreams[target.streamId]
@@ -711,6 +729,24 @@ fun PlayerScreen(
             playbackError = null
             activeDrawer = null
             if (isLive) showHud(target.title?.takeIf { it.isNotBlank() } ?: activeDetail.title)
+            bumpControls()
+            return
+        }
+
+        val prefetched = prefetchedNextStreams.remove(target.streamId)
+        if (prefetched != null && prefetched.streams.isNotEmpty()) {
+            currentEpisode = target
+            activeStreamResult = prefetched
+            selectedIndex = prefetched.streams.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
+            currentStartPosMs = 0L
+            forceHlsRetry = false
+            forceProxyRetry = false
+            dismissedSkipKeys = emptySet()
+            dismissUpNext = false
+            skipSegments = emptyList()
+            lastSkipFetchDurationMs = -1L
+            playbackError = null
+            activeDrawer = null
             bumpControls()
             return
         }
@@ -1554,7 +1590,7 @@ fun PlayerScreen(
 
         // Top & Bottom Cinematic Vignettes
         AnimatedVisibility(
-            visible = controlsVisible && !isLocked,
+            visible = controlsVisible && !isLocked && !isInPipMode,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {

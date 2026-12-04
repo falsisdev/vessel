@@ -1,8 +1,12 @@
 package dev.falsis.vessel
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -174,6 +178,39 @@ sealed interface OverlayRoute {
 
 class MainActivity : ComponentActivity() {
     private var deepLinkSource by mutableStateOf<String?>(null)
+    private var playerActiveForPip by mutableStateOf(false)
+    private var inPipMode by mutableStateOf(false)
+
+    private fun tryEnterPipMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !playerActiveForPip) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        tryEnterPipMode()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        @Suppress("DEPRECATION")
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        inPipMode = isInPictureInPictureMode
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipMode = isInPictureInPictureMode
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -192,6 +229,9 @@ class MainActivity : ComponentActivity() {
                 repo = repo,
                 deepLinkSource = deepLinkSource,
                 onClearDeepLink = { deepLinkSource = null },
+                isInPipMode = inPipMode,
+                onEnterPipMode = ::tryEnterPipMode,
+                onPlayerActiveChanged = { playerActiveForPip = it },
             )
         }
     }
@@ -253,6 +293,9 @@ fun VesselAndroidApp(
     repo: VesselRepository,
     deepLinkSource: String?,
     onClearDeepLink: () -> Unit,
+    isInPipMode: Boolean = false,
+    onEnterPipMode: () -> Unit = {},
+    onPlayerActiveChanged: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
@@ -346,6 +389,9 @@ fun VesselAndroidApp(
 
     val overlay = overlayStack.lastOrNull()
     var prevOverlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    LaunchedEffect(overlay) {
+        onPlayerActiveChanged(overlay is OverlayRoute.Player)
+    }
     LaunchedEffect(overlay, isReady) {
         if (!isReady) {
             prevOverlay = overlay
@@ -403,7 +449,11 @@ fun VesselAndroidApp(
     val dir = if (VesselI18n.isRtl(locale)) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     VesselTheme(themeSpec = theme, shell = prefs.shell, appearance = activeStudioProfile?.appearance) {
-        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides dir,
+            dev.falsis.vessel.ui.theme.LocalIsInPipMode provides isInPipMode,
+            dev.falsis.vessel.ui.theme.LocalEnterPipMode provides onEnterPipMode,
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },

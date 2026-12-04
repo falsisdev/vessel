@@ -525,7 +525,7 @@ impl SqliteStorage {
     ) -> VesselResult<Vec<ContinueWatchingEntry>> {
         let cap = limit.clamp(1, 50);
         self.actor()
-            .execute(move |db| {
+            .execute_read(move |db| {
                 let mut stmt = db
                     .conn()
                     .prepare(
@@ -949,7 +949,7 @@ impl SqliteStorage {
     /// Computes aggregated library counts, watched episode totals, and total watch time from SQLite.
     pub async fn get_library_stats(&self) -> VesselResult<vessel_domain::LibraryStats> {
         self.actor()
-            .execute(|db| {
+            .execute_read(|db| {
                 let conn = db.conn();
                 let (total_items, watching, completed, plan_to_watch, on_hold, dropped, completed_movies, completed_series): (
                     i64,

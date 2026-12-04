@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import {
+  Activity,
   Check,
   ChevronDown,
   ChevronRight,
@@ -43,6 +44,27 @@ const plugins = ref<PluginListEntry[]>([])
 const loadingPlugins = shallowRef(isTauriRuntime())
 const expandedGroups = ref<Record<string, boolean>>({})
 const activeSettingsManifest = ref<PluginManifest | null>(null)
+const checkingHealth = shallowRef(false)
+const healthMap = ref<Record<string, { ok: boolean; latencyMs: number; sectionCount: number; error?: string | null }>>({})
+
+async function runHealthCheck(): Promise<void> {
+  if (!isTauriRuntime() || checkingHealth.value || !plugins.value.length) return
+  checkingHealth.value = true
+  try {
+    const list = await vesselApi.checkPluginsHealth()
+    const next: typeof healthMap.value = {}
+    for (const item of list) {
+      next[item.pluginId] = item
+    }
+    healthMap.value = next
+    const okCount = list.filter((i) => i.ok).length
+    pushToast('info', `Health check complete: ${okCount}/${list.length} active plugins healthy`)
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    checkingHealth.value = false
+  }
+}
 const confirmUninstallId = shallowRef<string>('')
 const confirmRemoveGroup = shallowRef<string>('')
 const failedImageUrls = ref<Record<string, boolean>>({})
@@ -671,6 +693,15 @@ onMounted(() => {
           class="v-input"
           :placeholder="t('extensions.filter_installed')"
         />
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :disabled="checkingHealth || !plugins.length"
+          @click="runHealthCheck"
+        >
+          <Activity :size="13" :class="{ spin: checkingHealth }" />
+          {{ checkingHealth ? t('common.loading') : 'Health Check' }}
+        </button>
         <span class="v-badge v-badge-accent">
           <Home :size="12" /> {{ selectedHomeSet.size }} on Home
         </span>
@@ -763,6 +794,21 @@ onMounted(() => {
                     :title="entry.allowedDomains.join(', ')"
                   >
                     <Globe :size="11" /> {{ entry.allowedDomains.length }} domain(s)
+                  </span>
+                  <span
+                    v-if="healthMap[entry.manifest.id]"
+                    class="domain-chip"
+                    :style="{
+                      color: healthMap[entry.manifest.id]!.ok ? 'var(--vessel-success, #a6e3a1)' : 'var(--vessel-danger, #f38ba8)',
+                    }"
+                    :title="healthMap[entry.manifest.id]!.error || `${healthMap[entry.manifest.id]!.sectionCount} sections`"
+                  >
+                    <Activity :size="11" />
+                    {{
+                      healthMap[entry.manifest.id]!.ok
+                        ? `${healthMap[entry.manifest.id]!.latencyMs}ms`
+                        : 'ERR'
+                    }}
                   </span>
                 </div>
                 <p v-if="entry.manifest.description" class="v-muted plugin-desc">

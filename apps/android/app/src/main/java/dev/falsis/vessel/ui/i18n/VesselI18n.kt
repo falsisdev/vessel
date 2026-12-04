@@ -53,13 +53,16 @@ object VesselI18n {
     fun isRtl(locale: String): Boolean = locale == "ar" || locale == "fa"
 
     private fun loadAssetLocale(context: Context, code: String): Map<String, String> {
-        return try {
-            context.assets.open("locales/$code.json").bufferedReader().use { reader ->
-                flattenJson(reader.readText())
+        for (candidatePath in listOf("$code.json", "locales/$code.json")) {
+            try {
+                return context.assets.open(candidatePath).bufferedReader().use { reader ->
+                    flattenJson(reader.readText())
+                }
+            } catch (_: Throwable) {
+                // Try fallback asset path
             }
-        } catch (_: Throwable) {
-            emptyMap()
         }
+        return emptyMap()
     }
 
     private fun flattenJson(raw: String): Map<String, String> {

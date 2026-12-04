@@ -118,9 +118,7 @@ pub fn parse_magnet_uri(raw: &str) -> VesselResult<ParsedMagnet> {
     let query = trimmed
         .strip_prefix("magnet:?")
         .or_else(|| trimmed.strip_prefix("MAGNET:?"))
-        .ok_or_else(|| {
-            VesselError::InvalidInput(format!("not a valid magnet URI: '{trimmed}'"))
-        })?;
+        .ok_or_else(|| VesselError::InvalidInput(format!("not a valid magnet URI: '{trimmed}'")))?;
 
     let mut info_hash: Option<String> = None;
     let mut display_name: Option<String> = None;

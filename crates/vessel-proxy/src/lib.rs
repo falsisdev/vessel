@@ -31,7 +31,11 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio_util::io::ReaderStream;
-use vessel_domain::{StreamCandidate, StreamFlag, StreamKind, VesselError, VesselResult};
+use url::{Host, Url};
+use vessel_domain::{
+    StreamCandidate, StreamFlag, StreamKind, VesselError, VesselResult, is_forbidden_hostname,
+    is_forbidden_ip,
+};
 
 use hls::{decode_signed_seg_url, is_hls_playlist, rewrite_m3u8_playlist};
 pub use session::{DEFAULT_SESSION_TTL, ProxySession, ProxySessionStore};
@@ -289,7 +293,11 @@ async fn query_innertube_stream_url(
         // Prefer progressive MP4 with audio+video (720p itag 22, then 360p itag 18, then highest height).
         let mut best: Option<(u64, String)> = None;
         for fmt in formats {
-            let Some(url) = fmt.get("url").and_then(|v| v.as_str()).filter(|u| !u.is_empty()) else {
+            let Some(url) = fmt
+                .get("url")
+                .and_then(|v| v.as_str())
+                .filter(|u| !u.is_empty())
+            else {
                 continue;
             };
             let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
@@ -391,7 +399,16 @@ async fn trailer_stream_handler(
         .sessions
         .register(upstream_url.clone(), headers.clone())
         .unwrap_or_else(|_| "trailer".to_owned());
-    stream_upstream_target(&state, &method, &token, &upstream_url, &headers, &req_headers).await
+    stream_upstream_target(
+        &state,
+        &method,
+        &token,
+        &upstream_url,
+        &upstream_url,
+        &headers,
+        &req_headers,
+    )
+    .await
 }
 
 async fn trailer_embed_handler(
@@ -487,11 +504,7 @@ async fn trailer_embed_handler(
 </body>
 </html>"#
     );
-    (
-        [(CONTENT_TYPE, "text/html; charset=utf-8")],
-        html,
-    )
-        .into_response()
+    ([(CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
 }
 
 async fn master_stream_handler(
@@ -507,6 +520,7 @@ async fn master_stream_handler(
         &state,
         &method,
         &token,
+        &session.upstream_url,
         &session.upstream_url,
         &session.headers,
         &req_headers,
@@ -536,6 +550,7 @@ async fn seg_stream_handler(
         &state,
         &method,
         &token,
+        &session.upstream_url,
         &target_url,
         &session.headers,
         &req_headers,
@@ -714,14 +729,94 @@ fn looks_like_extm3u(bytes: &[u8]) -> bool {
     trimmed.starts_with(b"#EXTM3U")
 }
 
+async fn validate_cross_origin_ssrf(origin_url: &str, candidate_url: &str) -> Result<(), String> {
+    let parsed_cand = Url::parse(candidate_url)
+        .map_err(|err| format!("[VesselInvalidInputError]: invalid upstream url: {err}"))?;
+    if !matches!(parsed_cand.scheme(), "http" | "https") {
+        return Err("[VesselSecurityError]: unsupported upstream scheme".into());
+    }
+    let origin_host = Url::parse(origin_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()));
+    let cand_host = parsed_cand
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
+        .ok_or_else(|| "[VesselInvalidInputError]: upstream url missing host".to_owned())?;
+
+    if origin_host.as_deref() == Some(cand_host.as_str()) {
+        return Ok(());
+    }
+
+    match parsed_cand.host() {
+        Some(Host::Ipv4(v4)) if is_forbidden_ip(std::net::IpAddr::V4(v4)) => {
+            return Err(format!(
+                "[VesselSecurityError]: blocked cross-origin SSRF target '{v4}'"
+            ));
+        }
+        Some(Host::Ipv6(v6)) if is_forbidden_ip(std::net::IpAddr::V6(v6)) => {
+            return Err(format!(
+                "[VesselSecurityError]: blocked cross-origin SSRF target '{v6}'"
+            ));
+        }
+        Some(Host::Domain(domain)) => {
+            if is_forbidden_hostname(domain) {
+                return Err(format!(
+                    "[VesselSecurityError]: blocked cross-origin internal hostname '{domain}'"
+                ));
+            }
+            let port = parsed_cand.port_or_known_default().unwrap_or(80);
+            if let Ok(addrs) = tokio::net::lookup_host((domain, port)).await {
+                for addr in addrs {
+                    if is_forbidden_ip(addr.ip()) {
+                        return Err(format!(
+                            "[VesselSecurityError]: blocked cross-origin DNS SSRF '{domain}' -> '{}'",
+                            addr.ip()
+                        ));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn read_bounded_playlist(
+    resp: &mut reqwest::Response,
+    max_bytes: usize,
+) -> Result<String, String> {
+    if let Some(len) = resp.content_length()
+        && len > max_bytes as u64
+    {
+        return Err("[VesselNetworkError]: HLS playlist exceeded size limit".into());
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|err| format!("[VesselNetworkError]: read hls playlist: {err}"))?
+    {
+        if buf.len() + chunk.len() > max_bytes {
+            return Err("[VesselNetworkError]: HLS playlist exceeded size limit".into());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn stream_upstream_target(
     state: &AppState,
     method: &Method,
     token: &str,
+    origin_url: &str,
     target_url: &str,
     session_headers: &BTreeMap<String, String>,
     req_headers: &HeaderMap,
 ) -> Response {
+    if let Err(msg) = validate_cross_origin_ssrf(origin_url, target_url).await {
+        return (StatusCode::FORBIDDEN, msg).into_response();
+    }
     let is_head = *method == Method::HEAD;
     let mut upstream_req = if is_head {
         state.client.head(target_url)
@@ -769,6 +864,9 @@ async fn stream_upstream_target(
 
     let status = upstream_resp.status();
     let final_url = upstream_resp.url().as_str().to_owned();
+    if let Err(msg) = validate_cross_origin_ssrf(origin_url, &final_url).await {
+        return (StatusCode::FORBIDDEN, msg).into_response();
+    }
     let content_type = upstream_resp
         .headers()
         .get(CONTENT_TYPE)
@@ -776,16 +874,13 @@ async fn stream_upstream_target(
         .map(str::to_owned);
 
     if !is_head && status.is_success() && is_hls_playlist(&final_url, content_type.as_deref()) {
-        let playlist_text = match upstream_resp.text().await {
-            Ok(text) => text,
-            Err(err) => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    format!("[VesselNetworkError]: read hls playlist: {err}"),
-                )
-                    .into_response();
-            }
-        };
+        let playlist_text =
+            match read_bounded_playlist(&mut upstream_resp, MAX_SNIFFED_PLAYLIST_BYTES).await {
+                Ok(text) => text,
+                Err(msg) => {
+                    return (StatusCode::BAD_GATEWAY, msg).into_response();
+                }
+            };
 
         return match rewrite_m3u8_playlist(
             &playlist_text,
@@ -959,6 +1054,33 @@ impl ProxyServer {
         let client = vessel_domain::http_client_builder()
             .connect_timeout(Duration::from_secs(10))
             .pool_idle_timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 8 {
+                    return attempt.error("too many upstream redirects");
+                }
+                let prev_host = attempt
+                    .previous()
+                    .first()
+                    .and_then(|u| u.host_str())
+                    .map(|h| h.to_ascii_lowercase());
+                let next_url = attempt.url();
+                let next_host = next_url.host_str().map(|h| h.to_ascii_lowercase());
+                if prev_host != next_host {
+                    match next_url.host() {
+                        Some(Host::Ipv4(v4)) if is_forbidden_ip(std::net::IpAddr::V4(v4)) => {
+                            return attempt.error("blocked redirect to private/loopback IPv4");
+                        }
+                        Some(Host::Ipv6(v6)) if is_forbidden_ip(std::net::IpAddr::V6(v6)) => {
+                            return attempt.error("blocked redirect to private/loopback IPv6");
+                        }
+                        Some(Host::Domain(d)) if is_forbidden_hostname(d) => {
+                            return attempt.error("blocked redirect to internal hostname");
+                        }
+                        _ => {}
+                    }
+                }
+                attempt.follow()
+            }))
             .tcp_nodelay(true)
             .build()
             .map_err(|err| VesselError::Network(format!("build proxy http client: {err}")))?;
@@ -987,10 +1109,22 @@ impl ProxyServer {
                 "/trailer/stream/{video_id}",
                 get(trailer_stream_handler).options(options_cors_handler),
             )
-            .route("/s/{token}/master", get(master_stream_handler).options(options_cors_handler))
-            .route("/s/{token}/master.m3u8", get(master_stream_handler).options(options_cors_handler))
-            .route("/s/{token}/seg", get(seg_stream_handler).options(options_cors_handler))
-            .route("/local/{token}/{*path}", get(local_file_handler).options(options_cors_handler))
+            .route(
+                "/s/{token}/master",
+                get(master_stream_handler).options(options_cors_handler),
+            )
+            .route(
+                "/s/{token}/master.m3u8",
+                get(master_stream_handler).options(options_cors_handler),
+            )
+            .route(
+                "/s/{token}/seg",
+                get(seg_stream_handler).options(options_cors_handler),
+            )
+            .route(
+                "/local/{token}/{*path}",
+                get(local_file_handler).options(options_cors_handler),
+            )
             .with_state(state)
             .layer(middleware::map_response(add_cors_headers));
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
@@ -1587,5 +1721,32 @@ mod tests {
         let body = resp.text().await.expect("body");
         assert!(body.contains("/seg?u="));
         assert!(!body.contains("\nchunk_0.ts"));
+    }
+
+    #[tokio::test]
+    async fn blocks_cross_origin_ssrf_segment_from_public_session() {
+        let server = ProxyServer::start().await.expect("start proxy");
+        let master_url = server
+            .register_stream("https://cdn.example.com/live/master.m3u8", BTreeMap::new())
+            .expect("register public stream");
+        let token = master_url
+            .split("/s/")
+            .nth(1)
+            .and_then(|s| s.split('/').next())
+            .expect("extract token");
+        let rewritten = crate::hls::rewrite_m3u8_playlist(
+            "#EXTM3U\n#EXTINF:4.0,\nhttp://127.0.0.1:9/internal-secret\n",
+            "https://cdn.example.com/live/master.m3u8",
+            &server.base_url(),
+            token,
+            &server.signer,
+        )
+        .expect("rewrite");
+        let seg_line = rewritten
+            .lines()
+            .find(|line| line.contains("/seg?u="))
+            .expect("signed seg line");
+        let resp = server.client().get(seg_line).send().await.expect("request");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     }
 }

@@ -90,6 +90,12 @@ export const vesselApi = {
   checkPluginUpdates: () => call<PluginUpdateInfo[]>('check_plugin_updates'),
   updatePlugin: (pluginId: string) => call<UpdatePluginResult>('update_plugin', { pluginId }),
   updateAllPlugins: () => call<BatchUpdateResult>('update_all_plugins'),
+  checkPluginsHealth: () =>
+    call<Array<{ pluginId: string; pluginName: string; ok: boolean; latencyMs: number; sectionCount: number; error?: string | null }>>('check_plugins_health'),
+  listWebdavDirectory: (baseUrl: string, username?: string, password?: string) =>
+    call<Array<{ name: string; url: string; isDir: boolean; sizeBytes?: number | null; contentType?: string | null }>>('list_webdav_directory', { baseUrl, username, password }),
+  resolveWebdavStream: (title: string, mediaUrl: string, username?: string, password?: string) =>
+    call<string>('resolve_webdav_stream', { title, mediaUrl, username, password }),
   grantPluginDomain: (pluginId: string, domain: string, permanent: boolean) =>
     call<void>('grant_plugin_domain', { pluginId, domain, permanent }),
   getPluginSettings: (pluginId: string) =>

@@ -101,7 +101,9 @@ impl SqliteStorage {
     pub async fn upsert_tracker_account(&self, account: &StoredTrackerAccount) -> VesselResult<()> {
         let account = account.clone();
         if account.provider.trim().is_empty() {
-            return Err(VesselError::InvalidInput("tracker provider cannot be empty".into()));
+            return Err(VesselError::InvalidInput(
+                "tracker provider cannot be empty".into(),
+            ));
         }
         self.actor()
             .execute(move |db| {
@@ -138,10 +140,16 @@ impl SqliteStorage {
         self.actor()
             .execute(move |db| {
                 db.conn()
-                    .execute("DELETE FROM tracker_accounts WHERE provider = ?1", [&provider])
+                    .execute(
+                        "DELETE FROM tracker_accounts WHERE provider = ?1",
+                        [&provider],
+                    )
                     .map_err(map_sql_err)?;
                 db.conn()
-                    .execute("DELETE FROM tracker_sync_queue WHERE provider = ?1", [&provider])
+                    .execute(
+                        "DELETE FROM tracker_sync_queue WHERE provider = ?1",
+                        [&provider],
+                    )
                     .map_err(map_sql_err)?;
                 Ok(())
             })
@@ -231,7 +239,9 @@ impl SqliteStorage {
                     )
                     .map_err(map_sql_err)?;
                 let rows = stmt
-                    .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                    .query_map([], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                    })
                     .map_err(map_sql_err)?;
                 let mut map = BTreeMap::new();
                 for r in rows {

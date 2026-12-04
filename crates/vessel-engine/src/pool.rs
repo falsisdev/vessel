@@ -75,6 +75,27 @@ impl std::fmt::Debug for PluginPool {
 }
 
 impl PluginPool {
+    /// Creates a pool with platform defaults tuned dynamically for the device RAM tier (in MiB).
+    pub fn with_device_ram_mb(
+        ram_mb: u64,
+        storage: Arc<dyn StoragePort>,
+        event_sink: Option<Arc<dyn EventSink>>,
+        ts_cache: Arc<TsCompileCache>,
+    ) -> Self {
+        let (max_warm, idle_ttl, mem_mb) = if ram_mb > 0 && ram_mb <= 3072 {
+            (2usize, Duration::from_secs(60), 16usize)
+        } else if ram_mb > 0 && ram_mb <= 6144 {
+            (4usize, Duration::from_secs(120), 24usize)
+        } else {
+            (DEFAULT_MAX_WARM_PLUGINS, DEFAULT_IDLE_TTL, 32usize)
+        };
+        let limits = SandboxLimits {
+            memory_limit_bytes: mem_mb * 1024 * 1024,
+            ..SandboxLimits::default()
+        };
+        Self::new(max_warm, idle_ttl, limits, storage, event_sink, ts_cache)
+    }
+
     /// Creates an empty LRU sandbox pool enforcing `max_warm` capacity and `idle_ttl`.
     pub fn new(
         max_warm: usize,
@@ -141,18 +162,16 @@ impl PluginPool {
             Arc::clone(&self.ts_cache),
         )?);
 
-        let subtitle_search_supported = if manifest
-            .capabilities
-            .contains(&PluginCapability::Subtitles)
-        {
-            if bundle_might_implement_subtitle_search(&bundle) {
-                None
+        let subtitle_search_supported =
+            if manifest.capabilities.contains(&PluginCapability::Subtitles) {
+                if bundle_might_implement_subtitle_search(&bundle) {
+                    None
+                } else {
+                    Some(false)
+                }
             } else {
                 Some(false)
-            }
-        } else {
-            Some(false)
-        };
+            };
 
         let old_warm = {
             let mut guard = self.inner.lock().await;

@@ -1,9 +1,11 @@
 package dev.falsis.vessel.data
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
+@Immutable
 @Serializable
 data class MediaRef(
     val pluginId: String,
@@ -21,6 +23,7 @@ data class ExternalIds(
     val simkl: Long? = null,
 )
 
+@Immutable
 @Serializable
 data class MediaSummary(
     val nativeId: String,
@@ -33,6 +36,7 @@ data class MediaSummary(
     val rating: Float? = null,
 )
 
+@Immutable
 @Serializable
 data class SeasonSummary(
     val id: String,
@@ -42,6 +46,7 @@ data class SeasonSummary(
     val poster: String? = null,
 )
 
+@Immutable
 @Serializable
 data class Episode(
     val streamId: String,
@@ -55,6 +60,7 @@ data class Episode(
     val tags: List<String> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class MediaDetail(
     val nativeId: String,

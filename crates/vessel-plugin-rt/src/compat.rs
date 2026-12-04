@@ -2067,10 +2067,16 @@ mod tests {
 
         let tor = &res.streams[0];
         assert_eq!(tor.kind, StreamKind::Torrent);
-        assert!(tor.url.starts_with("magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01"));
+        assert!(
+            tor.url
+                .starts_with("magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01")
+        );
         assert_eq!(tor.quality.as_deref(), Some("2160p"));
         let meta = tor.torrent.as_ref().expect("torrent meta");
-        assert_eq!(meta.info_hash.as_deref(), Some("abcdef0123456789abcdef0123456789abcdef01"));
+        assert_eq!(
+            meta.info_hash.as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef01")
+        );
         assert_eq!(meta.file_index, Some(2));
         assert_eq!(meta.seeders, Some(312));
         assert_eq!(meta.size_bytes, Some(15247133900));

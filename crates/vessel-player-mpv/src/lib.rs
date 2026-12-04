@@ -220,10 +220,7 @@ fn resolve_flatpak_spawn_binary() -> Option<PathBuf> {
 const FLATPAK_APP_PROBE_PREFIX: &str = "__FLATPAK_APP__:";
 
 fn parse_host_mpv_probe_output(raw: &str) -> Option<Result<String, String>> {
-    let line = raw
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())?;
+    let line = raw.lines().map(str::trim).find(|line| !line.is_empty())?;
     if let Some(app_id) = line.strip_prefix(FLATPAK_APP_PROBE_PREFIX) {
         let trimmed = app_id.trim();
         if trimmed.is_empty() {
@@ -317,15 +314,10 @@ exit 1
         let output = tokio::time::timeout(HOST_PROBE_TIMEOUT, probe_cmd.output())
             .await
             .map_err(|_| {
-                VesselError::Player(
-                    "timed out probing host mpv via flatpak-spawn".into(),
-                )
+                VesselError::Player("timed out probing host mpv via flatpak-spawn".into())
             })?
             .map_err(|err| {
-                VesselError::Player(format!(
-                    "probe host mpv via {}: {err}",
-                    spawn_bin.display()
-                ))
+                VesselError::Player(format!("probe host mpv via {}: {err}", spawn_bin.display()))
             })?;
 
         if output.status.success() {
@@ -464,12 +456,8 @@ impl MpvWindowBackend {
 
         let plan = resolve_mpv_launch(&self.config).await?;
         let is_flatpak = !matches!(plan, MpvLaunchPlan::Direct(_));
-        let (mut cmd, display_target) = build_mpv_command(
-            &plan,
-            &socket_path,
-            initial_title,
-            &self.config.extra_args,
-        );
+        let (mut cmd, display_target) =
+            build_mpv_command(&plan, &socket_path, initial_title, &self.config.extra_args);
 
         let mut child = cmd.spawn().map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {

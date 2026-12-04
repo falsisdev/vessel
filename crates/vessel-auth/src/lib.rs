@@ -305,7 +305,10 @@ impl OAuthManager {
     }
 
     /// Returns a valid access token, automatically performing a single-flight refresh if near expiry.
-    pub async fn get_valid_access_token(&self, provider: OAuthProviderKind) -> VesselResult<String> {
+    pub async fn get_valid_access_token(
+        &self,
+        provider: OAuthProviderKind,
+    ) -> VesselResult<String> {
         let bundle = self.get_token_bundle(provider).await?.ok_or_else(|| {
             VesselError::NotFound(format!("{} is not authenticated", provider.as_str()))
         })?;
@@ -413,7 +416,10 @@ impl OAuthManager {
     pub async fn start_loopback_pkce_session(
         self: &Arc<Self>,
         provider: OAuthProviderKind,
-    ) -> VesselResult<(OAuthStartResult, oneshot::Receiver<VesselResult<OAuthTokenBundle>>)> {
+    ) -> VesselResult<(
+        OAuthStartResult,
+        oneshot::Receiver<VesselResult<OAuthTokenBundle>>,
+    )> {
         let fixed_addr = format!("127.0.0.1:{DEFAULT_OAUTH_LOOPBACK_PORT}");
         let listener = match TcpListener::bind(&fixed_addr).await {
             Ok(l) => l,
@@ -423,9 +429,9 @@ impl OAuthManager {
                         "bind oauth loopback port {DEFAULT_OAUTH_LOOPBACK_PORT}: {err}"
                     )));
                 }
-                TcpListener::bind("127.0.0.1:0")
-                    .await
-                    .map_err(|bind_err| VesselError::Network(format!("bind oauth loopback port: {bind_err}")))?
+                TcpListener::bind("127.0.0.1:0").await.map_err(|bind_err| {
+                    VesselError::Network(format!("bind oauth loopback port: {bind_err}"))
+                })?
             }
         };
         let port = listener
@@ -505,12 +511,10 @@ impl OAuthManager {
         state: &str,
         code: &str,
     ) -> VesselResult<OAuthTokenBundle> {
-        let pending = self
-            .pending
-            .lock()
-            .await
-            .remove(state)
-            .ok_or_else(|| VesselError::InvalidInput("unknown or expired oauth state".into()))?;
+        let pending =
+            self.pending.lock().await.remove(state).ok_or_else(|| {
+                VesselError::InvalidInput("unknown or expired oauth state".into())
+            })?;
 
         let cfg = self
             .require_client_config(pending.provider, pending.flow)
@@ -536,9 +540,13 @@ impl OAuthManager {
     }
 
     /// Completes an Android deep-link callback URI such as `vessel://oauth/anilist?code=...&state=...`.
-    pub async fn complete_callback_uri(&self, callback_uri: &str) -> VesselResult<OAuthTokenBundle> {
-        let parsed = Url::parse(callback_uri)
-            .map_err(|err| VesselError::InvalidInput(format!("invalid oauth callback uri: {err}")))?;
+    pub async fn complete_callback_uri(
+        &self,
+        callback_uri: &str,
+    ) -> VesselResult<OAuthTokenBundle> {
+        let parsed = Url::parse(callback_uri).map_err(|err| {
+            VesselError::InvalidInput(format!("invalid oauth callback uri: {err}"))
+        })?;
         let mut code = None;
         let mut state = None;
         let mut err_name = None;
@@ -632,7 +640,9 @@ impl OAuthManager {
         let verification_uri = parsed
             .verification_uri
             .or(parsed.verification_url)
-            .ok_or_else(|| VesselError::Network("device code response missing verification URL".into()))?;
+            .ok_or_else(|| {
+                VesselError::Network("device code response missing verification URL".into())
+            })?;
 
         Ok(OAuthDevicePrompt {
             provider,
@@ -798,7 +808,10 @@ impl OAuthManager {
 
     async fn provider_refresh_lock(&self, provider: OAuthProviderKind) -> Arc<Mutex<()>> {
         let mut map = self.refresh_locks.lock().await;
-        Arc::clone(map.entry(provider).or_insert_with(|| Arc::new(Mutex::new(()))))
+        Arc::clone(
+            map.entry(provider)
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
     }
 }
 
@@ -1057,7 +1070,11 @@ mod tests {
         assert_eq!(android.client_id, "58550");
         assert!(android.client_secret.is_some());
 
-        assert!(mgr.has_client_config(OAuthProviderKind::Anilist).await.expect("has"));
+        assert!(
+            mgr.has_client_config(OAuthProviderKind::Anilist)
+                .await
+                .expect("has")
+        );
 
         // Custom user config must override built-in credentials.
         mgr.save_client_config(

@@ -18,7 +18,7 @@ impl SqliteStorage {
     pub async fn get_metadata_cache(&self, cache_key: &str) -> VesselResult<Option<String>> {
         let key = cache_key.to_owned();
         self.actor()
-            .execute(move |db| {
+            .execute_read(move |db| {
                 db.conn()
                     .query_row(
                         "SELECT payload_json FROM metadata_cache

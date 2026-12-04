@@ -9,6 +9,7 @@ pub mod magnet;
 pub mod media;
 #[cfg(feature = "http-client")]
 pub mod net;
+pub mod net_guard;
 pub mod paths;
 pub mod plugin;
 pub mod ports;
@@ -33,7 +34,9 @@ pub use event::{
     DownloadProgressSnapshot, DownloadStatus, EngineEvent, LogLevel, PlayerStateSnapshot,
 };
 pub use ids::{ExternalIds, MediaRef, PluginId};
-pub use magnet::{ParsedMagnet, build_magnet_uri, extract_info_hash, normalize_info_hash, parse_magnet_uri};
+pub use magnet::{
+    ParsedMagnet, build_magnet_uri, extract_info_hash, normalize_info_hash, parse_magnet_uri,
+};
 pub use media::{
     ContentRating, Episode, EpisodeProgressBatchItem, EpisodeTag, LibraryStats, LinkedMediaSource,
     MediaDetail, MediaRelation, MediaSummary, MediaType, PlaybackProgress, RelationKind,
@@ -41,6 +44,7 @@ pub use media::{
 };
 #[cfg(feature = "http-client")]
 pub use net::http_client_builder;
+pub use net_guard::{is_forbidden_hostname, is_forbidden_ip};
 pub use paths::VesselPaths;
 pub use plugin::{
     ContentCategory, PluginCapability, PluginManifest, PluginSettingField, PluginUiModuleDecl,
@@ -57,14 +61,6 @@ pub use stream::{
     StreamFlag, StreamKind, StreamResult, SubtitleFormat, SubtitleSource, SubtitleTrack,
     TorrentMeta,
 };
-pub use ui::{
-    AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,
-    CardPreferences, CornerStyle, DetailsPreferences, EpisodeListLayout, FavoriteLiveChannel,
-    HeroBannerMode, HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle,
-    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition,
-    NavSystemModule, NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences,
-    ThemeColors, ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
-};
 pub use studio::{
     AppearanceTokens, AutomationRule, BackgroundMediaMode, ConditionLogic, DesktopTabSession,
     NavItemEntry, NavItemKind, NavItemSection, PlatformBlueprint, RuleAction, RuleCondition,
@@ -72,6 +68,14 @@ pub use studio::{
     StudioScreenKind, StudioState, TabBarPosition, TabEntry, TabGroup, ToolbarAppearanceConfig,
     TopBarConfig, WidgetCatalogEntry, WidgetSizePreset, WorkspaceProfile,
     builtin_core_widget_catalog, builtin_studio_profiles, evaluate_rule_conditions,
+};
+pub use ui::{
+    AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,
+    CardPreferences, CornerStyle, DetailsPreferences, EpisodeListLayout, FavoriteLiveChannel,
+    HeroBannerMode, HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle,
+    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition,
+    NavSystemModule, NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences,
+    ThemeColors, ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
 };
 pub use ui_dsl::{
     UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,

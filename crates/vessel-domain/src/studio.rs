@@ -526,11 +526,21 @@ pub enum StudioPlatformKind {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuleTrigger {
     AppLaunch,
-    TimeSchedule { time_hhmm: String, days: Vec<u8> },
-    ScreenEnter { screen: StudioScreenKind },
-    PlaybackStart { media_type: Option<String>, plugin_id: Option<String> },
+    TimeSchedule {
+        time_hhmm: String,
+        days: Vec<u8>,
+    },
+    ScreenEnter {
+        screen: StudioScreenKind,
+    },
+    PlaybackStart {
+        media_type: Option<String>,
+        plugin_id: Option<String>,
+    },
     PlaybackEnd,
-    FullscreenChanged { fullscreen: bool },
+    FullscreenChanged {
+        fullscreen: bool,
+    },
     Manual,
 }
 
@@ -546,25 +556,55 @@ pub enum ConditionLogic {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuleCondition {
-    TimeBetween { start_hhmm: String, end_hhmm: String },
-    ActiveProfileIs { profile_id: String },
-    PlatformIs { platform: StudioPlatformKind },
-    MediaTypeIs { media_type: String },
-    PluginIs { plugin_id: String },
-    IsFullscreen { value: bool },
+    TimeBetween {
+        start_hhmm: String,
+        end_hhmm: String,
+    },
+    ActiveProfileIs {
+        profile_id: String,
+    },
+    PlatformIs {
+        platform: StudioPlatformKind,
+    },
+    MediaTypeIs {
+        media_type: String,
+    },
+    PluginIs {
+        plugin_id: String,
+    },
+    IsFullscreen {
+        value: bool,
+    },
 }
 
 /// Chained shortcut action executed in sequence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuleAction {
-    SwitchWorkspaceProfile { profile_id: String },
-    ApplyTheme { theme_id: String },
-    SetNavLayout { layout: NavLayout, position: Option<NavPosition> },
-    ToggleBrowserTabs { enabled: bool },
-    NavigateScreen { screen: StudioScreenKind },
-    OpenPluginModule { plugin_id: String, module_id: String },
-    ShowNotification { title: String, message: String },
+    SwitchWorkspaceProfile {
+        profile_id: String,
+    },
+    ApplyTheme {
+        theme_id: String,
+    },
+    SetNavLayout {
+        layout: NavLayout,
+        position: Option<NavPosition>,
+    },
+    ToggleBrowserTabs {
+        enabled: bool,
+    },
+    NavigateScreen {
+        screen: StudioScreenKind,
+    },
+    OpenPluginModule {
+        plugin_id: String,
+        module_id: String,
+    },
+    ShowNotification {
+        title: String,
+        message: String,
+    },
 }
 
 /// Complete Apple Shortcuts-style user automation rule.
@@ -1104,7 +1144,10 @@ pub fn evaluate_rule_conditions(
     }
     let check = |cond: &RuleCondition| -> bool {
         match cond {
-            RuleCondition::TimeBetween { start_hhmm, end_hhmm } => {
+            RuleCondition::TimeBetween {
+                start_hhmm,
+                end_hhmm,
+            } => {
                 if start_hhmm <= end_hhmm {
                     now_hhmm >= start_hhmm.as_str() && now_hhmm <= end_hhmm.as_str()
                 } else {
@@ -1114,12 +1157,14 @@ pub fn evaluate_rule_conditions(
             }
             RuleCondition::ActiveProfileIs { profile_id } => profile_id == active_profile_id,
             RuleCondition::PlatformIs { platform: expected } => *expected == platform,
-            RuleCondition::MediaTypeIs { media_type: expected } => {
-                media_type.map(|m| m.eq_ignore_ascii_case(expected)).unwrap_or(false)
-            }
-            RuleCondition::PluginIs { plugin_id: expected } => {
-                plugin_id.map(|p| p == expected).unwrap_or(false)
-            }
+            RuleCondition::MediaTypeIs {
+                media_type: expected,
+            } => media_type
+                .map(|m| m.eq_ignore_ascii_case(expected))
+                .unwrap_or(false),
+            RuleCondition::PluginIs {
+                plugin_id: expected,
+            } => plugin_id.map(|p| p == expected).unwrap_or(false),
             RuleCondition::IsFullscreen { value } => *value == is_fullscreen,
         }
     };
@@ -1138,7 +1183,8 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Hero Vitrin".into(),
-            description: "Otomatik fragman, şimdi izle/detay aksiyonları ve vitrin slaytları.".into(),
+            description: "Otomatik fragman, şimdi izle/detay aksiyonları ve vitrin slaytları."
+                .into(),
             category: "home".into(),
             icon: "sparkles".into(),
             supported_screens: vec![StudioScreenKind::Home],
@@ -1192,7 +1238,8 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Kütüphane & İzleme Özeti".into(),
-            description: "İzlenenler, planlananlar ve devam edilenlerin özet istatistik kartı.".into(),
+            description: "İzlenenler, planlananlar ve devam edilenlerin özet istatistik kartı."
+                .into(),
             category: "stats".into(),
             icon: "bar-chart".into(),
             supported_screens: vec![StudioScreenKind::Home, StudioScreenKind::Library],
@@ -1210,10 +1257,17 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Ne İzlesem? (Zar At)".into(),
-            description: "Planlananlar veya kataloglar arasından animasyonlu zar ile rastgele içerik seçer.".into(),
+            description:
+                "Planlananlar veya kataloglar arasından animasyonlu zar ile rastgele içerik seçer."
+                    .into(),
             category: "tools".into(),
             icon: "dices".into(),
-            supported_screens: vec![StudioScreenKind::Home, StudioScreenKind::Library, StudioScreenKind::Search, StudioScreenKind::Navbar],
+            supported_screens: vec![
+                StudioScreenKind::Home,
+                StudioScreenKind::Library,
+                StudioScreenKind::Search,
+                StudioScreenKind::Navbar,
+            ],
             default_cols: 4,
             min_cols: 3,
             max_cols: 12,
@@ -1228,7 +1282,8 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Eklenti Katalog Rafları".into(),
-            description: "Aktif kaynak eklentilerinden gelen film/dizi/anime katalog akışları.".into(),
+            description: "Aktif kaynak eklentilerinden gelen film/dizi/anime katalog akışları."
+                .into(),
             category: "home".into(),
             icon: "layers".into(),
             supported_screens: vec![StudioScreenKind::Home],
@@ -1246,7 +1301,8 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             plugin_id: None,
             module_id: None,
             title: "Oynatıcı HUD Düzeni".into(),
-            description: "Oynatıcıdaki butonların sırasını, konumunu ve scrubber stilini özelleştir.".into(),
+            description:
+                "Oynatıcıdaki butonların sırasını, konumunu ve scrubber stilini özelleştir.".into(),
             category: "player".into(),
             icon: "sliders".into(),
             supported_screens: vec![StudioScreenKind::PlayerHud],

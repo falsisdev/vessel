@@ -99,7 +99,10 @@ impl VesselCloudSyncClient {
             .filter(|s| !s.is_empty());
         let connected = key.is_some();
         let key_preview = key.as_deref().map(mask_sync_key);
-        let last_synced_at = self.storage.get_sync_state(STATE_VESSEL_LAST_SYNCED).await?;
+        let last_synced_at = self
+            .storage
+            .get_sync_state(STATE_VESSEL_LAST_SYNCED)
+            .await?;
         let last_error = self
             .storage
             .get_sync_state(STATE_VESSEL_LAST_ERROR)
@@ -118,7 +121,10 @@ impl VesselCloudSyncClient {
     pub async fn create_new_cloud(&self) -> VesselResult<CloudSyncResult> {
         let key = generate_sync_key()?;
         self.secrets.set(VESSEL_CLOUD_KEY_SECRET, &key).await?;
-        let _ = self.storage.set_sync_state(STATE_VESSEL_LAST_ERROR, "").await;
+        let _ = self
+            .storage
+            .set_sync_state(STATE_VESSEL_LAST_ERROR, "")
+            .await;
         self.sync_now().await
     }
 
@@ -242,7 +248,10 @@ impl VesselCloudSyncClient {
         self.secrets
             .set(VESSEL_CLOUD_KEY_SECRET, &normalized)
             .await?;
-        let _ = self.storage.set_sync_state(STATE_VESSEL_LAST_ERROR, "").await;
+        let _ = self
+            .storage
+            .set_sync_state(STATE_VESSEL_LAST_ERROR, "")
+            .await;
         let synced = self.sync_now().await?;
         Ok(Some(synced))
     }
@@ -262,7 +271,10 @@ impl VesselCloudSyncClient {
         let outcome = self.sync_now_inner().await;
         match &outcome {
             Ok(_) => {
-                let _ = self.storage.set_sync_state(STATE_VESSEL_LAST_ERROR, "").await;
+                let _ = self
+                    .storage
+                    .set_sync_state(STATE_VESSEL_LAST_ERROR, "")
+                    .await;
                 let _ = self
                     .storage
                     .set_sync_state(STATE_VESSEL_LAST_SYNCED, &utc_iso_now())
@@ -298,7 +310,10 @@ impl VesselCloudSyncClient {
             .storage
             .set_sync_state(STATE_VESSEL_LAST_SYNCED, &utc_iso_now())
             .await;
-        let _ = self.storage.set_sync_state(STATE_VESSEL_LAST_ERROR, "").await;
+        let _ = self
+            .storage
+            .set_sync_state(STATE_VESSEL_LAST_ERROR, "")
+            .await;
 
         Ok(CloudSyncResult {
             uploaded_file_id: sync_id,
@@ -340,9 +355,9 @@ impl VesselCloudSyncClient {
 
         let mut decoder = GzDecoder::new(&compressed[..]);
         let mut json_bytes = Vec::new();
-        decoder
-            .read_to_end(&mut json_bytes)
-            .map_err(|err| VesselError::Storage(format!("decompress vessel cloud snapshot: {err}")))?;
+        decoder.read_to_end(&mut json_bytes).map_err(|err| {
+            VesselError::Storage(format!("decompress vessel cloud snapshot: {err}"))
+        })?;
 
         let snapshot: CloudSyncSnapshot = serde_json::from_slice(&json_bytes)
             .map_err(|err| VesselError::Storage(format!("decode vessel cloud snapshot: {err}")))?;
@@ -515,15 +530,14 @@ fn decrypt_bytes(magic: &[u8; 4], key_bytes: &[u8; 32], payload: &[u8]) -> Vesse
             "invalid or corrupted Vessel Cloud encrypted payload".into(),
         ));
     }
-    let nonce = Nonce::try_from(&payload[4..4 + NONCE_LEN]).map_err(|_| {
-        VesselError::InvalidInput("invalid or corrupted Vessel Cloud nonce".into())
-    })?;
+    let nonce = Nonce::try_from(&payload[4..4 + NONCE_LEN])
+        .map_err(|_| VesselError::InvalidInput("invalid or corrupted Vessel Cloud nonce".into()))?;
     let ciphertext = &payload[4 + NONCE_LEN..];
     let cipher = Aes256Gcm::new_from_slice(key_bytes)
         .map_err(|err| VesselError::Storage(format!("init aes-256-gcm: {err}")))?;
-    cipher.decrypt(&nonce, ciphertext).map_err(|_| {
-        VesselError::InvalidInput("decryption failed: invalid key or PIN".into())
-    })
+    cipher
+        .decrypt(&nonce, ciphertext)
+        .map_err(|_| VesselError::InvalidInput("decryption failed: invalid key or PIN".into()))
 }
 
 fn utc_iso_now() -> String {
@@ -608,7 +622,8 @@ mod tests {
                 get(move |headers: HeaderMap| {
                     let store = Arc::clone(&s_get);
                     async move {
-                        let Some(id) = headers.get("x-sync-id").and_then(|v| v.to_str().ok()) else {
+                        let Some(id) = headers.get("x-sync-id").and_then(|v| v.to_str().ok())
+                        else {
                             return (StatusCode::BAD_REQUEST, Vec::new());
                         };
                         match store.lock().await.get(id).cloned() {
@@ -620,7 +635,8 @@ mod tests {
                 .put(move |headers: HeaderMap, body: Bytes| {
                     let store = Arc::clone(&s_put);
                     async move {
-                        let Some(id) = headers.get("x-sync-id").and_then(|v| v.to_str().ok()) else {
+                        let Some(id) = headers.get("x-sync-id").and_then(|v| v.to_str().ok())
+                        else {
                             return StatusCode::BAD_REQUEST;
                         };
                         store.lock().await.insert(id.to_owned(), body.to_vec());
@@ -633,7 +649,8 @@ mod tests {
                 get(move |headers: HeaderMap| {
                     let store = Arc::clone(&p_get);
                     async move {
-                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok()) else {
+                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok())
+                        else {
                             return (StatusCode::BAD_REQUEST, Vec::new());
                         };
                         match store.lock().await.get(id).cloned() {
@@ -645,7 +662,8 @@ mod tests {
                 .put(move |headers: HeaderMap, body: Bytes| {
                     let store = Arc::clone(&p_put);
                     async move {
-                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok()) else {
+                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok())
+                        else {
                             return StatusCode::BAD_REQUEST;
                         };
                         store.lock().await.insert(id.to_owned(), body.to_vec());
@@ -655,7 +673,8 @@ mod tests {
                 .delete(move |headers: HeaderMap| {
                     let store = Arc::clone(&p_del);
                     async move {
-                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok()) else {
+                        let Some(id) = headers.get("x-pair-id").and_then(|v| v.to_str().ok())
+                        else {
                             return StatusCode::BAD_REQUEST;
                         };
                         store.lock().await.remove(id);
@@ -680,9 +699,12 @@ mod tests {
         let actor_a = StorageActor::open_in_memory().await.expect("actor a");
         let storage_a = Arc::new(SqliteStorage::new(actor_a));
         let secrets_a: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
-        let client_a =
-            VesselCloudSyncClient::with_endpoint(Arc::clone(&secrets_a), Arc::clone(&storage_a), &endpoint)
-                .expect("client a");
+        let client_a = VesselCloudSyncClient::with_endpoint(
+            Arc::clone(&secrets_a),
+            Arc::clone(&storage_a),
+            &endpoint,
+        )
+        .expect("client a");
 
         storage_a
             .upsert_library_item(&LibraryItem {
@@ -710,13 +732,22 @@ mod tests {
         let actor_b = StorageActor::open_in_memory().await.expect("actor b");
         let storage_b = Arc::new(SqliteStorage::new(actor_b));
         let secrets_b: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
-        let client_b =
-            VesselCloudSyncClient::with_endpoint(Arc::clone(&secrets_b), Arc::clone(&storage_b), &endpoint)
-                .expect("client b");
+        let client_b = VesselCloudSyncClient::with_endpoint(
+            Arc::clone(&secrets_b),
+            Arc::clone(&storage_b),
+            &endpoint,
+        )
+        .expect("client b");
 
         let prompt = client_b.start_pairing_pin().expect("pin");
         assert_eq!(prompt.pin.len(), 6);
-        assert!(client_b.poll_pairing_pin(&prompt.pin).await.expect("poll 1").is_none());
+        assert!(
+            client_b
+                .poll_pairing_pin(&prompt.pin)
+                .await
+                .expect("poll 1")
+                .is_none()
+        );
 
         // Device A approves the PIN.
         client_a
@@ -737,7 +768,17 @@ mod tests {
         assert_eq!(items_b[0].title, "Dune: Part Two");
 
         // Wrong PIN fails cleanly.
-        let wrong_pin = if prompt.pin == "000000" { "111111" } else { "000000" };
-        assert!(client_b.poll_pairing_pin(wrong_pin).await.expect("wrong").is_none());
+        let wrong_pin = if prompt.pin == "000000" {
+            "111111"
+        } else {
+            "000000"
+        };
+        assert!(
+            client_b
+                .poll_pairing_pin(wrong_pin)
+                .await
+                .expect("wrong")
+                .is_none()
+        );
     }
 }

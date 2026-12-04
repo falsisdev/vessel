@@ -22,7 +22,9 @@ use vessel_engine::{
     SIMKL_CLIENT_ID_SECRET, SkipQuery, TMDB_API_KEY_SECRET, VesselEngine,
 };
 use vessel_plugin_rt::{ResolvedSource, SourceTrustBadge};
-use vessel_storage::{BackupImportMode, DownloadKind, MigratingSecretStore, SqliteSecretStore, StorageActor};
+use vessel_storage::{
+    BackupImportMode, DownloadKind, MigratingSecretStore, SqliteSecretStore, StorageActor,
+};
 
 uniffi::setup_scaffolding!();
 
@@ -1061,12 +1063,14 @@ impl VesselMobileCore {
             _ => None,
         };
         let lang = preferred_lang.unwrap_or_else(|| "en".into());
-        let detail = self.runtime.block_on(self.engine.get_virtual_metadata_detail(
-            &canonical_id,
-            title_hint.as_deref(),
-            mtype,
-            &lang,
-        ))?;
+        let detail = self
+            .runtime
+            .block_on(self.engine.get_virtual_metadata_detail(
+                &canonical_id,
+                title_hint.as_deref(),
+                mtype,
+                &lang,
+            ))?;
         to_json(&detail)
     }
 
@@ -1711,9 +1715,7 @@ impl VesselMobileCore {
     }
 
     pub fn list_tracker_accounts_json(&self) -> Result<String, FfiError> {
-        let accounts = self
-            .runtime
-            .block_on(self.engine.list_tracker_accounts())?;
+        let accounts = self.runtime.block_on(self.engine.list_tracker_accounts())?;
         to_json(&accounts)
     }
 
@@ -1745,9 +1747,7 @@ impl VesselMobileCore {
     }
 
     pub fn get_cloud_sync_status_json(&self) -> Result<String, FfiError> {
-        let status: CloudSyncStatus = self
-            .runtime
-            .block_on(self.engine.get_cloud_sync_status())?;
+        let status: CloudSyncStatus = self.runtime.block_on(self.engine.get_cloud_sync_status())?;
         to_json(&status)
     }
 
@@ -1758,9 +1758,7 @@ impl VesselMobileCore {
     }
 
     pub fn sync_google_drive_now_json(&self) -> Result<String, FfiError> {
-        let res = self
-            .runtime
-            .block_on(self.engine.sync_google_drive_now())?;
+        let res = self.runtime.block_on(self.engine.sync_google_drive_now())?;
         to_json(&res)
     }
 
@@ -1812,9 +1810,7 @@ impl VesselMobileCore {
     }
 
     pub fn vessel_cloud_sync_now_json(&self) -> Result<String, FfiError> {
-        let res = self
-            .runtime
-            .block_on(self.engine.vessel_cloud_sync_now())?;
+        let res = self.runtime.block_on(self.engine.vessel_cloud_sync_now())?;
         to_json(&res)
     }
 
@@ -1858,9 +1854,10 @@ impl VesselMobileCore {
         let pid = PluginId::new(plugin_id)?;
         let ctx_val: serde_json::Value =
             serde_json::from_str(&context_json).unwrap_or_else(|_| serde_json::json!({}));
-        let doc = self
-            .runtime
-            .block_on(self.engine.render_plugin_ui_module(&pid, &module_id, ctx_val))?;
+        let doc = self.runtime.block_on(
+            self.engine
+                .render_plugin_ui_module(&pid, &module_id, ctx_val),
+        )?;
         to_json(&doc)
     }
 

@@ -225,7 +225,11 @@ impl StreamCandidate {
     /// Returns `true` when this candidate represents a BitTorrent magnet or info-hash.
     pub fn is_torrent(&self) -> bool {
         self.kind == StreamKind::Torrent
-            || self.url.trim_start().to_ascii_lowercase().starts_with("magnet:?")
+            || self
+                .url
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("magnet:?")
             || self
                 .torrent
                 .as_ref()

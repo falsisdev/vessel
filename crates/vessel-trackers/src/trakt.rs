@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use serde::Deserialize;
 use vessel_domain::{
-    ExternalIds, MediaType, TrackerProviderKind, TrackerSyncAction, TrackerSyncStatus,
-    VesselError, VesselResult, http_client_builder,
+    ExternalIds, MediaType, TrackerProviderKind, TrackerSyncAction, TrackerSyncStatus, VesselError,
+    VesselResult, http_client_builder,
 };
 
 use crate::{TrackerProfile, TrackerProvider};

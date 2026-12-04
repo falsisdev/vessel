@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 
 use rusqlite::{OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use vessel_domain::{
-    LibraryItem, MediaRef, PlaybackProgress, PluginId, VesselError, VesselResult,
-};
+use vessel_domain::{LibraryItem, MediaRef, PlaybackProgress, PluginId, VesselError, VesselResult};
 
 use crate::library::{
     RawLibraryRow, i64_to_u64, library_status_as_str, media_type_as_str, u64_to_i64,
@@ -681,7 +679,10 @@ mod tests {
             .await
             .expect("merge delete");
         assert_eq!(stats.library_applied, 1);
-        assert_eq!(storage.count_active_tombstones().await.expect("tombstones"), 1);
+        assert_eq!(
+            storage.count_active_tombstones().await.expect("tombstones"),
+            1
+        );
         assert!(
             storage
                 .list_library(None)
@@ -709,7 +710,13 @@ mod tests {
             .await
             .expect("merge stale");
         assert_eq!(stale_stats.library_applied, 0);
-        assert!(storage.list_library(None).await.expect("still empty").is_empty());
+        assert!(
+            storage
+                .list_library(None)
+                .await
+                .expect("still empty")
+                .is_empty()
+        );
 
         // Newer re-add at 10:10:00Z DOES resurrect it and clears deleted_at.
         let newer_add = CloudSyncSnapshot {

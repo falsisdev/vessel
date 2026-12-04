@@ -199,7 +199,10 @@ impl VesselEngine {
     }
 
     /// Polls once for a paired Vessel Cloud key; returns `Some(result)` when paired and synced.
-    pub async fn vessel_cloud_poll_pairing(&self, pin: &str) -> VesselResult<Option<CloudSyncResult>> {
+    pub async fn vessel_cloud_poll_pairing(
+        &self,
+        pin: &str,
+    ) -> VesselResult<Option<CloudSyncResult>> {
         let Some(mut res) = self.vessel_cloud.poll_pairing_pin(pin).await? else {
             return Ok(None);
         };
@@ -241,7 +244,10 @@ impl VesselEngine {
         self.cloud_sync_notify.notify_one();
     }
 
-    async fn enrich_cloud_status(&self, mut status: CloudSyncStatus) -> VesselResult<CloudSyncStatus> {
+    async fn enrich_cloud_status(
+        &self,
+        mut status: CloudSyncStatus,
+    ) -> VesselResult<CloudSyncStatus> {
         let vc = self.vessel_cloud.local_status().await?;
         status.vessel_cloud_connected = vc.connected;
         status.vessel_cloud_key_preview = vc.key_preview;

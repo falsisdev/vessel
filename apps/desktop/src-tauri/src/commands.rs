@@ -14,13 +14,12 @@ use vessel_domain::{
     AutomationRule, CloudSyncStatus, DebridAccountStatus, DebridCloudItem, DebridPreferences,
     DebridProviderKind, DebridResolution, ExternalIds, HomeSection, LibraryItem, LibraryStatus,
     LinkedMediaSource, MediaDetail, MediaRef, MediaType, OAuthClientConfig, OAuthDevicePrompt,
-    OAuthProviderKind, OAuthStartResult, PlaybackProgress, PlaybackStats, PluginId,
-    PluginManifest, RealDebridDeviceAuthPoll, RealDebridDeviceAuthStart, RepoIndex,
-    ResolveDebridRequest, ResolvedHttpLink, SearchPage, SkipSegment, StreamCandidate, StreamResult,
-    StudioPresetBundle, StudioState, SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec,
-    TrackerAccountStatus, TrackerProviderKind, UiDslDocument, UiPreferences,
-    VesselCloudPairingPrompt, VesselError, VesselPaths, VesselResult, WidgetCatalogEntry,
-    WorkspaceProfile,
+    OAuthProviderKind, OAuthStartResult, PlaybackProgress, PlaybackStats, PluginId, PluginManifest,
+    RealDebridDeviceAuthPoll, RealDebridDeviceAuthStart, RepoIndex, ResolveDebridRequest,
+    ResolvedHttpLink, SearchPage, SkipSegment, StreamCandidate, StreamResult, StudioPresetBundle,
+    StudioState, SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec, TrackerAccountStatus,
+    TrackerProviderKind, UiDslDocument, UiPreferences, VesselCloudPairingPrompt, VesselError,
+    VesselPaths, VesselResult, WidgetCatalogEntry, WorkspaceProfile,
 };
 use vessel_engine::{
     CloudSyncResult, CompanionShareOffer, DownloadRequest, EpgNowNext, IptvKind, IptvProfile,
@@ -667,6 +666,42 @@ pub async fn update_all_plugins(
 }
 
 #[tauri::command]
+pub async fn check_plugins_health(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_engine::PluginHealthReport>, String> {
+    Ok(state.engine.check_plugins_health().await)
+}
+
+#[tauri::command]
+pub async fn list_webdav_directory(
+    base_url: String,
+    username: Option<String>,
+    password: Option<String>,
+) -> Result<Vec<vessel_engine::WebDavEntry>, String> {
+    map_err(
+        vessel_engine::list_webdav_directory(&base_url, username.as_deref(), password.as_deref())
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn resolve_webdav_stream(
+    state: State<'_, AppState>,
+    title: String,
+    media_url: String,
+    username: Option<String>,
+    password: Option<String>,
+) -> Result<String, String> {
+    let cand = vessel_engine::build_webdav_stream_candidate(
+        &title,
+        &media_url,
+        username.as_deref(),
+        password.as_deref(),
+    );
+    map_err(state.engine.prepare_playback_url(&cand))
+}
+
+#[tauri::command]
 pub async fn grant_plugin_domain(
     state: State<'_, AppState>,
     plugin_id: String,
@@ -965,7 +1000,12 @@ pub async fn poll_real_debrid_device_auth(
     state: State<'_, AppState>,
     device_code: String,
 ) -> Result<RealDebridDeviceAuthPoll, String> {
-    map_err(state.engine.poll_real_debrid_device_auth(&device_code).await)
+    map_err(
+        state
+            .engine
+            .poll_real_debrid_device_auth(&device_code)
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -1836,24 +1876,17 @@ pub async fn flush_tracker_queue(state: State<'_, AppState>) -> Result<usize, St
 }
 
 #[tauri::command]
-pub async fn get_cloud_sync_status(
-    state: State<'_, AppState>,
-) -> Result<CloudSyncStatus, String> {
+pub async fn get_cloud_sync_status(state: State<'_, AppState>) -> Result<CloudSyncStatus, String> {
     map_err(state.engine.get_cloud_sync_status().await)
 }
 
 #[tauri::command]
-pub async fn set_cloud_sync_auto(
-    state: State<'_, AppState>,
-    enabled: bool,
-) -> Result<(), String> {
+pub async fn set_cloud_sync_auto(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
     map_err(state.engine.set_cloud_sync_auto(enabled).await)
 }
 
 #[tauri::command]
-pub async fn sync_google_drive_now(
-    state: State<'_, AppState>,
-) -> Result<CloudSyncResult, String> {
+pub async fn sync_google_drive_now(state: State<'_, AppState>) -> Result<CloudSyncResult, String> {
     map_err(state.engine.sync_google_drive_now().await)
 }
 
@@ -1863,7 +1896,9 @@ pub async fn disconnect_google_drive(state: State<'_, AppState>) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn vessel_cloud_create_key(state: State<'_, AppState>) -> Result<CloudSyncResult, String> {
+pub async fn vessel_cloud_create_key(
+    state: State<'_, AppState>,
+) -> Result<CloudSyncResult, String> {
     map_err(state.engine.vessel_cloud_create_key().await)
 }
 
@@ -2124,10 +2159,7 @@ pub async fn save_user_theme(
 }
 
 #[tauri::command]
-pub async fn delete_user_theme(
-    state: State<'_, AppState>,
-    theme_id: String,
-) -> Result<(), String> {
+pub async fn delete_user_theme(state: State<'_, AppState>, theme_id: String) -> Result<(), String> {
     map_err(state.engine.delete_user_theme(&theme_id).await)
 }
 
@@ -2149,7 +2181,11 @@ pub async fn render_plugin_ui_module(
     map_err(
         state
             .engine
-            .render_plugin_ui_module(&pid, &module_id, context.unwrap_or_else(|| serde_json::json!({})))
+            .render_plugin_ui_module(
+                &pid,
+                &module_id,
+                context.unwrap_or_else(|| serde_json::json!({})),
+            )
             .await,
     )
 }
@@ -2181,7 +2217,12 @@ pub async fn publish_companion_tv_blueprint(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> Result<CompanionShareOffer, String> {
-    map_err(state.engine.publish_companion_tv_blueprint(&profile_id).await)
+    map_err(
+        state
+            .engine
+            .publish_companion_tv_blueprint(&profile_id)
+            .await,
+    )
 }
 
 #[tauri::command]

@@ -41,7 +41,7 @@ impl SqliteStorage {
         }
 
         self.actor
-            .execute(move |db| {
+            .execute_read(move |db| {
                 db.conn()
                     .query_row(
                         "SELECT value_json FROM settings WHERE key = ?1",
@@ -117,7 +117,7 @@ impl SqliteStorage {
     /// Loads all persisted `ts_compile_cache` `(source_hash, compiled_js)` pairs.
     pub async fn load_ts_compile_cache(&self) -> VesselResult<Vec<(String, String)>> {
         self.actor
-            .execute(|db| {
+            .execute_read(|db| {
                 let mut stmt = db
                     .conn()
                     .prepare("SELECT source_hash, compiled_js FROM ts_compile_cache")
@@ -130,6 +130,64 @@ impl SqliteStorage {
                     entries.push(item.map_err(map_sql_err)?);
                 }
                 Ok(entries)
+            })
+            .await
+    }
+
+    /// Loads only matching `source_hash` entries from `ts_compile_cache` (lazy per-plugin warm-up).
+    pub async fn get_ts_compile_cache_by_hashes(
+        &self,
+        hashes: &[String],
+    ) -> VesselResult<Vec<(String, String)>> {
+        if hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let owned: Vec<String> = hashes.to_vec();
+        self.actor
+            .execute_read(move |db| {
+                let mut stmt = db
+                    .conn()
+                    .prepare(
+                        "SELECT source_hash, compiled_js FROM ts_compile_cache WHERE source_hash = ?1",
+                    )
+                    .map_err(map_sql_err)?;
+                let mut out = Vec::with_capacity(owned.len());
+                for h in &owned {
+                    if let Some(js) = stmt
+                        .query_row([h], |row| row.get::<_, String>(1))
+                        .optional()
+                        .map_err(map_sql_err)?
+                    {
+                        out.push((h.clone(), js));
+                    }
+                }
+                Ok(out)
+            })
+            .await
+    }
+
+    /// Prunes stale (>30 days) `ts_compile_cache` entries, expired `metadata_cache` rows, and runs `PRAGMA optimize`.
+    pub async fn prune_stale_caches(&self) -> VesselResult<(usize, usize)> {
+        self.actor
+            .execute(|db| {
+                let pruned_ts = db
+                    .conn()
+                    .execute(
+                        "DELETE FROM ts_compile_cache
+                         WHERE updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')",
+                        [],
+                    )
+                    .map_err(map_sql_err)?;
+                let pruned_meta = db
+                    .conn()
+                    .execute(
+                        "DELETE FROM metadata_cache
+                         WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+                        [],
+                    )
+                    .map_err(map_sql_err)?;
+                let _ = db.conn().execute_batch("PRAGMA optimize;");
+                Ok((pruned_ts, pruned_meta))
             })
             .await
     }
@@ -168,7 +226,7 @@ impl SqliteStorage {
         let pid = plugin_id.as_str().to_owned();
         let cur = cursor.unwrap_or("").to_owned();
         self.actor
-            .execute(move |db| {
+            .execute_read(move |db| {
                 let row: Option<(i64, String)> = db
                     .conn()
                     .query_row(
@@ -813,7 +871,15 @@ mod tests {
             },
         ];
         storage
-            .batch_set_episodes_watched(&series, None, Some("Test Series"), None, None, &batch, true)
+            .batch_set_episodes_watched(
+                &series,
+                None,
+                Some("Test Series"),
+                None,
+                None,
+                &batch,
+                true,
+            )
             .await
             .expect("batch mark watched");
         // Mark movie completed too (should NOT inflate watched_episodes).
@@ -846,18 +912,13 @@ mod tests {
 
         // Unwatch ep2 via batch
         storage
-            .batch_set_episodes_watched(
-                &series,
-                None,
-                None,
-                None,
-                None,
-                &batch[1..2],
-                false,
-            )
+            .batch_set_episodes_watched(&series, None, None, None, None, &batch[1..2], false)
             .await
             .expect("batch unwatch");
-        let stats_after = storage.get_library_stats().await.expect("library stats after");
+        let stats_after = storage
+            .get_library_stats()
+            .await
+            .expect("library stats after");
         assert_eq!(stats_after.watched_episodes, 1);
 
         // SWR home feed cache
@@ -874,13 +935,22 @@ mod tests {
             .set_cached_home_feed(&pid, None, &feed)
             .await
             .expect("save swr feed");
-        let cached = storage.list_cached_home_feeds().await.expect("list swr feeds");
+        let cached = storage
+            .list_cached_home_feeds()
+            .await
+            .expect("list swr feeds");
         assert_eq!(cached.len(), 1);
         assert_eq!(cached[0].0, "diziwatch");
         storage
             .clear_home_feed_cache(Some(&pid))
             .await
             .expect("clear swr feed");
-        assert!(storage.list_cached_home_feeds().await.expect("empty").is_empty());
+        assert!(
+            storage
+                .list_cached_home_feeds()
+                .await
+                .expect("empty")
+                .is_empty()
+        );
     }
 }

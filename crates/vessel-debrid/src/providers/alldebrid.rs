@@ -12,7 +12,9 @@ use vessel_domain::{
 };
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
-use crate::provider::{encode_form, map_http_err, map_status_err, parse_json_response, require_secret};
+use crate::provider::{
+    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+};
 
 pub const ALLDEBRID_SECRET_KEY: &str = "debrid.alldebrid.api_key";
 
@@ -218,7 +220,10 @@ impl DebridProvider for AllDebridProvider {
                 .client
                 .post(format!("{}/magnet/instant", self.api_base))
                 .bearer_auth(&token)
-                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    "application/x-www-form-urlencoded",
+                )
                 .body(encode_form(&params))
                 .send()
                 .await
@@ -272,7 +277,10 @@ impl DebridProvider for AllDebridProvider {
             .client
             .post(format!("{}/magnet/upload?agent=Vessel", self.api_base))
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(encode_form(&[("magnets[]", magnet_or_hash)]))
             .send()
             .await
@@ -305,7 +313,10 @@ impl DebridProvider for AllDebridProvider {
 
         let status_resp = self
             .client
-            .get(format!("{}/magnet/status?agent=Vessel&id={magnet_id}", self.api_base))
+            .get(format!(
+                "{}/magnet/status?agent=Vessel&id={magnet_id}",
+                self.api_base
+            ))
             .bearer_auth(&token)
             .send()
             .await
@@ -442,7 +453,10 @@ impl DebridProvider for AllDebridProvider {
         let token = self.token().await?;
         let resp = self
             .client
-            .get(format!("{}/magnet/delete?agent=Vessel&id={torrent_id}", self.api_base))
+            .get(format!(
+                "{}/magnet/delete?agent=Vessel&id={torrent_id}",
+                self.api_base
+            ))
             .bearer_auth(&token)
             .send()
             .await

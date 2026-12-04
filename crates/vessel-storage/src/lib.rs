@@ -47,8 +47,7 @@ const MIGRATION_004_PLUGIN_SOURCE_URL: &str =
     include_str!("../migrations/004_plugin_source_url.sql");
 const MIGRATION_005_SYNC_AND_TRACKERS: &str =
     include_str!("../migrations/005_sync_and_trackers.sql");
-const MIGRATION_006_HOME_FEED_CACHE: &str =
-    include_str!("../migrations/006_home_feed_cache.sql");
+const MIGRATION_006_HOME_FEED_CACHE: &str = include_str!("../migrations/006_home_feed_cache.sql");
 
 /// Versioned SQL migrations embedded at compile time.
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -98,6 +97,15 @@ impl StorageDb {
         Self::from_connection(conn)
     }
 
+    /// Opens a read-only WAL SQLite connection for concurrent non-blocking reader workers.
+    pub fn open_readonly(path: &Path) -> VesselResult<Self> {
+        let flags =
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(path, flags).map_err(map_sql_err)?;
+        configure_readonly_connection(&conn)?;
+        Ok(Self { conn })
+    }
+
     /// Opens an isolated in-memory SQLite database with all migrations applied (useful for tests).
     pub fn open_in_memory() -> VesselResult<Self> {
         let conn = Connection::open_in_memory().map_err(map_sql_err)?;
@@ -137,7 +145,19 @@ fn configure_connection(conn: &Connection) -> VesselResult<()> {
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
-         PRAGMA busy_timeout = 5000;",
+         PRAGMA busy_timeout = 5000;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA mmap_size = 67108864;",
+    )
+    .map_err(map_sql_err)
+}
+
+fn configure_readonly_connection(conn: &Connection) -> VesselResult<()> {
+    conn.execute_batch(
+        "PRAGMA query_only = ON;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA mmap_size = 67108864;",
     )
     .map_err(map_sql_err)
 }

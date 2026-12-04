@@ -368,7 +368,10 @@ fn anilist_to_canonical(media: AniListMedia) -> CanonicalMetadata {
         .as_ref()
         .and_then(|c| c.extra_large.clone().or_else(|| c.large.clone()));
     let trailer_url = media.trailer.and_then(|t| {
-        if t.site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("youtube")) {
+        if t.site
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case("youtube"))
+        {
             t.id.as_deref().and_then(youtube_watch_url)
         } else {
             None
@@ -2459,7 +2462,10 @@ fn kitsu_to_canonical(item: KitsuItem) -> Option<CanonicalMetadata> {
         synopsis_lang: Some("en".into()),
         poster,
         backdrop,
-        trailer_url: attrs.youtube_video_id.as_deref().and_then(youtube_watch_url),
+        trailer_url: attrs
+            .youtube_video_id
+            .as_deref()
+            .and_then(youtube_watch_url),
         genres: Vec::new(),
         rating,
         season_spans,

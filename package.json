@@ -1,0 +1,14 @@
+{
+  "name": "vessel-monorepo",
+  "private": true,
+  "version": "0.6.2",
+  "scripts": {
+    "dev:desktop": "pnpm --filter @vessel/desktop dev",
+    "build:desktop": "pnpm --filter @vessel/desktop build",
+    "typecheck": "pnpm --filter @vessel/desktop typecheck",
+    "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "test:rust": "cargo test --workspace",
+    "check:android": "cd apps/android && ./gradlew compileDebugKotlin",
+    "clean:caches": "rm -rf target apps/android/app/build apps/android/.gradle apps/desktop/dist"
+  }
+}

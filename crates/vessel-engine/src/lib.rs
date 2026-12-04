@@ -10,6 +10,7 @@ pub mod pool;
 pub mod studio_ops;
 pub mod sync_ops;
 pub mod vessel_cloud_sync;
+pub mod webdav_ops;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -38,14 +39,29 @@ use vessel_metadata::{
 };
 use vessel_plugin_rt::{SourceResolver, TsCompileCache};
 use vessel_proxy::ProxyServer;
-use vessel_storage::{BackupImportMode, ContinueWatchingEntry, SqliteSecretStore, SqliteStorage, StorageActor};
+use vessel_storage::{
+    BackupImportMode, ContinueWatchingEntry, SqliteSecretStore, SqliteStorage, StorageActor,
+};
 use vessel_trackers::TrackerManager;
 
 use drive_sync::GoogleDriveSyncClient;
 pub use drive_sync::{CloudSyncResult, SyncMergeStatsReport};
-use vessel_cloud_sync::VesselCloudSyncClient;
 pub use pool::{DEFAULT_IDLE_TTL, DEFAULT_MAX_WARM_PLUGINS, PluginPool};
 pub use studio_ops::CompanionShareOffer;
+use vessel_cloud_sync::VesselCloudSyncClient;
+pub use webdav_ops::{WebDavEntry, build_webdav_stream_candidate, list_webdav_directory};
+
+/// Latency and availability probe result returned by `VesselEngine::check_plugins_health`.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginHealthReport {
+    pub plugin_id: String,
+    pub plugin_name: String,
+    pub ok: bool,
+    pub latency_ms: u64,
+    pub section_count: usize,
+    pub error: Option<String>,
+}
 pub use vessel_downloader::{DownloadManager, DownloadRequest};
 pub use vessel_iptv::{EpgNowNext, EpgProgram, IptvChannel, IptvKind, IptvProfile};
 pub use vessel_metadata::{
@@ -375,7 +391,10 @@ impl VesselEngine {
             DownloadManager::new(Arc::clone(&storage), Arc::clone(&event_sink), downloads_dir);
         let debrid = Arc::new(DebridManager::new(Arc::clone(&secrets))?);
         let oauth = Arc::new(OAuthManager::new(Arc::clone(&secrets))?);
-        let trackers = Arc::new(TrackerManager::new(Arc::clone(&oauth), Arc::clone(&storage))?);
+        let trackers = Arc::new(TrackerManager::new(
+            Arc::clone(&oauth),
+            Arc::clone(&storage),
+        )?);
         let drive_sync = Arc::new(GoogleDriveSyncClient::new(
             Arc::clone(&oauth),
             Arc::clone(&storage),
@@ -391,6 +410,11 @@ impl VesselEngine {
             Arc::clone(&drive_sync),
             Arc::clone(&cloud_sync_notify),
         );
+
+        let prune_storage = Arc::clone(&storage);
+        tokio::spawn(async move {
+            let _ = prune_storage.prune_stale_caches().await;
+        });
 
         Ok(Self {
             storage,
@@ -514,9 +538,7 @@ impl VesselEngine {
     pub async fn set_app_setting(&self, key: &str, value_json: &str) -> VesselResult<()> {
         let trimmed = key.trim();
         if trimmed.is_empty() || trimmed == "ui_preferences" {
-            return Err(VesselError::InvalidInput(
-                "invalid app setting key".into(),
-            ));
+            return Err(VesselError::InvalidInput("invalid app setting key".into()));
         }
         self.storage.set_setting_raw(trimmed, value_json).await
     }
@@ -1378,15 +1400,17 @@ impl VesselEngine {
             .and_then(|e| e.imdb.clone())
             .filter(|s| !s.trim().is_empty());
         if resolved_imdb.is_none()
-            && let Some(raw_imdb) = episode_id
-                .split("::")
-                .find(|part| part.starts_with("tt") && part[2..].chars().all(|c| c.is_ascii_digit()))
+            && let Some(raw_imdb) = episode_id.split("::").find(|part| {
+                part.starts_with("tt") && part[2..].chars().all(|c| c.is_ascii_digit())
+            })
         {
             resolved_imdb = Some(raw_imdb.to_owned());
         }
         if resolved_imdb.is_none() {
             let guard = self.details_cache.lock().await;
-            if let Some((_, cached_det)) = guard.get(&(media.plugin_id.clone(), media.native_id.clone())) {
+            if let Some((_, cached_det)) =
+                guard.get(&(media.plugin_id.clone(), media.native_id.clone()))
+            {
                 resolved_imdb = cached_det.external_ids.imdb.clone();
             }
         }
@@ -1540,9 +1564,9 @@ impl VesselEngine {
             if prefs.only_cached {
                 merged.streams.retain(|c| {
                     !c.is_torrent()
-                        || c.debrid_cache
-                            .as_ref()
-                            .is_some_and(|info| info.state != vessel_domain::DebridCacheState::Uncached)
+                        || c.debrid_cache.as_ref().is_some_and(|info| {
+                            info.state != vessel_domain::DebridCacheState::Uncached
+                        })
                 });
             }
         }
@@ -1813,9 +1837,7 @@ impl VesselEngine {
         target_plugins: Option<Vec<PluginId>>,
     ) -> VesselResult<SubtitleSearchOutcome> {
         let available = self.pool.enabled_subtitle_plugins().await;
-        let explicit_targets = target_plugins
-            .as_ref()
-            .is_some_and(|list| !list.is_empty());
+        let explicit_targets = target_plugins.as_ref().is_some_and(|list| !list.is_empty());
         let filter_set: Option<HashSet<PluginId>> = target_plugins
             .filter(|list| !list.is_empty())
             .map(|list| list.into_iter().collect());
@@ -2213,7 +2235,6 @@ fn filter_search_items(
         after_type
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -3536,15 +3557,16 @@ mod tests {
         });
 
         // 1. Install a Stream-only addon (`PluginCapability::Stream`) simulating Torrentio output.
-        let torrentio_manifest: vessel_domain::PluginManifest = serde_json::from_value(serde_json::json!({
-            "schemaVersion": 1,
-            "id": "com.stremio.torrentio.test",
-            "name": "Torrentio Test",
-            "version": "1.0.0",
-            "entry": "index.ts",
-            "capabilities": ["stream"]
-        }))
-        .unwrap();
+        let torrentio_manifest: vessel_domain::PluginManifest =
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion": 1,
+                "id": "com.stremio.torrentio.test",
+                "name": "Torrentio Test",
+                "version": "1.0.0",
+                "entry": "index.ts",
+                "capabilities": ["stream"]
+            }))
+            .unwrap();
         let torrentio_bundle = PluginBundle::new([(
             "index.ts",
             r#"
@@ -3587,15 +3609,16 @@ mod tests {
             .expect("install torrentio");
 
         // 2. Install a Community Debrid plugin (`PluginCapability::Debrid`).
-        let debrid_manifest: vessel_domain::PluginManifest = serde_json::from_value(serde_json::json!({
-            "schemaVersion": 1,
-            "id": "community.seedr",
-            "name": "Community Seedr",
-            "version": "1.0.0",
-            "entry": "index.ts",
-            "capabilities": ["debrid"]
-        }))
-        .unwrap();
+        let debrid_manifest: vessel_domain::PluginManifest =
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion": 1,
+                "id": "community.seedr",
+                "name": "Community Seedr",
+                "version": "1.0.0",
+                "entry": "index.ts",
+                "capabilities": ["debrid"]
+            }))
+            .unwrap();
         let debrid_bundle = PluginBundle::new([(
             "index.ts",
             r#"
@@ -3638,12 +3661,21 @@ mod tests {
 
         // 3. Open virtual Cinemeta detail without any catalog plugin -> streams auto-aggregate Torrentio + probe cache!
         let detail = engine
-            .get_virtual_metadata_detail("imdb:tt0903747", Some("El Camino"), Some(MediaType::Movie), "en")
+            .get_virtual_metadata_detail(
+                "imdb:tt0903747",
+                Some("El Camino"),
+                Some(MediaType::Movie),
+                "en",
+            )
             .await
             .expect("virtual detail");
         assert_eq!(detail.external_ids.imdb.as_deref(), Some("tt0903747"));
 
-        let media = MediaRef::new(PluginId::new("vessel.metadata").unwrap(), detail.native_id.clone()).unwrap();
+        let media = MediaRef::new(
+            PluginId::new("vessel.metadata").unwrap(),
+            detail.native_id.clone(),
+        )
+        .unwrap();
         let sr = engine
             .streams_with_external_ids(
                 &media,
@@ -3679,7 +3711,9 @@ mod tests {
             })
             .await
             .expect("play torrent candidate");
-        assert!(played_url.contains("cdn.seedr.example/1111111111111111111111111111111111111111.mkv"));
+        assert!(
+            played_url.contains("cdn.seedr.example/1111111111111111111111111111111111111111.mkv")
+        );
         {
             let loaded = player.loaded.lock().unwrap();
             assert_eq!(loaded.len(), 1);

@@ -1716,6 +1716,8 @@ onActivated(() => {
   align-items: center;
   gap: 0.75rem;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 270px 64px;
 }
 
 .ch-logo-box {

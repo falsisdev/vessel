@@ -60,7 +60,10 @@ impl VesselEngine {
     }
 
     /// Removes stored credentials for a built-in Debrid provider.
-    pub async fn remove_debrid_credentials(&self, provider: DebridProviderKind) -> VesselResult<()> {
+    pub async fn remove_debrid_credentials(
+        &self,
+        provider: DebridProviderKind,
+    ) -> VesselResult<()> {
         self.debrid.remove_builtin_credentials(provider).await
     }
 

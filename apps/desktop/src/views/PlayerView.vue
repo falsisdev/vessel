@@ -1558,6 +1558,31 @@ function switchSource(index: number): void {
   scheduleHideControls()
 }
 
+const prefetchedNextStreams = new Map<string, Awaited<ReturnType<typeof vesselApi.getStreams>>>()
+
+watch(
+  [() => nextEpisode.value?.streamId, currentTime, duration, isLive],
+  ([nextSid, curSec, durSec, live]) => {
+    if (live || !nextSid || durSec <= 120) return
+    const rem = durSec - curSec
+    if (rem > 0 && rem <= 90 && !prefetchedNextStreams.has(nextSid)) {
+      prefetchedNextStreams.set(nextSid, { streams: [], subtitles: [] })
+      void vesselApi
+        .getStreams(props.pluginId, nextSid)
+        .then((res) => {
+          if (res.streams.length) {
+            prefetchedNextStreams.set(nextSid, res)
+          } else {
+            prefetchedNextStreams.delete(nextSid)
+          }
+        })
+        .catch(() => {
+          prefetchedNextStreams.delete(nextSid)
+        })
+    }
+  },
+)
+
 async function switchEpisode(ep: Episode): Promise<void> {
   if (!detail.value || switchingEpisode.value) return
   await persistWatchProgress()
@@ -1584,7 +1609,11 @@ async function switchEpisode(ep: Episode): Promise<void> {
       activeDrawer.value = null
       return
     }
-    const res = await vesselApi.getStreams(props.pluginId, ep.streamId)
+    const cachedNext = prefetchedNextStreams.get(ep.streamId)
+    const res =
+      cachedNext && cachedNext.streams.length > 0
+        ? (prefetchedNextStreams.delete(ep.streamId), cachedNext)
+        : await vesselApi.getStreams(props.pluginId, ep.streamId)
     if (!res.streams.length) {
       pushToast(
         'warn',

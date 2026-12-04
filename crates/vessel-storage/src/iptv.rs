@@ -324,7 +324,7 @@ impl SqliteStorage {
         let cap = i64::try_from(limit.clamp(1, 500)).unwrap_or(500);
 
         self.actor()
-            .execute(move |db| {
+            .execute_read(move |db| {
                 let mut rows_out = Vec::new();
                 if let Some(ref fts) = fts_expr {
                     let mut stmt = db
@@ -488,7 +488,7 @@ impl SqliteStorage {
         let pid = profile_id.to_owned();
         let tvg = channel_tvg_id.to_owned();
         self.actor()
-            .execute(move |db| {
+            .execute_read(move |db| {
                 let now = db
                     .conn()
                     .query_row(

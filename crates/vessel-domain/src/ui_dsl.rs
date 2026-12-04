@@ -349,9 +349,16 @@ fn validate_node_recursive(node: &UiDslNode, depth: usize, count: &mut usize) ->
                 }
             }
         }
-        UiDslNode::HeroBanner { backdrop: Some(url), .. }
-        | UiDslNode::EpisodeRow { thumb: Some(url), .. }
-        | UiDslNode::LiveChannelChip { logo: Some(url), .. } => {
+        UiDslNode::HeroBanner {
+            backdrop: Some(url),
+            ..
+        }
+        | UiDslNode::EpisodeRow {
+            thumb: Some(url), ..
+        }
+        | UiDslNode::LiveChannelChip {
+            logo: Some(url), ..
+        } => {
             if !is_safe_media_image_url(url) {
                 return Err(VesselError::InvalidInput(format!(
                     "unsafe media URL in UI DSL: {url}"

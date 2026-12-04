@@ -171,7 +171,11 @@ pub fn select_best_file<'a>(
     }
 
     // 2. Explicit filename match.
-    if let Some(wanted_name) = target.filename.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    if let Some(wanted_name) = target
+        .filename
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
     {
         let wanted_base = file_basename(wanted_name).to_ascii_lowercase();
         if let Some(found) = video_files
@@ -193,12 +197,10 @@ pub fn select_best_file<'a>(
     }
 
     // 4. Movie fallback: non-junk largest video file.
-    video_files
-        .into_iter()
-        .max_by_key(|f| {
-            let penalty = if is_junk_video(&f.path) { 0u64 } else { 1u64 };
-            (penalty, f.size_bytes)
-        })
+    video_files.into_iter().max_by_key(|f| {
+        let penalty = if is_junk_video(&f.path) { 0u64 } else { 1u64 };
+        (penalty, f.size_bytes)
+    })
 }
 
 #[cfg(test)]

@@ -103,7 +103,10 @@ impl VesselEngine {
                     .set_json_setting(STUDIO_MOBILE_PRESET_MIGRATION_KEY, &true)
                     .await;
                 if upgraded {
-                    let _ = self.storage.set_json_setting(STUDIO_STATE_KEY, &state).await;
+                    let _ = self
+                        .storage
+                        .set_json_setting(STUDIO_STATE_KEY, &state)
+                        .await;
                 }
             }
             if !state
@@ -381,10 +384,7 @@ impl VesselEngine {
     }
 
     /// Fetches a TV blueprint pushed from Desktop/Mobile over LAN and applies its `tv_blueprint`.
-    pub async fn fetch_companion_tv_blueprint(
-        &self,
-        url: &str,
-    ) -> VesselResult<WorkspaceProfile> {
+    pub async fn fetch_companion_tv_blueprint(&self, url: &str) -> VesselResult<WorkspaceProfile> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
             return Err(VesselError::InvalidInput(

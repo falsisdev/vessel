@@ -15,7 +15,11 @@ pub fn build_debrid_http_client() -> VesselResult<Client> {
         .map_err(|err| VesselError::Network(format!("build debrid HTTP client: {err}")))
 }
 
-pub async fn require_secret(secrets: &Arc<dyn SecretStore>, key: &str, label: &str) -> VesselResult<String> {
+pub async fn require_secret(
+    secrets: &Arc<dyn SecretStore>,
+    key: &str,
+    label: &str,
+) -> VesselResult<String> {
     let val = secrets
         .get(key)
         .await?
@@ -44,7 +48,11 @@ pub fn encode_form<K: AsRef<str>, V: AsRef<str>>(pairs: &[(K, V)]) -> String {
     ser.finish()
 }
 
-pub fn parse_json_response<T: DeserializeOwned>(provider: &str, context: &str, body: &str) -> VesselResult<T> {
+pub fn parse_json_response<T: DeserializeOwned>(
+    provider: &str,
+    context: &str,
+    body: &str,
+) -> VesselResult<T> {
     serde_json::from_str(body)
         .map_err(|e| VesselError::Network(format!("{provider} {context} JSON parse error: {e}")))
 }
@@ -64,7 +72,9 @@ pub fn map_status_err(provider: &str, status: reqwest::StatusCode, body: &str) -
             "{provider} authentication failed (HTTP {status}): {snippet}"
         ))
     } else if status.as_u16() == 429 {
-        VesselError::Network(format!("{provider} rate limit exceeded (HTTP 429): {snippet}"))
+        VesselError::Network(format!(
+            "{provider} rate limit exceeded (HTTP 429): {snippet}"
+        ))
     } else {
         VesselError::Network(format!("{provider} API error (HTTP {status}): {snippet}"))
     }

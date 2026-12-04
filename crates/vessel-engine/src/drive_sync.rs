@@ -142,7 +142,9 @@ impl GoogleDriveSyncClient {
     }
 
     pub async fn disconnect(&self) -> VesselResult<()> {
-        self.oauth.disconnect(OAuthProviderKind::GoogleDrive).await?;
+        self.oauth
+            .disconnect(OAuthProviderKind::GoogleDrive)
+            .await?;
         self.storage.set_sync_state(STATE_EMAIL, "").await?;
         self.storage.set_sync_state(STATE_LAST_ERROR, "").await?;
         Ok(())
@@ -497,15 +499,17 @@ mod tests {
             )
             .route(
                 "/drive/v3/files/{id}",
-                get(move |Path(_id): Path<String>, Query(_q): Query<BTreeMap<String, String>>| {
-                    let store = Arc::clone(&blob_get);
-                    async move {
-                        match store.lock().await.clone() {
-                            Some(json) => (StatusCode::OK, json),
-                            None => (StatusCode::NOT_FOUND, "missing".into()),
+                get(
+                    move |Path(_id): Path<String>, Query(_q): Query<BTreeMap<String, String>>| {
+                        let store = Arc::clone(&blob_get);
+                        async move {
+                            match store.lock().await.clone() {
+                                Some(json) => (StatusCode::OK, json),
+                                None => (StatusCode::NOT_FOUND, "missing".into()),
+                            }
                         }
-                    }
-                }),
+                    },
+                ),
             )
             .route(
                 "/upload/drive/v3/files",
@@ -602,7 +606,10 @@ mod tests {
         .expect("client1");
         let res1 = client1.sync_now().await.expect("sync1");
         assert_eq!(res1.uploaded_file_id, "file-1");
-        assert_eq!(res1.status.account_email.as_deref(), Some("pilot@vessel.local"));
+        assert_eq!(
+            res1.status.account_email.as_deref(),
+            Some("pilot@vessel.local")
+        );
 
         // Device 2 starts empty and syncs -> pulls Inception from Drive!
         let actor2 = StorageActor::open_in_memory().await.expect("actor2");

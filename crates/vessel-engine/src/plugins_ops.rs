@@ -14,13 +14,75 @@ use vessel_plugin_rt::{
 use vessel_storage::StoredPlugin;
 
 use crate::{
-    BatchUpdateFailure, BatchUpdateResult, PluginUpdateInfo, UpdatedPluginInfo, VesselEngine,
-    builtins,
+    BatchUpdateFailure, BatchUpdateResult, PluginHealthReport, PluginUpdateInfo, UpdatedPluginInfo,
+    VesselEngine, builtins,
 };
 
 impl VesselEngine {
     pub async fn resolve_source(&self, raw_input: &str) -> VesselResult<ResolvedSource> {
         self.source_resolver.resolve(raw_input).await
+    }
+
+    /// Probes all enabled catalog plugins concurrently (`get_home_feed(None)`) and measures latency + status.
+    pub async fn check_plugins_health(&self) -> Vec<PluginHealthReport> {
+        let plugins = self.list_plugins().await.unwrap_or_default();
+        let enabled: Vec<_> = plugins.into_iter().filter(|p| p.enabled).collect();
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+        let mut set = tokio::task::JoinSet::new();
+
+        for entry in enabled {
+            let pid = entry.manifest.id.clone();
+            let pname = entry.manifest.name.clone();
+            let pool = Arc::clone(&self.pool);
+            let sem = Arc::clone(&semaphore);
+            set.spawn(async move {
+                let _permit = sem.acquire().await;
+                let started = std::time::Instant::now();
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(12),
+                    async {
+                        let provider = pool.get_or_load(&pid).await?;
+                        <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::home_feed(&provider, None).await
+                    },
+                )
+                .await
+                {
+                    Ok(Ok(feed)) => PluginHealthReport {
+                        plugin_id: pid.to_string(),
+                        plugin_name: pname,
+                        ok: true,
+                        latency_ms: started.elapsed().as_millis() as u64,
+                        section_count: feed.sections.len(),
+                        error: None,
+                    },
+                    Ok(Err(err)) => PluginHealthReport {
+                        plugin_id: pid.to_string(),
+                        plugin_name: pname,
+                        ok: false,
+                        latency_ms: started.elapsed().as_millis() as u64,
+                        section_count: 0,
+                        error: Some(err.to_string()),
+                    },
+                    Err(_) => PluginHealthReport {
+                        plugin_id: pid.to_string(),
+                        plugin_name: pname,
+                        ok: false,
+                        latency_ms: started.elapsed().as_millis() as u64,
+                        section_count: 0,
+                        error: Some("[VesselTimeoutError]: health probe exceeded 12s".into()),
+                    },
+                }
+            });
+        }
+
+        let mut reports = Vec::new();
+        while let Some(joined) = set.join_next().await {
+            if let Ok(r) = joined {
+                reports.push(r);
+            }
+        }
+        reports.sort_by(|a, b| a.plugin_name.cmp(&b.plugin_name));
+        reports
     }
 
     /// Persists a `LoadedPackage`, records manifest-declared domains, and registers it in the pool.
@@ -611,7 +673,6 @@ impl VesselEngine {
             failed,
         })
     }
-
 }
 
 fn infer_repo_group(raw_input: &str) -> Option<String> {

@@ -58,13 +58,18 @@ impl DebridManager {
     /// Creates a `DebridManager` with all 5 built-in providers wired to `secrets`.
     pub fn new(secrets: Arc<dyn SecretStore>) -> VesselResult<Self> {
         let client = build_debrid_http_client()?;
-        let real_debrid = Arc::new(RealDebridProvider::new(client.clone(), Arc::clone(&secrets)));
+        let real_debrid = Arc::new(RealDebridProvider::new(
+            client.clone(),
+            Arc::clone(&secrets),
+        ));
         let torbox: Arc<dyn DebridProvider> =
             Arc::new(TorBoxProvider::new(client.clone(), Arc::clone(&secrets)));
         let alldebrid: Arc<dyn DebridProvider> =
             Arc::new(AllDebridProvider::new(client.clone(), Arc::clone(&secrets)));
-        let premiumize: Arc<dyn DebridProvider> =
-            Arc::new(PremiumizeProvider::new(client.clone(), Arc::clone(&secrets)));
+        let premiumize: Arc<dyn DebridProvider> = Arc::new(PremiumizeProvider::new(
+            client.clone(),
+            Arc::clone(&secrets),
+        ));
         let debrid_link: Arc<dyn DebridProvider> =
             Arc::new(DebridLinkProvider::new(client, Arc::clone(&secrets)));
 
@@ -123,7 +128,9 @@ impl DebridManager {
     ) -> VesselResult<()> {
         let trimmed = api_key.trim();
         if trimmed.is_empty() {
-            return Err(VesselError::InvalidInput("Debrid API key cannot be empty".into()));
+            return Err(VesselError::InvalidInput(
+                "Debrid API key cannot be empty".into(),
+            ));
         }
         self.secrets
             .set(Self::secret_key_for_builtin(kind), trimmed)
@@ -134,7 +141,9 @@ impl DebridManager {
 
     /// Deletes stored credentials for a built-in Debrid provider.
     pub async fn remove_builtin_credentials(&self, kind: DebridProviderKind) -> VesselResult<()> {
-        self.secrets.delete(Self::secret_key_for_builtin(kind)).await?;
+        self.secrets
+            .delete(Self::secret_key_for_builtin(kind))
+            .await?;
         if kind == DebridProviderKind::RealDebrid {
             let _ = self.secrets.delete(REAL_DEBRID_CLIENT_ID_KEY).await;
             let _ = self.secrets.delete(REAL_DEBRID_CLIENT_SECRET_KEY).await;
@@ -195,28 +204,28 @@ impl DebridManager {
     }
 
     /// Queries account status for all built-in and community Debrid providers in priority order.
-    pub async fn accounts_status(
-        &self,
-        prefs: &DebridPreferences,
-    ) -> Vec<DebridAccountStatus> {
+    pub async fn accounts_status(&self, prefs: &DebridPreferences) -> Vec<DebridAccountStatus> {
         let providers = self.ordered_providers(prefs).await;
         let mut set = JoinSet::new();
         for (idx, p) in providers.into_iter().enumerate() {
             set.spawn(async move {
-                let status = p.account_status().await.unwrap_or_else(|err| DebridAccountStatus {
-                    target: p.target_id().into(),
-                    label: p.display_name().into(),
-                    is_builtin: p.is_builtin(),
-                    supports_bulk_cache_check: p.supports_bulk_cache_check(),
-                    enabled: true,
-                    authenticated: false,
-                    username: None,
-                    email: None,
-                    is_premium: false,
-                    expires_at: None,
-                    points_or_quota: None,
-                    error: Some(err.to_string()),
-                });
+                let status = p
+                    .account_status()
+                    .await
+                    .unwrap_or_else(|err| DebridAccountStatus {
+                        target: p.target_id().into(),
+                        label: p.display_name().into(),
+                        is_builtin: p.is_builtin(),
+                        supports_bulk_cache_check: p.supports_bulk_cache_check(),
+                        enabled: true,
+                        authenticated: false,
+                        username: None,
+                        email: None,
+                        is_premium: false,
+                        expires_at: None,
+                        points_or_quota: None,
+                        error: Some(err.to_string()),
+                    });
                 (idx, status)
             });
         }
@@ -229,11 +238,7 @@ impl DebridManager {
     }
 
     /// Enriches torrent `candidates` with instant cache availability badges (`⚡ Cached` / `☁️ Uncached`).
-    pub async fn probe_cache(
-        &self,
-        candidates: &mut [StreamCandidate],
-        prefs: &DebridPreferences,
-    ) {
+    pub async fn probe_cache(&self, candidates: &mut [StreamCandidate], prefs: &DebridPreferences) {
         let mut unique_hashes = Vec::new();
         let mut seen = HashSet::new();
         for cand in candidates.iter() {
@@ -284,7 +289,12 @@ impl DebridManager {
             let hashes = unique_hashes.clone();
             set.spawn(async move {
                 let map = p.check_cached(&hashes).await.unwrap_or_default();
-                (idx, p.target_id().to_owned(), p.display_name().to_owned(), map)
+                (
+                    idx,
+                    p.target_id().to_owned(),
+                    p.display_name().to_owned(),
+                    map,
+                )
             });
         }
 
@@ -338,10 +348,17 @@ impl DebridManager {
             .and_then(extract_info_hash)
             .or_else(|| extract_info_hash(&req.url))
             .ok_or_else(|| {
-                VesselError::InvalidInput("Stream candidate does not contain a valid infoHash or magnet URI".into())
+                VesselError::InvalidInput(
+                    "Stream candidate does not contain a valid infoHash or magnet URI".into(),
+                )
             })?;
 
-        let magnet_uri = if req.url.trim_start().to_ascii_lowercase().starts_with("magnet:?") {
+        let magnet_uri = if req
+            .url
+            .trim_start()
+            .to_ascii_lowercase()
+            .starts_with("magnet:?")
+        {
             req.url.clone()
         } else {
             let trackers = req
@@ -488,7 +505,8 @@ impl DebridManager {
         if let Some(pending) = first_pending {
             return Ok(pending);
         }
-        Err(last_err.unwrap_or_else(|| VesselError::Network("Failed to resolve torrent via Debrid".into())))
+        Err(last_err
+            .unwrap_or_else(|| VesselError::Network("Failed to resolve torrent via Debrid".into())))
     }
 
     pub async fn list_cloud(&self, prefs: &DebridPreferences) -> Vec<DebridCloudItem> {
@@ -515,10 +533,9 @@ impl DebridManager {
     }
 
     pub async fn delete_cloud(&self, target_id: &str, torrent_id: &str) -> VesselResult<()> {
-        let provider = self
-            .find_provider(target_id)
-            .await
-            .ok_or_else(|| VesselError::NotFound(format!("Debrid provider '{target_id}' not found")))?;
+        let provider = self.find_provider(target_id).await.ok_or_else(|| {
+            VesselError::NotFound(format!("Debrid provider '{target_id}' not found"))
+        })?;
         provider.delete_cloud(torrent_id).await
     }
 
@@ -527,10 +544,9 @@ impl DebridManager {
         target_id: &str,
         link: &str,
     ) -> VesselResult<ResolvedHttpLink> {
-        let provider = self
-            .find_provider(target_id)
-            .await
-            .ok_or_else(|| VesselError::NotFound(format!("Debrid provider '{target_id}' not found")))?;
+        let provider = self.find_provider(target_id).await.ok_or_else(|| {
+            VesselError::NotFound(format!("Debrid provider '{target_id}' not found"))
+        })?;
         provider.unrestrict_link(link).await
     }
 }
@@ -692,7 +708,10 @@ mod tests {
         let manager = DebridManager::with_providers(
             Arc::clone(&secrets),
             Arc::clone(&rd),
-            vec![Arc::clone(&rd) as Arc<dyn vessel_domain::DebridProvider>, tb],
+            vec![
+                Arc::clone(&rd) as Arc<dyn vessel_domain::DebridProvider>,
+                tb,
+            ],
         );
 
         let prefs = DebridPreferences {
@@ -746,7 +765,10 @@ mod tests {
             season: None,
             episode: None,
         };
-        let res1 = manager.resolve_candidate(&req, &prefs).await.expect("resolve 1");
+        let res1 = manager
+            .resolve_candidate(&req, &prefs)
+            .await
+            .expect("resolve 1");
         assert!(matches!(
             res1,
             DebridResolution::Ready { ref url, .. } if url == "https://cdn.torbox.example/movie.mkv"
@@ -755,7 +777,10 @@ mod tests {
         assert_eq!(tb_requests.load(Ordering::SeqCst), 1);
 
         // Second resolve: served from 15-min TTL cache without hitting TorBox again.
-        let res2 = manager.resolve_candidate(&req, &prefs).await.expect("resolve 2");
+        let res2 = manager
+            .resolve_candidate(&req, &prefs)
+            .await
+            .expect("resolve 2");
         assert_eq!(res1, res2);
         assert_eq!(tb_requests.load(Ordering::SeqCst), 1);
     }

@@ -12,7 +12,9 @@ use vessel_domain::{
 };
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
-use crate::provider::{encode_form, map_http_err, map_status_err, parse_json_response, require_secret};
+use crate::provider::{
+    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+};
 
 pub const TORBOX_SECRET_KEY: &str = "debrid.torbox.api_key";
 
@@ -44,7 +46,12 @@ impl TorBoxProvider {
         require_secret(&self.secrets, TORBOX_SECRET_KEY, "TorBox").await
     }
 
-    async fn request_dl(&self, token: &str, torrent_id: u64, file_id: Option<u64>) -> VesselResult<String> {
+    async fn request_dl(
+        &self,
+        token: &str,
+        torrent_id: u64,
+        file_id: Option<u64>,
+    ) -> VesselResult<String> {
         let mut url = format!(
             "{}/torrents/requestdl?token={}&torrent_id={torrent_id}&zip_link=false",
             self.api_base,
@@ -240,7 +247,10 @@ impl DebridProvider for TorBoxProvider {
 
         for chunk in hashes.chunks(50) {
             let joined = chunk.join(",");
-            let url = format!("{}/torrents/checkcached?hash={joined}&format=list", self.api_base);
+            let url = format!(
+                "{}/torrents/checkcached?hash={joined}&format=list",
+                self.api_base
+            );
             let resp = self
                 .client
                 .get(&url)
@@ -287,7 +297,10 @@ impl DebridProvider for TorBoxProvider {
             .client
             .post(format!("{}/torrents/createtorrent", self.api_base))
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(encode_form(&[("magnet", magnet_or_hash)]))
             .send()
             .await
@@ -307,10 +320,9 @@ impl DebridProvider for TorBoxProvider {
             data: Option<CreateData>,
         }
         let created: CreateResp = parse_json_response("TorBox", "createtorrent", &body)?;
-        let torrent_id = created
-            .data
-            .map(|d| d.torrent_id)
-            .ok_or_else(|| VesselError::Network("TorBox createtorrent missing torrent_id".into()))?;
+        let torrent_id = created.data.map(|d| d.torrent_id).ok_or_else(|| {
+            VesselError::Network("TorBox createtorrent missing torrent_id".into())
+        })?;
 
         let list_resp = self
             .client
@@ -330,9 +342,9 @@ impl DebridProvider for TorBoxProvider {
             data: Option<TbTorrent>,
         }
         let parsed: MyListResp = parse_json_response("TorBox", "mylist", &list_body)?;
-        let torrent = parsed
-            .data
-            .ok_or_else(|| VesselError::NotFound(format!("TorBox torrent #{torrent_id} not found")))?;
+        let torrent = parsed.data.ok_or_else(|| {
+            VesselError::NotFound(format!("TorBox torrent #{torrent_id} not found"))
+        })?;
 
         if torrent.download_present || torrent.download_finished {
             let candidates: Vec<TorrentFileCandidate> = torrent

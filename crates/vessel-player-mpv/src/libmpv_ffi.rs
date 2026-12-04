@@ -81,7 +81,8 @@ pub struct MpvRenderParam {
 
 #[repr(C)]
 pub struct MpvOpenglInitParams {
-    pub get_proc_address: Option<unsafe extern "C" fn(ctx: *mut c_void, name: *const c_char) -> *mut c_void>,
+    pub get_proc_address:
+        Option<unsafe extern "C" fn(ctx: *mut c_void, name: *const c_char) -> *mut c_void>,
     pub get_proc_address_ctx: *mut c_void,
 }
 
@@ -99,14 +100,20 @@ pub type MpvRenderUpdateFn = unsafe extern "C" fn(cb_ctx: *mut c_void);
 type FnMpvCreate = unsafe extern "C" fn() -> *mut MpvHandle;
 type FnMpvInitialize = unsafe extern "C" fn(*mut MpvHandle) -> c_int;
 type FnMpvTerminateDestroy = unsafe extern "C" fn(*mut MpvHandle);
-type FnMpvSetOptionString = unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
+type FnMpvSetOptionString =
+    unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
 type FnMpvCommand = unsafe extern "C" fn(*mut MpvHandle, *const *const c_char) -> c_int;
 type FnMpvCommandAsync = unsafe extern "C" fn(*mut MpvHandle, u64, *const *const c_char) -> c_int;
-type FnMpvSetProperty = unsafe extern "C" fn(*mut MpvHandle, *const c_char, c_int, *mut c_void) -> c_int;
-type FnMpvSetPropertyString = unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
-type FnMpvGetProperty = unsafe extern "C" fn(*mut MpvHandle, *const c_char, c_int, *mut c_void) -> c_int;
-type FnMpvObserveProperty = unsafe extern "C" fn(*mut MpvHandle, u64, *const c_char, c_int) -> c_int;
-type FnMpvSetWakeupCallback = unsafe extern "C" fn(*mut MpvHandle, Option<MpvWakeupFn>, *mut c_void);
+type FnMpvSetProperty =
+    unsafe extern "C" fn(*mut MpvHandle, *const c_char, c_int, *mut c_void) -> c_int;
+type FnMpvSetPropertyString =
+    unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
+type FnMpvGetProperty =
+    unsafe extern "C" fn(*mut MpvHandle, *const c_char, c_int, *mut c_void) -> c_int;
+type FnMpvObserveProperty =
+    unsafe extern "C" fn(*mut MpvHandle, u64, *const c_char, c_int) -> c_int;
+type FnMpvSetWakeupCallback =
+    unsafe extern "C" fn(*mut MpvHandle, Option<MpvWakeupFn>, *mut c_void);
 type FnMpvWaitEvent = unsafe extern "C" fn(*mut MpvHandle, c_double) -> *mut MpvEvent;
 type FnMpvFree = unsafe extern "C" fn(*mut c_void);
 type FnMpvErrorString = unsafe extern "C" fn(c_int) -> *const c_char;
@@ -167,10 +174,25 @@ pub fn candidate_libmpv_paths() -> Vec<String> {
         #[cfg(target_os = "macos")]
         {
             if let Some(contents) = exe_dir.parent() {
-                out.push(contents.join("Frameworks/libmpv.2.dylib").to_string_lossy().into_owned());
-                out.push(contents.join("Frameworks/libmpv.dylib").to_string_lossy().into_owned());
+                out.push(
+                    contents
+                        .join("Frameworks/libmpv.2.dylib")
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+                out.push(
+                    contents
+                        .join("Frameworks/libmpv.dylib")
+                        .to_string_lossy()
+                        .into_owned(),
+                );
             }
-            out.push(exe_dir.join("libmpv.2.dylib").to_string_lossy().into_owned());
+            out.push(
+                exe_dir
+                    .join("libmpv.2.dylib")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
         #[cfg(target_os = "windows")]
         {
@@ -180,7 +202,12 @@ pub fn candidate_libmpv_paths() -> Vec<String> {
         #[cfg(target_os = "linux")]
         {
             out.push(exe_dir.join("libmpv.so.2").to_string_lossy().into_owned());
-            out.push(exe_dir.join("lib/libmpv.so.2").to_string_lossy().into_owned());
+            out.push(
+                exe_dir
+                    .join("lib/libmpv.so.2")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
     }
 
@@ -211,10 +238,7 @@ pub fn candidate_libmpv_paths() -> Vec<String> {
     }
     #[cfg(target_os = "windows")]
     {
-        out.extend([
-            "libmpv-2.dll".to_owned(),
-            "mpv-2.dll".to_owned(),
-        ]);
+        out.extend(["libmpv-2.dll".to_owned(), "mpv-2.dll".to_owned()]);
     }
     out
 }
@@ -380,45 +404,93 @@ impl LibMpv {
         }
     }
 
-    pub fn set_option_string(&self, handle: *mut MpvHandle, name: &str, val: &str) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid option name".into()))?;
-        let c_val = CString::new(val).map_err(|_| VesselError::Player("invalid option value".into()))?;
+    pub fn set_option_string(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        val: &str,
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid option name".into()))?;
+        let c_val =
+            CString::new(val).map_err(|_| VesselError::Player("invalid option value".into()))?;
         let code = unsafe { (self.mpv_set_option_string)(handle, c_name.as_ptr(), c_val.as_ptr()) };
         self.check(code, name)
     }
 
-    pub fn set_property_string(&self, handle: *mut MpvHandle, name: &str, val: &str) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
-        let c_val = CString::new(val).map_err(|_| VesselError::Player("invalid prop value".into()))?;
-        let code = unsafe { (self.mpv_set_property_string)(handle, c_name.as_ptr(), c_val.as_ptr()) };
+    pub fn set_property_string(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        val: &str,
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
+        let c_val =
+            CString::new(val).map_err(|_| VesselError::Player("invalid prop value".into()))?;
+        let code =
+            unsafe { (self.mpv_set_property_string)(handle, c_name.as_ptr(), c_val.as_ptr()) };
         self.check(code, name)
     }
 
-    pub fn set_property_flag(&self, handle: *mut MpvHandle, name: &str, val: bool) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
+    pub fn set_property_flag(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        val: bool,
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
         let mut raw: c_int = if val { 1 } else { 0 };
         let code = unsafe {
-            (self.mpv_set_property)(handle, c_name.as_ptr(), MPV_FORMAT_FLAG, (&raw as *const c_int).cast_mut().cast())
+            (self.mpv_set_property)(
+                handle,
+                c_name.as_ptr(),
+                MPV_FORMAT_FLAG,
+                (&raw as *const c_int).cast_mut().cast(),
+            )
         };
         let _ = &mut raw;
         self.check(code, name)
     }
 
-    pub fn set_property_i64(&self, handle: *mut MpvHandle, name: &str, val: i64) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
+    pub fn set_property_i64(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        val: i64,
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
         let mut raw = val;
         let code = unsafe {
-            (self.mpv_set_property)(handle, c_name.as_ptr(), MPV_FORMAT_INT64, (&raw as *const i64).cast_mut().cast())
+            (self.mpv_set_property)(
+                handle,
+                c_name.as_ptr(),
+                MPV_FORMAT_INT64,
+                (&raw as *const i64).cast_mut().cast(),
+            )
         };
         let _ = &mut raw;
         self.check(code, name)
     }
 
-    pub fn set_property_f64(&self, handle: *mut MpvHandle, name: &str, val: f64) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
+    pub fn set_property_f64(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        val: f64,
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
         let mut raw = val;
         let code = unsafe {
-            (self.mpv_set_property)(handle, c_name.as_ptr(), MPV_FORMAT_DOUBLE, (&raw as *const f64).cast_mut().cast())
+            (self.mpv_set_property)(
+                handle,
+                c_name.as_ptr(),
+                MPV_FORMAT_DOUBLE,
+                (&raw as *const f64).cast_mut().cast(),
+            )
         };
         let _ = &mut raw;
         self.check(code, name)
@@ -446,7 +518,9 @@ impl LibMpv {
     pub fn command(&self, handle: *mut MpvHandle, args: &[&str]) -> VesselResult<()> {
         let c_args: Vec<CString> = args
             .iter()
-            .map(|a| CString::new(*a).map_err(|_| VesselError::Player("invalid command arg".into())))
+            .map(|a| {
+                CString::new(*a).map_err(|_| VesselError::Player("invalid command arg".into()))
+            })
             .collect::<VesselResult<_>>()?;
         let mut ptrs: Vec<*const c_char> = c_args.iter().map(|s| s.as_ptr()).collect();
         ptrs.push(ptr::null());
@@ -454,10 +528,17 @@ impl LibMpv {
         self.check(code, args.first().copied().unwrap_or("mpv_command"))
     }
 
-    pub fn command_async(&self, handle: *mut MpvHandle, userdata: u64, args: &[&str]) -> VesselResult<()> {
+    pub fn command_async(
+        &self,
+        handle: *mut MpvHandle,
+        userdata: u64,
+        args: &[&str],
+    ) -> VesselResult<()> {
         let c_args: Vec<CString> = args
             .iter()
-            .map(|a| CString::new(*a).map_err(|_| VesselError::Player("invalid command arg".into())))
+            .map(|a| {
+                CString::new(*a).map_err(|_| VesselError::Player("invalid command arg".into()))
+            })
             .collect::<VesselResult<_>>()?;
         let mut ptrs: Vec<*const c_char> = c_args.iter().map(|s| s.as_ptr()).collect();
         ptrs.push(ptr::null());
@@ -472,8 +553,10 @@ impl LibMpv {
         name: &str,
         format: c_int,
     ) -> VesselResult<()> {
-        let c_name = CString::new(name).map_err(|_| VesselError::Player("invalid observe name".into()))?;
-        let code = unsafe { (self.mpv_observe_property)(handle, userdata, c_name.as_ptr(), format) };
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid observe name".into()))?;
+        let code =
+            unsafe { (self.mpv_observe_property)(handle, userdata, c_name.as_ptr(), format) };
         self.check(code, name)
     }
 
@@ -493,7 +576,10 @@ impl LibMpv {
     pub unsafe fn create_opengl_render_context(
         &self,
         handle: *mut MpvHandle,
-        get_proc_address: unsafe extern "C" fn(ctx: *mut c_void, name: *const c_char) -> *mut c_void,
+        get_proc_address: unsafe extern "C" fn(
+            ctx: *mut c_void,
+            name: *const c_char,
+        ) -> *mut c_void,
         get_proc_address_ctx: *mut c_void,
     ) -> VesselResult<*mut MpvRenderContext> {
         let mut init_params = MpvOpenglInitParams {
@@ -515,7 +601,8 @@ impl LibMpv {
             },
         ];
         let mut ctx: *mut MpvRenderContext = ptr::null_mut();
-        let code = unsafe { (self.mpv_render_context_create)(&mut ctx, handle, params.as_mut_ptr()) };
+        let code =
+            unsafe { (self.mpv_render_context_create)(&mut ctx, handle, params.as_mut_ptr()) };
         self.check(code, "mpv_render_context_create")?;
         Ok(ctx)
     }

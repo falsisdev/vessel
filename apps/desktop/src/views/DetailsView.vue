@@ -2427,6 +2427,8 @@ onActivated(() => {
   border-radius: calc(var(--vessel-radius) + 2px);
   background: var(--vessel-surface-card);
   border: 1px solid var(--vessel-border);
+  content-visibility: auto;
+  contain-intrinsic-size: 100% 108px;
   transition:
     background-color 0.22s ease,
     border-color 0.22s ease,

@@ -238,7 +238,10 @@ pub struct ShellPreferences {
     #[serde(deserialize_with = "deserialize_or_default")]
     pub start_tab: StartupTab,
     pub visible_modules: Vec<NavModule>,
-    #[serde(default = "default_system_modules_order", deserialize_with = "deserialize_or_default")]
+    #[serde(
+        default = "default_system_modules_order",
+        deserialize_with = "deserialize_or_default"
+    )]
     pub system_modules_order: Vec<NavSystemModule>,
     #[serde(default, deserialize_with = "deserialize_or_default")]
     pub system_section_placement: NavSystemPlacement,
@@ -766,7 +769,10 @@ mod tests {
         assert_eq!(prefs.shell.tv_nav_layout, super::TvNavLayout::CollapsedRail);
         assert_eq!(prefs.shell.start_tab, super::StartupTab::Home);
         assert!(prefs.home.hero_auto_play_trailer);
-        assert_eq!(prefs.home.section_view_mode, super::HomeSectionViewMode::Rail);
+        assert_eq!(
+            prefs.home.section_view_mode,
+            super::HomeSectionViewMode::Rail
+        );
         assert_eq!(prefs.cards.scale_percent, 100);
         assert!(prefs.details.auto_play_trailer);
         assert!(prefs.home.catalog_order.is_empty());
@@ -781,10 +787,16 @@ mod tests {
         }"#;
         let resilient: UiPreferences =
             serde_json::from_str(unknown_enum).expect("unknown enum must fall back safely");
-        assert_eq!(resilient.shell.tv_nav_layout, super::TvNavLayout::CollapsedRail);
+        assert_eq!(
+            resilient.shell.tv_nav_layout,
+            super::TvNavLayout::CollapsedRail
+        );
         assert_eq!(resilient.shell.start_tab, super::StartupTab::Home);
         assert_eq!(resilient.shell.font_scale_percent, 115);
-        assert_eq!(resilient.cards.aspect_ratio, super::CardAspectRatio::Poster2x3);
+        assert_eq!(
+            resilient.cards.aspect_ratio,
+            super::CardAspectRatio::Poster2x3
+        );
         assert_eq!(resilient.cards.scale_percent, 125);
     }
 
@@ -805,7 +817,10 @@ mod tests {
             }
         }"#;
         let parsed: UiPreferences = serde_json::from_str(raw).expect("parse extended ui prefs");
-        assert_eq!(parsed.shell.tv_nav_layout, super::TvNavLayout::PinnedSidebar);
+        assert_eq!(
+            parsed.shell.tv_nav_layout,
+            super::TvNavLayout::PinnedSidebar
+        );
         assert_eq!(parsed.shell.nav_position, super::NavPosition::Right);
         assert_eq!(
             parsed.home.catalog_order,
@@ -813,7 +828,10 @@ mod tests {
         );
         assert_eq!(parsed.live_tv.view_mode, super::LiveTvViewMode::GuideRows);
         assert_eq!(parsed.live_tv.logo_style, super::LiveTvLogoStyle::Circle);
-        assert_eq!(parsed.live_tv.card_aspect, super::LiveTvCardAspect::Wide16x9);
+        assert_eq!(
+            parsed.live_tv.card_aspect,
+            super::LiveTvCardAspect::Wide16x9
+        );
         assert!(!parsed.live_tv.show_channel_numbers);
         assert!(!parsed.live_tv.show_favorites_bar);
         assert!(!parsed.live_tv.show_section_headers);

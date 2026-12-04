@@ -984,10 +984,7 @@ impl SourceResolver {
         let icon_future = {
             let resolver = self.clone();
             let icon_url = join_base_path(base_url, "icon.png");
-            let needs_icon = manifest
-                .icon
-                .as_deref()
-                .is_none_or(|s| s.trim().is_empty());
+            let needs_icon = manifest.icon.as_deref().is_none_or(|s| s.trim().is_empty());
             tokio::spawn(async move {
                 if !needs_icon {
                     return Ok(None);
@@ -1123,15 +1120,21 @@ impl SourceResolver {
                     // open dirs normally omit package zip sha256, so keep manifest hash optional unless package zip exists.
                     let _ = verify_sha256(&bytes, expected);
                 }
-                let mut manifest: PluginManifest = serde_json::from_slice(&bytes).map_err(|err| {
-                    VesselError::InvalidInput(format!("invalid plugin manifest.json: {err}"))
-                })?;
+                let mut manifest: PluginManifest =
+                    serde_json::from_slice(&bytes).map_err(|err| {
+                        VesselError::InvalidInput(format!("invalid plugin manifest.json: {err}"))
+                    })?;
                 if manifest.icon.as_deref().is_none_or(|s| s.trim().is_empty()) {
                     manifest.icon = entry.icon_url.clone();
                 }
                 self.fetch_open_package(&plugin_base, manifest).await?
             };
-            if target.manifest.icon.as_deref().is_none_or(|s| s.trim().is_empty()) {
+            if target
+                .manifest
+                .icon
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+            {
                 target.manifest.icon = entry.icon_url.clone();
             }
             return Ok(target);
@@ -1487,7 +1490,9 @@ mod tests {
         );
         assert_eq!(
             parsed.codes.get("hexion").map(String::as_str),
-            Some("https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json")
+            Some(
+                "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json"
+            )
         );
     }
 }

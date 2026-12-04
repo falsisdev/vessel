@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use rquickjs::{CatchResultExt, Function, Module, Object, Promise, Value};
-use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use vessel_domain::{
     ContentProvider, DebridAccountStatus, DebridCloudItem, DebridProvider, DebridResolveOutcome,
     Episode, HomeFeed, MediaDetail, PluginId, PluginManifest, ResolvedHttpLink, ResolvedSubtitle,
@@ -214,7 +214,8 @@ impl QuickJsContentProvider {
         A: Serialize + Sync,
         R: DeserializeOwned,
     {
-        self.call_json_cancellable(method, args, timeout, None).await
+        self.call_json_cancellable(method, args, timeout, None)
+            .await
     }
 
     async fn call_json_cancellable<A, R>(
@@ -1099,11 +1100,24 @@ mod tests {
         assert_eq!(status.username.as_deref(), Some("pikpak-user"));
 
         let cached = debrid
-            .check_cached(&["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()])
+            .check_cached(&[
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+            ])
             .await
             .expect("check_cached");
-        assert_eq!(cached.get("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").copied(), Some(true));
-        assert_eq!(cached.get("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").copied(), Some(false));
+        assert_eq!(
+            cached
+                .get("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                .copied(),
+            Some(true)
+        );
+        assert_eq!(
+            cached
+                .get("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+                .copied(),
+            Some(false)
+        );
 
         let resolved = debrid
             .resolve_magnet(

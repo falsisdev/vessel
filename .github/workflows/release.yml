@@ -219,7 +219,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Verify APK signature and stage artifact
+      - name: Verify APK signatures and stage ABI split + universal artifacts
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -227,18 +227,39 @@ jobs:
             VERSION="dev"
           fi
           mkdir -p android-release
-          APK_PATH="$(find apps/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          if [ -z "$APK_PATH" ]; then
-            echo "No APK produced in apps/android/app/build/outputs/apk/release" >&2
-            exit 1
-          fi
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "apksigner tool not found in Android SDK build-tools" >&2
             exit 1
           fi
-          "$APKSIGNER" verify --verbose "$APK_PATH"
-          cp "$APK_PATH" "android-release/Vessel_${VERSION}_android.apk"
+          FOUND_COUNT=0
+          for APK_PATH in apps/android/app/build/outputs/apk/release/*.apk; do
+            [ -f "$APK_PATH" ] || continue
+            "$APKSIGNER" verify --verbose "$APK_PATH"
+            BASENAME="$(basename "$APK_PATH")"
+            case "$BASENAME" in
+              *arm64-v8a*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_arm64-v8a.apk"
+                ;;
+              *armeabi-v7a*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_armeabi-v7a.apk"
+                ;;
+              *x86_64*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_x86_64.apk"
+                ;;
+              *universal*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_universal.apk"
+                ;;
+              *)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_${BASENAME}"
+                ;;
+            esac
+            FOUND_COUNT=$((FOUND_COUNT + 1))
+          done
+          if [ "$FOUND_COUNT" -eq 0 ]; then
+            echo "No APK produced in apps/android/app/build/outputs/apk/release" >&2
+            exit 1
+          fi
           rm -f "${{ runner.temp }}/vessel-release.jks"
           ls -lh android-release/
 

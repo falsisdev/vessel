@@ -45,12 +45,7 @@ pub fn run() {
                 let actor = StorageActor::open_with_paths(&paths).await?;
                 let secrets = open_desktop_secret_store(actor.clone()).await;
                 let eng = VesselEngine::open_with_actor_and_secrets(
-                    &paths,
-                    actor,
-                    secrets,
-                    player,
-                    event_sink,
-                    false,
+                    &paths, actor, secrets, player, event_sink, false,
                 )
                 .await?;
                 if let Ok(Some(always_proxy)) =
@@ -119,6 +114,9 @@ pub fn run() {
             commands::check_plugin_updates,
             commands::update_plugin,
             commands::update_all_plugins,
+            commands::check_plugins_health,
+            commands::list_webdav_directory,
+            commands::resolve_webdav_stream,
             commands::grant_plugin_domain,
             commands::get_plugin_settings,
             commands::set_plugin_settings,

@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +94,12 @@ class ExoPlayerController(context: Context) : VesselPlayerController {
             .build()
             .apply { playWhenReady = true }
     }
+
+    private val mediaSession: MediaSession? = runCatching {
+        MediaSession.Builder(context, player)
+            .setId("vessel_exo_${System.nanoTime()}")
+            .build()
+    }.getOrNull()
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -386,6 +393,7 @@ class ExoPlayerController(context: Context) : VesselPlayerController {
         player.removeListener(listener)
         attachedView?.player = null
         attachedView = null
+        runCatching { mediaSession?.release() }
         player.release()
     }
 }

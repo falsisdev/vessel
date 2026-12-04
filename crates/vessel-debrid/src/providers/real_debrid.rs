@@ -13,7 +13,9 @@ use vessel_domain::{
 };
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
-use crate::provider::{encode_form, map_http_err, map_status_err, parse_json_response, require_secret};
+use crate::provider::{
+    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+};
 
 pub const REAL_DEBRID_SECRET_KEY: &str = "debrid.real_debrid.api_key";
 pub const REAL_DEBRID_CLIENT_ID_KEY: &str = "debrid.real_debrid.oauth_client_id";
@@ -97,7 +99,10 @@ impl RealDebridProvider {
     }
 
     /// Polls Real-Debrid OAuth2 Device Code credentials and exchanges for an access token once approved.
-    pub async fn poll_device_auth(&self, device_code: &str) -> VesselResult<RealDebridDeviceAuthPoll> {
+    pub async fn poll_device_auth(
+        &self,
+        device_code: &str,
+    ) -> VesselResult<RealDebridDeviceAuthPoll> {
         let cred_url = format!(
             "{}/device/credentials?client_id={RD_OPEN_SOURCE_CLIENT_ID}&code={}",
             self.oauth_base,
@@ -140,7 +145,10 @@ impl RealDebridProvider {
         let token_resp = self
             .client
             .post(&token_url)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(form_body)
             .send()
             .await
@@ -180,7 +188,11 @@ impl RealDebridProvider {
         })
     }
 
-    async fn fetch_torrent_info(&self, token: &str, torrent_id: &str) -> VesselResult<RdTorrentInfo> {
+    async fn fetch_torrent_info(
+        &self,
+        token: &str,
+        torrent_id: &str,
+    ) -> VesselResult<RdTorrentInfo> {
         let url = format!("{}/torrents/info/{torrent_id}", self.rest_base);
         let resp = self
             .client
@@ -347,7 +359,10 @@ impl DebridProvider for RealDebridProvider {
             .client
             .post(format!("{}/torrents/addMagnet", self.rest_base))
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(encode_form(&[("magnet", magnet_or_hash)]))
             .send()
             .await
@@ -385,9 +400,15 @@ impl DebridProvider for RealDebridProvider {
 
             let sel_resp = self
                 .client
-                .post(format!("{}/torrents/selectFiles/{}", self.rest_base, added.id))
+                .post(format!(
+                    "{}/torrents/selectFiles/{}",
+                    self.rest_base, added.id
+                ))
                 .bearer_auth(&token)
-                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    "application/x-www-form-urlencoded",
+                )
                 .body(encode_form(&[("files", picked.as_str())]))
                 .send()
                 .await
@@ -513,7 +534,10 @@ impl DebridProvider for RealDebridProvider {
             .client
             .post(format!("{}/unrestrict/link", self.rest_base))
             .bearer_auth(&token)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
             .body(encode_form(&[("link", link)]))
             .send()
             .await

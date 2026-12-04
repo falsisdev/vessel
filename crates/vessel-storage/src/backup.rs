@@ -525,7 +525,8 @@ impl SqliteStorage {
         } else {
             BTreeMap::new()
         };
-        let should_reset_secrets = mode == BackupImportMode::ResetAndImport && backup.includes_secrets;
+        let should_reset_secrets =
+            mode == BackupImportMode::ResetAndImport && backup.includes_secrets;
         backup.includes_secrets = false;
 
         self.import_backup(backup, mode).await?;

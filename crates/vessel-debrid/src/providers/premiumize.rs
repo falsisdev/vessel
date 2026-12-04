@@ -12,7 +12,9 @@ use vessel_domain::{
 };
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
-use crate::provider::{encode_form, map_http_err, map_status_err, parse_json_response, require_secret};
+use crate::provider::{
+    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+};
 
 pub const PREMIUMIZE_SECRET_KEY: &str = "debrid.premiumize.api_key";
 
@@ -151,7 +153,10 @@ impl DebridProvider for PremiumizeProvider {
             let resp = self
                 .client
                 .post(format!("{}/cache/check", self.api_base))
-                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    "application/x-www-form-urlencoded",
+                )
                 .body(encode_form(&form))
                 .send()
                 .await
@@ -186,8 +191,14 @@ impl DebridProvider for PremiumizeProvider {
         let direct_resp = self
             .client
             .post(format!("{}/transfer/directdl", self.api_base))
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(encode_form(&[("apikey", token.as_str()), ("src", magnet_or_hash)]))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(encode_form(&[
+                ("apikey", token.as_str()),
+                ("src", magnet_or_hash),
+            ]))
             .send()
             .await
             .map_err(|e| map_http_err("Premiumize", e))?;
@@ -252,8 +263,14 @@ impl DebridProvider for PremiumizeProvider {
         let create_resp = self
             .client
             .post(format!("{}/transfer/create", self.api_base))
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(encode_form(&[("apikey", token.as_str()), ("src", magnet_or_hash)]))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(encode_form(&[
+                ("apikey", token.as_str()),
+                ("src", magnet_or_hash),
+            ]))
             .send()
             .await
             .map_err(|e| map_http_err("Premiumize", e))?;
@@ -348,8 +365,14 @@ impl DebridProvider for PremiumizeProvider {
         let resp = self
             .client
             .post(format!("{}/transfer/delete", self.api_base))
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(encode_form(&[("apikey", token.as_str()), ("id", torrent_id)]))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(encode_form(&[
+                ("apikey", token.as_str()),
+                ("id", torrent_id),
+            ]))
             .send()
             .await
             .map_err(|e| map_http_err("Premiumize", e))?;

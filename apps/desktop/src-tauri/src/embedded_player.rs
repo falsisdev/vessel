@@ -392,7 +392,11 @@ fn macos_teardown_surface(window: Option<&WebviewWindow>, player: &Arc<MpvEmbedd
     use objc2::runtime::{AnyObject, Bool};
     use objc2::{class, msg_send};
 
-    unsafe fn teardown_on_main(wk: *mut AnyObject, ns_win: *mut AnyObject, player: &MpvEmbeddedPlayer) {
+    unsafe fn teardown_on_main(
+        wk: *mut AnyObject,
+        ns_win: *mut AnyObject,
+        player: &MpvEmbeddedPlayer,
+    ) {
         unsafe {
             if !wk.is_null() {
                 let draws_bg_val: *mut AnyObject =

@@ -1,6 +1,9 @@
-//! Unified media tracker orchestration (`Trakt`, `AniList`, and extensible trait slots for `Simkl`, `MAL`, `Kitsu`).
+//! Unified media tracker orchestration (`Trakt`, `AniList`, `Simkl`, `MyAnimeList`, and `Kitsu`).
 
 pub mod anilist;
+pub mod kitsu;
+pub mod mal;
+pub mod simkl;
 pub mod trakt;
 
 use std::collections::HashMap;
@@ -14,6 +17,10 @@ use vessel_domain::{
 use vessel_storage::{SqliteStorage, StoredTrackerAccount};
 
 use anilist::AnilistProvider;
+use kitsu::KitsuProvider;
+use mal::MalProvider;
+use simkl::SimklProvider;
+use trakt::TraktProvider;
 
 /// Authenticated tracker profile metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,39 +47,6 @@ pub trait TrackerProvider: Send + Sync {
     ) -> VesselResult<()>;
 }
 
-struct PlaceholderTracker(TrackerProviderKind);
-
-#[async_trait]
-impl TrackerProvider for PlaceholderTracker {
-    fn kind(&self) -> TrackerProviderKind {
-        self.0
-    }
-
-    fn is_implemented(&self) -> bool {
-        false
-    }
-
-    async fn fetch_profile(
-        &self,
-        _access_token: &str,
-        _client_id: Option<&str>,
-    ) -> VesselResult<TrackerProfile> {
-        Err(VesselError::NotFound(format!(
-            "{} tracker sync is not enabled yet",
-            self.0.display_name()
-        )))
-    }
-
-    async fn dispatch_action(
-        &self,
-        _access_token: &str,
-        _client_id: Option<&str>,
-        _action: &TrackerSyncAction,
-    ) -> VesselResult<()> {
-        Ok(())
-    }
-}
-
 /// Orchestrates OAuth tokens, preferences, immediate scrobbling, and offline retry queue flushing.
 pub struct TrackerManager {
     oauth: Arc<OAuthManager>,
@@ -87,27 +61,20 @@ impl std::fmt::Debug for TrackerManager {
 }
 
 impl TrackerManager {
-    /// Builds a `TrackerManager` with production `AniList` adapter + extensible slots
-    /// (`Trakt`, `Simkl`, `MyAnimeList`, and `Kitsu` remain disabled until app keys are added).
+    /// Builds a `TrackerManager` with all 5 production tracker adapters (`Trakt`, `AniList`, `Simkl`, `MyAnimeList`, `Kitsu`).
     pub fn new(oauth: Arc<OAuthManager>, storage: Arc<SqliteStorage>) -> VesselResult<Self> {
         let mut providers: HashMap<TrackerProviderKind, Arc<dyn TrackerProvider>> = HashMap::new();
+        providers.insert(TrackerProviderKind::Trakt, Arc::new(TraktProvider::new()?));
         providers.insert(
-            TrackerProviderKind::Trakt,
-            Arc::new(PlaceholderTracker(TrackerProviderKind::Trakt)),
+            TrackerProviderKind::Anilist,
+            Arc::new(AnilistProvider::new()?),
         );
-        providers.insert(TrackerProviderKind::Anilist, Arc::new(AnilistProvider::new()?));
-        providers.insert(
-            TrackerProviderKind::Simkl,
-            Arc::new(PlaceholderTracker(TrackerProviderKind::Simkl)),
-        );
+        providers.insert(TrackerProviderKind::Simkl, Arc::new(SimklProvider::new()?));
         providers.insert(
             TrackerProviderKind::MyAnimeList,
-            Arc::new(PlaceholderTracker(TrackerProviderKind::MyAnimeList)),
+            Arc::new(MalProvider::new()?),
         );
-        providers.insert(
-            TrackerProviderKind::Kitsu,
-            Arc::new(PlaceholderTracker(TrackerProviderKind::Kitsu)),
-        );
+        providers.insert(TrackerProviderKind::Kitsu, Arc::new(KitsuProvider::new()?));
         Ok(Self {
             oauth,
             storage,
@@ -243,7 +210,11 @@ impl TrackerManager {
             if let Err(err) = self.dispatch_single(acc.provider, action).await {
                 let _ = self
                     .storage
-                    .enqueue_tracker_action(acc.provider.as_str(), &payload_json, Some(&err.to_string()))
+                    .enqueue_tracker_action(
+                        acc.provider.as_str(),
+                        &payload_json,
+                        Some(&err.to_string()),
+                    )
                     .await;
             }
         }
@@ -254,9 +225,9 @@ impl TrackerManager {
         let due = self.storage.list_due_tracker_actions(50).await?;
         let mut flushed = 0usize;
         for item in due {
-            let Ok(kind) = serde_json::from_value::<TrackerProviderKind>(serde_json::Value::String(
-                item.provider.clone(),
-            )) else {
+            let Ok(kind) = serde_json::from_value::<TrackerProviderKind>(
+                serde_json::Value::String(item.provider.clone()),
+            ) else {
                 let _ = self.storage.delete_queued_tracker_action(item.id).await;
                 continue;
             };
@@ -376,7 +347,10 @@ mod tests {
                     let rec = Arc::clone(&rec_anilist);
                     async move {
                         rec.lock().await.push(format!("anilist:{body}"));
-                        (StatusCode::OK, Json(serde_json::json!({"data": {"SaveMediaListEntry": {"id": 1}}})))
+                        (
+                            StatusCode::OK,
+                            Json(serde_json::json!({"data": {"SaveMediaListEntry": {"id": 1}}})),
+                        )
                     }
                 }),
             );
@@ -447,7 +421,13 @@ mod tests {
 
         let accounts = mgr.list_accounts_status().await.expect("accounts");
         assert_eq!(accounts.len(), 5);
-        assert!(accounts.iter().find(|a| a.provider == TrackerProviderKind::Trakt).unwrap().connected);
+        assert!(
+            accounts
+                .iter()
+                .find(|a| a.provider == TrackerProviderKind::Trakt)
+                .unwrap()
+                .connected
+        );
         assert_eq!(
             TrackerSyncStatus::from(vessel_domain::LibraryStatus::Completed),
             TrackerSyncStatus::Completed
@@ -455,7 +435,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_anilist_is_enabled_by_default() {
+    async fn all_five_trackers_are_implemented_with_anilist_builtin_client() {
         let actor = StorageActor::open_in_memory().await.expect("actor");
         let storage = Arc::new(SqliteStorage::new(actor));
         let secrets: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
@@ -465,11 +445,13 @@ mod tests {
         let accounts = mgr.list_accounts_status().await.expect("accounts");
         assert_eq!(accounts.len(), 5);
         for acc in accounts {
+            assert!(
+                acc.implemented,
+                "{} should be implemented",
+                acc.display_name
+            );
             if acc.provider == TrackerProviderKind::Anilist {
-                assert!(acc.implemented);
                 assert!(acc.has_client_config);
-            } else {
-                assert!(!acc.implemented);
             }
         }
     }
