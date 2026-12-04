@@ -838,9 +838,10 @@ fun LiveTvScreen(
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Spacer(Modifier.width(5.dp))
+                                val curGroup = selectedGroup
                                 Text(
-                                    text = if (!state.tvCategoriesExpanded && selectedGroup != null) {
-                                        selectedGroup!!
+                                    text = if (!state.tvCategoriesExpanded && curGroup != null) {
+                                        curGroup
                                     } else {
                                         VesselI18n.tr("iptv.categories_toggle")
                                     },

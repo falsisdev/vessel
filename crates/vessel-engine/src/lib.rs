@@ -866,6 +866,10 @@ impl VesselEngine {
         self.home_feed_cache.lock().await.clear();
         self.details_cache.lock().await.clear();
         let _ = self.storage.clear_home_feed_cache(None).await;
+        let _ = self
+            .pool
+            .evict_idle_older_than(Duration::from_secs(5))
+            .await;
     }
 
     async fn clear_plugin_caches(&self, plugin_id: &PluginId) {

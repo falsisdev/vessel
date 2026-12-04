@@ -268,7 +268,8 @@ fun HomeScreen(
     repo: VesselRepository,
     isActive: Boolean = true,
     heroEntryFocusRequester: FocusRequester? = null,
-    openFeedsSignal: Int = 0,
+    openFeedsSignal: Boolean = false,
+    onConsumeFeedsSignal: () -> Unit = {},
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onResumeEntry: (ContinueWatchingEntry) -> Unit,
     onPlayHero: (
@@ -306,8 +307,9 @@ fun HomeScreen(
     var randomPick by remember { mutableStateOf<Pair<String, MediaSummary>?>(null) }
 
     LaunchedEffect(openFeedsSignal) {
-        if (openFeedsSignal > 0) {
+        if (openFeedsSignal) {
             showFeedsModal = true
+            onConsumeFeedsSignal()
         }
     }
 
@@ -348,6 +350,12 @@ fun HomeScreen(
         mutableStateOf<HeroSourcePromptState?>(null)
     }
     val heroDetails = remember { mutableStateMapOf<String, MediaDetail>() }
+    fun cacheHeroDetail(key: String, detail: MediaDetail) {
+        if (!heroDetails.containsKey(key) && heroDetails.size >= 24) {
+            heroDetails.keys.firstOrNull()?.let { heroDetails.remove(it) }
+        }
+        heroDetails[key] = detail
+    }
 
     fun watchHeroNow(pluginId: String, nativeId: String) {
         val key = "$pluginId:$nativeId"
@@ -356,7 +364,7 @@ fun HomeScreen(
         scope.launch {
             runCatching {
                 val loadedDetail = heroDetails[key] ?: repo.getDetails(pluginId, nativeId).also {
-                    heroDetails[key] = it
+                    cacheHeroDetail(key, it)
                 }
                 val cwEntry = continueWatching.firstOrNull {
                     it.progress.media.pluginId == pluginId && it.progress.media.nativeId == nativeId
@@ -512,7 +520,7 @@ fun HomeScreen(
     LaunchedEffect(repo) {
         repo.metadataEnriched.collect { ev ->
             val key = "${ev.pluginId}:${ev.nativeId}"
-            heroDetails[key] = ev.detail
+            cacheHeroDetail(key, ev.detail)
         }
     }
 
@@ -750,7 +758,7 @@ fun HomeScreen(
                             LaunchedEffect(detailKey) {
                                 if (!heroDetails.containsKey(detailKey)) {
                                     runCatching { repo.getDetails(hero.pluginId, hero.summary.nativeId) }
-                                        .onSuccess { heroDetails[detailKey] = it }
+                                        .onSuccess { cacheHeroDetail(detailKey, it) }
                                 }
                             }
 
@@ -760,15 +768,15 @@ fun HomeScreen(
                             // Slow cinematic Ken Burns zoom on the active slide
                             val zoomAnim = remember(page) { Animatable(1.01f) }
                             val isActiveSlide = pagerState.settledPage == page
-                            LaunchedEffect(isActiveSlide, page, poolCount) {
-                                if (isActiveSlide) {
+                            LaunchedEffect(isActiveSlide, page, poolCount, isActive) {
+                                if (isActiveSlide && isActive) {
                                     zoomAnim.snapTo(1.01f)
                                     zoomAnim.animateTo(
                                         targetValue = 1.08f,
                                         animationSpec = tween(durationMillis = 5200, easing = LinearEasing),
                                     )
                                 } else {
-                                    zoomAnim.animateTo(1.01f, tween(350))
+                                    zoomAnim.snapTo(1.01f)
                                 }
                             }
 
@@ -2496,7 +2504,7 @@ fun HomeScreen(
                                                 ),
                                             ),
                                         )
-                                        loadHome(forceRefresh = true)
+                                        loadHome(forceRefresh = false)
                                     }
                                 },
                             ) {

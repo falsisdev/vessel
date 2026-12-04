@@ -838,29 +838,30 @@ fun PlayerScreen(
         refreshSkipSegments(0L)
     }
 
-    suspend fun persistProgress(posMs: Long, durMs: Long) {
-        if (isLive || posMs < 2000L) return
+    fun buildProgressSnapshot(posMs: Long, durMs: Long): PlaybackProgress? {
+        if (isLive || posMs < 2000L) return null
         val threshold = (prefs.playback.watchedThresholdPercent.coerceIn(50, 99)) / 100.0
         val completed = durMs > 0L && posMs >= (durMs * threshold).toLong()
-        runCatching {
-            repo.recordProgress(
-                PlaybackProgress(
-                    media = MediaRef(pluginId, nativeId),
-                    streamId = currentEpisode.streamId,
-                    season = currentEpisode.season,
-                    episode = currentEpisode.episode,
-                    absoluteEpisode = currentEpisode.absoluteEpisode,
-                    title = activeDetail.title,
-                    posterUrl = activeDetail.poster,
-                    backdropUrl = activeDetail.backdrop,
-                    episodeTitle = currentEpisode.title,
-                    positionMs = posMs,
-                    durationMs = durMs,
-                    completed = completed,
-                    lastWatchedAt = java.time.Instant.now().toString(),
-                ),
-            )
-        }
+        return PlaybackProgress(
+            media = MediaRef(pluginId, nativeId),
+            streamId = currentEpisode.streamId,
+            season = currentEpisode.season,
+            episode = currentEpisode.episode,
+            absoluteEpisode = currentEpisode.absoluteEpisode,
+            title = activeDetail.title,
+            posterUrl = activeDetail.poster,
+            backdropUrl = activeDetail.backdrop,
+            episodeTitle = currentEpisode.title,
+            positionMs = posMs,
+            durationMs = durMs,
+            completed = completed,
+            lastWatchedAt = java.time.Instant.now().toString(),
+        )
+    }
+
+    suspend fun persistProgress(posMs: Long, durMs: Long) {
+        val snap = buildProgressSnapshot(posMs, durMs) ?: return
+        runCatching { repo.recordProgress(snap) }
     }
 
     LaunchedEffect(controller, currentEpisode) {
@@ -879,7 +880,12 @@ fun PlayerScreen(
     DisposableEffect(controller) {
         onDispose {
             val st = controller.state.value
-            scope.launch { persistProgress(st.positionMs.coerceAtLeast(0L), st.durationMs.coerceAtLeast(0L)) }
+            val snap = buildProgressSnapshot(st.positionMs.coerceAtLeast(0L), st.durationMs.coerceAtLeast(0L))
+            if (snap != null) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    runCatching { repo.recordProgress(snap) }
+                }
+            }
             controller.release()
         }
     }
@@ -895,7 +901,7 @@ fun PlayerScreen(
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
         onDispose {
-            insetsController?.hide(WindowInsetsCompat.Type.systemBars())
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
             win?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -1396,8 +1402,8 @@ fun PlayerScreen(
         )
 
         // Live Player Stats HUD Overlay
-        if (showStatsHud && playbackStats != null) {
-            val st = playbackStats!!
+        val st = playbackStats
+        if (showStatsHud && st != null) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = Color(0xD80C0D14),
@@ -2345,7 +2351,7 @@ fun PlayerScreen(
                                 .clickable {
                                     dismissedSkipKeys = dismissedSkipKeys + segKey
                                     if (jumpToNext) {
-                                        playEpisode(nextEpisode!!)
+                                        nextEpisode?.let { playEpisode(it) }
                                     } else {
                                         val targetMs = if (seg.endMs != null) {
                                             if (durMs > 2000L) minOf(durMs - 500L, seg.endMs) else seg.endMs

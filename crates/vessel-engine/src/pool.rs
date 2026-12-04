@@ -14,13 +14,18 @@ use vessel_plugin_rt::{
 
 /// Default number of warm isolated QuickJS runtimes kept in RAM simultaneously.
 #[cfg(target_os = "android")]
-pub const DEFAULT_MAX_WARM_PLUGINS: usize = 8;
+pub const DEFAULT_MAX_WARM_PLUGINS: usize = 4;
 
 /// Default number of warm isolated QuickJS runtimes kept in RAM simultaneously.
 #[cfg(not(target_os = "android"))]
 pub const DEFAULT_MAX_WARM_PLUGINS: usize = 20;
 
+/// Default inactivity window after which a warm QuickJS runtime is evicted.
+#[cfg(target_os = "android")]
+pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(120);
+
 /// Default inactivity window after which a warm QuickJS runtime is evicted (`5 min`).
+#[cfg(not(target_os = "android"))]
 pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(300);
 
 struct RegisteredPlugin {

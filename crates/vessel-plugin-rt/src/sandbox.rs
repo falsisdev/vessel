@@ -9,7 +9,12 @@ use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt, FromJs};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use vessel_domain::{PluginId, VesselError, VesselResult};
 
+/// Default per-plugin QuickJS heap ceiling (24 MiB on Android, 32 MiB on desktop).
+#[cfg(target_os = "android")]
+pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 24 * 1024 * 1024;
+
 /// Default per-plugin QuickJS heap ceiling (32 MiB).
+#[cfg(not(target_os = "android"))]
 pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 32 * 1024 * 1024;
 
 /// Default per-plugin QuickJS call stack limit (512 KiB).

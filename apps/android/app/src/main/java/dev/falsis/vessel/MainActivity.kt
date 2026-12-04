@@ -329,7 +329,7 @@ fun VesselAndroidApp(
     val liveTvSessionState = remember { LiveTvSessionState() }
     var splashAnimDone by remember { mutableStateOf(false) }
     val showSplash = !splashAnimDone || (!isReady && initError == null)
-    var feedsRequestTick by remember { mutableIntStateOf(0) }
+    var pendingOpenFeedsModal by remember { mutableStateOf(false) }
 
     // Keep collecting streaming search results even when navigating to Details and returning back
     LaunchedEffect(repo, searchSessionState) {
@@ -543,6 +543,7 @@ fun VesselAndroidApp(
                                 )
                                 null -> {
                                     val palette = LocalVesselPalette.current
+                                    val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                                     val tabBody: @Composable (Modifier) -> Unit = { bodyMod ->
                                         Box(modifier = bodyMod.fillMaxSize()) {
                                             Crossfade(
@@ -550,12 +551,14 @@ fun VesselAndroidApp(
                                                 animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                                                 label = "top_tab_crossfade",
                                             ) { tabIdx ->
-                                                when (TopTab.entries[tabIdx]) {
+                                                tabStateHolder.SaveableStateProvider(key = tabIdx) {
+                                                    when (TopTab.entries[tabIdx]) {
                                                     TopTab.HOME -> HomeScreen(
                                                         repo = repo,
                                                         isActive = overlayStack.isEmpty() && TopTab.entries[selectedTab] == TopTab.HOME,
                                                         heroEntryFocusRequester = homeHeroEntryFocus,
-                                                        openFeedsSignal = feedsRequestTick,
+                                                        openFeedsSignal = pendingOpenFeedsModal,
+                                                        onConsumeFeedsSignal = { pendingOpenFeedsModal = false },
                                                         onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
                                                         onResumeEntry = { entry ->
                                                             scope.launch {
@@ -639,6 +642,7 @@ fun VesselAndroidApp(
                                                         onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
                                                         onOpenSubSection = { sec -> pushOverlay(OverlayRoute.SettingsSubPage(sec)) },
                                                     )
+                                                }
                                                 }
                                             }
                                         }
@@ -763,7 +767,7 @@ fun VesselAndroidApp(
                                                             if (topBarCfg.actions.contains("feeds")) {
                                                                 IconButton(onClick = {
                                                                     selectedTab = TopTab.HOME.ordinal
-                                                                    feedsRequestTick += 1
+                                                                    pendingOpenFeedsModal = true
                                                                 }) {
                                                                     Icon(Icons.Default.RssFeed, contentDescription = "Kaynaklar")
                                                                 }
@@ -1056,7 +1060,8 @@ fun VesselAndroidApp(
                                             MobileTopBarHost { hostMod ->
                                                 Column(modifier = hostMod) {
                                                     if (showTabletTabs) {
-                                                        val profileForTabs = requireNotNull(activeStudioProfile)
+                                                        val profileForTabs = activeStudioProfile
+                                                        if (profileForTabs != null) {
                                                         TabletWorkspaceTabBar(
                                                             tabs = profileForTabs.tabSession.tabs.ifEmpty {
                                                                 listOf(TabEntry(id = "tab-home", title = "Ana Sayfa", route = "/"))
@@ -1129,6 +1134,7 @@ fun VesselAndroidApp(
                                                                 }
                                                             },
                                                         )
+                                                        }
                                                     }
                                                     tabBody(Modifier.weight(1f).fillMaxWidth())
                                                 }

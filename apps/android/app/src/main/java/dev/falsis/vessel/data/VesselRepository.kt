@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -105,6 +106,9 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     @Volatile
     private var homeInitialBackgroundSyncDone: Boolean = false
+
+    private val _lowMemoryPressure = MutableStateFlow(false)
+    val lowMemoryPressure: StateFlow<Boolean> = _lowMemoryPressure.asStateFlow()
 
     private val _plugins = MutableStateFlow<List<PluginListEntry>>(emptyList())
     val plugins: StateFlow<List<PluginListEntry>> = _plugins.asStateFlow()
@@ -240,9 +244,9 @@ class VesselRepository private constructor(private val appContext: Context) {
                                 sections = ev.sections,
                                 error = ev.error,
                             )
-                            val merged = _homeFeedShelves.value
-                                .filterNot { it.pluginId == ev.pluginId } + nextShelf
-                            _homeFeedShelves.value = merged
+                            _homeFeedShelves.update { current ->
+                                current.filterNot { it.pluginId == ev.pluginId } + nextShelf
+                            }
                             if (ev.sections.isNotEmpty()) {
                                 _homeFeedLoading.value = false
                             }
@@ -259,15 +263,15 @@ class VesselRepository private constructor(private val appContext: Context) {
             "download_progress" -> {
                 runCatching { json.decodeFromJsonElement<DownloadProgressSnapshot>(obj) }
                     .onSuccess { snap ->
-                        _downloadProgress.value = _downloadProgress.value + (snap.downloadId to snap)
+                        _downloadProgress.update { current -> current + (snap.downloadId to snap) }
                     }
             }
             "domain_permission_requested" -> {
                 runCatching { json.decodeFromJsonElement<DomainPermissionPrompt>(obj) }
                     .onSuccess { prompt ->
-                        val cur = _domainPrompts.value
-                        if (cur.none { it.pluginId == prompt.pluginId && it.domain == prompt.domain }) {
-                            _domainPrompts.value = cur + prompt
+                        _domainPrompts.update { cur ->
+                            if (cur.any { it.pluginId == prompt.pluginId && it.domain == prompt.domain }) cur
+                            else cur + prompt
                         }
                     }
             }
@@ -833,6 +837,15 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun clearRuntimeCaches() = withContext(Dispatchers.IO) {
         core?.clearRuntimeCaches()
+    }
+
+    fun onMemoryPressure(critical: Boolean) {
+        _lowMemoryPressure.value = critical
+        if (critical) {
+            scope.launch {
+                runCatching { core?.clearRuntimeCaches() }
+            }
+        }
     }
 
     suspend fun getPluginSettingsMap(pluginId: String): Map<String, JsonElement> = withContext(Dispatchers.IO) {

@@ -157,10 +157,11 @@ fun DownloadsScreen(
                 Text(VesselI18n.tr("downloads.queue_pos"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             items(queue, key = { "q:${it.id}" }) { dl ->
+                val totalBytes = dl.totalBytes ?: 0L
                 val pct = if (dl.segmentsTotal > 0) {
                     dl.segmentsDone.toFloat() / dl.segmentsTotal
-                } else if ((dl.totalBytes ?: 0L) > 0L) {
-                    dl.bytesDownloaded.toFloat() / dl.totalBytes!!
+                } else if (totalBytes > 0L) {
+                    dl.bytesDownloaded.toFloat() / totalBytes
                 } else 0f
 
                 Surface(shape = RoundedCornerShape(12.dp), color = palette.bgSurface) {
@@ -168,8 +169,8 @@ fun DownloadsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(dl.title, fontWeight = FontWeight.SemiBold)
-                                val sizeInfo = if ((dl.totalBytes ?: 0L) > 0L) {
-                                    "${formatBytes(dl.bytesDownloaded)} / ${formatBytes(dl.totalBytes!!)}"
+                                val sizeInfo = if (totalBytes > 0L) {
+                                    "${formatBytes(dl.bytesDownloaded)} / ${formatBytes(totalBytes)}"
                                 } else if (dl.segmentsTotal > 0) {
                                     "${dl.segmentsDone}/${dl.segmentsTotal}"
                                 } else if (dl.bytesDownloaded > 0L) {

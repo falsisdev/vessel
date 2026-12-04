@@ -379,8 +379,8 @@ fun DebridSettingsSection(repo: VesselRepository) {
                                     }
                                 }
 
-                                if (acc.target == "builtin:real_debrid" && rdDeviceAuth != null) {
-                                    val auth = rdDeviceAuth!!
+                                val auth = rdDeviceAuth
+                                if (acc.target == "builtin:real_debrid" && auth != null) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = palette.bgSurface,

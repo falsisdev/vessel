@@ -1,6 +1,8 @@
 package dev.falsis.vessel.ui.components
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -33,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +60,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -99,9 +106,31 @@ fun TrailerBackgroundLayer(
     onFirstFrame: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val repo = remember(context) { runCatching { VesselRepository.get(context) }.getOrNull() }
+    val lowMem by repo?.lowMemoryPressure?.collectAsState() ?: remember { mutableStateOf(false) }
+    val isLowRamDevice = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lifecycleResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> lifecycleResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> lifecycleResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val effectiveActive = active && lifecycleResumed && !lowMem && !isLowRamDevice
     val resolvedProxy = remember(proxyBaseUrl) {
         proxyBaseUrl?.takeIf { it.isNotBlank() }
-            ?: runCatching { VesselRepository.get(context).engineInfo.value?.proxyBaseUrl }.getOrNull()
+            ?: runCatching { repo?.engineInfo?.value?.proxyBaseUrl }.getOrNull()
     }
     val videoId = remember(trailerUrl) { extractYoutubeVideoId(trailerUrl) }
     val streamUrl = remember(trailerUrl, videoId, resolvedProxy) {
@@ -113,93 +142,81 @@ fun TrailerBackgroundLayer(
         }
     }
 
-    var delayedReady by remember(trailerUrl, enabled, active) { mutableStateOf(false) }
-    var useWebFallback by remember(trailerUrl) { mutableStateOf(false) }
+    var delayedReady by remember(trailerUrl, enabled, effectiveActive) { mutableStateOf(false) }
+    var streamFailed by remember(trailerUrl) { mutableStateOf(false) }
     var firstFrameReady by remember(trailerUrl) { mutableStateOf(false) }
 
-    LaunchedEffect(trailerUrl, enabled, active) {
+    LaunchedEffect(trailerUrl, enabled, effectiveActive) {
         delayedReady = false
         firstFrameReady = false
-        useWebFallback = false
-        if (enabled && active && !trailerUrl.isNullOrBlank()) {
+        streamFailed = false
+        if (enabled && effectiveActive && !trailerUrl.isNullOrBlank() && streamUrl != null) {
             delay(1000)
             delayedReady = true
         }
     }
 
-    if (!enabled || !active || !delayedReady || trailerUrl.isNullOrBlank()) {
+    if (!enabled || !effectiveActive || !delayedReady || trailerUrl.isNullOrBlank() || streamUrl == null || streamFailed) {
         return
     }
 
-    if (streamUrl != null && !useWebFallback) {
-        val player = remember(streamUrl) {
-            ExoPlayer.Builder(context).build().apply {
+    val player = remember(streamUrl) {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(2_500, 6_000, 1_000, 2_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        ExoPlayer.Builder(context)
+            .setLoadControl(loadControl)
+            .build()
+            .apply {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = true
                 setMediaItem(MediaItem.fromUri(streamUrl))
                 prepare()
             }
-        }
+    }
 
-        DisposableEffect(player) {
-            val listener = object : Player.Listener {
-                override fun onRenderedFirstFrame() {
-                    if (!firstFrameReady) {
-                        firstFrameReady = true
-                        onFirstFrame?.invoke()
-                    }
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    useWebFallback = true
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (!firstFrameReady) {
+                    firstFrameReady = true
+                    onFirstFrame?.invoke()
                 }
             }
-            player.addListener(listener)
-            onDispose {
-                player.removeListener(listener)
-                runCatching { player.release() }
-            }
-        }
 
-        Box(modifier = modifier.alpha(if (firstFrameReady) 1f else 0f)) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        isFocusable = false
-                        isFocusableInTouchMode = false
-                        isClickable = false
-                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                        setBackgroundColor(AndroidColor.TRANSPARENT)
-                        this.player = player
-                    }
-                },
-                update = { view ->
-                    if (view.player !== player) {
-                        view.player = player
-                    }
-                },
-            )
-        }
-    } else if (videoId != null) {
-        val fallbackUrl = remember(videoId, resolvedProxy) {
-            if (!resolvedProxy.isNullOrBlank()) {
-                "${resolvedProxy.trimEnd('/')}/trailer/$videoId?muted=1&controls=0"
-            } else {
-                "https://www.youtube-nocookie.com/embed/$videoId?autoplay=1&mute=1&controls=0&loop=1&playlist=$videoId&playsinline=1&rel=0"
+            override fun onPlayerError(error: PlaybackException) {
+                streamFailed = true
             }
         }
-        TrailerWebView(
-            url = fallbackUrl,
-            interactive = false,
-            onReady = {
-                firstFrameReady = true
-                onFirstFrame?.invoke()
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            runCatching { player.release() }
+        }
+    }
+
+    Box(modifier = modifier.alpha(if (firstFrameReady) 1f else 0f)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    isClickable = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    this.player = player
+                }
             },
-            modifier = modifier.alpha(if (firstFrameReady) 1f else 0.01f),
+            update = { view ->
+                if (view.player !== player) {
+                    view.player = player
+                }
+            },
         )
     }
 }
