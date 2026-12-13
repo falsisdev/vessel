@@ -18,10 +18,10 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "0.6.5",
+          "version": "0.6.66",
           "date": "2026-12-13",
-          "localizedDescription": "Initial iOS/iPadOS SwiftUI preview scaffold alongside v0.6.5 (Titles Container, Shortcode Store, Dual Subtitles, Live TV Go Live/Reload, and low-RAM optimizations).",
-          "downloadURL": "https://github.com/falsisdev/vessel/releases/download/v0.6.5/Vessel-0.6.5-iOS-unsigned.ipa",
+          "localizedDescription": "v0.6.66: Unified 11 themes (Obsidian Gold & luxury jewel palette), restored Android TopBar/Theme/Shortcuts settings, 2-level Extensions navigation, crisp Continue Watching cards, full i18n, and SemVer updater fix.",
+          "downloadURL": "https://github.com/falsisdev/vessel/releases/download/v0.6.66/Vessel-0.6.66-iOS-unsigned.ipa",
           "size": 18000000,
           "minOSVersion": "17.0"
         }

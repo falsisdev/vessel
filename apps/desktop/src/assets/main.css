@@ -857,28 +857,76 @@ body.is-dragging-tab * {
   margin-top: 0.12rem;
 }
 
-/* Continue Watching customized styles */
-.cw-card.cw-layout-portrait_poster {
-  width: 158px !important;
+/* Continue Watching customized styles — crisp proportions for landscape, portrait, and compact strip */
+.cw-card {
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+.cw-card.cw-layout-landscape_backdrop.cw-size-small {
+  width: 210px !important;
+  flex: 0 0 210px !important;
+}
+.cw-card.cw-layout-landscape_backdrop.cw-size-medium {
+  width: 264px !important;
+  flex: 0 0 264px !important;
+}
+.cw-card.cw-layout-landscape_backdrop.cw-size-large {
+  width: 320px !important;
+  flex: 0 0 320px !important;
+}
+.cw-card.cw-layout-portrait_poster.cw-size-small {
+  width: 136px !important;
+  flex: 0 0 136px !important;
+}
+.cw-card.cw-layout-portrait_poster.cw-size-medium {
+  width: 164px !important;
+  flex: 0 0 164px !important;
+}
+.cw-card.cw-layout-portrait_poster.cw-size-large {
+  width: 196px !important;
+  flex: 0 0 196px !important;
 }
 .cw-card.cw-layout-portrait_poster .cw-thumb {
+  width: 100% !important;
+  height: auto !important;
   aspect-ratio: 2 / 3 !important;
+}
+.cw-card.cw-layout-portrait_poster .cw-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center top !important;
+}
+.cw-card.cw-layout-portrait_poster .cw-meta {
+  padding: 0.45rem 0.5rem 0.55rem !important;
 }
 .cw-card.cw-layout-compact_strip {
   width: 310px !important;
+  flex: 0 0 310px !important;
+  display: flex !important;
   flex-direction: row !important;
-  align-items: center;
+  align-items: center !important;
+  gap: 0.65rem;
+  padding: 0.45rem !important;
+}
+.cw-card.cw-layout-compact_strip.cw-size-small {
+  width: 260px !important;
+  flex: 0 0 260px !important;
+}
+.cw-card.cw-layout-compact_strip.cw-size-large {
+  width: 360px !important;
+  flex: 0 0 360px !important;
 }
 .cw-card.cw-layout-compact_strip .cw-thumb {
-  width: 112px !important;
-  flex-shrink: 0;
+  width: 108px !important;
+  height: 62px !important;
+  aspect-ratio: 16 / 9 !important;
+  flex-shrink: 0 !important;
+  border-radius: 8px !important;
 }
-.cw-card.cw-size-small {
-  transform: scale(0.92);
-  transform-origin: left top;
-}
-.cw-card.cw-size-large {
-  width: 312px;
+.cw-card.cw-layout-compact_strip .cw-meta {
+  flex: 1 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
 }
 .cw-plugin-pill {
   position: absolute;
@@ -889,9 +937,9 @@ body.is-dragging-tab * {
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.68);
+  background: rgba(0, 0, 0, 0.72);
   color: #fff;
-  max-width: 120px;
+  max-width: 112px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

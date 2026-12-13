@@ -1209,6 +1209,7 @@ fun ContinueWatchingCard(
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     cardScalePercent: Int = 100,
+    cwStyle: dev.falsis.vessel.data.ContinueWatchingStyle = dev.falsis.vessel.data.ContinueWatchingStyle(),
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalVesselPalette.current
@@ -1240,7 +1241,23 @@ fun ContinueWatchingCard(
     }
 
     val cwScale = cardScalePercent.coerceIn(70, 150) / 100f
-    Box(modifier = modifier.width((if (isTv) 164.dp else 228.dp) * cwScale)) {
+    val sizeMul = when (cwStyle.cardSize) {
+        "small" -> 0.84f
+        "large" -> 1.18f
+        else -> 1.0f
+    }
+    val baseWidthDp = when (cwStyle.layout) {
+        "portrait_poster" -> if (isTv) 124.dp else 148.dp
+        "compact_strip" -> if (isTv) 220.dp else 264.dp
+        else -> if (isTv) 164.dp else 228.dp
+    }
+    val thumbAspect = when (cwStyle.layout) {
+        "portrait_poster" -> 2f / 3f
+        "compact_strip" -> 2.1f
+        else -> 16f / 9f
+    }
+    val pctInt = (ratio * 100f).toInt().coerceIn(1, 99)
+    Box(modifier = modifier.width(baseWidthDp * cwScale * sizeMul)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1259,12 +1276,16 @@ fun ContinueWatchingCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .aspectRatio(thumbAspect)
                     .clip(RoundedCornerShape(12.dp))
                     .background(palette.bgElevated)
                     .border(1.dp, palette.border.copy(alpha = 0.48f), RoundedCornerShape(12.dp)),
             ) {
-                val thumb = p.backdropUrl ?: p.posterUrl
+                val thumb = if (cwStyle.layout == "portrait_poster") {
+                    p.posterUrl ?: p.backdropUrl
+                } else {
+                    p.backdropUrl ?: p.posterUrl
+                }
                 if (!thumb.isNullOrBlank()) {
                     AsyncImage(
                         model = thumb,
@@ -1274,23 +1295,45 @@ fun ContinueWatchingCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size((if (isTv) 32f else 40f * cwTokens.scale).dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.56f))
-                        .align(Alignment.Center),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = VesselI18n.tr("details.resume"),
-                        tint = Color.White,
-                        modifier = Modifier.size((if (isTv) 17f else 21f * cwTokens.scale).dp),
-                    )
+                if (cwStyle.showPluginBadge) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(if (isTv) 5.dp else 6.dp),
+                    ) {
+                        Text(
+                            text = p.media.pluginId,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.5.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        )
+                    }
                 }
 
-                if (remainingMin > 0) {
+                if (cwStyle.showQuickPlayIcon) {
+                    Box(
+                        modifier = Modifier
+                            .size((if (isTv) 32f else 40f * cwTokens.scale).dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .align(Alignment.Center),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = VesselI18n.tr("details.resume"),
+                            tint = Color.White,
+                            modifier = Modifier.size((if (isTv) 17f else 21f * cwTokens.scale).dp),
+                        )
+                    }
+                }
+
+                if (cwStyle.showRemainingTime && remainingMin > 0) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(7.dp),
@@ -1310,15 +1353,33 @@ fun ContinueWatchingCard(
                     }
                 }
 
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    color = palette.accent,
-                    trackColor = Color.White.copy(alpha = 0.25f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.5.dp)
-                        .align(Alignment.BottomCenter),
-                )
+                if (cwStyle.progressStyle == "percent_badge") {
+                    Surface(
+                        color = palette.accent,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(if (isTv) 6.dp else 8.dp),
+                    ) {
+                        Text(
+                            text = "$pctInt%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                } else {
+                    LinearProgressIndicator(
+                        progress = { ratio },
+                        color = palette.accent,
+                        trackColor = Color.White.copy(alpha = 0.25f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (cwStyle.progressStyle == "thick_bar") 6.dp else 3.5.dp)
+                            .align(Alignment.BottomCenter),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -1332,14 +1393,16 @@ fun ContinueWatchingCard(
                 color = palette.textPrimary,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
-            Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = palette.textMuted,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
+            if (cwStyle.showEpisodeCode) {
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = palette.textMuted,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
         }
 
         // D-Pad accessible Edit button at top-right (reachable via D-Pad Up from card)

@@ -1353,9 +1353,13 @@ class VesselRepository private constructor(private val appContext: Context) {
             val arr = json.parseToJsonElement(bodyText).jsonArray
             val releases = arr.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
                 .filter { (it["draft"]?.jsonPrimitive?.booleanOrNull ?: false).not() }
-            val chosen = releases.firstOrNull { (it["prerelease"]?.jsonPrimitive?.booleanOrNull ?: false).not() }
-                ?: releases.firstOrNull()
-                ?: throw IllegalStateException("[VesselNetworkError]: No GitHub releases found for falsisdev/vessel")
+            val stable = releases.filter { (it["prerelease"]?.jsonPrimitive?.booleanOrNull ?: false).not() }
+            val pool = stable.ifEmpty { releases }
+            val chosen = pool.maxWithOrNull { a, b ->
+                val va = (a["tag_name"]?.jsonPrimitive?.content ?: "0.0.0").trimStart('v', 'V')
+                val vb = (b["tag_name"]?.jsonPrimitive?.content ?: "0.0.0").trimStart('v', 'V')
+                compareSemver(va, vb)
+            } ?: throw IllegalStateException("[VesselNetworkError]: No GitHub releases found for falsisdev/vessel")
 
             val tagName = chosen["tag_name"]?.jsonPrimitive?.content ?: "v0.0.0"
             val latestVer = tagName.trimStart('v', 'V').ifBlank { "0.0.0" }

@@ -375,9 +375,20 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
         .map_err(|err| format!("[VesselParseError]: decode GitHub releases: {err}"))?;
 
     let pick_latest = |candidates: Vec<GithubRelease>| -> Option<GithubRelease> {
-        candidates
-            .into_iter()
-            .max_by(|a, b| a.published_at.cmp(&b.published_at))
+        candidates.into_iter().max_by(|a, b| {
+            let va = parse_semver(&a.tag_name);
+            let vb = parse_semver(&b.tag_name);
+            match (va, vb) {
+                (Some(pa), Some(pb)) => pa
+                    .major
+                    .cmp(&pb.major)
+                    .then_with(|| pa.minor.cmp(&pb.minor))
+                    .then_with(|| pa.patch.cmp(&pb.patch))
+                    .then_with(|| pb.is_prerelease.cmp(&pa.is_prerelease))
+                    .then_with(|| compare_pre_segments(&pa.pre, &pb.pre)),
+                _ => a.published_at.cmp(&b.published_at),
+            }
+        })
     };
 
     let stable_candidates: Vec<GithubRelease> = releases

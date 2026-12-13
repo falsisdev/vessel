@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -204,6 +206,7 @@ fun ExtensionsScreen(
     }
 
     var activeGroupName by remember { mutableStateOf<String?>(null) }
+    var activePluginId by remember { mutableStateOf<String?>(null) }
     var showShortcodeStore by remember { mutableStateOf(false) }
     var storeEntries by remember { mutableStateOf<List<dev.falsis.vessel.data.ShortcodeStoreEntry>>(emptyList()) }
     var storeLoading by remember { mutableStateOf(false) }
@@ -710,9 +713,84 @@ fun ExtensionsScreen(
             }
         }
 
+        // Level 3: Dedicated Single Plugin Detail & Settings Page
+        val selectedSinglePlugin = activePluginId?.let { pid -> plugins.firstOrNull { it.manifest.id == pid } }
+        if (selectedSinglePlugin != null) {
+            item(key = "single-plugin-${selectedSinglePlugin.manifest.id}") {
+                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                onClick = { activePluginId = null },
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = VesselI18n.tr("v066.back"), modifier = Modifier.size(18.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedSinglePlugin.manifest.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "v${selectedSinglePlugin.manifest.version} · ${if (selectedSinglePlugin.enabled) VesselI18n.tr("common.enabled") else VesselI18n.tr("common.disabled")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                )
+                            }
+                            Switch(
+                                checked = selectedSinglePlugin.enabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { repo.setPluginEnabled(selectedSinglePlugin.manifest.id, enabled) }
+                                },
+                            )
+                        }
+                        selectedSinglePlugin.manifest.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        }
+                        if (selectedSinglePlugin.allowedDomains.isNotEmpty()) {
+                            Text(
+                                text = selectedSinglePlugin.allowedDomains.joinToString(", "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (selectedSinglePlugin.manifest.settingsSchema.isNotEmpty()) {
+                                VesselButton(onClick = { settingsManifest = selectedSinglePlugin.manifest }) {
+                                    Text(VesselI18n.tr("extensions.settings"))
+                                }
+                            }
+                            if (selectedSinglePlugin.sourceType != "builtin") {
+                                VesselOutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            repo.uninstallPlugin(selectedSinglePlugin.manifest.id)
+                                            activePluginId = null
+                                        }
+                                    },
+                                ) {
+                                    Text(VesselI18n.tr("common.uninstall"), color = palette.danger)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Grouped Installed Plugins: clicking a group opens its dedicated detail page (no accordion)
-        val selectedGroup = activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
-        val visibleGroups = if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
+        val selectedGroup = if (selectedSinglePlugin != null) null else activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
+        val visibleGroups = if (selectedSinglePlugin != null) emptyList() else if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
         items(visibleGroups, key = { it.name }) { group ->
             val expanded = selectedGroup != null
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
@@ -920,7 +998,11 @@ fun ExtensionsScreen(
                                                     .clip(CircleShape)
                                                     .background(if (plugin.enabled) palette.success else palette.textMuted.copy(alpha = 0.45f)),
                                             )
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { activePluginId = plugin.manifest.id },
+                                            ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),

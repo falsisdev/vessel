@@ -40,7 +40,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
@@ -110,7 +113,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class SettingsSubSection {
+    TOP_BAR_NAV,
     UI_CUSTOMIZATION,
+    SHORTCUTS_TV,
     PLAYBACK_PRIVACY,
     DEBRID,
     CLOUD_SYNC,
@@ -292,12 +297,30 @@ fun SettingsScreen(
             item {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (matches("arayüz", "ui", "özelleştir", "üst bar", "tema", "kestirme", VesselI18n.tr("settings.ui_customization"))) {
+                        if (matches("üst bar", "top bar", "gezinme", "nav", "navigation", "sekme", "tab", VesselI18n.tr("v066.top_bar_nav"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Tune,
-                                title = VesselI18n.tr("settings.ui_customization"),
-                                subtitle = "Üst Bar & Gezinme, Görünüm & Tema, İzlemeye Devam Et, Kestirmeler & TV",
+                                title = VesselI18n.tr("v066.top_bar_nav"),
+                                subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
+                                onClick = { onOpenSubSection(SettingsSubSection.TOP_BAR_NAV) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("arayüz", "ui", "özelleştir", "tema", "kart", "theme", VesselI18n.tr("v066.appearance_theme_cards"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Palette,
+                                title = VesselI18n.tr("v066.appearance_theme_cards"),
+                                subtitle = VesselI18n.tr("v066.appearance_theme_cards_desc"),
                                 onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                        }
+                        if (matches("kestirme", "otomasyon", "shortcut", "automation", "tv", VesselI18n.tr("v066.shortcuts_tv"))) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.AutoAwesome,
+                                title = VesselI18n.tr("v066.shortcuts_tv"),
+                                subtitle = VesselI18n.tr("v066.shortcuts_tv_desc"),
+                                onClick = { onOpenSubSection(SettingsSubSection.SHORTCUTS_TV) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                         }
@@ -538,6 +561,17 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
+                        if (updateInfo?.updateAvailable == true) {
+                            VesselOutlinedButton(
+                                height = 34.dp,
+                                onClick = { repo.openUpdateDialog() },
+                            ) {
+                                Text(
+                                    text = VesselI18n.tr("v066.open_update_modal"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                         Text(
                             text = updateInfo?.let {
                                 VesselI18n.trf(
@@ -694,7 +728,9 @@ fun SettingsSubPageScreen(
     var simklClientId by remember { mutableStateOf("") }
 
     val pageTitle = when (section) {
-        SettingsSubSection.UI_CUSTOMIZATION -> VesselI18n.tr("settings.ui_customization")
+        SettingsSubSection.TOP_BAR_NAV -> VesselI18n.tr("v066.top_bar_nav")
+        SettingsSubSection.UI_CUSTOMIZATION -> VesselI18n.tr("v066.appearance_theme_cards")
+        SettingsSubSection.SHORTCUTS_TV -> VesselI18n.tr("v066.shortcuts_tv")
         SettingsSubSection.PLAYBACK_PRIVACY -> VesselI18n.tr("settings.playback_privacy")
         SettingsSubSection.DEBRID -> VesselI18n.tr("debrid.title")
         SettingsSubSection.CLOUD_SYNC -> VesselI18n.tr("sync.drive_title")
@@ -1549,6 +1585,176 @@ fun SettingsSubPageScreen(
                                 Text("${VesselI18n.tr("settings.root_label")}: ${info.rootDir}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                                 Text("${VesselI18n.tr("settings.downloads_label")}: ${info.downloadsDir}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                                 Text("${VesselI18n.tr("settings.proxy_label")}: ${info.proxyBaseUrl}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSubSection.TOP_BAR_NAV -> {
+                item {
+                    val studioState by repo.studioState.collectAsState()
+                    val activeProf = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+                        ?: studioState.profiles.firstOrNull()
+                    val topBar = activeProf?.mobileBlueprint?.topBar ?: dev.falsis.vessel.data.TopBarConfig()
+                    fun saveTopBar(next: dev.falsis.vessel.data.TopBarConfig) {
+                        val prof = activeProf ?: return
+                        val updated = studioState.copy(
+                            profiles = studioState.profiles.map { p ->
+                                if (p.id == prof.id) p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = next)) else p
+                            },
+                        )
+                        scope.launch { repo.saveStudioState(updated) }
+                    }
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(VesselI18n.tr("v066.top_bar_nav"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            VesselSwitchRow(
+                                title = "Top Bar",
+                                subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
+                                checked = topBar.enabled,
+                                onCheckedChange = { saveTopBar(topBar.copy(enabled = it)) },
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("enter_always" to "Auto Hide", "pinned" to "Pinned", "hidden" to "Hidden").forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = topBar.scrollBehavior == key,
+                                        onClick = { saveTopBar(topBar.copy(scrollBehavior = key)) },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("search", "feeds", "downloads", "extensions", "refresh").forEach { act ->
+                                    val on = topBar.actions.contains(act)
+                                    VesselFilterChip(
+                                        selected = on,
+                                        onClick = {
+                                            val nextActs = if (on) topBar.actions - act else topBar.actions + act
+                                            saveTopBar(topBar.copy(actions = nextActs))
+                                        },
+                                        label = act.replaceFirstChar { it.uppercase() },
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            Text(VesselI18n.tr("settings.nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("standard" to "Standard", "floating_bottom" to "Floating Bottom").forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.mobileNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.saveUiPreferences(prefs.copy(shell = prefs.shell.copy(mobileNavLayout = key)))
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            if (activeProf != null) {
+                                VesselSwitchRow(
+                                    title = "Tablet Browser Tabs",
+                                    checked = activeProf.tabSession.tabsEnabled,
+                                    onCheckedChange = { enabled ->
+                                        val updated = studioState.copy(
+                                            profiles = studioState.profiles.map { p ->
+                                                if (p.id == activeProf.id) p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled)) else p
+                                            },
+                                        )
+                                        scope.launch { repo.saveStudioState(updated) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSubSection.SHORTCUTS_TV -> {
+                item {
+                    val rules by repo.automationRules.collectAsState()
+                    var newRuleName by remember { mutableStateOf("") }
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(VesselI18n.tr("v066.shortcuts_title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(VesselI18n.tr("v066.shortcuts_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                VesselOutlinedTextField(
+                                    value = newRuleName,
+                                    onValueChange = { newRuleName = it },
+                                    placeholder = { Text(VesselI18n.tr("v066.shortcuts_title")) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                VesselButton(
+                                    enabled = newRuleName.isNotBlank(),
+                                    onClick = {
+                                        val rule = dev.falsis.vessel.data.AutomationRule(
+                                            id = "rule_${System.currentTimeMillis()}",
+                                            name = newRuleName.trim(),
+                                            enabled = true,
+                                        )
+                                        newRuleName = ""
+                                        scope.launch { repo.saveAutomationRules(rules + rule) }
+                                    },
+                                ) {
+                                    Text("+")
+                                }
+                            }
+                            if (rules.isEmpty()) {
+                                Text(VesselI18n.tr("common.empty"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            } else {
+                                rules.forEach { r ->
+                                    Surface(shape = RoundedCornerShape(10.dp), color = palette.bgElevated) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(r.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Switch(
+                                                checked = r.enabled,
+                                                onCheckedChange = { on ->
+                                                    val next = rules.map { if (it.id == r.id) it.copy(enabled = on) else it }
+                                                    scope.launch { repo.saveAutomationRules(next) }
+                                                },
+                                            )
+                                            VesselCompactIconButton(
+                                                size = 30.dp,
+                                                onClick = { scope.launch { repo.saveAutomationRules(rules.filterNot { it.id == r.id }) } },
+                                            ) {
+                                                Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            Text("Android TV Navigation", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "collapsed_rail" to "Collapsed Rail",
+                                    "expanded_sidebar" to "Expanded Sidebar",
+                                    "pinned_sidebar" to "Pinned Sidebar",
+                                    "top_navbar" to "Top Bar",
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.tvNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.saveUiPreferences(prefs.copy(shell = prefs.shell.copy(tvNavLayout = key)))
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
                             }
                         }
                     }

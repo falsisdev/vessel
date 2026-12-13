@@ -14,7 +14,7 @@ use vessel_domain::{
     HomeSection, LibraryItem, LibraryStatus, LinkedMediaSource, MediaType, OAuthClientConfig,
     OAuthFlowKind, OAuthProviderKind, PlaybackProgress, PlaybackRequest, PlayerBackend, PluginId,
     PluginManifest, RepoIndex, ResolveDebridRequest, SecretStore, SkipSegment, StreamCandidate,
-    SubtitleQuery, SubtitleTrack, ThemeColors, ThemeSpec, TrackerProviderKind, UiPreferences,
+    SubtitleQuery, SubtitleTrack, ThemeSpec, TrackerProviderKind, UiPreferences,
     VesselCloudPairingPrompt, VesselError, VesselPaths, VesselResult,
 };
 use vessel_engine::{
@@ -342,89 +342,7 @@ fn badge_label(badge: SourceTrustBadge) -> &'static str {
 }
 
 fn builtin_themes() -> Vec<ThemeSpec> {
-    vec![
-        ThemeSpec::catppuccin_mocha(),
-        ThemeSpec {
-            schema_version: 1,
-            id: "catppuccin-latte".into(),
-            name: "Catppuccin Latte".into(),
-            author: "Vessel".into(),
-            is_dark: false,
-            colors: ThemeColors {
-                bg_base: "#eff1f5".into(),
-                bg_surface: "#e6e9ef".into(),
-                bg_elevated: "#ccd0da".into(),
-                text_primary: "#4c4f69".into(),
-                text_muted: "#6c6f85".into(),
-                accent: "#8839ef".into(),
-                accent_secondary: "#1e66f5".into(),
-                border: "#bcc0cc".into(),
-                success: "#40a02b".into(),
-                warning: "#df8e1d".into(),
-                danger: "#d20f39".into(),
-            },
-        },
-        ThemeSpec {
-            schema_version: 1,
-            id: "oled-black".into(),
-            name: "OLED Pitch Black".into(),
-            author: "Vessel".into(),
-            is_dark: true,
-            colors: ThemeColors {
-                bg_base: "#000000".into(),
-                bg_surface: "#0a0a0f".into(),
-                bg_elevated: "#181822".into(),
-                text_primary: "#e6e8f0".into(),
-                text_muted: "#9499ad".into(),
-                accent: "#cba6f7".into(),
-                accent_secondary: "#74c7ec".into(),
-                border: "#252636".into(),
-                success: "#a6e3a1".into(),
-                warning: "#f9e2af".into(),
-                danger: "#f38ba8".into(),
-            },
-        },
-        ThemeSpec {
-            schema_version: 1,
-            id: "nord".into(),
-            name: "Nord".into(),
-            author: "Vessel".into(),
-            is_dark: true,
-            colors: ThemeColors {
-                bg_base: "#2e3440".into(),
-                bg_surface: "#272c36".into(),
-                bg_elevated: "#3b4252".into(),
-                text_primary: "#eceff4".into(),
-                text_muted: "#aeb7c8".into(),
-                accent: "#88c0d0".into(),
-                accent_secondary: "#81a1c1".into(),
-                border: "#4c566a".into(),
-                success: "#a3be8c".into(),
-                warning: "#ebcb8b".into(),
-                danger: "#bf616a".into(),
-            },
-        },
-        ThemeSpec {
-            schema_version: 1,
-            id: "tokyo-night".into(),
-            name: "Tokyo Night".into(),
-            author: "Vessel".into(),
-            is_dark: true,
-            colors: ThemeColors {
-                bg_base: "#1a1b26".into(),
-                bg_surface: "#16161e".into(),
-                bg_elevated: "#24283b".into(),
-                text_primary: "#c0caf5".into(),
-                text_muted: "#787c99".into(),
-                accent: "#bb9af7".into(),
-                accent_secondary: "#7aa2f7".into(),
-                border: "#3b4261".into(),
-                success: "#9ece6a".into(),
-                warning: "#e0af68".into(),
-                danger: "#f7768e".into(),
-            },
-        },
-    ]
+    vessel_domain::builtin_themes()
 }
 
 /// Core runtime object owned by the Android/Mobile host app over UniFFI.

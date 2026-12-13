@@ -1206,6 +1206,7 @@ fun HomeScreen(
                                         ContinueWatchingCard(
                                             entry = entry,
                                             cardScalePercent = prefs.cards.scalePercent,
+                                            cwStyle = prefs.continueWatchingStyle,
                                             onResume = { onResumeEntry(entry) },
                                             onGoToDetails = {
                                                 onOpenDetails(entry.progress.media.pluginId, entry.progress.media.nativeId)

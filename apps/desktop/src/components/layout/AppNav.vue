@@ -607,39 +607,8 @@ function handleBarContextMenu(): void {
         </div>
 
         <div class="palette-row">
-          <span class="palette-label">Vessel Studio</span>
+          <span class="palette-label">{{ t('studio.desktop_tabs') }}</span>
           <div class="palette-chips">
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': studioEditMode }"
-              @click="studioEditMode = !studioEditMode"
-            >
-              <Pencil :size="13" aria-hidden="true" />
-              {{ studioEditMode ? t('studio.edit_active') : t('studio.edit_mode_off') }}
-            </button>
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="widgetStoreOpen = true; emit('update:customizing', false)"
-            >
-              <Plus :size="13" aria-hidden="true" />
-              {{ t('studio.widget_store') }}
-            </button>
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="themeStudioOpen = true; emit('update:customizing', false)"
-            >
-              {{ t('studio.theme_studio') }}
-            </button>
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="automationModalOpen = true; emit('update:customizing', false)"
-            >
-              {{ t('studio.profiles_automation') }}
-            </button>
             <button
               type="button"
               class="v-btn v-btn-sm"

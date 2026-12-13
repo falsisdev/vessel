@@ -77,7 +77,7 @@ pub use ui::{
     HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle, LiveTvPreferences,
     LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition, NavSystemModule,
     NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences, ThemeColors,
-    ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
+    ThemeSpec, TvNavLayout, UiDensity, UiPreferences, builtin_themes,
 };
 pub use ui_dsl::{
     UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,

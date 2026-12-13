@@ -429,9 +429,6 @@ onUnmounted(() => {
             <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
               <Puzzle :size="13" aria-hidden="true" /> {{ t('studio.widget_store') }}
             </button>
-            <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
-              <Palette :size="13" aria-hidden="true" /> {{ t('studio.theme_studio') }}
-            </button>
             <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="studioEditMode = false">
               <Check :size="13" aria-hidden="true" /> {{ t('studio.edit_done') }}
             </button>

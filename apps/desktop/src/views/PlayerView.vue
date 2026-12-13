@@ -3116,11 +3116,11 @@ onUnmounted(() => {
               LIVE BROADCAST
             </span>
             <div class="cs-live-rail" />
-            <button type="button" class="cs-live-action-btn" title="Canlı akış noktasına atla" @click.stop="seekToLiveEdge">
-              <Radio :size="13" aria-hidden="true" /> Canlıya Al
+            <button type="button" class="cs-live-action-btn" :title="t('v066.go_live')" @click.stop="seekToLiveEdge">
+              <Radio :size="13" aria-hidden="true" /> {{ t('v066.go_live') }}
             </button>
-            <button type="button" class="cs-live-action-btn" title="Mevcut yayını tek tıkla yenile" @click.stop="reloadCurrentStream">
-              <RotateCcw :size="13" aria-hidden="true" /> Yenile
+            <button type="button" class="cs-live-action-btn" :title="t('v066.reload_stream')" @click.stop="reloadCurrentStream">
+              <RotateCcw :size="13" aria-hidden="true" /> {{ t('v066.reload_stream') }}
             </button>
             <span v-if="activeStream?.quality" class="cs-live-meta">{{ activeStream.quality }}</span>
           </div>
@@ -3600,8 +3600,8 @@ onUnmounted(() => {
 
           <div v-if="availableSubtitles.length" class="cs-setting-block cs-dual-sub-block">
             <div class="cs-setting-label">
-              <strong>Çift Altyazı (İkincil Kanal)</strong>
-              <span class="v-muted">Aynı anda ikinci bir dil göster ve konumunu seç</span>
+              <strong>{{ t('v066.dual_subtitles') }}</strong>
+              <span class="v-muted">{{ t('v066.dual_sub_desc') }}</span>
             </div>
             <select
               v-model.number="secondarySubtitleIndex"
@@ -3609,13 +3609,13 @@ onUnmounted(() => {
               class="v-select"
               style="width: 100%; margin: 0.35rem 0;"
             >
-              <option :value="-1">Kapalı</option>
+              <option :value="-1">{{ t('v066.dual_sub_off') }}</option>
               <option
                 v-for="(trk, idx) in availableSubtitles"
                 :key="`dual-sub-${idx}`"
                 :value="idx"
               >
-                {{ trk.label || trk.lang || `Altyazı #${idx + 1}` }}
+                {{ trk.label || trk.lang || `#${idx + 1}` }}
               </option>
             </select>
             <div v-if="secondarySubtitleIndex >= 0" style="display: flex; gap: 0.35rem;">
@@ -3625,7 +3625,7 @@ onUnmounted(() => {
                 :class="{ 'v-btn-primary': secondarySubPos === 'top' }"
                 @click="secondarySubPos = 'top'"
               >
-                Üstte Göster
+                {{ t('v066.dual_sub_top') }}
               </button>
               <button
                 type="button"
@@ -3633,7 +3633,7 @@ onUnmounted(() => {
                 :class="{ 'v-btn-primary': secondarySubPos === 'bottom_stacked' }"
                 @click="secondarySubPos = 'bottom_stacked'"
               >
-                Altta Yığılı
+                {{ t('v066.dual_sub_stacked') }}
               </button>
             </div>
           </div>

@@ -32,8 +32,12 @@ defineOptions({ name: 'ExtensionsView' })
 
 const showShortcodeStore = shallowRef(false)
 const activeGroupName = shallowRef<string | null>(null)
+const activePluginId = shallowRef<string | null>(null)
 const activeGroup = computed(() =>
   activeGroupName.value ? groupedPlugins.value.find((g) => g.name === activeGroupName.value) ?? null : null,
+)
+const activePluginEntry = computed(() =>
+  activePluginId.value ? plugins.value.find((p) => p.manifest.id === activePluginId.value) ?? null : null,
 )
 
 function openStoreSource(code: string): void {
@@ -535,7 +539,7 @@ onMounted(() => {
           {{ checkingUpdates ? t('extensions.checking_updates') : t('extensions.check_updates') }}
         </button>
         <button type="button" class="v-btn v-btn-primary" @click="showShortcodeStore = true">
-          <Sparkles :size="15" /> Kısa Kod Mağazası
+          <Sparkles :size="15" /> {{ t('v066.shortcode_store') }}
         </button>
         <button class="v-btn" @click="refreshPlugins">
           <RefreshCw :size="15" /> {{ t('common.refresh') }}
@@ -729,7 +733,82 @@ onMounted(() => {
         </span>
       </div>
 
-      <div v-if="activeGroup" class="v-card repo-group-card plugin-detail-page">
+      <!-- Level 3: Single Plugin Full Detail & Settings Page -->
+      <div v-if="activePluginEntry" class="v-card repo-group-card plugin-detail-page">
+        <div class="repo-group-head plugin-detail-head">
+          <div class="repo-group-title" style="min-width: 0; flex: 1;">
+            <button type="button" class="v-btn v-btn-sm" @click="activePluginId = null">
+              <ArrowLeft :size="14" /> {{ t('v066.back') }}
+            </button>
+            <img
+              v-if="canShowImage(activePluginEntry.manifest.icon)"
+              :src="activePluginEntry.manifest.icon"
+              alt=""
+              class="group-logo-img"
+              style="width: 38px; height: 38px; border-radius: 9px;"
+              @error="markImageFailed(activePluginEntry.manifest.icon)"
+            />
+            <div class="group-title-text" style="min-width: 0; flex: 1;">
+              <strong class="ext-truncate-name" :title="activePluginEntry.manifest.name">{{ activePluginEntry.manifest.name }}</strong>
+              <span class="v-muted group-meta">
+                v{{ activePluginEntry.manifest.version }} · {{ activePluginEntry.enabled ? t('common.enabled') : t('common.disabled') }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div style="padding: 1rem; display: flex; flex-direction: column; gap: 0.85rem;">
+          <p v-if="activePluginEntry.manifest.description" class="v-muted" style="margin: 0;">
+            {{ activePluginEntry.manifest.description }}
+          </p>
+          <div v-if="activePluginEntry.allowedDomains.length" style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+            <span v-for="dom in activePluginEntry.allowedDomains" :key="dom" class="v-badge">
+              <Globe :size="11" /> {{ dom }}
+            </span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+            <button
+              v-if="activePluginEntry.sourceType !== 'builtin' && !isNonCatalogPlugin(activePluginEntry)"
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-primary': selectedHomeSet.has(activePluginEntry.manifest.id) }"
+              @click="togglePluginHome(activePluginEntry.manifest.id)"
+            >
+              <Home :size="13" /> {{ selectedHomeSet.has(activePluginEntry.manifest.id) ? t('extensions.clear_home') : t('extensions.pin_home') }}
+            </button>
+            <button
+              v-if="activePluginEntry.manifest.settingsSchema.length"
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="activeSettingsManifest = activePluginEntry.manifest"
+            >
+              <Settings2 :size="13" /> {{ t('extensions.settings') }}
+            </button>
+            <button
+              v-if="activePluginEntry.sourceType !== 'builtin'"
+              type="button"
+              class="v-btn v-btn-sm"
+              :disabled="updatingId === activePluginEntry.manifest.id"
+              @click="updateSinglePlugin(activePluginEntry)"
+            >
+              <RefreshCw :size="13" :class="{ spin: updatingId === activePluginEntry.manifest.id }" /> {{ t('common.update') }}
+            </button>
+            <button type="button" class="v-btn v-btn-sm" @click="toggleEnabled(activePluginEntry)">
+              {{ activePluginEntry.enabled ? t('common.disable') : t('common.enable') }}
+            </button>
+            <button
+              v-if="activePluginEntry.sourceType !== 'builtin'"
+              type="button"
+              class="v-btn v-btn-sm v-btn-danger"
+              @click="removePlugin(activePluginEntry.manifest.id); activePluginId = null"
+            >
+              <Trash2 :size="13" /> {{ t('common.uninstall') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level 2: Repository Group Plugins Page (clean rows: name + switch + chevron, click opens Level 3) -->
+      <div v-else-if="activeGroup" class="v-card repo-group-card plugin-detail-page">
         <div class="repo-group-head plugin-detail-head">
           <div class="repo-group-title" style="min-width: 0; flex: 1;">
             <button type="button" class="v-btn v-btn-sm" @click="activeGroupName = null">
@@ -785,9 +864,17 @@ onMounted(() => {
         </div>
 
         <div class="plugin-sublist">
-          <div v-for="entry in activeGroup.items" :key="entry.manifest.id" class="plugin-subrow">
+          <div
+            v-for="entry in activeGroup.items"
+            :key="entry.manifest.id"
+            class="plugin-subrow repo-group-nav-card"
+            role="button"
+            tabindex="0"
+            @click="activePluginId = entry.manifest.id"
+            @keydown.enter="activePluginId = entry.manifest.id"
+          >
             <div class="plugin-info" style="min-width: 0; flex: 1;">
-              <div class="plugin-head" style="min-width: 0;">
+              <div class="plugin-head" style="min-width: 0; flex-wrap: nowrap;">
                 <img
                   v-if="canShowImage(entry.manifest.icon)"
                   :src="entry.manifest.icon"
@@ -804,6 +891,30 @@ onMounted(() => {
                   :class="{ active: entry.enabled }"
                   :title="entry.enabled ? t('common.enabled') : t('common.disabled')"
                 />
+              </div>
+            </div>
+            <div class="plugin-actions" style="flex-shrink: 0; display: flex; align-items: center; gap: 0.5rem;" @click.stop>
+              <label class="v-switch">
+                <input
+                  :checked="entry.enabled"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="toggleEnabled(entry)"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+              </label>
+              <ChevronRight :size="16" class="v-muted" @click="activePluginId = entry.manifest.id" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legacy row block removed -->
+      <div v-if="false">
+        <div>
+          <div v-for="entry in activeGroup?.items || []" :key="`unused-${entry.manifest.id}`">
+            <div>
+              <div>
                 <span
                   v-if="entry.allowedDomains.length"
                   class="domain-chip v-muted"
@@ -928,7 +1039,7 @@ onMounted(() => {
           </div>
       </div>
 
-      <div v-else class="group-stack">
+      <div v-else-if="!activeGroup && !activePluginEntry" class="group-stack">
         <div
           v-for="group in groupedPlugins"
           :key="group.name"

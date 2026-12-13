@@ -1315,7 +1315,11 @@ onUnmounted(() => {
               />
               <img
                 v-if="entry.backdrop ?? entry.poster"
-                :src="entry.backdrop ?? entry.poster"
+                :src="
+                  uiPreferences.continueWatchingStyle?.layout === 'portrait_poster'
+                    ? (entry.poster ?? entry.backdrop)
+                    : (entry.backdrop ?? entry.poster)
+                "
                 :alt="entry.title"
                 loading="eager"
                 decoding="async"

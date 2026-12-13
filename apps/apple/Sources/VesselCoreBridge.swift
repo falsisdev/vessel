@@ -5,7 +5,7 @@ import Combine
 /// across iOS, iPadOS, and macOS SwiftUI targets.
 @MainActor
 final class VesselCoreStore: ObservableObject {
-    @Published var appVersion: String = "0.6.5"
+    @Published var appVersion: String = "0.6.66"
     @Published var isEngineReady: Bool = false
     @Published var lastError: String? = nil
 

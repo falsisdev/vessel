@@ -99,6 +99,7 @@ const {
   downloadProgress,
   autoCheckEnabled,
   lastCheckError,
+  showUpdateModal,
   loadUpdatePreferences,
   checkForUpdates,
   toggleAutoCheck,
@@ -377,65 +378,62 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>{{ t('studio.title') }}</strong>
+          <strong>{{ t('studio.theme_studio') }}</strong>
           <span class="v-muted">
-            Ana Sayfa, Kütüphane ve Ara sayfalarının içeriğini düzenle ve özel temalar oluştur.
+            {{ t('v066.appearance_theme_cards_desc') }}
           </span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.4rem">
           <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
             <Palette :size="13" aria-hidden="true" /> {{ t('studio.theme_studio') }}
           </button>
-          <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
-            <Sparkles :size="13" aria-hidden="true" /> {{ t('studio.widget_store') }}
-          </button>
         </div>
       </div>
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>İzlemeye Devam Et Kart Görünümü</strong>
-          <span class="v-muted">Ana sayfadaki İzlemeye Devam Et kartlarının düzenini, boyutunu ve rozetlerini özelleştir.</span>
+          <strong>{{ t('v066.cw_style_title') }}</strong>
+          <span class="v-muted">{{ t('v066.cw_style_desc') }}</span>
         </div>
       </div>
       <UiPreviewSkeleton mode="continue_watching" :cw-style="cwStyle" :corner-style="uiPreferences.shell.cornerStyle" />
       <div class="v-setting-row">
-        <div class="setting-copy"><strong>Kart Düzeni</strong></div>
+        <div class="setting-copy"><strong>{{ t('v066.cw_layout') }}</strong></div>
         <select
           :value="cwStyle.layout"
           aria-label="Continue watching layout"
           class="v-select v-setting-control"
           @change="patchCwStyle({ layout: ($event.target as HTMLSelectElement).value as any })"
         >
-          <option value="landscape_backdrop">Yatay Backdrop (Geniş)</option>
-          <option value="portrait_poster">Dikey Poster</option>
-          <option value="compact_strip">Kompakt Şerit</option>
+          <option value="landscape_backdrop">{{ t('v066.cw_layout_landscape') }}</option>
+          <option value="portrait_poster">{{ t('v066.cw_layout_portrait') }}</option>
+          <option value="compact_strip">{{ t('v066.cw_layout_compact') }}</option>
         </select>
       </div>
       <div class="v-setting-row">
-        <div class="setting-copy"><strong>Kart Boyutu</strong></div>
+        <div class="setting-copy"><strong>{{ t('v066.cw_size') }}</strong></div>
         <select
           :value="cwStyle.cardSize"
           aria-label="Continue watching size"
           class="v-select v-setting-control"
           @change="patchCwStyle({ cardSize: ($event.target as HTMLSelectElement).value as any })"
         >
-          <option value="small">Küçük</option>
-          <option value="medium">Orta</option>
-          <option value="large">Büyük</option>
+          <option value="small">{{ t('v066.cw_size_small') }}</option>
+          <option value="medium">{{ t('v066.cw_size_medium') }}</option>
+          <option value="large">{{ t('v066.cw_size_large') }}</option>
         </select>
       </div>
       <div class="v-setting-row">
-        <div class="setting-copy"><strong>İlerleme Çubuğu Stili</strong></div>
+        <div class="setting-copy"><strong>{{ t('v066.cw_progress_style') }}</strong></div>
         <select
           :value="cwStyle.progressStyle"
           aria-label="Continue watching progress style"
           class="v-select v-setting-control"
           @change="patchCwStyle({ progressStyle: ($event.target as HTMLSelectElement).value as any })"
         >
-          <option value="thin_line">İnce Alt Çizgi</option>
-          <option value="thick_bar">Kalın Bar</option>
-          <option value="percent_badge">Yüzde Rozeti</option>
+          <option value="thin_line">{{ t('v066.cw_progress_thin') }}</option>
+          <option value="thick_bar">{{ t('v066.cw_progress_thick') }}</option>
+          <option value="percent_badge">{{ t('v066.cw_progress_badge') }}</option>
         </select>
       </div>
       <div class="v-setting-row">
@@ -1105,15 +1103,15 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
     <div class="v-card section-card">
       <div class="section-title-row">
         <Sliders :size="18" class="section-icon" aria-hidden="true" />
-        <h3>Kestirmeler &amp; Otomasyon</h3>
+        <h3>{{ t('v066.shortcuts_title') }}</h3>
       </div>
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>Özel Kestirmeler</strong>
-          <span class="v-muted">Studio'dan bağımsız tetikleyici → aksiyon kurallarını yönet. Varsayılan olarak boş başlar.</span>
+          <strong>{{ t('v066.shortcuts_title') }}</strong>
+          <span class="v-muted">{{ t('v066.shortcuts_desc') }}</span>
         </div>
         <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="automationModalOpen = true">
-          Kestirmeleri Yönet
+          {{ t('v066.shortcuts_manage') }}
         </button>
       </div>
     </div>
@@ -1149,6 +1147,15 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         >
           <RefreshCw :size="14" :class="{ spin: checkingUpdate }" aria-hidden="true" />
           {{ checkingUpdate ? t('settings.checking_updates') : t('settings.check_updates') }}
+        </button>
+        <button
+          v-if="updateInfo?.updateAvailable"
+          type="button"
+          class="v-btn v-btn-accent"
+          @click="showUpdateModal = true"
+        >
+          <Download :size="14" aria-hidden="true" />
+          {{ t('v066.open_update_modal') }} (v{{ updateInfo.latestVersion }})
         </button>
         <span class="v-muted update-status-line">
           <template v-if="updateInfo">
