@@ -10,7 +10,7 @@ use tokio::net::TcpListener;
 use vessel_domain::{
     AutomationRule, PluginId, PluginUiModuleSurface, StudioPresetBundle, StudioScreenKind,
     StudioState, ThemeSpec, UiDslDocument, VesselError, VesselResult, WidgetCatalogEntry,
-    WorkspaceProfile, builtin_core_widget_catalog, builtin_studio_profiles,
+    WorkspaceProfile, builtin_core_widget_catalog,
 };
 
 use crate::VesselEngine;
@@ -18,7 +18,6 @@ use crate::VesselEngine;
 const STUDIO_STATE_KEY: &str = "studio_state";
 const STUDIO_RULES_KEY: &str = "studio_automation_rules";
 const STUDIO_USER_THEMES_KEY: &str = "studio_user_themes";
-const STUDIO_MOBILE_PRESET_MIGRATION_KEY: &str = "studio_mobile_presets_v2";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +58,8 @@ fn random_six_digit_pin() -> String {
 }
 
 impl VesselEngine {
-    /// Loads persistent `StudioState`, ensuring all built-in presets exist cleanly.
+    /// Loads persistent `StudioState`, collapsing any legacy multi-profile list into a single
+    /// standard layout configuration and stripping non-Studio screens (keeping only Home/Library/Search).
     pub async fn get_studio_state(&self) -> VesselResult<StudioState> {
         let Some(mut state) = self
             .storage
@@ -68,70 +68,68 @@ impl VesselEngine {
         else {
             return Ok(StudioState::default());
         };
-        if state.profiles.is_empty() {
-            state = StudioState::default();
-        } else {
-            let builtins = builtin_studio_profiles();
-            let already_migrated = self
-                .storage
-                .get_json_setting::<bool>(STUDIO_MOBILE_PRESET_MIGRATION_KEY)
-                .await?
-                .unwrap_or(false);
-            let default_widgets = vessel_domain::studio::default_home_widgets();
-            let mut upgraded = false;
+        let mut active = state
+            .profiles
+            .iter()
+            .find(|p| p.id == state.active_profile_id)
+            .or_else(|| state.profiles.first())
+            .cloned()
+            .unwrap_or_default();
+        let needs_collapse = state.profiles.len() != 1 || active.id != "standard";
+        active.id = "standard".into();
+        active.name = "Standard".into();
+        active.is_builtin = true;
+        // Strip Studio-only actions from mobile top bar & remove profile pill
+        active.mobile_blueprint.top_bar.actions.retain(|a| a != "studio");
+        active.mobile_blueprint.top_bar.show_profile_pill = false;
+        // Scope Bento widgets strictly to Home, Library, Search
+        let allowed = |s: StudioScreenKind| {
+            matches!(
+                s,
+                StudioScreenKind::Home | StudioScreenKind::Library | StudioScreenKind::Search
+            )
+        };
+        active.desktop_blueprint.widgets.retain(|w| allowed(w.screen));
+        active.mobile_blueprint.widgets.retain(|w| allowed(w.screen));
+        active.tv_blueprint.widgets.retain(|w| allowed(w.screen));
 
-            for builtin in builtins {
-                if let Some(existing) = state.profiles.iter_mut().find(|p| p.id == builtin.id) {
-                    if !already_migrated && existing.is_builtin {
-                        if existing.mobile_blueprint.widgets == default_widgets {
-                            existing.mobile_blueprint = builtin.mobile_blueprint;
-                            upgraded = true;
-                        }
-                        if existing.tv_blueprint.widgets == default_widgets {
-                            existing.tv_blueprint = builtin.tv_blueprint;
-                            upgraded = true;
-                        }
-                    }
-                } else {
-                    state.profiles.push(builtin);
-                    upgraded = true;
-                }
-            }
-            if !already_migrated {
-                let _ = self
-                    .storage
-                    .set_json_setting(STUDIO_MOBILE_PRESET_MIGRATION_KEY, &true)
-                    .await;
-                if upgraded {
-                    let _ = self
-                        .storage
-                        .set_json_setting(STUDIO_STATE_KEY, &state)
-                        .await;
-                }
-            }
-            if !state
-                .profiles
-                .iter()
-                .any(|p| p.id == state.active_profile_id)
-            {
-                state.active_profile_id = state.profiles[0].id.clone();
-            }
+        state.active_profile_id = "standard".into();
+        state.profiles = vec![active];
+        if needs_collapse {
+            let _ = self
+                .storage
+                .set_json_setting(STUDIO_STATE_KEY, &state)
+                .await;
         }
         Ok(state)
     }
 
-    /// Saves `StudioState` atomically to SQLite settings.
+    /// Saves `StudioState` atomically to SQLite settings (always enforcing single layout, no profiles).
     pub async fn save_studio_state(&self, mut state: StudioState) -> VesselResult<StudioState> {
-        if state.profiles.is_empty() {
-            state.profiles = builtin_studio_profiles();
-        }
-        if !state
+        let mut active = state
             .profiles
             .iter()
-            .any(|p| p.id == state.active_profile_id)
-        {
-            state.active_profile_id = state.profiles[0].id.clone();
-        }
+            .find(|p| p.id == state.active_profile_id)
+            .or_else(|| state.profiles.first())
+            .cloned()
+            .unwrap_or_default();
+        active.id = "standard".into();
+        active.name = "Standard".into();
+        active.is_builtin = true;
+        active.mobile_blueprint.top_bar.actions.retain(|a| a != "studio");
+        active.mobile_blueprint.top_bar.show_profile_pill = false;
+        let allowed = |s: StudioScreenKind| {
+            matches!(
+                s,
+                StudioScreenKind::Home | StudioScreenKind::Library | StudioScreenKind::Search
+            )
+        };
+        active.desktop_blueprint.widgets.retain(|w| allowed(w.screen));
+        active.mobile_blueprint.widgets.retain(|w| allowed(w.screen));
+        active.tv_blueprint.widgets.retain(|w| allowed(w.screen));
+
+        state.active_profile_id = "standard".into();
+        state.profiles = vec![active];
         self.storage
             .set_json_setting(STUDIO_STATE_KEY, &state)
             .await?;
@@ -265,6 +263,13 @@ impl VesselEngine {
         let plugins = self.storage.list_plugins().await?;
         for stored in plugins.into_iter().filter(|p| p.enabled) {
             for decl in &stored.manifest.ui_modules {
+                let screen = surface_to_screen(decl.surface);
+                if !matches!(
+                    screen,
+                    StudioScreenKind::Home | StudioScreenKind::Library | StudioScreenKind::Search
+                ) {
+                    continue;
+                }
                 catalog.push(WidgetCatalogEntry {
                     widget_id: format!("plugin:{}:{}", stored.manifest.id, decl.id),
                     source: "plugin".into(),
@@ -277,7 +282,7 @@ impl VesselEngine {
                         .unwrap_or_else(|| stored.manifest.name.clone()),
                     category: "plugin".into(),
                     icon: decl.icon.clone().unwrap_or_else(|| "puzzle".into()),
-                    supported_screens: vec![surface_to_screen(decl.surface)],
+                    supported_screens: vec![screen],
                     default_cols: decl.default_cols.clamp(3, 12),
                     min_cols: decl.min_cols.clamp(3, 12),
                     max_cols: decl.max_cols.clamp(3, 12),

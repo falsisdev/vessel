@@ -267,7 +267,7 @@ async function startCompanionTvShare(): Promise<void> {
           <div class="am-head">
             <div class="am-title">
               <Zap :size="18" />
-              <strong>Çalışma Alanları, Çoklu Kestirmeler &amp; TV Eşitleme</strong>
+              <strong>Kestirmeler, Otomasyon &amp; TV Eşitleme</strong>
             </div>
             <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = false">
               <X :size="14" /> Kapat
@@ -275,19 +275,7 @@ async function startCompanionTvShare(): Promise<void> {
           </div>
 
           <section class="am-section">
-            <strong>Hazır Stüdyo Profilleri &amp; Dışa Aktarım</strong>
-            <div class="am-presets">
-              <button
-                v-for="prof in studioState.profiles"
-                :key="prof.id"
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-primary': activeProfile.id === prof.id }"
-                @click="activateProfile(prof.id)"
-              >
-                {{ prof.name }}
-              </button>
-            </div>
+            <strong>Düzen Dışa/İçe Aktarım &amp; TV Eşitleme</strong>
             <div class="am-presets">
               <button type="button" class="v-btn v-btn-sm" @click="exportActivePreset">
                 <Download :size="13" /> .layout.vessel Dışa Aktar

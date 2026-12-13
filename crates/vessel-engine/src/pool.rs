@@ -14,19 +14,19 @@ use vessel_plugin_rt::{
 
 /// Default number of warm isolated QuickJS runtimes kept in RAM simultaneously.
 #[cfg(target_os = "android")]
-pub const DEFAULT_MAX_WARM_PLUGINS: usize = 4;
+pub const DEFAULT_MAX_WARM_PLUGINS: usize = 2;
 
 /// Default number of warm isolated QuickJS runtimes kept in RAM simultaneously.
 #[cfg(not(target_os = "android"))]
-pub const DEFAULT_MAX_WARM_PLUGINS: usize = 20;
+pub const DEFAULT_MAX_WARM_PLUGINS: usize = 6;
 
 /// Default inactivity window after which a warm QuickJS runtime is evicted.
 #[cfg(target_os = "android")]
-pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(120);
+pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(60);
 
-/// Default inactivity window after which a warm QuickJS runtime is evicted (`5 min`).
+/// Default inactivity window after which a warm QuickJS runtime is evicted (`2 min`).
 #[cfg(not(target_os = "android"))]
-pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(300);
+pub const DEFAULT_IDLE_TTL: Duration = Duration::from_secs(120);
 
 struct RegisteredPlugin {
     manifest: PluginManifest,
@@ -50,15 +50,15 @@ struct WarmPlugin {
 }
 
 struct PoolInner {
+    max_warm: usize,
+    idle_ttl: Duration,
+    sandbox_limits: SandboxLimits,
     registered: BTreeMap<PluginId, RegisteredPlugin>,
     warm: HashMap<PluginId, WarmPlugin>,
 }
 
 /// Manages registered plugin bundles and at most `max_warm` active isolated QuickJS sandboxes.
 pub struct PluginPool {
-    max_warm: usize,
-    idle_ttl: Duration,
-    sandbox_limits: SandboxLimits,
     storage: Arc<dyn StoragePort>,
     event_sink: Option<Arc<dyn EventSink>>,
     ts_cache: Arc<TsCompileCache>,
@@ -67,10 +67,19 @@ pub struct PluginPool {
 
 impl std::fmt::Debug for PluginPool {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PluginPool")
-            .field("max_warm", &self.max_warm)
-            .field("idle_ttl", &self.idle_ttl)
-            .finish_non_exhaustive()
+        f.debug_struct("PluginPool").finish_non_exhaustive()
+    }
+}
+
+fn compute_memory_tier(ram_mb: u64, is_tv: bool) -> (usize, Duration, usize) {
+    if is_tv || (ram_mb > 0 && ram_mb <= 2560) {
+        (1usize, Duration::from_secs(30), 12usize)
+    } else if ram_mb > 0 && ram_mb <= 4096 {
+        (2usize, Duration::from_secs(60), 16usize)
+    } else if ram_mb > 0 && ram_mb <= 6144 {
+        (3usize, Duration::from_secs(90), 20usize)
+    } else {
+        (DEFAULT_MAX_WARM_PLUGINS, DEFAULT_IDLE_TTL, 28usize)
     }
 }
 
@@ -82,18 +91,47 @@ impl PluginPool {
         event_sink: Option<Arc<dyn EventSink>>,
         ts_cache: Arc<TsCompileCache>,
     ) -> Self {
-        let (max_warm, idle_ttl, mem_mb) = if ram_mb > 0 && ram_mb <= 3072 {
-            (2usize, Duration::from_secs(60), 16usize)
-        } else if ram_mb > 0 && ram_mb <= 6144 {
-            (4usize, Duration::from_secs(120), 24usize)
-        } else {
-            (DEFAULT_MAX_WARM_PLUGINS, DEFAULT_IDLE_TTL, 32usize)
-        };
+        let (max_warm, idle_ttl, mem_mb) = compute_memory_tier(ram_mb, false);
         let limits = SandboxLimits {
             memory_limit_bytes: mem_mb * 1024 * 1024,
             ..SandboxLimits::default()
         };
         Self::new(max_warm, idle_ttl, limits, storage, event_sink, ts_cache)
+    }
+
+    /// Dynamically retunes pool capacity, idle TTL, and per-sandbox heap ceiling for the host device.
+    pub async fn configure_memory_tier(&self, ram_mb: u64, is_tv: bool) {
+        let (max_warm, idle_ttl, mem_mb) = compute_memory_tier(ram_mb, is_tv);
+        let mut evicted_entries = Vec::new();
+        {
+            let mut guard = self.inner.lock().await;
+            guard.max_warm = max_warm.max(1);
+            guard.idle_ttl = idle_ttl;
+            guard.sandbox_limits.memory_limit_bytes = mem_mb * 1024 * 1024;
+            while guard.warm.len() > guard.max_warm {
+                let oldest_key = guard
+                    .warm
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.last_used)
+                    .map(|(id, _)| id.clone());
+                if let Some(key) = oldest_key
+                    && let Some(evicted) = guard.warm.remove(&key)
+                {
+                    evicted_entries.push(evicted.provider);
+                } else {
+                    break;
+                }
+            }
+        }
+        for old in evicted_entries {
+            shutdown_arc_provider(old).await;
+        }
+    }
+
+    /// Returns the recommended concurrency limit for parallel multi-plugin searches on this device.
+    pub async fn recommended_search_concurrency(&self) -> usize {
+        let guard = self.inner.lock().await;
+        if guard.max_warm <= 2 { 2 } else { 4 }
     }
 
     /// Creates an empty LRU sandbox pool enforcing `max_warm` capacity and `idle_ttl`.
@@ -106,13 +144,13 @@ impl PluginPool {
         ts_cache: Arc<TsCompileCache>,
     ) -> Self {
         Self {
-            max_warm: max_warm.max(1),
-            idle_ttl,
-            sandbox_limits,
             storage,
             event_sink,
             ts_cache,
             inner: Mutex::new(PoolInner {
+                max_warm: max_warm.max(1),
+                idle_ttl,
+                sandbox_limits,
                 registered: BTreeMap::new(),
                 warm: HashMap::new(),
             }),
@@ -371,8 +409,12 @@ impl PluginPool {
             )
         };
 
+        let limits = {
+            let guard = self.inner.lock().await;
+            guard.sandbox_limits
+        };
         let provider = Arc::new(
-            QuickJsContentProvider::load(spec.0, spec.1, spec.2, self.sandbox_limits).await?,
+            QuickJsContentProvider::load(spec.0, spec.1, spec.2, limits).await?,
         );
 
         let mut evicted_entries = Vec::new();
@@ -386,7 +428,8 @@ impl PluginPool {
                 return existing_or_clone(&self.inner, plugin_id).await;
             }
 
-            while guard.warm.len() >= self.max_warm {
+            let max_warm = guard.max_warm;
+            while guard.warm.len() >= max_warm {
                 let oldest_key = guard
                     .warm
                     .iter()
@@ -424,7 +467,13 @@ impl PluginPool {
 
     /// Evicts all warm runtimes idle for at least `idle_ttl` and returns the count evicted.
     pub async fn evict_idle(&self) -> usize {
-        self.evict_idle_older_than(self.idle_ttl).await
+        let ttl = { self.inner.lock().await.idle_ttl };
+        self.evict_idle_older_than(ttl).await
+    }
+
+    /// Evicts every warm runtime immediately (used on critical memory pressure / low RAM).
+    pub async fn evict_all(&self) -> usize {
+        self.evict_idle_older_than(Duration::ZERO).await
     }
 
     /// Evicts warm runtimes whose inactivity exceeds `max_idle`.

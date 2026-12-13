@@ -311,6 +311,65 @@ pub struct RegistryIndex {
     pub codes: BTreeMap<String, String>,
 }
 
+/// Preview metadata for a single plugin inside a Shortcode Store repository entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcodeStorePluginPreview {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    #[serde(default)]
+    pub content_types: Vec<String>,
+    pub installed: bool,
+}
+
+/// Grouped Shortcode Store item: one target (repository or plugin) may own multiple unique shortcodes,
+/// while each shortcode maps to at most one target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcodeStoreEntry {
+    pub target_source: String,
+    pub resolved_url: String,
+    pub shortcodes: Vec<String>,
+    pub primary_shortcode: String,
+    pub target_kind: String, // "repository" | "plugin"
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    pub trust_badge: String, // "official" | "community"
+    pub plugin_count: usize,
+    pub installed_count: usize,
+    #[serde(default)]
+    pub content_types: Vec<String>,
+    #[serde(default)]
+    pub plugins_preview: Vec<ShortcodeStorePluginPreview>,
+    pub reachable: bool,
+}
+
+/// Cross-source stream discovery match returned when automatically searching all enabled plugins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrossSourceMatch {
+    pub plugin_id: String,
+    pub plugin_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_icon_url: Option<String>,
+    pub native_id: String,
+    pub matched_title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    pub score: u8,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

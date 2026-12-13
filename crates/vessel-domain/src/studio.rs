@@ -149,10 +149,9 @@ impl Default for TopBarConfig {
                 "search".into(),
                 "downloads".into(),
                 "extensions".into(),
-                "studio".into(),
             ],
             tabs: Vec::new(),
-            show_profile_pill: true,
+            show_profile_pill: false,
         }
     }
 }
@@ -793,7 +792,11 @@ pub fn default_home_widgets() -> Vec<ScreenWidgetPlacement> {
 /// Returns the 5 built-in Vessel Studio workspace presets.
 #[allow(clippy::field_reassign_with_default)]
 pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
-    let standard = WorkspaceProfile::default();
+    vec![WorkspaceProfile::default()]
+}
+
+#[allow(dead_code)]
+fn _legacy_removed_presets_anchor() {
 
     let mut cinema = WorkspaceProfile::default();
     cinema.id = "cinema_minimal".into();
@@ -1123,8 +1126,7 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
     };
     kodi.tv_blueprint.widgets = kodi.mobile_blueprint.widgets.clone();
     kodi.tab_session.tabs_enabled = false;
-
-    vec![standard, cinema, arc, bento, kodi]
+    let _ = (cinema, arc, bento, kodi);
 }
 
 /// Evaluates whether `rule` conditions pass given current runtime context.
@@ -1223,7 +1225,7 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             description: "Favori ve son izlenen canlı TV kanallarına hızlı erişim şeridi.".into(),
             category: "live_tv".into(),
             icon: "tv".into(),
-            supported_screens: vec![StudioScreenKind::Home, StudioScreenKind::LiveTv],
+            supported_screens: vec![StudioScreenKind::Home],
             default_cols: 12,
             min_cols: 4,
             max_cols: 12,
@@ -1266,7 +1268,6 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
                 StudioScreenKind::Home,
                 StudioScreenKind::Library,
                 StudioScreenKind::Search,
-                StudioScreenKind::Navbar,
             ],
             default_cols: 4,
             min_cols: 3,
@@ -1295,25 +1296,6 @@ pub fn builtin_core_widget_catalog() -> Vec<WidgetCatalogEntry> {
             configurable: true,
             removable: false,
         },
-        WidgetCatalogEntry {
-            widget_id: "core.player.hud_bar".into(),
-            source: "core".into(),
-            plugin_id: None,
-            module_id: None,
-            title: "Oynatıcı HUD Düzeni".into(),
-            description:
-                "Oynatıcıdaki butonların sırasını, konumunu ve scrubber stilini özelleştir.".into(),
-            category: "player".into(),
-            icon: "sliders".into(),
-            supported_screens: vec![StudioScreenKind::PlayerHud],
-            default_cols: 12,
-            min_cols: 12,
-            max_cols: 12,
-            default_height: "compact".into(),
-            resizable: false,
-            configurable: true,
-            removable: false,
-        },
     ]
 }
 
@@ -1322,9 +1304,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_studio_profiles_include_all_five_presets_and_validate() {
+    fn builtin_studio_profiles_include_single_standard_profile_and_validate() {
         let state = StudioState::default();
-        assert_eq!(state.profiles.len(), 5);
+        assert_eq!(state.profiles.len(), 1);
         for profile in &state.profiles {
             let bundle = StudioPresetBundle {
                 schema_version: 1,

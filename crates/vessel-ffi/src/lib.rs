@@ -617,6 +617,41 @@ impl VesselMobileCore {
         self.runtime.block_on(self.engine.clear_runtime_caches());
     }
 
+    pub fn configure_device_memory(&self, ram_mb: u64, is_tv: bool) {
+        self.runtime
+            .block_on(self.engine.configure_device_memory(ram_mb, is_tv));
+    }
+
+    pub fn list_shortcode_store_json(&self) -> Result<String, FfiError> {
+        let entries = self
+            .runtime
+            .block_on(self.engine.list_shortcode_store())?;
+        to_json(&entries)
+    }
+
+    pub fn discover_cross_source_matches_json(
+        &self,
+        exclude_plugin_id: Option<String>,
+        title: String,
+        original_title: Option<String>,
+        year: Option<u16>,
+        media_type: String,
+    ) -> Result<String, FfiError> {
+        let mt = match media_type.trim().to_ascii_lowercase().as_str() {
+            "series" => MediaType::Series,
+            "live" => MediaType::Live,
+            _ => MediaType::Movie,
+        };
+        let matches = self.runtime.block_on(self.engine.discover_cross_source_matches(
+            exclude_plugin_id.as_deref(),
+            &title,
+            original_title.as_deref(),
+            year,
+            mt,
+        ))?;
+        to_json(&matches)
+    }
+
     pub fn get_ui_preferences_json(&self) -> Result<String, FfiError> {
         let prefs = self.runtime.block_on(self.engine.get_ui_preferences())?;
         to_json(&prefs)

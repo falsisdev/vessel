@@ -644,6 +644,64 @@ impl Default for LiveTvPreferences {
     }
 }
 
+/// Visual customization preferences for Continue Watching cards across platforms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ContinueWatchingStyle {
+    /// `"landscape_backdrop"` | `"portrait_poster"` | `"compact_strip"`
+    pub layout: String,
+    /// `"small"` | `"medium"` | `"large"`
+    pub card_size: String,
+    /// `"thin_line"` | `"thick_bar"` | `"percent_badge"`
+    pub progress_style: String,
+    pub show_episode_code: bool,
+    pub show_remaining_time: bool,
+    pub show_plugin_badge: bool,
+    pub show_quick_play_icon: bool,
+}
+
+impl Default for ContinueWatchingStyle {
+    fn default() -> Self {
+        Self {
+            layout: "landscape_backdrop".into(),
+            card_size: "medium".into(),
+            progress_style: "thin_line".into(),
+            show_episode_code: true,
+            show_remaining_time: true,
+            show_plugin_badge: true,
+            show_quick_play_icon: true,
+        }
+    }
+}
+
+/// Dual-subtitle configuration for simultaneous primary + secondary subtitle display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DualSubtitlePreferences {
+    pub enabled: bool,
+    /// `"bottom"` | `"top"`
+    pub primary_position: String,
+    /// `"top"` | `"bottom_stacked"`
+    pub secondary_position: String,
+    /// Secondary subtitle font size percentage relative to primary (`60..=140`).
+    pub secondary_font_scale_pct: u8,
+    pub secondary_text_color: String,
+    pub secondary_background_opacity: u8,
+}
+
+impl Default for DualSubtitlePreferences {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            primary_position: "bottom".into(),
+            secondary_position: "top".into(),
+            secondary_font_scale_pct: 88,
+            secondary_text_color: "#f9e2af".into(),
+            secondary_background_opacity: 68,
+        }
+    }
+}
+
 /// Declarative, portable UI customization configuration backed by SQLite `settings`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -656,6 +714,8 @@ pub struct UiPreferences {
     pub subtitles: SubtitlePreferences,
     pub advanced: AdvancedUiPreferences,
     pub live_tv: LiveTvPreferences,
+    pub continue_watching_style: ContinueWatchingStyle,
+    pub dual_subtitle: DualSubtitlePreferences,
     pub search_history: Vec<String>,
 }
 
@@ -709,6 +769,16 @@ impl UiPreferences {
                 && let Ok(parsed) = serde_json::from_value::<LiveTvPreferences>(v.clone())
             {
                 prefs.live_tv = parsed;
+            }
+            if let Some(v) = obj.get("continueWatchingStyle")
+                && let Ok(parsed) = serde_json::from_value::<ContinueWatchingStyle>(v.clone())
+            {
+                prefs.continue_watching_style = parsed;
+            }
+            if let Some(v) = obj.get("dualSubtitle")
+                && let Ok(parsed) = serde_json::from_value::<DualSubtitlePreferences>(v.clone())
+            {
+                prefs.dual_subtitle = parsed;
             }
             if let Some(v) = obj.get("searchHistory")
                 && let Ok(parsed) = serde_json::from_value::<Vec<String>>(v.clone())

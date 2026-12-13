@@ -22,6 +22,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Radio,
   RotateCcw,
   RotateCw,
   Search,
@@ -59,7 +60,104 @@ import type {
 const props = defineProps<{
   pluginId: string
   nativeId: string
+  miniMode?: 'full' | 'mini_preview' | 'music_bar' | 'pause'
+  returnRoute?: string
 }>()
+
+const emit = defineEmits<{
+  (e: 'close-mini'): void
+}>()
+
+const isMiniPreview = computed(() => props.miniMode === 'mini_preview')
+const isAudioOnlyBar = computed(() => props.miniMode === 'music_bar')
+const isBackgroundPaused = computed(() => props.miniMode === 'pause')
+const miniPosX = shallowRef(24)
+const miniPosY = shallowRef(24)
+let miniDragOffX = 0
+let miniDragOffY = 0
+let miniDragging = false
+
+function startMiniDrag(ev: PointerEvent): void {
+  if (!isMiniPreview.value) return
+  ev.preventDefault()
+  miniDragging = true
+  miniDragOffX = ev.clientX + miniPosX.value
+  miniDragOffY = ev.clientY + miniPosY.value
+  window.addEventListener('pointermove', onMiniDragMove)
+  window.addEventListener('pointerup', stopMiniDrag)
+}
+function onMiniDragMove(ev: PointerEvent): void {
+  if (!miniDragging) return
+  miniPosX.value = Math.max(12, Math.min(window.innerWidth - 370, miniDragOffX - ev.clientX))
+  miniPosY.value = Math.max(12, Math.min(window.innerHeight - 230, miniDragOffY - ev.clientY))
+}
+function stopMiniDrag(): void {
+  miniDragging = false
+  window.removeEventListener('pointermove', onMiniDragMove)
+  window.removeEventListener('pointerup', stopMiniDrag)
+}
+function expandFromMini(): void {
+  const target = props.returnRoute || `/watch/${encodeURIComponent(props.pluginId)}/${encodeURIComponent(props.nativeId)}`
+  void router.push(target)
+}
+
+watch(
+  () => props.miniMode,
+  (m) => {
+    if (m === 'pause') {
+      if (videoRef.value && !videoRef.value.paused) {
+        videoRef.value.pause()
+      }
+      if (isEmbeddedMpv.value) {
+        void vesselApi.embeddedMpvPause().catch(() => {})
+      }
+    }
+  },
+)
+
+// Dual subtitle state (Secondary subtitle track + positioning)
+const secondarySubtitleIndex = shallowRef(-1)
+const secondaryCues = shallowRef<SubtitleCue[]>([])
+const secondarySubPos = computed<'top' | 'bottom_stacked'>({
+  get: () => uiPreferences.value.dualSubtitle?.secondaryPosition ?? 'top',
+  set: (v) => {
+    uiPreferences.value.dualSubtitle = {
+      enabled: secondarySubtitleIndex.value >= 0,
+      primaryPosition: uiPreferences.value.dualSubtitle?.primaryPosition ?? 'bottom',
+      secondaryPosition: v,
+      secondaryFontScalePct: uiPreferences.value.dualSubtitle?.secondaryFontScalePct ?? 88,
+      secondaryTextColor: uiPreferences.value.dualSubtitle?.secondaryTextColor ?? '#f9e2af',
+      secondaryBackgroundOpacity: uiPreferences.value.dualSubtitle?.secondaryBackgroundOpacity ?? 68,
+    }
+    void savePreferences({ ...uiPreferences.value })
+  },
+})
+
+function seekToLiveEdge(): void {
+  const el = videoRef.value
+  if (isEmbeddedMpv.value) {
+    void vesselApi.embeddedMpvSeek(999999).catch(() => {})
+    pushToast('info', 'Canlı akış noktasına alındı.')
+    return
+  }
+  if (!el) return
+  const livePos = (hlsInstance as (Hls & { liveSyncPosition?: number | null }) | null)?.liveSyncPosition
+  if (typeof livePos === 'number' && Number.isFinite(livePos) && livePos > 0) {
+    el.currentTime = livePos
+  } else if (el.seekable && el.seekable.length > 0) {
+    const end = el.seekable.end(el.seekable.length - 1)
+    if (Number.isFinite(end) && end > 0) {
+      el.currentTime = Math.max(0, end - 0.8)
+    }
+  }
+  if (el.paused) void el.play().catch(() => {})
+  pushToast('info', 'Canlı yayına alındı.')
+}
+
+function reloadCurrentStream(): void {
+  retryStream(false)
+  pushToast('info', 'Mevcut yayın yenileniyor…')
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -1001,6 +1099,60 @@ async function selectExternalSubtitleHit(hit: SubtitleSearchHit): Promise<void> 
     extSubResolvingKey.value = ''
   }
 }
+
+const activeSecondarySubtitleLines = computed<string[]>(() => {
+  if (isLive.value || secondarySubtitleIndex.value < 0 || !secondaryCues.value.length) return []
+  const targetMs = currentTime.value * 1000 - subtitleDelayMs.value
+  const cues = secondaryCues.value
+  let lo = 0
+  let hi = cues.length - 1
+  let pos = cues.length
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (cues[mid].endMs >= targetMs) {
+      pos = mid
+      hi = mid - 1
+    } else {
+      lo = mid + 1
+    }
+  }
+  const out: string[] = []
+  for (let i = pos; i < cues.length; i++) {
+    const cue = cues[i]
+    if (cue.startMs > targetMs) break
+    if (targetMs >= cue.startMs && targetMs <= cue.endMs) {
+      out.push(...cue.lines)
+    }
+  }
+  return out
+})
+
+watch(
+  [secondarySubtitleIndex, availableSubtitles],
+  async ([idx, tracks], _prev, onCleanup) => {
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+    if (isLive.value || idx < 0 || !tracks[idx]) {
+      secondaryCues.value = []
+      return
+    }
+    const track = tracks[idx]
+    if (track.source.kind === 'inline_content') {
+      secondaryCues.value = parseSubtitles(track.source.content, track.format)
+      return
+    }
+    try {
+      const raw = await vesselApi.fetchSubtitleText(track.source.url, track.source.headers)
+      if (cancelled) return
+      secondaryCues.value = parseSubtitles(raw, track.format)
+    } catch {
+      if (!cancelled) secondaryCues.value = []
+    }
+  },
+  { immediate: true },
+)
 
 const activeSubtitleLines = computed<string[]>(() => {
   if (isLive.value || activeSubtitleIndex.value < 0 || !activeCues.value.length) return []
@@ -2492,11 +2644,35 @@ onUnmounted(() => {
     :class="{
       'embedded-active': isEmbeddedMpv,
       'hud-hidden': !controlsVisible && isPlaying && !activeDrawer && !isLocked,
+      'cs-player-mini': isMiniPreview,
+      'cs-player-audio-only': isAudioOnlyBar,
+      'cs-player-bg-paused': isBackgroundPaused,
     }"
+    :style="isMiniPreview ? { right: `${miniPosX}px`, bottom: `${miniPosY}px` } : undefined"
     @mousemove="handleStagePointerMove"
     @mousedown="scheduleHideControls"
     @wheel="handleTouchpadWheel"
   >
+    <!-- Seamless Mini-Preview / Audio-Only Control Bar -->
+    <div v-if="isMiniPreview || isAudioOnlyBar" class="cs-mini-bar" @pointerdown="startMiniDrag">
+      <span class="cs-mini-title">{{ detail?.title || activeSession?.detail?.title || 'Oynatıcı' }}</span>
+      <div class="cs-mini-actions" @pointerdown.stop>
+        <button type="button" class="cs-mini-btn" title="Oynat / Duraklat" @click="togglePlay">
+          <Pause v-if="isPlaying" :size="14" />
+          <Play v-else :size="14" />
+        </button>
+        <button type="button" class="cs-mini-btn" title="Sessiz" @click="toggleMute">
+          <VolumeX v-if="isMuted || volume === 0" :size="14" />
+          <Volume2 v-else :size="14" />
+        </button>
+        <button type="button" class="cs-mini-btn" title="Tam Ekrana Dön" @click="expandFromMini">
+          <Maximize :size="14" />
+        </button>
+        <button type="button" class="cs-mini-btn" title="Kapat" @click="emit('close-mini')">
+          <X :size="14" />
+        </button>
+      </div>
+    </div>
     <!-- Embedded libmpv Hit-Test Surface (transparent over native GL/DX layer) -->
     <div
       v-if="isEmbeddedMpv"
@@ -2574,9 +2750,25 @@ onUnmounted(() => {
       </div>
     </Transition>
 
+    <!-- Secondary Subtitle Overlay (Dual Subtitles: Top or Stacked above Primary) -->
+    <div
+      v-if="activeSecondarySubtitleLines.length && !isLive && !isMiniPreview && !isAudioOnlyBar"
+      class="cs-subtitle-overlay cs-subtitle-secondary"
+      :class="secondarySubPos === 'top' ? 'cs-sub-pos-top' : 'cs-sub-pos-stacked'"
+      aria-live="off"
+    >
+      <span
+        v-for="(line, i) in activeSecondarySubtitleLines"
+        :key="`sec-${i}`"
+        class="cs-subtitle-line cs-subtitle-line-secondary"
+      >
+        {{ line }}
+      </span>
+    </div>
+
     <!-- In-App Rendered Subtitle Overlay (SRT / VTT / ASS / Inline + Sync Delay) -->
     <div
-      v-if="activeSubtitleLines.length && !isLive"
+      v-if="activeSubtitleLines.length && !isLive && !isMiniPreview && !isAudioOnlyBar"
       class="cs-subtitle-overlay"
       :style="subtitleOverlayStyle"
       aria-live="off"
@@ -2924,6 +3116,12 @@ onUnmounted(() => {
               LIVE BROADCAST
             </span>
             <div class="cs-live-rail" />
+            <button type="button" class="cs-live-action-btn" title="Canlı akış noktasına atla" @click.stop="seekToLiveEdge">
+              <Radio :size="13" aria-hidden="true" /> Canlıya Al
+            </button>
+            <button type="button" class="cs-live-action-btn" title="Mevcut yayını tek tıkla yenile" @click.stop="reloadCurrentStream">
+              <RotateCcw :size="13" aria-hidden="true" /> Yenile
+            </button>
             <span v-if="activeStream?.quality" class="cs-live-meta">{{ activeStream.quality }}</span>
           </div>
 
@@ -3399,6 +3597,46 @@ onUnmounted(() => {
           <p v-if="!availableSubtitles.length && !embeddedSubtitleTracks.length && !muxedWebSubtitleTracks.length" class="cs-empty-note">
             No subtitle tracks were provided by this source.
           </p>
+
+          <div v-if="availableSubtitles.length" class="cs-setting-block cs-dual-sub-block">
+            <div class="cs-setting-label">
+              <strong>Çift Altyazı (İkincil Kanal)</strong>
+              <span class="v-muted">Aynı anda ikinci bir dil göster ve konumunu seç</span>
+            </div>
+            <select
+              v-model.number="secondarySubtitleIndex"
+              aria-label="Secondary subtitle track"
+              class="v-select"
+              style="width: 100%; margin: 0.35rem 0;"
+            >
+              <option :value="-1">Kapalı</option>
+              <option
+                v-for="(trk, idx) in availableSubtitles"
+                :key="`dual-sub-${idx}`"
+                :value="idx"
+              >
+                {{ trk.label || trk.lang || `Altyazı #${idx + 1}` }}
+              </option>
+            </select>
+            <div v-if="secondarySubtitleIndex >= 0" style="display: flex; gap: 0.35rem;">
+              <button
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-primary': secondarySubPos === 'top' }"
+                @click="secondarySubPos = 'top'"
+              >
+                Üstte Göster
+              </button>
+              <button
+                type="button"
+                class="v-btn v-btn-sm"
+                :class="{ 'v-btn-primary': secondarySubPos === 'bottom_stacked' }"
+                @click="secondarySubPos = 'bottom_stacked'"
+              >
+                Altta Yığılı
+              </button>
+            </div>
+          </div>
 
           <div class="cs-setting-block cs-ext-sub-block">
             <button
@@ -4683,5 +4921,150 @@ onUnmounted(() => {
   grid-template-columns: auto 1fr;
   gap: 0.28rem 0.75rem;
   align-items: center;
+}
+
+/* Seamless Mini-Preview & Audio-Only Strip (zero reload) */
+.cs-player.cs-player-bg-paused {
+  display: none !important;
+}
+
+.cs-player.cs-player-mini {
+  position: fixed !important;
+  inset: auto !important;
+  width: 356px !important;
+  height: 204px !important;
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 1200;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.cs-player.cs-player-mini > :not(.cs-video):not(.cs-mini-bar) {
+  display: none !important;
+}
+
+.cs-player.cs-player-mini .cs-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cs-player.cs-player-audio-only {
+  position: fixed !important;
+  inset: auto 18px 18px auto !important;
+  width: min(440px, calc(100vw - 36px)) !important;
+  height: 52px !important;
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 1200;
+  background: var(--vessel-bg-surface, #181825);
+  border: 1px solid var(--vessel-border, rgba(255, 255, 255, 0.15));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.cs-player.cs-player-audio-only > :not(.cs-video):not(.cs-mini-bar) {
+  display: none !important;
+}
+
+.cs-player.cs-player-audio-only .cs-video {
+  position: fixed !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.cs-mini-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.2));
+  color: #fff;
+  cursor: grab;
+  user-select: none;
+}
+
+.cs-player-audio-only .cs-mini-bar {
+  position: relative;
+  height: 100%;
+  background: transparent;
+  color: var(--vessel-text-primary, #fff);
+  cursor: default;
+}
+
+.cs-mini-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.cs-mini-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cs-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Live TV Go Live + Reload Buttons */
+.cs-live-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cs-live-action-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Dual Subtitles Positioning */
+.cs-subtitle-secondary.cs-sub-pos-top {
+  top: 28px !important;
+  bottom: auto !important;
+}
+
+.cs-subtitle-secondary.cs-sub-pos-stacked {
+  bottom: 124px !important;
+}
+
+.cs-subtitle-line-secondary {
+  color: #f9e2af;
+  font-size: 0.88em;
 }
 </style>

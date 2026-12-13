@@ -438,6 +438,22 @@ export const vesselApi = {
   deleteUserTheme: (themeId: string) => call<void>('delete_user_theme', { themeId }),
   listWidgetCatalog: () =>
     call<import('@/types/vessel').WidgetCatalogEntry[]>('list_widget_catalog'),
+  listShortcodeStore: () =>
+    call<import('@/types/vessel').ShortcodeStoreEntry[]>('list_shortcode_store'),
+  discoverCrossSourceMatches: (args: {
+    excludePluginId?: string
+    title: string
+    originalTitle?: string
+    year?: number
+    mediaType: 'movie' | 'series' | 'live'
+  }) =>
+    call<import('@/types/vessel').CrossSourceMatch[]>('discover_cross_source_matches', {
+      excludePluginId: args.excludePluginId ?? null,
+      title: args.title,
+      originalTitle: args.originalTitle ?? null,
+      year: args.year ?? null,
+      mediaType: args.mediaType,
+    }),
   renderPluginUiModule: (
     pluginId: string,
     moduleId: string,

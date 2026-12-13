@@ -18,7 +18,6 @@ import {
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import IptvProfileForm from '@/components/iptv/IptvProfileForm.vue'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
 import { useStudio } from '@/composables/useStudio'
@@ -46,7 +45,7 @@ import type {
 const router = useRouter()
 const { t } = useI18n()
 const { setSession } = usePlayerSession()
-const { studioEditMode } = useStudio()
+const liveCustomizerOpen = shallowRef(false)
 const { uiPreferences, preferencesLoaded, loadPreferences, savePreferences } = useUiPreferences()
 
 const activeTab = shallowRef<'playlists' | 'plugins'>('plugins')
@@ -840,17 +839,15 @@ onActivated(() => {
         <button
           type="button"
           class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': studioEditMode }"
-          @click="studioEditMode = !studioEditMode"
+          :class="{ 'v-btn-accent': liveCustomizerOpen }"
+          @click="liveCustomizerOpen = !liveCustomizerOpen"
         >
-          {{ t('studio.short_label') }}
+          Görünüm
         </button>
       </div>
     </header>
 
-    <BentoGridHost screen="live_tv" style="margin-bottom: 1rem" />
-
-    <section class="v-card live-favorites-box">
+    <section v-if="livePrefs.showFavoritesBar || liveCustomizerOpen" class="v-card live-favorites-box">
       <div v-if="livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: space-between;">
         <div class="live-section-head">
           <Star :size="16" fill="currentColor" style="color: var(--vessel-warning);" aria-hidden="true" />
@@ -859,7 +856,7 @@ onActivated(() => {
         </div>
       </div>
 
-      <div v-if="studioEditMode" class="live-view-customizer">
+      <div v-if="liveCustomizerOpen" class="live-view-customizer">
         <div class="view-pref-group">
           <span class="v-muted view-pref-label">{{ t('iptv.view_layout') }}</span>
           <div class="view-pref-chips">

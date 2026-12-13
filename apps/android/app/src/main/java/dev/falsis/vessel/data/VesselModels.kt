@@ -529,6 +529,68 @@ data class LiveChannelStreamPref(
 )
 
 @Serializable
+data class ContinueWatchingStyle(
+    val layout: String = "landscape_backdrop",
+    val cardSize: String = "medium",
+    val progressStyle: String = "thin_line",
+    val showEpisodeCode: Boolean = true,
+    val showRemainingTime: Boolean = true,
+    val showPluginBadge: Boolean = true,
+    val showQuickPlayIcon: Boolean = true,
+)
+
+@Serializable
+data class DualSubtitlePreferences(
+    val enabled: Boolean = false,
+    val primaryPosition: String = "bottom",
+    val secondaryPosition: String = "top",
+    val secondaryFontScalePct: Int = 88,
+    val secondaryTextColor: String = "#f9e2af",
+    val secondaryBackgroundOpacity: Int = 68,
+)
+
+@Serializable
+data class ShortcodeStorePluginPreview(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val iconUrl: String? = null,
+    val contentTypes: List<String> = emptyList(),
+    val installed: Boolean = false,
+)
+
+@Serializable
+data class ShortcodeStoreEntry(
+    val targetSource: String,
+    val resolvedUrl: String,
+    val shortcodes: List<String>,
+    val primaryShortcode: String,
+    val targetKind: String = "repository",
+    val name: String,
+    val description: String? = null,
+    val author: String? = null,
+    val iconUrl: String? = null,
+    val trustBadge: String = "community",
+    val pluginCount: Int = 0,
+    val installedCount: Int = 0,
+    val contentTypes: List<String> = emptyList(),
+    val pluginsPreview: List<ShortcodeStorePluginPreview> = emptyList(),
+    val reachable: Boolean = true,
+)
+
+@Serializable
+data class CrossSourceMatch(
+    val pluginId: String,
+    val pluginName: String,
+    val pluginIconUrl: String? = null,
+    val nativeId: String,
+    val matchedTitle: String,
+    val year: Int? = null,
+    val poster: String? = null,
+    val score: Int = 0,
+)
+
+@Serializable
 data class UiPreferences(
     val shell: ShellPreferences = ShellPreferences(),
     val home: HomePreferences = HomePreferences(),
@@ -537,6 +599,8 @@ data class UiPreferences(
     val playback: PlaybackPreferences = PlaybackPreferences(),
     val subtitles: SubtitlePreferences = SubtitlePreferences(),
     val liveTv: LiveTvPreferences = LiveTvPreferences(),
+    val continueWatchingStyle: ContinueWatchingStyle = ContinueWatchingStyle(),
+    val dualSubtitle: DualSubtitlePreferences = DualSubtitlePreferences(),
     val searchHistory: List<String> = emptyList(),
 )
 

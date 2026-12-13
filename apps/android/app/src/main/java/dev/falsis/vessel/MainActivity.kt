@@ -787,24 +787,7 @@ fun VesselAndroidApp(
                                                                         maxLines = 1,
                                                                         overflow = TextOverflow.Ellipsis,
                                                                     )
-                                                                    if (topBarCfg.showProfilePill && activeStudioProfile != null) {
-                                                                        Surface(
-                                                                            shape = RoundedCornerShape(999.dp),
-                                                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                                                            modifier = Modifier
-                                                                                .clip(RoundedCornerShape(999.dp))
-                                                                                .clickable { pushOverlay(OverlayRoute.Studio) },
-                                                                        ) {
-                                                                            Text(
-                                                                                text = activeStudioProfile.name,
-                                                                                style = MaterialTheme.typography.labelSmall,
-                                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                                fontWeight = FontWeight.SemiBold,
-                                                                                maxLines = 1,
-                                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                                            )
-                                                                        }
-                                                                    }
+                                                                    // Profile pill removed (Workspace Profiles removed across all platforms)
                                                                 }
                                                             }
                                                         },
@@ -842,11 +825,7 @@ fun VesselAndroidApp(
                                                                     Icon(Icons.Default.Refresh, contentDescription = "Yenile")
                                                                 }
                                                             }
-                                                            if (topBarCfg.actions.contains("studio")) {
-                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Studio) }) {
-                                                                    Icon(Icons.Default.AutoAwesome, contentDescription = "Vessel Studio")
-                                                                }
-                                                            }
+                                                            // Vessel Studio button removed on Android
                                                         },
                                                     )
                                                 },

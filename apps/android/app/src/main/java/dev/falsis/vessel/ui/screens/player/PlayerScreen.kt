@@ -276,6 +276,9 @@ fun PlayerScreen(
     var subtitleTranscriptOpen by remember { mutableStateOf(false) }
     var subtitleTranscriptQuery by remember { mutableStateOf("") }
     var externalCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var secondarySubIndex by remember { mutableStateOf(-1) }
+    var secondaryCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var secondarySubPos by remember { mutableStateOf(prefs.dualSubtitle.secondaryPosition) }
     var loadingSubtitle by remember { mutableStateOf(false) }
     var subtitleError by remember { mutableStateOf<String?>(null) }
     var extraFetchedSubs by remember(currentEpisode) { mutableStateOf<List<SubtitleTrack>>(emptyList()) }
@@ -996,6 +999,33 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(secondarySubIndex, availableExternalSubs, isLive) {
+        if (isLive || secondarySubIndex < 0 || secondarySubIndex >= availableExternalSubs.size) {
+            secondaryCues = emptyList()
+            return@LaunchedEffect
+        }
+        val track = availableExternalSubs[secondarySubIndex]
+        if (track.source.kind == "inline_content") {
+            secondaryCues = parseSubtitles(track.source.content.orEmpty(), track.format)
+            return@LaunchedEffect
+        }
+        val rawUrl = track.source.url?.takeIf { it.isNotBlank() } ?: run {
+            secondaryCues = emptyList()
+            return@LaunchedEffect
+        }
+        runCatching { repo.fetchTextViaProxy(rawUrl, track.source.headers) }
+            .onSuccess { secondaryCues = parseSubtitles(it, track.format) }
+            .onFailure { secondaryCues = emptyList() }
+    }
+
+    val activeSecondaryLines = remember(secondaryCues, currentPosMs, subtitleDelayMs, secondarySubIndex, isLive) {
+        if (isLive || secondarySubIndex < 0 || secondaryCues.isEmpty()) {
+            emptyList()
+        } else {
+            findActiveSubtitleLines(secondaryCues, currentPosMs - subtitleDelayMs)
+        }
+    }
+
     val activeExternalLines = remember(externalCues, currentPosMs, subtitleDelayMs, activeExternalSubIndex, isLive) {
         if (isLive || activeExternalSubIndex < 0 || externalCues.isEmpty()) {
             emptyList()
@@ -1541,6 +1571,36 @@ fun PlayerScreen(
         }
 
         // In-App Styled Subtitle Overlay (Desktop PlayerView .cs-subtitle-overlay parity)
+        if (activeSecondaryLines.isNotEmpty() && !isLive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = if (secondarySubPos == "top") 26.dp else 0.dp,
+                        bottom = if (secondarySubPos == "bottom_stacked") (prefs.subtitles.bottomOffsetPx + 72).dp else 0.dp,
+                        start = 24.dp,
+                        end = 24.dp,
+                    ),
+                contentAlignment = if (secondarySubPos == "top") Alignment.TopCenter else Alignment.BottomCenter,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    activeSecondaryLines.forEach { secLine ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = (prefs.dualSubtitle.secondaryBackgroundOpacity.coerceIn(0, 100) / 100f)),
+                        ) {
+                            Text(
+                                text = secLine,
+                                color = Color(0xFFF9E2AF),
+                                fontSize = ((prefs.subtitles.fontSizePx * prefs.dualSubtitle.secondaryFontScalePct) / 100f).coerceIn(12f, 44f).sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (activeExternalLines.isNotEmpty() && !isLive) {
             val sub = prefs.subtitles
             val baseBottomDp = (sub.bottomOffsetPx.coerceIn(12, 220) * 0.45f).dp
@@ -1868,6 +1928,55 @@ fun PlayerScreen(
                                                 color = Color(0xFFFECACA),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    if (isLive) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    val edge = controller.state.value.durationMs
+                                                    if (edge > 0L) controller.seekTo(edge)
+                                                    controller.play()
+                                                    repo.notify("Canlıya alındı")
+                                                    bumpControls()
+                                                },
+                                        ) {
+                                            Text(
+                                                text = "Canlıya Al",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    activeCandidate?.let { cand ->
+                                                        scope.launch {
+                                                            loadCandidate(cand, 0L, forceHls = false, forceProxy = false)
+                                                        }
+                                                        repo.notify("Yayın yenileniyor…")
+                                                        bumpControls()
+                                                    }
+                                                },
+                                        ) {
+                                            Text(
+                                                text = "Yenile",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                             )
                                         }
                                     }
@@ -3037,84 +3146,85 @@ fun PlayerScreen(
                                         }
                                     }
 
-                                    // Font Size Slider
+                                    // Dual Subtitle (Secondary Channel + Position)
+                                    if (availableExternalSubs.isNotEmpty()) {
+                                        DrawerSettingBlock(title = "Çift Altyazı (İkincil Kanal)") {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            ) {
+                                                dev.falsis.vessel.ui.components.VesselFilterChip(
+                                                    selected = secondarySubIndex < 0,
+                                                    onClick = { secondarySubIndex = -1 },
+                                                    label = "Kapalı",
+                                                )
+                                                availableExternalSubs.forEachIndexed { sIdx, sTrk ->
+                                                    dev.falsis.vessel.ui.components.VesselFilterChip(
+                                                        selected = secondarySubIndex == sIdx,
+                                                        onClick = { secondarySubIndex = sIdx },
+                                                        label = sTrk.label.ifBlank { sTrk.lang ?: "#${sIdx + 1}" },
+                                                    )
+                                                }
+                                            }
+                                            if (secondarySubIndex >= 0) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    dev.falsis.vessel.ui.components.VesselFilterChip(
+                                                        selected = secondarySubPos == "top",
+                                                        onClick = {
+                                                            secondarySubPos = "top"
+                                                            saveSubPrefs { it.copy(dualSubtitle = it.dualSubtitle.copy(enabled = true, secondaryPosition = "top")) }
+                                                        },
+                                                        label = "Üstte Göster",
+                                                    )
+                                                    dev.falsis.vessel.ui.components.VesselFilterChip(
+                                                        selected = secondarySubPos == "bottom_stacked",
+                                                        onClick = {
+                                                            secondarySubPos = "bottom_stacked"
+                                                            saveSubPrefs { it.copy(dualSubtitle = it.dualSubtitle.copy(enabled = true, secondaryPosition = "bottom_stacked")) }
+                                                        },
+                                                        label = "Altta Yığılı",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Font Size Slider (TV D-Pad friendly)
                                     DrawerSettingBlock(title = "${VesselI18n.tr("subtitles.font_size")} (${prefs.subtitles.fontSizePx}px)") {
-                                        Slider(
+                                        dev.falsis.vessel.ui.components.VesselSlider(
                                             value = prefs.subtitles.fontSizePx.toFloat().coerceIn(16f, 52f),
                                             onValueChange = { v ->
                                                 val rounded = (v / 2f).roundToInt() * 2
                                                 saveSubPrefs { it.copy(subtitles = it.subtitles.copy(fontSizePx = rounded.coerceIn(16, 52))) }
                                             },
                                             valueRange = 16f..52f,
-                                            modifier = Modifier
-                                                .height(24.dp)
-                                                .tvStepSliderKeys(
-                                                    current = prefs.subtitles.fontSizePx,
-                                                    step = 2,
-                                                    range = 16..52,
-                                                    onStep = { next ->
-                                                        saveSubPrefs { it.copy(subtitles = it.subtitles.copy(fontSizePx = next)) }
-                                                    },
-                                                ),
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = palette.accent,
-                                                activeTrackColor = palette.accent,
-                                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                                            ),
+                                            keyStep = 2f,
                                         )
                                     }
 
-                                    // Bottom Offset Slider
+                                    // Bottom Offset Slider (TV D-Pad friendly)
                                     DrawerSettingBlock(title = "${VesselI18n.tr("subtitles.bottom_offset")} (${prefs.subtitles.bottomOffsetPx}px)") {
-                                        Slider(
+                                        dev.falsis.vessel.ui.components.VesselSlider(
                                             value = prefs.subtitles.bottomOffsetPx.toFloat().coerceIn(16f, 220f),
                                             onValueChange = { v ->
                                                 val rounded = (v / 4f).roundToInt() * 4
                                                 saveSubPrefs { it.copy(subtitles = it.subtitles.copy(bottomOffsetPx = rounded.coerceIn(16, 220))) }
                                             },
                                             valueRange = 16f..220f,
-                                            modifier = Modifier
-                                                .height(24.dp)
-                                                .tvStepSliderKeys(
-                                                    current = prefs.subtitles.bottomOffsetPx,
-                                                    step = 4,
-                                                    range = 16..220,
-                                                    onStep = { next ->
-                                                        saveSubPrefs { it.copy(subtitles = it.subtitles.copy(bottomOffsetPx = next)) }
-                                                    },
-                                                ),
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = palette.accent,
-                                                activeTrackColor = palette.accent,
-                                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                                            ),
+                                            keyStep = 8f,
                                         )
                                     }
 
-                                    // Background Opacity Slider
+                                    // Background Opacity Slider (TV D-Pad friendly)
                                     DrawerSettingBlock(title = "${VesselI18n.tr("subtitles.bg_opacity")} (${prefs.subtitles.backgroundOpacity}%)") {
-                                        Slider(
+                                        dev.falsis.vessel.ui.components.VesselSlider(
                                             value = prefs.subtitles.backgroundOpacity.toFloat().coerceIn(0f, 100f),
                                             onValueChange = { v ->
                                                 val rounded = (v / 5f).roundToInt() * 5
                                                 saveSubPrefs { it.copy(subtitles = it.subtitles.copy(backgroundOpacity = rounded.coerceIn(0, 100))) }
                                             },
                                             valueRange = 0f..100f,
-                                            modifier = Modifier
-                                                .height(24.dp)
-                                                .tvStepSliderKeys(
-                                                    current = prefs.subtitles.backgroundOpacity,
-                                                    step = 5,
-                                                    range = 0..100,
-                                                    onStep = { next ->
-                                                        saveSubPrefs { it.copy(subtitles = it.subtitles.copy(backgroundOpacity = next)) }
-                                                    },
-                                                ),
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = palette.accent,
-                                                activeTrackColor = palette.accent,
-                                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                                            ),
+                                            keyStep = 5f,
                                         )
                                     }
 

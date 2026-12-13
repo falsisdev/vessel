@@ -809,3 +809,105 @@ textarea {
 :root[data-ui-style='material3'] .nav-pill {
   border-radius: 9999px;
 }
+
+/* Prevent accidental text selection while dragging desktop tabs / split panes */
+body.is-dragging-tab,
+body.is-dragging-tab * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: grabbing !important;
+}
+
+/* Overall watch progress bar & episode air dates */
+.detail-overall-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+  max-width: 340px;
+}
+
+.detail-overall-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.detail-overall-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vessel-accent);
+  transition: width 240ms ease;
+}
+
+.detail-overall-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--vessel-text-muted);
+  white-space: nowrap;
+}
+
+.ep-air-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.72rem;
+  margin-top: 0.12rem;
+}
+
+/* Continue Watching customized styles */
+.cw-card.cw-layout-portrait_poster {
+  width: 158px !important;
+}
+.cw-card.cw-layout-portrait_poster .cw-thumb {
+  aspect-ratio: 2 / 3 !important;
+}
+.cw-card.cw-layout-compact_strip {
+  width: 310px !important;
+  flex-direction: row !important;
+  align-items: center;
+}
+.cw-card.cw-layout-compact_strip .cw-thumb {
+  width: 112px !important;
+  flex-shrink: 0;
+}
+.cw-card.cw-size-small {
+  transform: scale(0.92);
+  transform-origin: left top;
+}
+.cw-card.cw-size-large {
+  width: 312px;
+}
+.cw-plugin-pill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-pct-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 3;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--vessel-accent);
+  color: #111;
+}
+.cw-progress-track.is-thick {
+  height: 7px !important;
+}

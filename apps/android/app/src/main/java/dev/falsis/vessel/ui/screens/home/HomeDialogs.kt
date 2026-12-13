@@ -918,33 +918,14 @@ internal fun HomeEditContinueWatchingDialog(
                         Text(VesselI18n.tr("home.cw_progress"), style = MaterialTheme.typography.labelMedium, color = palette.textMuted)
                         Text("${progressPct.toInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
-                    Slider(
+                    dev.falsis.vessel.ui.components.VesselSlider(
                         value = progressPct,
                         onValueChange = { pct ->
                             progressPct = pct
                             watchedMinText = ((curDurMin * pct) / 100f).toInt().toString()
                         },
                         valueRange = 0f..95f,
-                        modifier = Modifier
-                            .vesselFocusBorder(RoundedCornerShape(8.dp))
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (ev.key) {
-                                    Key.DirectionLeft -> {
-                                        val next = (progressPct - 5f).coerceIn(0f, 95f)
-                                        progressPct = next
-                                        watchedMinText = ((curDurMin * next) / 100f).toInt().toString()
-                                        true
-                                    }
-                                    Key.DirectionRight -> {
-                                        val next = (progressPct + 5f).coerceIn(0f, 95f)
-                                        progressPct = next
-                                        watchedMinText = ((curDurMin * next) / 100f).toInt().toString()
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            },
+                        keyStep = 5f,
                     )
                 }
 

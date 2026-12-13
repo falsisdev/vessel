@@ -21,6 +21,7 @@ import FloatingMediaController from '@/components/studio/FloatingMediaController
 import SplitPaneHost from '@/components/studio/SplitPaneHost.vue'
 import ThemeStudioModal from '@/components/studio/ThemeStudioModal.vue'
 import WidgetStoreModal from '@/components/studio/WidgetStoreModal.vue'
+import PlayerView from '@/views/PlayerView.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
@@ -33,6 +34,30 @@ import type { NavLayout, NavModule, NavPosition, NavSystemModule, NavSystemPlace
 const route = useRoute()
 const router = useRouter()
 const isPlayerRoute = computed(() => route.name === 'player')
+const isStudioAllowedRoute = computed(() =>
+  ['home', 'library', 'search'].includes(String(route.name)),
+)
+const mountedPlayer = shallowRef<{
+  pluginId: string
+  nativeId: string
+  routePath: string
+} | null>(null)
+watch(
+  () => [route.name, route.params.pluginId, route.params.nativeId, route.fullPath] as const,
+  ([name, pid, nid, fullPath]) => {
+    if (name === 'player' && pid && nid) {
+      mountedPlayer.value = {
+        pluginId: String(pid),
+        nativeId: String(nid),
+        routePath: fullPath,
+      }
+    }
+    if (!['home', 'library', 'search'].includes(String(name)) && studioEditMode.value) {
+      studioEditMode.value = false
+    }
+  },
+  { immediate: true },
+)
 const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
 const { t, refreshLocales, currentLang, setLocale } = useI18n()
@@ -392,7 +417,7 @@ onUnmounted(() => {
             <span class="os-snap-label">{{ t('studio.snap_drop_label') }}</span>
           </div>
         </div>
-        <div v-if="studioEditMode && !isPlayerRoute" class="studio-edit-banner">
+        <div v-if="studioEditMode && isStudioAllowedRoute" class="studio-edit-banner">
           <div style="display: flex; align-items: center; gap: 0.5rem">
             <Sliders :size="15" aria-hidden="true" />
             <strong>{{ t('studio.edit_banner_title') }}</strong>
@@ -406,9 +431,6 @@ onUnmounted(() => {
             </button>
             <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = true">
               <Palette :size="13" aria-hidden="true" /> {{ t('studio.theme_studio') }}
-            </button>
-            <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
-              <Zap :size="13" aria-hidden="true" /> {{ t('studio.profiles_automation') }}
             </button>
             <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="studioEditMode = false">
               <Check :size="13" aria-hidden="true" /> {{ t('studio.edit_done') }}
@@ -458,6 +480,15 @@ onUnmounted(() => {
       </main>
     </div>
 
+    <PlayerView
+      v-if="mountedPlayer"
+      :key="`${mountedPlayer.pluginId}::${mountedPlayer.nativeId}`"
+      :plugin-id="mountedPlayer.pluginId"
+      :native-id="mountedPlayer.nativeId"
+      :mini-mode="isPlayerRoute ? 'full' : tabSession.backgroundMediaMode"
+      :return-route="mountedPlayer.routePath"
+      @close-mini="mountedPlayer = null"
+    />
     <FloatingMediaController />
     <WidgetStoreModal v-if="studioLoaded" />
     <ThemeStudioModal v-if="studioLoaded" />

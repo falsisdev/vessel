@@ -89,16 +89,24 @@ let dragStartY = 0
 let pendingDragTabId: string | null = null
 let suppressClick = false
 
+function clearDragSelection(): void {
+  document.body.classList.remove('is-dragging-tab')
+}
+
 function onTabPointerDown(tab: TabEntry, ev: PointerEvent): void {
   if (ev.button !== 0) return
   const target = ev.target as HTMLElement | null
   if (target?.closest('button')) return
+  ev.preventDefault()
+  window.getSelection()?.removeAllRanges()
   dragStartX = ev.clientX
   dragStartY = ev.clientY
   pendingDragTabId = tab.id
   suppressClick = false
   window.addEventListener('pointermove', onTabPointerMove)
   window.addEventListener('pointerup', onTabPointerUp)
+  window.addEventListener('pointercancel', onTabPointerUp)
+  window.addEventListener('blur', onTabPointerUp)
 }
 
 function resolveSnapZoneFromClient(x: number, y: number): typeof activeSnapZone.value {
@@ -123,11 +131,14 @@ function resolveSnapZoneFromClient(x: number, y: number): typeof activeSnapZone.
 function onTabPointerMove(ev: PointerEvent): void {
   if (!pendingDragTabId) return
   const dist = Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY)
-  if (!draggingTabId.value && dist > 10) {
+  if (!draggingTabId.value && dist > 6) {
     draggingTabId.value = pendingDragTabId
     suppressClick = true
+    document.body.classList.add('is-dragging-tab')
+    window.getSelection()?.removeAllRanges()
   }
   if (draggingTabId.value) {
+    ev.preventDefault()
     draggingTabPos.value = { x: ev.clientX, y: ev.clientY }
     activeSnapZone.value = resolveSnapZoneFromClient(ev.clientX, ev.clientY)
   }
@@ -136,6 +147,9 @@ function onTabPointerMove(ev: PointerEvent): void {
 function onTabPointerUp(): void {
   window.removeEventListener('pointermove', onTabPointerMove)
   window.removeEventListener('pointerup', onTabPointerUp)
+  window.removeEventListener('pointercancel', onTabPointerUp)
+  window.removeEventListener('blur', onTabPointerUp)
+  clearDragSelection()
   const tabId = draggingTabId.value
   const zone = activeSnapZone.value
   pendingDragTabId = null
@@ -158,6 +172,9 @@ function onTabPointerUp(): void {
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onTabPointerMove)
   window.removeEventListener('pointerup', onTabPointerUp)
+  window.removeEventListener('pointercancel', onTabPointerUp)
+  window.removeEventListener('blur', onTabPointerUp)
+  clearDragSelection()
 })
 
 function selectTab(tab: TabEntry): void {

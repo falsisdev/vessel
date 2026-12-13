@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use vessel_domain::{
-    DomainGrantSource, EngineEvent, LogLevel, PluginId, RepoPluginEntry, VesselError, VesselResult,
+    CrossSourceMatch, DomainGrantSource, EngineEvent, LogLevel, MediaType, PluginCapability,
+    PluginId, RepoPluginEntry, ShortcodeStoreEntry, ShortcodeStorePluginPreview, VesselError,
+    VesselResult,
 };
 use vessel_plugin_rt::{
     LoadedPackage, ResolvedSource, SourceTrustBadge, load_plugin_dir, load_plugin_package,
@@ -751,4 +753,329 @@ fn is_newer_version(current: &str, latest: &str) -> bool {
         return false;
     }
     lat_clean != cur_clean
+}
+
+fn normalize_match_title(raw: &str) -> String {
+    raw.to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn score_cross_source_candidate(
+    query_titles: &[String],
+    target_year: Option<u16>,
+    target_type: MediaType,
+    cand_title: &str,
+    cand_year: Option<u16>,
+    cand_type: MediaType,
+) -> u8 {
+    let norm_cand = normalize_match_title(cand_title);
+    if norm_cand.is_empty() {
+        return 0;
+    }
+    let mut best: u8 = 0;
+    for q in query_titles {
+        if q.is_empty() {
+            continue;
+        }
+        let mut score: u8 = if &norm_cand == q {
+            92
+        } else if norm_cand.contains(q) || q.contains(&norm_cand) {
+            72
+        } else {
+            let q_words: std::collections::HashSet<&str> = q.split_whitespace().collect();
+            let c_words: std::collections::HashSet<&str> = norm_cand.split_whitespace().collect();
+            let overlap = q_words.intersection(&c_words).count();
+            let denom = q_words.len().max(c_words.len()).max(1);
+            ((overlap * 70) / denom) as u8
+        };
+        if cand_type == target_type {
+            score = score.saturating_add(5);
+        }
+        if let (Some(ty), Some(cy)) = (target_year, cand_year) {
+            if ty == cy {
+                score = score.saturating_add(8);
+            } else if ty.abs_diff(cy) <= 1 {
+                score = score.saturating_add(3);
+            }
+        }
+        best = best.max(score.min(100));
+    }
+    best
+}
+
+impl VesselEngine {
+    /// Builds the grouped Shortcode Store catalog:
+    /// - Every shortcode maps to at most one target source.
+    /// - Multiple shortcodes aliasing the same target are grouped into a single store card.
+    pub async fn list_shortcode_store(&self) -> VesselResult<Vec<ShortcodeStoreEntry>> {
+        let code_map = self.source_resolver.list_all_shortcodes().await;
+        let mut grouped = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for (code, target) in code_map {
+            let key = target.trim().trim_end_matches('/').to_owned();
+            grouped.entry(key).or_default().push(code);
+        }
+
+        let installed_plugins = self.list_plugins().await.unwrap_or_default();
+        let installed_ids: std::collections::HashSet<String> = installed_plugins
+            .into_iter()
+            .map(|p| p.manifest.id.to_string())
+            .collect();
+
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
+        let mut set = tokio::task::JoinSet::new();
+
+        for (target_source, mut shortcodes) in grouped {
+            shortcodes.sort();
+            shortcodes.dedup();
+            let primary_shortcode = shortcodes.first().cloned().unwrap_or_default();
+            let resolver = self.source_resolver.clone();
+            let installed = installed_ids.clone();
+            let sem = Arc::clone(&semaphore);
+
+            set.spawn(async move {
+                let _permit = sem.acquire().await;
+                let resolved = tokio::time::timeout(
+                    std::time::Duration::from_secs(8),
+                    resolver.resolve(&target_source),
+                )
+                .await;
+
+                match resolved {
+                    Ok(Ok(ResolvedSource::Repository {
+                        resolved_url,
+                        repo,
+                        badge,
+                        ..
+                    })) => {
+                        let mut content_types = std::collections::BTreeSet::<String>::new();
+                        let mut installed_count = 0usize;
+                        let mut previews = Vec::new();
+                        for p in &repo.plugins {
+                            let is_inst = installed.contains(&p.id);
+                            if is_inst {
+                                installed_count += 1;
+                            }
+                            let cts: Vec<String> = p
+                                .content_types
+                                .iter()
+                                .map(|c| format!("{c:?}").to_lowercase())
+                                .collect();
+                            for c in &cts {
+                                content_types.insert(c.clone());
+                            }
+                            previews.push(ShortcodeStorePluginPreview {
+                                id: p.id.clone(),
+                                name: p.name.clone(),
+                                description: p.description.clone(),
+                                icon_url: p.icon_url.clone(),
+                                content_types: cts,
+                                installed: is_inst,
+                            });
+                        }
+                        ShortcodeStoreEntry {
+                            target_source,
+                            resolved_url,
+                            shortcodes,
+                            primary_shortcode,
+                            target_kind: "repository".into(),
+                            name: repo.name,
+                            description: repo.description,
+                            author: repo.author,
+                            icon_url: repo.icon_url,
+                            trust_badge: match badge {
+                                SourceTrustBadge::Official => "official".into(),
+                                SourceTrustBadge::Community => "community".into(),
+                            },
+                            plugin_count: repo.plugins.len(),
+                            installed_count,
+                            content_types: content_types.into_iter().collect(),
+                            plugins_preview: previews,
+                            reachable: true,
+                        }
+                    }
+                    Ok(Ok(ResolvedSource::Package {
+                        resolved_url,
+                        package,
+                        badge,
+                    })) => {
+                        let m = package.manifest;
+                        let is_inst = installed.contains(m.id.as_str());
+                        let cts: Vec<String> = m
+                            .content_types
+                            .iter()
+                            .map(|c| format!("{c:?}").to_lowercase())
+                            .collect();
+                        let preview = ShortcodeStorePluginPreview {
+                            id: m.id.to_string(),
+                            name: m.name.clone(),
+                            description: m.description.clone(),
+                            icon_url: m.icon_url.clone(),
+                            content_types: cts.clone(),
+                            installed: is_inst,
+                        };
+                        ShortcodeStoreEntry {
+                            target_source,
+                            resolved_url,
+                            shortcodes,
+                            primary_shortcode,
+                            target_kind: "plugin".into(),
+                            name: m.name,
+                            description: m.description,
+                            author: m.author,
+                            icon_url: m.icon_url,
+                            trust_badge: match badge {
+                                SourceTrustBadge::Official => "official".into(),
+                                SourceTrustBadge::Community => "community".into(),
+                            },
+                            plugin_count: 1,
+                            installed_count: usize::from(is_inst),
+                            content_types: cts,
+                            plugins_preview: vec![preview],
+                            reachable: true,
+                        }
+                    }
+                    _ => ShortcodeStoreEntry {
+                        target_source: target_source.clone(),
+                        resolved_url: target_source,
+                        shortcodes,
+                        primary_shortcode: primary_shortcode.clone(),
+                        target_kind: "repository".into(),
+                        name: primary_shortcode,
+                        description: None,
+                        author: None,
+                        icon_url: None,
+                        trust_badge: "community".into(),
+                        plugin_count: 0,
+                        installed_count: 0,
+                        content_types: Vec::new(),
+                        plugins_preview: Vec::new(),
+                        reachable: false,
+                    },
+                }
+            });
+        }
+
+        let mut entries = Vec::new();
+        while let Some(joined) = set.join_next().await {
+            if let Ok(entry) = joined {
+                entries.push(entry);
+            }
+        }
+        entries.sort_by(|a, b| {
+            let a_off = a.trust_badge == "official";
+            let b_off = b.trust_badge == "official";
+            b_off
+                .cmp(&a_off)
+                .then_with(|| b.reachable.cmp(&a.reachable))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        Ok(entries)
+    }
+
+    /// Searches all enabled VOD/search plugins with RAM-safe bounded concurrency and returns
+    /// only plugins that have a confident title/year match for cross-source stream inclusion.
+    pub async fn discover_cross_source_matches(
+        &self,
+        exclude_plugin_id: Option<&str>,
+        title: &str,
+        original_title: Option<&str>,
+        year: Option<u16>,
+        media_type: MediaType,
+    ) -> VesselResult<Vec<CrossSourceMatch>> {
+        let mut query_titles = vec![normalize_match_title(title)];
+        if let Some(orig) = original_title {
+            let norm = normalize_match_title(orig);
+            if !norm.is_empty() && !query_titles.contains(&norm) {
+                query_titles.push(norm);
+            }
+        }
+        let search_query = title.trim().to_owned();
+        if search_query.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let plugins = self.list_plugins().await?;
+        let targets: Vec<_> = plugins
+            .into_iter()
+            .filter(|p| {
+                p.enabled
+                    && p.manifest.id.as_str() != builtins::TITLES_CONTAINER_ID
+                    && p.manifest.id.as_str() != builtins::SUBTITLES_CONTAINER_ID
+                    && exclude_plugin_id.is_none_or(|ex| ex != p.manifest.id.as_str())
+                    && p.manifest.capabilities.contains(&PluginCapability::Vod)
+                    && p.manifest.capabilities.contains(&PluginCapability::Search)
+            })
+            .collect();
+
+        let concurrency = self.pool.recommended_search_concurrency().await;
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
+        let mut set = tokio::task::JoinSet::new();
+
+        for stored in targets {
+            let pid = stored.manifest.id.clone();
+            let pname = stored.manifest.name.clone();
+            let picon = stored.manifest.icon_url.clone();
+            let pool = Arc::clone(&self.pool);
+            let sem = Arc::clone(&semaphore);
+            let q = search_query.clone();
+            let q_titles = query_titles.clone();
+
+            set.spawn(async move {
+                let _permit = sem.acquire().await;
+                let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                    let provider = pool.get_or_load(&pid).await?;
+                    <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
+                        &provider, &q, 1,
+                    )
+                    .await
+                })
+                .await;
+
+                let Ok(Ok(page)) = res else {
+                    return None;
+                };
+                let mut best: Option<CrossSourceMatch> = None;
+                for item in page.items {
+                    let score = score_cross_source_candidate(
+                        &q_titles,
+                        year,
+                        media_type,
+                        &item.title,
+                        item.year,
+                        item.media_type,
+                    );
+                    if score < 45 {
+                        continue;
+                    }
+                    if best.as_ref().is_none_or(|b| score > b.score) {
+                        best = Some(CrossSourceMatch {
+                            plugin_id: pid.to_string(),
+                            plugin_name: pname.clone(),
+                            plugin_icon_url: picon.clone(),
+                            native_id: item.native_id,
+                            matched_title: item.title,
+                            year: item.year,
+                            poster: item.poster,
+                            score,
+                        });
+                    }
+                }
+                best
+            });
+        }
+
+        let mut matches = Vec::new();
+        while let Some(joined) = set.join_next().await {
+            if let Ok(Some(m)) = joined {
+                matches.push(m);
+            }
+        }
+        matches.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.plugin_name.cmp(&b.plugin_name)));
+        Ok(matches)
+    }
 }

@@ -47,9 +47,10 @@ pub use net::http_client_builder;
 pub use net_guard::{is_forbidden_hostname, is_forbidden_ip};
 pub use paths::VesselPaths;
 pub use plugin::{
-    ContentCategory, PluginCapability, PluginManifest, PluginSettingField, PluginUiModuleDecl,
-    PluginUiModuleSurface, PluginWidgetPermissions, RegistryIndex, RepoIndex, RepoPluginEntry,
-    SettingDefault, SettingFieldType, SettingSelectOption, SharedExtractorsRef,
+    ContentCategory, CrossSourceMatch, PluginCapability, PluginManifest, PluginSettingField,
+    PluginUiModuleDecl, PluginUiModuleSurface, PluginWidgetPermissions, RegistryIndex, RepoIndex,
+    RepoPluginEntry, SettingDefault, SettingFieldType, SettingSelectOption, SharedExtractorsRef,
+    ShortcodeStoreEntry, ShortcodeStorePluginPreview,
 };
 pub use ports::{
     ContentProvider, DomainGrantSource, EventSink, HomeFeed, HomeSection, HomeSectionLayout,
@@ -71,11 +72,12 @@ pub use studio::{
 };
 pub use ui::{
     AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,
-    CardPreferences, CornerStyle, DetailsPreferences, EpisodeListLayout, FavoriteLiveChannel,
-    HeroBannerMode, HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle,
-    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition,
-    NavSystemModule, NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences,
-    ThemeColors, ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
+    CardPreferences, ContinueWatchingStyle, CornerStyle, DetailsPreferences,
+    DualSubtitlePreferences, EpisodeListLayout, FavoriteLiveChannel, HeroBannerMode,
+    HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle, LiveTvPreferences,
+    LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition, NavSystemModule,
+    NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences, ThemeColors,
+    ThemeSpec, TvNavLayout, UiDensity, UiPreferences,
 };
 pub use ui_dsl::{
     UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,

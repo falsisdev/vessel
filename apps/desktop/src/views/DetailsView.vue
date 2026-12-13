@@ -4,15 +4,23 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   AlertTriangle,
   AlignJustify,
+  ArrowDownToLine,
   ArrowLeft,
+  ArrowLeftRight,
+  ArrowUpToLine,
   BookmarkPlus,
+  Calendar,
   Check,
+  CheckCheck,
   CheckCircle2,
   Cloud,
   Download,
+  Eye,
+  EyeOff,
   Layers,
   LayoutGrid,
   List,
+  ListChecks,
   Loader2,
   MoreVertical,
   Play,
@@ -27,7 +35,6 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { formatBytes } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
@@ -65,7 +72,91 @@ const router = useRouter()
 const { t, currentLang } = useI18n()
 const { getMediaStatus, setMediaStatus, refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
-const { studioEditMode, extractAdaptiveAccentFromUrl } = useStudio()
+const { extractAdaptiveAccentFromUrl } = useStudio()
+
+const crossSourceMatches = ref<import('@/types/vessel').CrossSourceMatch[]>([])
+const crossSourceDiscovering = shallowRef(false)
+
+const overallWatchPercent = computed(() => {
+  const d = detail.value
+  if (!d) return 0
+  if (d.type === 'movie') {
+    const firstEp = d.episodes?.[0]
+    const p = firstEp ? findEpisodeProgress(firstEp) : undefined
+    if (!p) return 0
+    if (p.completed) return 100
+    if (p.durationMs && p.durationMs > 0) {
+      return Math.min(100, Math.round((p.positionMs / p.durationMs) * 100))
+    }
+    return 0
+  }
+  const eps = d.episodes ?? []
+  if (!eps.length) return 0
+  let totalRatio = 0
+  for (const ep of eps) {
+    const prog = findEpisodeProgress(ep)
+    if (!prog) continue
+    if (prog.completed) {
+      totalRatio += 1
+    } else if (prog.durationMs && prog.durationMs > 0) {
+      totalRatio += Math.min(1, prog.positionMs / prog.durationMs)
+    }
+  }
+  return Math.min(100, Math.round((totalRatio / eps.length) * 100))
+})
+
+function formatAirDate(raw?: string): string {
+  if (!raw) return ''
+  const dt = new Date(raw.length === 10 ? `${raw}T00:00:00` : raw)
+  if (Number.isNaN(dt.getTime())) return raw
+  try {
+    return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(dt)
+  } catch {
+    return raw
+  }
+}
+
+async function runCrossSourceDiscovery(): Promise<void> {
+  const d = detail.value
+  const q = includeSearchQuery.value.trim() || d?.title?.trim() || ''
+  if (!q) return
+  crossSourceDiscovering.value = true
+  try {
+    crossSourceMatches.value = await vesselApi.discoverCrossSourceMatches({
+      excludePluginId: props.pluginId,
+      title: q,
+      originalTitle: d?.originalTitle,
+      year: d?.year,
+      mediaType: d?.type ?? 'movie',
+    })
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    crossSourceDiscovering.value = false
+  }
+}
+
+async function toggleDiscoveredMatch(m: import('@/types/vessel').CrossSourceMatch): Promise<void> {
+  savingLinkedSources.value = true
+  try {
+    const existing = linkedSources.value.find((s) => s.pluginId === m.pluginId)
+    const next = existing
+      ? linkedSources.value.filter((s) => s.pluginId !== m.pluginId)
+      : [
+          ...linkedSources.value.filter((s) => s.pluginId !== m.pluginId),
+          {
+            pluginId: m.pluginId,
+            nativeId: m.nativeId,
+            title: m.matchedTitle,
+          },
+        ]
+    linkedSources.value = await vesselApi.setLinkedSources(props.pluginId, props.nativeId, next)
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    savingLinkedSources.value = false
+  }
+}
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { lastEnrichedDetail } = useVesselEvents()
 
@@ -662,6 +753,7 @@ async function openIncludeSourcesModal(): Promise<void> {
   } catch (err) {
     pushToast('error', String(err))
   }
+  void runCrossSourceDiscovery()
 }
 
 async function searchInTargetPlugin(pluginId: string): Promise<void> {
@@ -1024,19 +1116,11 @@ onActivated(() => {
             <button
               type="button"
               class="v-btn v-btn-sm"
-              :class="{ 'v-btn-accent': studioEditMode }"
-              @click="studioEditMode = !studioEditMode"
-            >
-              {{ t('studio.short_label') }}
-            </button>
-            <button
-              v-if="linkedSources.length"
-              type="button"
-              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-accent': linkedSources.length > 0 }"
               @click="openIncludeSourcesModal"
             >
               <Layers :size="14" aria-hidden="true" />
-              +{{ linkedSources.length }} {{ t('details.linked_sources_badge') }}
+              {{ linkedSources.length ? `+${linkedSources.length} ${t('details.linked_sources_badge')}` : t('details.include_sources') }}
             </button>
 
             <div class="more-menu-wrap">
@@ -1049,10 +1133,6 @@ onActivated(() => {
                 <MoreVertical :size="16" aria-hidden="true" />
               </button>
               <div v-if="showMoreMenu" class="v-card hero-more-dropdown">
-                <button type="button" class="hero-menu-item" @click="openIncludeSourcesModal">
-                  <Layers :size="14" aria-hidden="true" />
-                  <span>{{ t('details.include_sources') }}</span>
-                </button>
                 <button
                   v-if="uiPreferences.details.showFixMatch"
                   type="button"
@@ -1065,6 +1145,13 @@ onActivated(() => {
               </div>
             </div>
           </div>
+        </div>
+
+        <div v-if="detail && overallWatchPercent > 0" class="detail-overall-progress" :title="`%${overallWatchPercent} izlendi`">
+          <div class="detail-overall-track">
+            <div class="detail-overall-fill" :style="{ width: `${overallWatchPercent}%` }" />
+          </div>
+          <span class="detail-overall-label">%{{ overallWatchPercent }} izlendi</span>
         </div>
 
         <div class="hero-stage">
@@ -1243,45 +1330,50 @@ onActivated(() => {
             <span class="v-muted">Sağ tık veya uzun basma ile seçebilirsin</span>
           </div>
           <div class="ep-sel-actions">
-            <button type="button" class="v-btn v-btn-sm" @click="selectAllInSeason">
-              Tümünü Seç (Sezon)
+            <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Tümünü Seç (Sezon)" aria-label="Tümünü Seç (Sezon)" @click="selectAllInSeason">
+              <CheckCheck :size="15" aria-hidden="true" />
             </button>
             <button
               v-if="seasonNumbers.length > 1"
               type="button"
-              class="v-btn v-btn-sm"
+              class="v-btn v-btn-icon v-btn-sm"
+              title="Tüm Sezonları Seç"
+              aria-label="Tüm Sezonları Seç"
               @click="selectAllSeasons"
             >
-              Tüm Sezonları Seç
+              <ListChecks :size="15" aria-hidden="true" />
             </button>
-            <button type="button" class="v-btn v-btn-sm" @click="selectFromAnchorAfter">
-              Buradan Sonrasını Seç
+            <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Buradan Sonrasını Seç" aria-label="Buradan Sonrasını Seç" @click="selectFromAnchorAfter">
+              <ArrowDownToLine :size="15" aria-hidden="true" />
             </button>
-            <button type="button" class="v-btn v-btn-sm" @click="selectBeforeAnchor">
-              Buradan Öncesini Seç
+            <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Buradan Öncesini Seç" aria-label="Buradan Öncesini Seç" @click="selectBeforeAnchor">
+              <ArrowUpToLine :size="15" aria-hidden="true" />
             </button>
-            <button type="button" class="v-btn v-btn-sm" @click="invertSeasonSelection">
-              Bunun Haricini Seç
+            <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Seçimi Ters Çevir" aria-label="Seçimi Ters Çevir" @click="invertSeasonSelection">
+              <ArrowLeftRight :size="15" aria-hidden="true" />
             </button>
             <button
               type="button"
-              class="v-btn v-btn-sm v-btn-primary"
+              class="v-btn v-btn-icon v-btn-sm v-btn-primary"
+              title="İzlendi İşaretle"
+              aria-label="İzlendi İşaretle"
               :disabled="!selectedEpisodeKeys.size || batchMarkingBusy"
               @click="applySelectedEpisodesWatched(true)"
             >
-              <CheckCircle2 :size="14" aria-hidden="true" />
-              İzlendi Yap
+              <Eye :size="15" aria-hidden="true" />
             </button>
             <button
               type="button"
-              class="v-btn v-btn-sm"
+              class="v-btn v-btn-icon v-btn-sm"
+              title="İzlenmedi İşaretle"
+              aria-label="İzlenmedi İşaretle"
               :disabled="!selectedEpisodeKeys.size || batchMarkingBusy"
               @click="applySelectedEpisodesWatched(false)"
             >
-              İzlenmedi Yap
+              <EyeOff :size="15" aria-hidden="true" />
             </button>
-            <button type="button" class="v-btn v-btn-sm" @click="exitEpisodeSelection">
-              <X :size="14" aria-hidden="true" />
+            <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Seçimi Kapat" aria-label="Seçimi Kapat" @click="exitEpisodeSelection">
+              <X :size="15" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -1367,6 +1459,9 @@ onActivated(() => {
                   aria-hidden="true"
                 />
               </span>
+              <span v-if="ep.airDate" class="ep-air-date v-muted">
+                <Calendar :size="11" aria-hidden="true" /> {{ formatAirDate(ep.airDate) }}
+              </span>
               <span
                 v-if="ep.overview && episodeLayout !== 'compact_rows' && !uiPreferences.details.hideEpisodeOverviews"
                 class="ep-overview v-muted"
@@ -1418,7 +1513,7 @@ onActivated(() => {
       </div>
 
       <div class="details-bento-wrap">
-        <BentoGridHost screen="details" />
+        <!-- Studio BentoGridHost removed from Details (Studio scoped to Home/Library/Search only) -->
       </div>
 
       <!-- Fix Match Modal (6-provider title search + manual ID fallback) -->
@@ -1620,81 +1715,60 @@ onActivated(() => {
                 </button>
               </div>
 
-              <div class="fix-search-bar">
+              <div class="fix-search-bar" style="display: flex; gap: 0.45rem;">
                 <input
                   v-model="includeSearchQuery"
                   type="search"
                   class="v-input"
                   :placeholder="t('details.include_search_placeholder')"
+                  @keydown.enter="runCrossSourceDiscovery"
                 />
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :disabled="crossSourceDiscovering"
+                  @click="runCrossSourceDiscovery"
+                >
+                  <RefreshCw :size="13" :class="{ spin: crossSourceDiscovering }" /> Tara
+                </button>
               </div>
 
               <div class="linked-plugins-list">
-                <div
-                  v-for="plug in selectableSourcePlugins"
-                  :key="plug.manifest.id"
-                  class="linked-plugin-item"
-                >
-                  <div class="linked-plugin-row">
-                    <div class="linked-plugin-info">
-                      <strong>{{ plug.manifest.name }}</strong>
-                      <span v-if="findLinkedFor(plug.manifest.id)" class="v-muted linked-match-line">
-                        {{ t('details.linked_to') }}: <strong>{{ findLinkedFor(plug.manifest.id)?.title }}</strong>
-                      </span>
-                    </div>
-                    <div class="linked-plugin-btns">
-                      <button
-                        v-if="findLinkedFor(plug.manifest.id)"
-                        type="button"
-                        class="v-btn v-btn-sm"
-                        :disabled="targetPluginSearching[plug.manifest.id]"
-                        @click="searchInTargetPlugin(plug.manifest.id)"
-                      >
-                        <Search :size="13" aria-hidden="true" />
-                        {{ t('details.change_linked_match') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="v-btn v-btn-sm"
-                        :class="findLinkedFor(plug.manifest.id) ? 'v-btn-danger' : 'v-btn-primary'"
-                        :disabled="savingLinkedSources || targetPluginSearching[plug.manifest.id]"
-                        @click="toggleLinkedPlugin(plug)"
-                      >
-                        <Loader2
-                          v-if="targetPluginSearching[plug.manifest.id]"
-                          :size="13"
-                          class="spin"
-                          aria-hidden="true"
-                        />
-                        <Trash2
-                          v-else-if="findLinkedFor(plug.manifest.id)"
-                          :size="13"
-                          aria-hidden="true"
-                        />
-                        <Check v-else :size="13" aria-hidden="true" />
-                        {{ findLinkedFor(plug.manifest.id) ? t('common.remove') : t('details.include_btn') }}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    v-if="activeTargetSearchPlugin === plug.manifest.id && (targetPluginHits[plug.manifest.id]?.length ?? 0) > 0"
-                    class="linked-hits-strip"
-                  >
-                    <button
-                      v-for="cand in targetPluginHits[plug.manifest.id]"
-                      :key="cand.nativeId"
-                      type="button"
-                      class="v-btn v-btn-sm"
-                      :class="{ 'v-btn-primary': findLinkedFor(plug.manifest.id)?.nativeId === cand.nativeId }"
-                      @click="bindLinkedSourceHit(plug, cand)"
-                    >
-                      {{ cand.title }}
-                    </button>
-                  </div>
+                <div v-if="crossSourceDiscovering" class="resolver-state compact">
+                  <Loader2 :size="18" class="spin accent-icon" aria-hidden="true" />
+                  <span class="v-muted">Tüm etkin kaynaklarda başlık otomatik aranıyor…</span>
                 </div>
-                <div v-if="!selectableSourcePlugins.length" class="v-muted fix-empty-hits">
-                  {{ t('common.empty') }}
+                <template v-else-if="crossSourceMatches.length">
+                  <div
+                    v-for="m in crossSourceMatches"
+                    :key="`${m.pluginId}:${m.nativeId}`"
+                    class="linked-plugin-item"
+                  >
+                    <div class="linked-plugin-row">
+                      <div class="linked-plugin-info">
+                        <strong>{{ m.pluginName }}</strong>
+                        <span class="v-muted linked-match-line">
+                          {{ m.matchedTitle }} <template v-if="m.year">({{ m.year }})</template> · %{{ m.score }} eşleşme
+                        </span>
+                      </div>
+                      <div class="linked-plugin-btns">
+                        <button
+                          type="button"
+                          class="v-btn v-btn-sm"
+                          :class="findLinkedFor(m.pluginId) ? 'v-btn-danger' : 'v-btn-primary'"
+                          :disabled="savingLinkedSources"
+                          @click="toggleDiscoveredMatch(m)"
+                        >
+                          <Trash2 v-if="findLinkedFor(m.pluginId)" :size="13" aria-hidden="true" />
+                          <Check v-else :size="13" aria-hidden="true" />
+                          {{ findLinkedFor(m.pluginId) ? t('common.remove') : t('details.include_btn') }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+                <div v-else class="v-muted fix-empty-hits">
+                  Bu başlık için başka hiçbir etkin kaynakta eşleşme bulunamadı.
                 </div>
               </div>
 

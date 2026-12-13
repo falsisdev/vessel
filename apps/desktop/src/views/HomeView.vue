@@ -1293,7 +1293,12 @@ onUnmounted(() => {
             v-for="entry in visibleContinueWatching"
             :key="`${entry.media.pluginId}:${entry.media.nativeId}`"
             class="cw-card"
-            :class="{ 'is-loading': resumingKey === `${entry.media.pluginId}:${entry.media.nativeId}` }"
+            :class="[
+              `cw-layout-${uiPreferences.continueWatchingStyle?.layout || 'landscape_backdrop'}`,
+              `cw-size-${uiPreferences.continueWatchingStyle?.cardSize || 'medium'}`,
+              `cw-prog-${uiPreferences.continueWatchingStyle?.progressStyle || 'thin_line'}`,
+              { 'is-loading': resumingKey === `${entry.media.pluginId}:${entry.media.nativeId}` },
+            ]"
             @click="handleCwCardClick(entry)"
             @contextmenu.prevent="openCwContextMenu(entry, $event)"
             @pointerdown="startCwPointerPress(entry, $event)"
@@ -1317,7 +1322,13 @@ onUnmounted(() => {
                 class="cw-img"
               />
               <div class="cw-shade" />
-              <span class="cw-play-badge">
+              <span
+                v-if="uiPreferences.continueWatchingStyle?.showPluginBadge !== false"
+                class="cw-plugin-pill"
+              >
+                {{ entry.media.pluginId }}
+              </span>
+              <span v-if="uiPreferences.continueWatchingStyle?.showQuickPlayIcon !== false" class="cw-play-badge">
                 <Play :size="18" fill="currentColor" aria-hidden="true" />
               </span>
               <div class="cw-top-actions" @click.stop>
@@ -1340,14 +1351,28 @@ onUnmounted(() => {
                   <X :size="14" aria-hidden="true" />
                 </button>
               </div>
-              <span class="cw-remaining">{{ formatRemaining(entry) }}</span>
-              <div v-if="entry.positionMs > 0" class="cw-progress-track">
+              <span v-if="uiPreferences.continueWatchingStyle?.showRemainingTime !== false" class="cw-remaining">{{ formatRemaining(entry) }}</span>
+              <span
+                v-if="entry.positionMs > 0 && uiPreferences.continueWatchingStyle?.progressStyle === 'percent_badge'"
+                class="cw-pct-badge"
+              >
+                {{ progressPercent(entry) }}%
+              </span>
+              <div
+                v-else-if="entry.positionMs > 0"
+                class="cw-progress-track"
+                :class="{ 'is-thick': uiPreferences.continueWatchingStyle?.progressStyle === 'thick_bar' }"
+              >
                 <div class="cw-progress-fill" :style="{ width: `${progressPercent(entry)}%` }" />
               </div>
             </div>
             <div class="cw-meta">
               <div class="cw-title" :title="entry.title">{{ entry.title }}</div>
-              <div v-if="entry.mediaType !== 'movie'" class="cw-sub" :title="entry.episodeTitle">
+              <div
+                v-if="entry.mediaType !== 'movie' && uiPreferences.continueWatchingStyle?.showEpisodeCode !== false"
+                class="cw-sub"
+                :title="entry.episodeTitle"
+              >
                 {{ formatCwEpisodeLine(entry) }}
               </div>
               <div

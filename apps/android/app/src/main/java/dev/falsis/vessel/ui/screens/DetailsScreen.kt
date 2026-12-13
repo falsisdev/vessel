@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,7 +51,11 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -707,29 +712,41 @@ fun DetailsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (linkedSources.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.Black.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .then(
-                                        if (resumeCandidateEp != null) {
-                                            Modifier.focusProperties { down = watchButtonFocus }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                    .clickable { showIncludeSources = true },
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.48f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f),
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .then(
+                                    if (resumeCandidateEp != null) {
+                                        Modifier.focusProperties { down = watchButtonFocus }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                .clickable { showIncludeSources = true },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             ) {
+                                Icon(
+                                    Icons.Default.Layers,
+                                    contentDescription = VesselI18n.tr("details.include_sources"),
+                                    tint = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
                                 Text(
-                                    text = "+${linkedSources.size}",
+                                    text = if (linkedSources.isNotEmpty()) "+${linkedSources.size}" else "Kaynaklar",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.accent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    color = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
                                 )
                             }
                         }
@@ -754,14 +771,6 @@ fun DetailsScreen(
                                 )
                             }
                             DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(VesselI18n.tr("details.include_sources")) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showIncludeSources = true
-                                    },
-                                )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                     text = { Text(VesselI18n.tr("details.fix_match")) },
@@ -828,6 +837,48 @@ fun DetailsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        val overallPct = remember(d.episodes, progressList) {
+                            if (d.episodes.isEmpty()) 0
+                            else {
+                                var total = 0f
+                                d.episodes.forEach { ep ->
+                                    val p = progressFor(ep)
+                                    if (p?.completed == true) total += 1f
+                                    else if (p != null && p.durationMs > 0L) {
+                                        total += (p.positionMs.toFloat() / p.durationMs.toFloat()).coerceIn(0f, 1f)
+                                    }
+                                }
+                                ((total / d.episodes.size) * 100f).toInt().coerceIn(0, 100)
+                            }
+                        }
+                        if (overallPct > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(overallPct / 100f)
+                                            .fillMaxHeight()
+                                            .background(palette.accent),
+                                    )
+                                }
+                                Text(
+                                    text = "%$overallPct izlendi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 }
@@ -1231,69 +1282,75 @@ fun DetailsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
-                                selected = filteredEpisodes.all { epSelKey(it) in selectedEpisodeKeys },
-                                onClick = {
-                                    selectedEpisodeKeys = selectedEpisodeKeys + filteredEpisodes.map(::epSelKey)
-                                },
-                                label = { Text("Sezonu Seç") },
-                            )
-                            FilterChip(
-                                selected = d.episodes.all { epSelKey(it) in selectedEpisodeKeys },
-                                onClick = {
-                                    selectedEpisodeKeys = d.episodes.map(::epSelKey).toSet()
-                                },
-                                label = { Text("Tümünü Seç (${d.episodes.size})") },
-                            )
+                            // Standard icon-only episode selection controls
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                containerColor = if (filteredEpisodes.all { epSelKey(it) in selectedEpisodeKeys }) palette.accent.copy(alpha = 0.25f) else palette.bgElevated,
+                                onClick = { selectedEpisodeKeys = selectedEpisodeKeys + filteredEpisodes.map(::epSelKey) },
+                            ) {
+                                Icon(Icons.Default.SelectAll, contentDescription = "Sezonu Seç", modifier = Modifier.size(17.dp))
+                            }
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                containerColor = if (d.episodes.all { epSelKey(it) in selectedEpisodeKeys }) palette.accent.copy(alpha = 0.25f) else palette.bgElevated,
+                                onClick = { selectedEpisodeKeys = d.episodes.map(::epSelKey).toSet() },
+                            ) {
+                                Icon(Icons.Default.DoneAll, contentDescription = "Tüm Sezonları Seç", modifier = Modifier.size(17.dp))
+                            }
                             if (anchorIdx >= 0) {
-                                FilterChip(
-                                    selected = false,
+                                VesselCompactIconButton(
+                                    size = 34.dp,
+                                    containerColor = palette.bgElevated,
                                     onClick = {
                                         val tail = filteredEpisodes.subList(anchorIdx, filteredEpisodes.size).map(::epSelKey)
                                         selectedEpisodeKeys = selectedEpisodeKeys + tail
                                     },
-                                    label = { Text("Buradan Sonrasını Seç") },
-                                )
-                                FilterChip(
-                                    selected = false,
+                                ) {
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Sonrasını Seç", modifier = Modifier.size(17.dp))
+                                }
+                                VesselCompactIconButton(
+                                    size = 34.dp,
+                                    containerColor = palette.bgElevated,
                                     onClick = {
                                         val head = filteredEpisodes.subList(0, anchorIdx + 1).map(::epSelKey)
                                         selectedEpisodeKeys = selectedEpisodeKeys + head
                                     },
-                                    label = { Text("Buradan Öncesini Seç") },
-                                )
+                                ) {
+                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Öncesini Seç", modifier = Modifier.size(17.dp))
+                                }
                             }
-                            FilterChip(
-                                selected = false,
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                containerColor = palette.bgElevated,
                                 onClick = {
                                     val seasonKeys = filteredEpisodes.map(::epSelKey).toSet()
                                     val inverted = seasonKeys - selectedEpisodeKeys
                                     selectedEpisodeKeys = (selectedEpisodeKeys - seasonKeys) + inverted
                                 },
-                                label = { Text("Bunun Haricini Seç") },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            VesselButton(
-                                enabled = selectedEpisodesList.isNotEmpty() && !batchMarking,
-                                onClick = { markEpisodesBatch(selectedEpisodesList, true) },
-                                modifier = Modifier.weight(1f),
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("İzlendi Yap")
+                                Icon(Icons.Default.SwapHoriz, contentDescription = "Seçimi Ters Çevir", modifier = Modifier.size(17.dp))
                             }
-                            VesselOutlinedButton(
-                                enabled = selectedEpisodesList.isNotEmpty() && !batchMarking,
-                                onClick = { markEpisodesBatch(selectedEpisodesList, false) },
-                                modifier = Modifier.weight(1f),
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                containerColor = palette.accent.copy(alpha = 0.25f),
+                                onClick = {
+                                    if (selectedEpisodesList.isNotEmpty() && !batchMarking) {
+                                        markEpisodesBatch(selectedEpisodesList, true)
+                                    }
+                                },
                             ) {
-                                Icon(Icons.Default.RadioButtonUnchecked, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("İzlenmedi Yap")
+                                Icon(Icons.Default.Check, contentDescription = "İzlendi İşaretle", tint = palette.accent, modifier = Modifier.size(17.dp))
+                            }
+                            VesselCompactIconButton(
+                                size = 34.dp,
+                                containerColor = palette.bgElevated,
+                                onClick = {
+                                    if (selectedEpisodesList.isNotEmpty() && !batchMarking) {
+                                        markEpisodesBatch(selectedEpisodesList, false)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Default.RadioButtonUnchecked, contentDescription = "İzlenmedi İşaretle", modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -1424,6 +1481,14 @@ fun DetailsScreen(
                                                                 )
                                                             }
                                                         }
+                                                    }
+                                                    ep.airDate?.takeIf { it.isNotBlank() }?.let { ad ->
+                                                        Text(
+                                                            text = ad,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = palette.textMuted,
+                                                            maxLines = 1,
+                                                        )
                                                     }
                                                     if (!prefs.details.hideEpisodeOverviews) {
                                                         ep.overview?.takeIf { it.isNotBlank() }?.let { ov ->
@@ -1611,6 +1676,14 @@ fun DetailsScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    ep.airDate?.takeIf { it.isNotBlank() }?.let { ad ->
+                                        Text(
+                                            text = ad,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                        )
+                                    }
                                     Text(
                                         text = "${ep.episode}. $epLabel",
                                         fontWeight = FontWeight.SemiBold,
@@ -2173,47 +2246,33 @@ fun DetailsScreen(
     }
 
     if (showIncludeSources) {
-        val candidatePlugins = remember(plugins, pluginId) {
-            plugins.filter { p ->
-                p.enabled &&
-                    p.manifest.id != pluginId &&
-                    !isLiveTvPlugin(p)
-            }
-        }
+        val isTvDevice = LocalIsTvDevice.current
         var targetQuery by remember(showIncludeSources) { mutableStateOf(d.title) }
-        var activeSearchPid by remember(showIncludeSources) { mutableStateOf<String?>(null) }
-        val pluginHits = remember(showIncludeSources) { mutableStateMapOf<String, List<MediaSummary>>() }
-        val pluginBusy = remember(showIncludeSources) { mutableStateMapOf<String, Boolean>() }
+        var discovering by remember(showIncludeSources) { mutableStateOf(true) }
+        var discoveredMatches by remember(showIncludeSources) { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
 
-        fun searchPlugin(pid: String, onAutoSelectFirst: Boolean = false, pluginObj: PluginListEntry? = null) {
+        fun runAutoDiscovery() {
             val q = targetQuery.trim()
             if (q.isEmpty()) return
-            pluginBusy[pid] = true
-            activeSearchPid = pid
+            discovering = true
             scope.launch {
-                runCatching { repo.searchPluginSync(pid, q) }
-                    .onSuccess { page ->
-                        pluginHits[pid] = page.items
-                        if (onAutoSelectFirst && pluginObj != null) {
-                            val first = page.items.firstOrNull()
-                            if (first != null) {
-                                val next = linkedSources.filterNot { it.pluginId == pid } + LinkedMediaSource(
-                                    pluginId = pid,
-                                    pluginName = pluginObj.manifest.name,
-                                    nativeId = first.nativeId,
-                                    title = first.title,
-                                    poster = first.poster,
-                                )
-                                linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
-                                repo.notify("${pluginObj.manifest.name}: ${first.title}")
-                            } else {
-                                repo.notify("${pluginObj.manifest.name}: ${VesselI18n.tr("common.empty")}")
-                            }
-                        }
-                    }
-                    .onFailure { repo.notifyError(it, "Search failed") }
-                pluginBusy[pid] = false
+                runCatching {
+                    repo.discoverCrossSourceMatches(
+                        excludePluginId = pluginId,
+                        title = q,
+                        originalTitle = d.originalTitle,
+                        year = d.year,
+                        mediaType = d.type,
+                        isTvOrLowRam = isTvDevice,
+                    )
+                }.onSuccess { discoveredMatches = it }
+                    .onFailure { repo.notifyError(it, "Discovery failed") }
+                discovering = false
             }
+        }
+
+        LaunchedEffect(showIncludeSources) {
+            runAutoDiscovery()
         }
 
         AlertDialog(
@@ -2227,102 +2286,80 @@ fun DetailsScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(VesselI18n.tr("details.include_sources_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                    VesselOutlinedTextField(
-                        value = targetQuery,
-                        onValueChange = { targetQuery = it },
-                        placeholder = { Text(VesselI18n.tr("details.include_search_placeholder")) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
+                    Text(
+                        "Tüm etkin kaynaklarda başlık otomatik aranır; yalnızca eşleşen kaynaklar seçilebilir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VesselOutlinedTextField(
+                            value = targetQuery,
+                            onValueChange = { targetQuery = it },
+                            placeholder = { Text(VesselI18n.tr("details.include_search_placeholder")) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
+                        )
+                        VesselCompactIconButton(size = 40.dp, onClick = { runAutoDiscovery() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Tara", modifier = Modifier.size(18.dp))
+                        }
+                    }
 
-                    if (candidatePlugins.isEmpty()) {
-                        Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+                    if (discovering) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Tüm kaynaklar taranıyor…", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        }
+                    } else if (discoveredMatches.isEmpty()) {
+                        Text("Başka hiçbir kaynakta eşleşen başlık bulunamadı.", color = palette.textMuted, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        candidatePlugins.forEach { plug ->
-                            val pid = plug.manifest.id
-                            val linked = linkedSources.firstOrNull { it.pluginId == pid }
-                            val isBusy = pluginBusy[pid] == true
+                        discoveredMatches.forEach { m ->
+                            val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
                             Surface(shape = RoundedCornerShape(10.dp), color = palette.bgElevated) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(plug.manifest.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                            if (linked != null) {
-                                                Text(
-                                                    "${VesselI18n.tr("details.linked_to")}: ${linked.title}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.accent,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            if (linked != null) {
-                                                VesselCompactIconButton(size = 28.dp, onClick = { searchPlugin(pid) }) {
-                                                    Icon(Icons.Default.Search, contentDescription = VesselI18n.tr("details.change_linked_match"), modifier = Modifier.size(15.dp))
-                                                }
-                                            }
-                                            VesselCompactIconButton(
-                                                size = 30.dp,
-                                                containerColor = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.18f),
-                                                onClick = {
-                                                    if (linked != null) {
-                                                        scope.launch {
-                                                            linkedSources = repo.setLinkedSources(
-                                                                pluginId,
-                                                                nativeId,
-                                                                linkedSources.filterNot { it.pluginId == pid },
-                                                            )
-                                                        }
-                                                    } else if (!isBusy) {
-                                                        searchPlugin(pid, onAutoSelectFirst = true, pluginObj = plug)
-                                                    }
-                                                },
-                                            ) {
-                                                if (isBusy) {
-                                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                                } else if (linked != null) {
-                                                    Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(15.dp))
-                                                } else {
-                                                    Icon(Icons.Default.Check, contentDescription = VesselI18n.tr("details.include_btn"), tint = palette.accent, modifier = Modifier.size(15.dp))
-                                                }
-                                            }
-                                        }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(m.pluginName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · %${m.score}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (linked != null) palette.accent else palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-
-                                    val hitsList = pluginHits[pid].orEmpty()
-                                    if (activeSearchPid == pid && hitsList.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            hitsList.forEach { cand ->
-                                                VesselFilterChip(
-                                                    selected = linked?.nativeId == cand.nativeId,
-                                                    onClick = {
-                                                        scope.launch {
-                                                            val next = linkedSources.filterNot { it.pluginId == pid } + LinkedMediaSource(
-                                                                pluginId = pid,
-                                                                pluginName = plug.manifest.name,
-                                                                nativeId = cand.nativeId,
-                                                                title = cand.title,
-                                                                poster = cand.poster,
-                                                            )
-                                                            linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
-                                                            repo.notify("${plug.manifest.name}: ${cand.title}")
-                                                        }
-                                                    },
-                                                    label = cand.title,
-                                                )
+                                    VesselCompactIconButton(
+                                        size = 32.dp,
+                                        containerColor = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
+                                        onClick = {
+                                            scope.launch {
+                                                val next = if (linked != null) {
+                                                    linkedSources.filterNot { it.pluginId == m.pluginId }
+                                                } else {
+                                                    linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
+                                                        pluginId = m.pluginId,
+                                                        pluginName = m.pluginName,
+                                                        nativeId = m.nativeId,
+                                                        title = m.matchedTitle,
+                                                        poster = m.poster,
+                                                    )
+                                                }
+                                                linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
                                             }
+                                        },
+                                    ) {
+                                        if (linked != null) {
+                                            Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(15.dp))
+                                        } else {
+                                            Icon(Icons.Default.Check, contentDescription = VesselI18n.tr("details.include_btn"), tint = palette.accent, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                 }

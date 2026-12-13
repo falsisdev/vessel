@@ -151,8 +151,6 @@ import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.ContinueWatchingCard
 import dev.falsis.vessel.ui.components.MediaPosterCard
 import dev.falsis.vessel.ui.components.PluginDslComposeRenderer
-import dev.falsis.vessel.ui.components.StudioCenterDialog
-import dev.falsis.vessel.ui.components.TrailerBackgroundLayer
 import dev.falsis.vessel.ui.components.TrailerPlayerDialog
 import dev.falsis.vessel.ui.components.VesselPullToRefreshBox
 import dev.falsis.vessel.ui.components.VesselButton
@@ -550,25 +548,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                         modifier = Modifier
                             .focusRequester(feedsBtnFocus)
-                            .focusProperties { right = studioBtnFocus },
+                            .focusProperties { right = refreshBtnFocus },
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})", style = MaterialTheme.typography.labelMedium)
-                    }
-                    VesselCompactIconButton(
-                        onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
-                        size = topTokens.smallIconButtonSize,
-                        containerColor = palette.bgSurface,
-                        borderColor = palette.border.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .focusRequester(studioBtnFocus)
-                            .focusProperties {
-                                left = feedsBtnFocus
-                                right = refreshBtnFocus
-                            },
-                    ) {
-                        Icon(Icons.Default.Palette, contentDescription = "Vessel Studio", modifier = Modifier.size(15.dp))
                     }
                     VesselCompactIconButton(
                         onClick = { scope.launch { loadHome(forceRefresh = true) } },
@@ -1176,28 +1160,6 @@ fun HomeScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                        }
-                        VesselCompactIconButton(
-                            onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
-                            size = heroTopTokens.smallIconButtonSize,
-                            containerColor = Color.Black.copy(alpha = 0.48f),
-                            borderColor = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier
-                                .focusRequester(studioBtnFocus)
-                                .focusProperties {
-                                    left = feedsBtnFocus
-                                    right = refreshBtnFocus
-                                    if (spotlightPool.isNotEmpty()) {
-                                        down = heroWatchFocus
-                                    }
-                                },
-                        ) {
-                            Icon(
-                                Icons.Default.Palette,
-                                contentDescription = "Vessel Studio",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
                         }
                         VesselCompactIconButton(
                             onClick = { scope.launch { loadHome(forceRefresh = true) } },
@@ -1837,9 +1799,7 @@ fun HomeScreen(
         )
     }
 
-    if (showStudioDialog) {
-        StudioCenterDialog(repo = repo, onDismiss = { showStudioDialog = false })
-    }
+    // Vessel Studio removed on Android
 
     if (showFeedsModal) {
         HomeFeedsModal(

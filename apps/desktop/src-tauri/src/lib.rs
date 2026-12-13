@@ -234,6 +234,8 @@ pub fn run() {
             commands::save_user_theme,
             commands::delete_user_theme,
             commands::list_widget_catalog,
+            commands::list_shortcode_store,
+            commands::discover_cross_source_matches,
             commands::render_plugin_ui_module,
             commands::dispatch_plugin_ui_action,
             commands::publish_companion_tv_blueprint,

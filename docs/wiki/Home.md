@@ -63,3 +63,12 @@ Unlike cloud-reliant streaming hubs or closed-source scrapers, Vessel executes *
   2. SQLite deletion tombstones + Google Drive sync ↔ **Simkl / Trakt / AniList / MAL / Kitsu** library/scrobble sync + external subtitle providers (**OpenSubtitles / SubDL**).
   3. Memory/cache optimizations, **Android TV (`Compose for TV`)**, and optional Android `mpvkit` (`libass`) / Desktop embedded `libmpv` HUD.
   4. **iOS & iPadOS** (`SwiftUI` + `vessel-ffi` + `MPVKit`), Torrent/Debrid/Magnet, and optional Desktop `ffmpeg -c copy` `.mp4` export.
+
+---
+
+## What's New in v0.6.5
+- **Built-in `Titles Container`:** Key-free Cinemeta (IMDb) catalog & metadata provider with episode air dates and optional TMDB localization.
+- **Shortcode Plugin Store & Plugin Detail Pages:** Dedicated plugin detail views (replacing accordions) and a Shortcode Store enforcing 1 shortcode → 1 target uniqueness while supporting multiple shortcodes per plugin/repository.
+- **Dual Subtitles & Live TV Player Actions:** Simultaneous primary + secondary subtitles (Top / Bottom-Stacked) and Live TV **Go Live** + **Reload Stream** buttons across Desktop and Android.
+- **Seamless Desktop Mini-Player & Audio-Only Strip:** Zero-reload transition between Fullscreen, draggable Mini Preview, and working Audio-Only control strip; fixed tab drag text selection and Live TV empty favorites box.
+- **Focused Studio & Android TV Stability:** Removed Workspace Profiles across all platforms, scoped Desktop Studio to Home/Library/Search, removed Android Studio (moving Top Bar, Theme, and TV settings directly into Settings with live UI Preview Skeletons), fixed all Android TV D-Pad Left/Right sliders, and tightened RAM/Coil/ExoPlayer/QuickJS pool limits for low-RAM Android TV devices.

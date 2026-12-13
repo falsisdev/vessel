@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, LayoutPa
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
+import UiPreviewSkeleton from '@/components/settings/UiPreviewSkeleton.vue'
 import { formatBytes, useAppUpdater } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useStudio } from '@/composables/useStudio'
@@ -17,22 +17,41 @@ const { t, currentLang, availableLocales, getLocaleLabel, setLocale } = useI18n(
 const { themes, activeThemeId, selectTheme, importTheme } = useTheme()
 const { uiPreferences, navCustomizeMode, savePreferences, resetAllPreferences } = useUiPreferences()
 const {
-  studioState,
-  activeProfile,
   studioEditMode,
   widgetStoreOpen,
   themeStudioOpen,
   automationModalOpen,
   tabsEnabled,
   tabSession,
-  activateProfile,
   setTabsEnabled,
   setTabBarPosition,
   setBackgroundMediaMode,
 } = useStudio()
 
+const appearanceSectionExpanded = shallowRef(false)
 const uiSectionExpanded = shallowRef(false)
 const privacySectionExpanded = shallowRef(false)
+const themeFileInputRef = shallowRef<HTMLInputElement | null>(null)
+const backupFileInputRef = shallowRef<HTMLInputElement | null>(null)
+const pendingBackupImportMode = shallowRef<'smart_merge' | 'reset_and_import'>('smart_merge')
+
+const cwStyle = computed(() => ({
+  layout: uiPreferences.value.continueWatchingStyle?.layout ?? 'landscape_backdrop',
+  cardSize: uiPreferences.value.continueWatchingStyle?.cardSize ?? 'medium',
+  progressStyle: uiPreferences.value.continueWatchingStyle?.progressStyle ?? 'thin_line',
+  showEpisodeCode: uiPreferences.value.continueWatchingStyle?.showEpisodeCode ?? true,
+  showRemainingTime: uiPreferences.value.continueWatchingStyle?.showRemainingTime ?? true,
+  showPluginBadge: uiPreferences.value.continueWatchingStyle?.showPluginBadge ?? true,
+  showQuickPlayIcon: uiPreferences.value.continueWatchingStyle?.showQuickPlayIcon ?? true,
+}))
+
+function patchCwStyle(patch: Partial<import('@/types/vessel').ContinueWatchingStyle>): void {
+  uiPreferences.value.continueWatchingStyle = {
+    ...cwStyle.value,
+    ...patch,
+  }
+  void persistUi()
+}
 
 const effectiveNavPosition = computed<NavPosition>({
   get() {
@@ -202,12 +221,19 @@ async function saveSimklClientId(): Promise<void> {
   }
 }
 
-async function handleImportTheme(): Promise<void> {
-  if (!themeJsonInput.value.trim()) return
+function triggerImportThemeFile(): void {
+  themeFileInputRef.value?.click()
+}
+
+async function onThemeFileSelected(ev: Event): Promise<void> {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
   try {
-    const spec = await importTheme(themeJsonInput.value)
-    themeJsonInput.value = ''
-    pushToast('info', `Imported theme ${spec.name}`)
+    const text = await file.text()
+    const spec = await importTheme(text)
+    pushToast('info', `Tema içe aktarıldı: ${spec.name}`)
   } catch (err) {
     pushToast('error', String(err))
   }
@@ -224,15 +250,23 @@ async function persistUi(): Promise<void> {
 
 async function handleExportBackup(): Promise<void> {
   try {
-    backupJsonInput.value = await vesselApi.exportBackupJson(includeSecretsInBackup.value)
-    pushToast('info', 'Backup JSON exported below')
+    const exported = await vesselApi.exportBackupJson(includeSecretsInBackup.value)
+    const blob = new Blob([exported], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `vessel-backup-${new Date().toISOString().slice(0, 10)}.backup.vessel`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    pushToast('info', 'Yedek dosyası dışa aktarıldı.')
   } catch (err) {
     pushToast('error', String(err))
   }
 }
 
-async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Promise<void> {
-  if (!backupJsonInput.value.trim()) return
+function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): void {
   if (mode === 'reset_and_import' && !confirmResetImport.value) {
     confirmResetImport.value = true
     setTimeout(() => {
@@ -241,9 +275,19 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
     return
   }
   confirmResetImport.value = false
+  pendingBackupImportMode.value = mode
+  backupFileInputRef.value?.click()
+}
+
+async function onBackupFileSelected(ev: Event): Promise<void> {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
   try {
-    await vesselApi.importBackupJson(backupJsonInput.value, mode)
-    pushToast('info', `Imported backup (${mode})`)
+    const text = await file.text()
+    await vesselApi.importBackupJson(text, pendingBackupImportMode.value)
+    pushToast('info', `Yedek içe aktarıldı (${pendingBackupImportMode.value})`)
   } catch (err) {
     pushToast('error', String(err))
   }
@@ -255,27 +299,36 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
     <header class="v-page-header">
       <h1 class="v-page-title">{{ t('settings.title') }}</h1>
       <div style="display: flex; align-items: center; gap: 0.45rem">
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': studioEditMode }"
-          @click="studioEditMode = !studioEditMode"
-        >
-          {{ t('studio.short_label') }}
-        </button>
         <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
           <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
         </button>
       </div>
     </header>
 
-    <BentoGridHost screen="settings" style="margin-bottom: 1rem" />
-
     <div class="v-card section-card">
-      <div class="section-title-row">
-        <Palette :size="18" class="section-icon" aria-hidden="true" />
-        <h3>{{ t('settings.appearance') }} &amp; {{ t('settings.language') }}</h3>
-      </div>
+      <button
+        type="button"
+        class="section-accordion-head"
+        :aria-expanded="appearanceSectionExpanded"
+        @click="appearanceSectionExpanded = !appearanceSectionExpanded"
+      >
+        <div class="section-title-row" style="margin-bottom: 0">
+          <Palette :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.appearance') }} &amp; {{ t('settings.language') }}</h3>
+        </div>
+        <span class="accordion-meta">
+          <ChevronDown v-if="appearanceSectionExpanded" :size="18" class="accordion-chevron" aria-hidden="true" />
+          <ChevronRight v-else :size="18" class="accordion-chevron" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div v-show="appearanceSectionExpanded" class="section-accordion-body">
+      <UiPreviewSkeleton
+        mode="appearance"
+        :ui-style="uiPreferences.shell.uiStyle || 'material3'"
+        :density="uiPreferences.shell.density"
+        :corner-style="uiPreferences.shell.cornerStyle"
+      />
 
       <div class="v-setting-row">
         <div class="setting-copy">
@@ -311,15 +364,14 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
         </select>
       </div>
 
-      <textarea
-        v-model="themeJsonInput"
-        name="themeJson"
-        aria-label="Theme JSON"
-        rows="3"
-        class="v-textarea"
-        placeholder="Paste .theme.vessel JSON here…"
+      <input
+        ref="themeFileInputRef"
+        type="file"
+        accept=".vessel,.json,application/json"
+        style="display: none"
+        @change="onThemeFileSelected"
       />
-      <button type="button" class="v-btn v-btn-sm" @click="handleImportTheme">
+      <button type="button" class="v-btn v-btn-sm" @click="triggerImportThemeFile">
         <Upload :size="14" aria-hidden="true" /> {{ t('settings.import_theme') }}
       </button>
 
@@ -327,7 +379,7 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
         <div class="setting-copy">
           <strong>{{ t('studio.title') }}</strong>
           <span class="v-muted">
-            {{ t('studio.subtitle') }}
+            Ana Sayfa, Kütüphane ve Ara sayfalarının içeriğini düzenle ve özel temalar oluştur.
           </span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.4rem">
@@ -337,27 +389,63 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           <button type="button" class="v-btn v-btn-sm" @click="widgetStoreOpen = true">
             <Sparkles :size="13" aria-hidden="true" /> {{ t('studio.widget_store') }}
           </button>
-          <button type="button" class="v-btn v-btn-sm" @click="automationModalOpen = true">
-            {{ t('studio.profiles_automation') }}
-          </button>
         </div>
       </div>
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>{{ t('studio.active_profile') }}</strong>
-          <span class="v-muted">{{ t('studio.active_profile_desc') }}</span>
+          <strong>İzlemeye Devam Et Kart Görünümü</strong>
+          <span class="v-muted">Ana sayfadaki İzlemeye Devam Et kartlarının düzenini, boyutunu ve rozetlerini özelleştir.</span>
         </div>
+      </div>
+      <UiPreviewSkeleton mode="continue_watching" :cw-style="cwStyle" :corner-style="uiPreferences.shell.cornerStyle" />
+      <div class="v-setting-row">
+        <div class="setting-copy"><strong>Kart Düzeni</strong></div>
         <select
-          :value="activeProfile.id"
-          :aria-label="t('studio.active_profile')"
+          :value="cwStyle.layout"
+          aria-label="Continue watching layout"
           class="v-select v-setting-control"
-          @change="activateProfile(($event.target as HTMLSelectElement).value)"
+          @change="patchCwStyle({ layout: ($event.target as HTMLSelectElement).value as any })"
         >
-          <option v-for="prof in studioState.profiles" :key="prof.id" :value="prof.id">
-            {{ prof.name }}
-          </option>
+          <option value="landscape_backdrop">Yatay Backdrop (Geniş)</option>
+          <option value="portrait_poster">Dikey Poster</option>
+          <option value="compact_strip">Kompakt Şerit</option>
         </select>
+      </div>
+      <div class="v-setting-row">
+        <div class="setting-copy"><strong>Kart Boyutu</strong></div>
+        <select
+          :value="cwStyle.cardSize"
+          aria-label="Continue watching size"
+          class="v-select v-setting-control"
+          @change="patchCwStyle({ cardSize: ($event.target as HTMLSelectElement).value as any })"
+        >
+          <option value="small">Küçük</option>
+          <option value="medium">Orta</option>
+          <option value="large">Büyük</option>
+        </select>
+      </div>
+      <div class="v-setting-row">
+        <div class="setting-copy"><strong>İlerleme Çubuğu Stili</strong></div>
+        <select
+          :value="cwStyle.progressStyle"
+          aria-label="Continue watching progress style"
+          class="v-select v-setting-control"
+          @change="patchCwStyle({ progressStyle: ($event.target as HTMLSelectElement).value as any })"
+        >
+          <option value="thin_line">İnce Alt Çizgi</option>
+          <option value="thick_bar">Kalın Bar</option>
+          <option value="percent_badge">Yüzde Rozeti</option>
+        </select>
+      </div>
+      <div class="v-setting-row">
+        <span class="setting-copy"><strong>Bölüm Kodu / Kalan Süre / Eklenti Rozeti / Hızlı Oynat</strong></span>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+          <label class="v-switch"><input :checked="cwStyle.showEpisodeCode" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showEpisodeCode: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Bölüm</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showRemainingTime" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showRemainingTime: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Süre</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showPluginBadge" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showPluginBadge: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Eklenti</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showQuickPlayIcon" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showQuickPlayIcon: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Oynat</span></label>
+        </div>
       </div>
 
       <div class="v-setting-row">
@@ -377,6 +465,7 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           <option value="material3">{{ t('settings.ui_style_material3') }}</option>
           <option value="classic">{{ t('settings.ui_style_classic') }}</option>
         </select>
+      </div>
       </div>
     </div>
 
@@ -492,6 +581,12 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           <option value="bottom">{{ t('settings.pos_bottom') }}</option>
         </select>
       </div>
+
+      <UiPreviewSkeleton
+        mode="navigation"
+        :nav-position="effectiveNavPosition"
+        :corner-style="uiPreferences.shell.cornerStyle"
+      />
 
       <div class="v-setting-row">
         <div class="setting-copy">
@@ -992,21 +1087,35 @@ async function handleImportBackup(mode: 'smart_merge' | 'reset_and_import'): Pro
           {{ t('settings.export_backup') }}
         </button>
         <button type="button" class="v-btn v-btn-primary" @click="handleImportBackup('smart_merge')">
-          {{ t('settings.import_smart_merge') }}
+          <Upload :size="14" aria-hidden="true" /> {{ t('settings.import_smart_merge') }}
         </button>
         <button type="button" class="v-btn v-btn-danger" @click="handleImportBackup('reset_and_import')">
-          {{ confirmResetImport ? t('common.confirm') : t('settings.import_reset') }}
+          <Upload :size="14" aria-hidden="true" /> {{ confirmResetImport ? t('common.confirm') : t('settings.import_reset') }}
         </button>
       </div>
-
-      <textarea
-        v-model="backupJsonInput"
-        name="backupJson"
-        aria-label="Backup JSON"
-        rows="5"
-        class="v-textarea"
-        placeholder="Exported or pasted .backup.vessel JSON…"
+      <input
+        ref="backupFileInputRef"
+        type="file"
+        accept=".vessel,.json,application/json"
+        style="display: none"
+        @change="onBackupFileSelected"
       />
+    </div>
+
+    <div class="v-card section-card">
+      <div class="section-title-row">
+        <Sliders :size="18" class="section-icon" aria-hidden="true" />
+        <h3>Kestirmeler &amp; Otomasyon</h3>
+      </div>
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>Özel Kestirmeler</strong>
+          <span class="v-muted">Studio'dan bağımsız tetikleyici → aksiyon kurallarını yönet. Varsayılan olarak boş başlar.</span>
+        </div>
+        <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="automationModalOpen = true">
+          Kestirmeleri Yönet
+        </button>
+      </div>
     </div>
 
     <div class="v-card section-card">

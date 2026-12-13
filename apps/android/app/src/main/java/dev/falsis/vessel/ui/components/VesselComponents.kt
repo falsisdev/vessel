@@ -253,15 +253,12 @@ fun VesselSlider(
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (ev.key) {
-                    Key.DirectionLeft -> {
-                        if (value <= valueRange.start + 0.001f) {
-                            false
-                        } else {
-                            onValueChange((value - keyStep).coerceIn(valueRange.start, valueRange.endInclusive))
-                            true
-                        }
+                    Key.DirectionLeft, Key.Minus, Key.MediaRewind -> {
+                        val next = (value - keyStep).coerceIn(valueRange.start, valueRange.endInclusive)
+                        onValueChange(next)
+                        true
                     }
-                    Key.DirectionRight -> {
+                    Key.DirectionRight, Key.Plus, Key.MediaFastForward -> {
                         val next = (value + keyStep).coerceIn(valueRange.start, valueRange.endInclusive)
                         onValueChange(next)
                         true

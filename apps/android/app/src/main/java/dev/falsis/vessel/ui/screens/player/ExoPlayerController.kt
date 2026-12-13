@@ -74,9 +74,18 @@ class ExoPlayerController(context: Context) : VesselPlayerController {
             .setTsExtractorTimestampSearchBytes(4000 * 188)
         val renderersFactory = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        val isTv = uiMode?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val isConstrained = isTv || am?.isLowRamDevice == true
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 25_000, 1_500, 3_000)
-            .setTargetBufferBytes(24 * 1024 * 1024)
+            .setBufferDurationsMs(
+                if (isConstrained) 8_000 else 10_000,
+                if (isConstrained) 18_000 else 25_000,
+                1_500,
+                3_000,
+            )
+            .setTargetBufferBytes(if (isConstrained) 14 * 1024 * 1024 else 22 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         ExoPlayer.Builder(context, renderersFactory)

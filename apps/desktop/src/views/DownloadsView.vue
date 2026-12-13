@@ -666,21 +666,11 @@ onMounted(() => {
         </p>
       </div>
       <div style="display: flex; align-items: center; gap: 0.45rem">
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': studioEditMode }"
-          @click="studioEditMode = !studioEditMode"
-        >
-          {{ t('studio.short_label') }}
-        </button>
         <button type="button" class="v-btn" @click="refresh">
           <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
         </button>
       </div>
     </header>
-
-    <BentoGridHost screen="downloads" style="margin-bottom: 1rem" />
 
     <!-- Offline Continue Watching -->
     <section v-if="continueWatchingDownloads.length" class="dl-section">

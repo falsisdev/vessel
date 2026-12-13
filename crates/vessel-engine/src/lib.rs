@@ -883,15 +883,17 @@ impl VesselEngine {
         }
     }
 
-    /// Clears in-memory and persistent SWR `home_feed` and `details` caches (used when user hits manual Refresh).
+    /// Retunes QuickJS `PluginPool` limits based on host device RAM (MiB) and TV form-factor.
+    pub async fn configure_device_memory(&self, ram_mb: u64, is_tv: bool) {
+        self.pool.configure_memory_tier(ram_mb, is_tv).await;
+    }
+
+    /// Clears in-memory and persistent SWR `home_feed` and `details` caches (used when user hits manual Refresh or low memory).
     pub async fn clear_runtime_caches(&self) {
         self.home_feed_cache.lock().await.clear();
         self.details_cache.lock().await.clear();
         let _ = self.storage.clear_home_feed_cache(None).await;
-        let _ = self
-            .pool
-            .evict_idle_older_than(Duration::from_secs(5))
-            .await;
+        let _ = self.pool.evict_all().await;
     }
 
     async fn clear_plugin_caches(&self, plugin_id: &PluginId) {

@@ -36,17 +36,26 @@ const TRY_MODULE_EXTENSIONS: &[&str] =
 pub const DEFAULT_REGISTRY_URL: &str =
     "https://raw.githubusercontent.com/falsisdev/vessel/main/registry.json";
 
+/// Built-in official shortcode entries `(shortcode, target_source)`.
+/// Each shortcode maps to at most one target; multiple shortcodes may alias the same target.
+pub const BUILTIN_SHORTCODES: &[(&str, &str)] = &[
+    ("anthology", "gh:falsisdev/anthology-vessel"),
+    ("tr", "gh:falsisdev/anthology-vessel"),
+    ("nuvio", "gh:falsisdev/anthology"),
+    ("cinemata", "https://v3-cinemeta.strem.io/manifest.json"),
+    (
+        "hexion",
+        "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json",
+    ),
+];
+
 /// Built-in official shortcodes kept as a zero-network fallback for `registry.json`.
 pub fn builtin_shortcode(code: &str) -> Option<&'static str> {
-    match code.trim().to_ascii_lowercase().as_str() {
-        "anthology" | "tr" => Some("gh:falsisdev/anthology-vessel"),
-        "nuvio" => Some("gh:falsisdev/anthology"),
-        "cinemata" => Some("https://v3-cinemeta.strem.io/manifest.json"),
-        "hexion" => Some(
-            "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json",
-        ),
-        _ => None,
-    }
+    let key = code.trim().to_ascii_lowercase();
+    BUILTIN_SHORTCODES
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, target)| *target)
 }
 
 /// Core-controlled trust badge (never read from `manifest.json`).
@@ -633,6 +642,32 @@ impl SourceResolver {
             package,
             badge,
         })
+    }
+
+    /// Returns the merged shortcode dictionary (`shortcode -> target_source`) from all configured
+    /// `registry.json` endpoints plus built-in fallbacks. Enforces strict uniqueness: every shortcode
+    /// maps to at most one target source (first/official registry wins on collision).
+    pub async fn list_all_shortcodes(&self) -> std::collections::BTreeMap<String, String> {
+        let mut codes = std::collections::BTreeMap::<String, String>::new();
+        for reg_url in &self.registry_urls {
+            if let Ok(Some((_, bytes))) = self.try_fetch_bytes(reg_url).await
+                && let Ok(registry) = serde_json::from_slice::<RegistryIndex>(&bytes)
+            {
+                for (raw_code, raw_target) in registry.codes {
+                    let code = raw_code.trim().to_ascii_lowercase();
+                    let target = raw_target.trim().to_owned();
+                    if !code.is_empty() && !target.is_empty() {
+                        codes.entry(code).or_insert(target);
+                    }
+                }
+            }
+        }
+        for &(code, target) in BUILTIN_SHORTCODES {
+            codes
+                .entry(code.to_owned())
+                .or_insert_with(|| target.to_owned());
+        }
+        codes
     }
 
     async fn lookup_shortcode(&self, code: &str) -> VesselResult<String> {

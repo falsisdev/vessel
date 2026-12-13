@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -200,6 +203,11 @@ fun ExtensionsScreen(
         }
     }
 
+    var activeGroupName by remember { mutableStateOf<String?>(null) }
+    var showShortcodeStore by remember { mutableStateOf(false) }
+    var storeEntries by remember { mutableStateOf<List<dev.falsis.vessel.data.ShortcodeStoreEntry>>(emptyList()) }
+    var storeLoading by remember { mutableStateOf(false) }
+    var storeQuery by remember { mutableStateOf("") }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
     var confirmRemoveGroup by remember { mutableStateOf<String?>(null) }
     var confirmUninstallId by remember { mutableStateOf<String?>(null) }
@@ -368,15 +376,23 @@ fun ExtensionsScreen(
                         VesselButton(onClick = { inspectSource() }, enabled = !resolving && !batchInstalling) {
                             Text(VesselI18n.tr("extensions.resolve"))
                         }
-                        listOf("anthology", "tr").forEach { code ->
-                            VesselFilterChip(
-                                selected = sourceInput.trim().equals(code, ignoreCase = true),
-                                onClick = {
-                                    sourceInput = code
-                                    inspectSource()
-                                },
-                                label = code,
-                            )
+                        VesselButton(
+                            onClick = {
+                                showShortcodeStore = true
+                                if (storeEntries.isEmpty() && !storeLoading) {
+                                    storeLoading = true
+                                    scope.launch {
+                                        runCatching { repo.listShortcodeStore() }
+                                            .onSuccess { storeEntries = it }
+                                            .onFailure { repo.notifyError(it, "Store load failed") }
+                                        storeLoading = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Kısa Kod Mağazası")
                         }
                         if (resolving) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -694,24 +710,28 @@ fun ExtensionsScreen(
             }
         }
 
-        // Grouped Installed Plugins (matching Desktop ExtensionsView grouping & controls)
-        items(groupedPlugins, key = { it.name }) { group ->
-            val expanded = isGroupExpanded(group)
+        // Grouped Installed Plugins: clicking a group opens its dedicated detail page (no accordion)
+        val selectedGroup = activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
+        val visibleGroups = if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
+        items(visibleGroups, key = { it.name }) { group ->
+            val expanded = selectedGroup != null
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Group Header (tap to expand/collapse)
+                    // Group Header (tap to open group page, or tap back when inside)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .vesselFocusBorder(RoundedCornerShape(14.dp))
-                            .clickable { expandedGroups[group.name] = !expanded }
+                            .clickable {
+                                activeGroupName = if (selectedGroup != null) null else group.name
+                            }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
+                            imageVector = if (expanded) Icons.AutoMirrored.Filled.ArrowBack else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = if (expanded) VesselI18n.tr("common.back") else null,
                             tint = palette.textMuted,
                         )
                         Box(
@@ -900,7 +920,7 @@ fun ExtensionsScreen(
                                                     .clip(CircleShape)
                                                     .background(if (plugin.enabled) palette.success else palette.textMuted.copy(alpha = 0.45f)),
                                             )
-                                            Column {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -910,11 +930,13 @@ fun ExtensionsScreen(
                                                         fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
                                                     )
                                                     Text(
                                                         text = "v${plugin.manifest.version}",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = palette.textMuted,
+                                                        maxLines = 1,
                                                     )
                                                 }
                                                 if (plugin.allowedDomains.isNotEmpty()) {
@@ -1096,6 +1118,118 @@ fun ExtensionsScreen(
                 }
             }
         }
+    }
+
+    if (showShortcodeStore) {
+        val filteredStore = remember(storeEntries, storeQuery) {
+            val q = storeQuery.trim().lowercase()
+            if (q.isEmpty()) storeEntries
+            else storeEntries.filter { e ->
+                e.name.lowercase().contains(q) ||
+                    (e.description ?: "").lowercase().contains(q) ||
+                    e.shortcodes.any { it.lowercase().contains(q) } ||
+                    e.pluginsPreview.any { it.name.lowercase().contains(q) }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showShortcodeStore = false },
+            title = { Text("Kısa Kodlu Eklenti Mağazası", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Bir eklenti birden fazla kısa koda sahip olabilir; her kısa kod yalnızca tek bir eklentiye aittir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                    )
+                    VesselOutlinedTextField(
+                        value = storeQuery,
+                        onValueChange = { storeQuery = it },
+                        placeholder = { Text("Kısa kod veya eklenti ara…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (storeLoading && storeEntries.isEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Mağaza yükleniyor…", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        }
+                    } else if (filteredStore.isEmpty()) {
+                        Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+                    } else {
+                        filteredStore.forEach { entry ->
+                            Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                entry.name,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "${if (entry.targetKind == "repository") "${entry.pluginCount} eklenti" else "Tekil eklenti"} · ${entry.installedCount} kurulu",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                            )
+                                        }
+                                        VesselButton(
+                                            onClick = {
+                                                showShortcodeStore = false
+                                                sourceInput = entry.primaryShortcode
+                                                inspectSource()
+                                            },
+                                        ) {
+                                            Text("Aç / Kur")
+                                        }
+                                    }
+                                    entry.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                                        Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    ) {
+                                        entry.shortcodes.forEach { code ->
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = palette.accent.copy(alpha = 0.16f),
+                                            ) {
+                                                Text(
+                                                    text = "#$code",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.accent,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                VesselButton(onClick = { showShortcodeStore = false }) {
+                    Text(VesselI18n.tr("common.close"))
+                }
+            },
+        )
     }
 
     settingsManifest?.let { manifest ->

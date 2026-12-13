@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "titles-container",
+  "name": "Titles Container",
+  "version": "1.0.0",
+  "author": "Vessel",
+  "description": "Built-in key-free catalog and metadata provider powered by Cinemeta (IMDb) with optional TMDB localization.",
+  "entry": "index.ts",
+  "capabilities": ["vod", "search"],
+  "contentTypes": ["movie", "series"],
+  "languages": ["all"],
+  "domains": [
+    "v3-cinemeta.strem.io",
+    "*.strem.io",
+    "api.themoviedb.org"
+  ],
+  "allowAnyHttps": false,
+  "settingsSchema": [
+    {
+      "key": "language",
+      "label": "Metadata Language (TMDB optional)",
+      "type": "text",
+      "default": "tr-TR",
+      "placeholder": "tr-TR or en-US"
+    },
+    {
+      "key": "tmdbApiKey",
+      "label": "TMDB API Key (optional, works key-free without it)",
+      "type": "secret",
+      "placeholder": "Optional v3 API key for localized titles & synopses"
+    }
+  ]
+}

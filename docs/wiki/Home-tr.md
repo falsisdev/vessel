@@ -41,3 +41,12 @@ Merkezi sunuculara yaslanan uygulamaların aksine Vessel tüm bileşenleri doğr
 - **4 Seviyeli Çevrimdışı İndirmeler:** **İçerik → Sezon → Bölüm → İndirilen Kaynaklar** ağacı (filmlerde doğrudan **İçerik → Kaynaklar**), çoklu iş parçacıklı HLS (`8` worker AES-128) ve HTTP Range indirmeleri, altyazı/ses dosyalarını birlikte indirme, anında duraklatma/silme iptali, sürükle-bırak kuyruk sıralama, indirilenlere özel İzlemeye Devam Et şeridi ve özel indirme konumu seçimi.
 - **Kişiselleştirme:** **12 dil** (yerelleştirilmiş dil adlarıyla), **5 yerleşik tema** + `.theme.vessel` JSON içe aktarma, masaüstünde 6 menü düzeni (**Floating Bottom Dock** dahil), Android'de **Standart / Yüzen Alt Çubuk** seçeneği, özelleştirilebilir Hero ve afiş en-boy oranları, canlı altyazı önizleme kutusu ve özel CSS desteği.
 - **Android Uygulaması (`apps/android`) & Gelişmiş Özellikler:** `vessel-ffi` + Jetpack Compose + Media3 ExoPlayer (yatay oynatıcı, Skip Intro/Outro), **6 kaynaklı Fix Match başlık araması** (`TMDB`, `IMDb`, `Simkl`, `AniList`, `MyAnimeList`, `Kitsu`), detay ekranı `⋮` menüsünden **Başka Kaynaktan Akış Dahil Et**, **İzlemeye Devam Et** hızlı düzenleme penceresi ve **Canlı TV** favorileri / sürükle-bırak sıralama / sınırsız katalog desteği.
+
+---
+
+## v0.6.5 Yenilikleri
+- **Yerleşik `Titles Container`:** API anahtarı gerektirmeden Cinemeta (IMDb) kataloğu, bölüm yayın tarihleri ve opsiyonel TMDB Türkçe zenginleştirme sunar (devre dışı bırakılabilir, kaldırılamaz).
+- **Kısa Kodlu Eklenti Mağazası & Eklenti Detay Sayfaları:** Açılır-daraltılır eklenti listesi yerine tıklanınca detay sayfası açan görünüm ve her kısa kodun yalnızca tek bir eklenti/depoya ait olduğu detaylı Kısa Kod Mağazası.
+- **Çift Altyazı & Canlı TV Kontrolleri:** Aynı anda iki altyazı (Üstte / Altta Yığılı) ve Canlı TV oynatıcısında **Canlıya Al** + **Yenile** butonları.
+- **Kesintisiz Masaüstü Mini Oynatıcı & Sadece Ses Şeridi:** Tam ekran ↔ Mini Önizleme ↔ çalışan Sadece-Ses şeridi arasında yeniden yüklemeden kesintisiz geçiş; sekme sürükleme metin seçimi ve Canlı TV boş favori kutusu düzeltildi.
+- **Hafifletilmiş Studio & Android TV Kararlılığı:** Çalışma Alanı Profilleri tüm sürümlerden kaldırıldı, Masaüstü Studio yalnızca Ana Sayfa/Kütüphane/Ara ile sınırlandırıldı, Android'de Studio kaldırılıp Üst Bar/Tema/TV ayarları canlı önizleme skeleton'larıyla Ayarlar'a taşındı, tüm Android TV kumanda Sağ-Sol slider'ları ve düşük RAM / çökme sorunları giderildi.

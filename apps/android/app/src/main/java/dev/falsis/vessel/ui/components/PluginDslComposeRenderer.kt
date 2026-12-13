@@ -570,11 +570,11 @@ fun PluginDslComposeRenderer(
             val actionId = node.str("actionId").orEmpty()
             Column(modifier = modifier.fillMaxWidth()) {
                 Text("${node.str("label").orEmpty()}: ${current.toInt()}", style = MaterialTheme.typography.labelSmall)
-                Slider(
+                VesselSlider(
                     value = current,
                     valueRange = min..max,
-                    onValueChange = { current = it },
-                    onValueChangeFinished = {
+                    onValueChange = {
+                        current = it
                         onInteract(actionId, buildJsonObject { put("value", current.toDouble()) })
                     },
                 )

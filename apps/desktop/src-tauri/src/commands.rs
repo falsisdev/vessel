@@ -2171,6 +2171,41 @@ pub async fn list_widget_catalog(
 }
 
 #[tauri::command]
+pub async fn list_shortcode_store(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_domain::ShortcodeStoreEntry>, String> {
+    map_err(state.engine.list_shortcode_store().await)
+}
+
+#[tauri::command]
+pub async fn discover_cross_source_matches(
+    state: State<'_, AppState>,
+    exclude_plugin_id: Option<String>,
+    title: String,
+    original_title: Option<String>,
+    year: Option<u16>,
+    media_type: String,
+) -> Result<Vec<vessel_domain::CrossSourceMatch>, String> {
+    let mt = match media_type.trim().to_ascii_lowercase().as_str() {
+        "series" => MediaType::Series,
+        "live" => MediaType::Live,
+        _ => MediaType::Movie,
+    };
+    map_err(
+        state
+            .engine
+            .discover_cross_source_matches(
+                exclude_plugin_id.as_deref(),
+                &title,
+                original_title.as_deref(),
+                year,
+                mt,
+            )
+            .await,
+    )
+}
+
+#[tauri::command]
 pub async fn render_plugin_ui_module(
     state: State<'_, AppState>,
     plugin_id: String,

@@ -627,6 +627,63 @@ export interface ThemeSpec {
   colors: ThemeColors
 }
 
+export interface ContinueWatchingStyle {
+  layout: 'landscape_backdrop' | 'portrait_poster' | 'compact_strip'
+  cardSize: 'small' | 'medium' | 'large'
+  progressStyle: 'thin_line' | 'thick_bar' | 'percent_badge'
+  showEpisodeCode: boolean
+  showRemainingTime: boolean
+  showPluginBadge: boolean
+  showQuickPlayIcon: boolean
+}
+
+export interface DualSubtitlePreferences {
+  enabled: boolean
+  primaryPosition: 'bottom' | 'top'
+  secondaryPosition: 'top' | 'bottom_stacked'
+  secondaryFontScalePct: number
+  secondaryTextColor: string
+  secondaryBackgroundOpacity: number
+}
+
+export interface ShortcodeStorePluginPreview {
+  id: string
+  name: string
+  description?: string
+  iconUrl?: string
+  contentTypes: string[]
+  installed: boolean
+}
+
+export interface ShortcodeStoreEntry {
+  targetSource: string
+  resolvedUrl: string
+  shortcodes: string[]
+  primaryShortcode: string
+  targetKind: 'repository' | 'plugin'
+  name: string
+  description?: string
+  author?: string
+  iconUrl?: string
+  trustBadge: 'official' | 'community'
+  pluginCount: number
+  installedCount: number
+  contentTypes: string[]
+  pluginsPreview: ShortcodeStorePluginPreview[]
+  reachable: boolean
+}
+
+export interface CrossSourceMatch {
+  pluginId: string
+  pluginName: string
+  pluginIconUrl?: string
+  nativeId: string
+  matchedTitle: string
+  year?: number
+  poster?: string
+  score: number
+}
+
 export interface UiPreferences {
   shell: {
     layout: NavLayout
@@ -719,6 +776,8 @@ export interface UiPreferences {
     pluginFavoritesOnly?: boolean
     titleLines: number
   }
+  continueWatchingStyle?: ContinueWatchingStyle
+  dualSubtitle?: DualSubtitlePreferences
   searchHistory?: string[]
 }
 

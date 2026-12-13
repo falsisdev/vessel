@@ -16,33 +16,20 @@ Enter **Customize Navigation Bar** (either via the pencil icon in the sidebar/na
 
 ---
 
-## 2. 12-Column Dense Bento Studio, Catalog Widgets & Interactive Dice
+## 2. 12-Column Dense Bento Studio (Desktop: Home, Library & Search Only)
 
-Click **Studio** in the Home hero or page headers (`Search`, `Library`, `Live TV`, `Downloads`, `Details`, `Settings`) to edit screen layouts live:
-
-- **Screen Blueprints:** Isolated blueprints per device (`desktop`, `mobile`, `tv`) across every screen (`home`, `details`, `player_hud`, `search`, `library`, `live_tv`, `downloads`, `settings`).
-- **Dense Bento Grid & Drag-Drop Reorder:** Widgets pack automatically with CSS Grid `dense` flow across `3c`–`12c` widths and `1r`–`3r` row heights, reorder via pointer drag or arrows, and are cleanly **removed** (rather than left dimmed) when deleted—re-adding anytime via the **Widget Store**.
-- **Contextual Target Screen & Top Insertion:** Opening the Widget Store from any page targets that active page by default and inserts added widgets at the **top** of the screen list.
-- **Desktop Feeds Unified Into Studio & Catalogs Store:** On Desktop, the separate legacy Home "Feeds" button/modal is replaced directly by Studio controls on Hero + Catalogs and per-plugin / per-category catalog widgets (`plugin_catalog::...` & `plugin_catalog_all::...`) inside the **Widget Store**.
-- **Interactive "What Should I Watch?" Dice Widget:** Animated `Dices` widget supporting both **Recommendation Card** and **Instant Open** modes across `All` / `Planned` / `Catalogs`.
-- **Player HUD Configurator:** Toggle top-bar HUD pills directly inside Player Settings → **Studio HUD Buttons**.
+Starting with **v0.6.5**, **Vessel Studio** is intentionally lightweight and focused:
+- **Desktop:** Studio edits only **Home**, **Library**, and **Search** content layouts (removed from Live TV, Details, Downloads, and Settings).
+- **Android & Android TV:** Vessel Studio and Workspace Profiles are completely removed for lower RAM usage and simpler UX; Top Bar & Navigation, Appearance & Theme (with live preview skeletons), Continue Watching card styling, and TV / Shortcuts settings live directly inside **Settings**.
+- **Workspace Profiles Removed:** All platforms use a single unified layout configuration (existing profiles automatically migrate to the active configuration without data loss).
+- **Independent Shortcuts:** Automation rules are decoupled from Studio and start **empty by default** on fresh installations.
 
 ---
 
-## 3. Built-in Workspace Profiles & Live Theme Studio
-
-Switch profiles anytime from the Tab Strip, Customize Palette, Automations modal, or Settings:
-
-| Profile | Description |
-| :--- | :--- |
-| **`standard`** | Classic Nuvio-inspired full-bleed Hero + Continue Watching + Catalog Rails |
-| **`cinema_minimal`** | Distraction-free compact cinema focus with tabs disabled |
-| **`arc_station`** | Vertical sidebar tab strip, Arc-style workspaces, & glass highlights |
-| **`bento_power`** | Multi-column 12-col dashboard combining Hero, Stats, IPTV, & Plugin DSL widgets |
-| **`kodi_dashboard`** | Compact information-dense media center layout + side-by-side panels |
+## 3. Live Theme Studio, UI Preview Skeletons & Continue Watching Cards
 
 ### Live Theme Studio & Visual Tokens
-Open **Theme Studio** to edit and preview colors live (`bgBase`, `bgSurface`, `bgElevated`, `textPrimary`, `textMuted`, `accent`, `accentSecondary`, `border`), adjust **Border Radius**, **UI Scale**, **Font Family**, optional **Surface Glass Blur** (disabled by default for zero idle GPU cost), and optional **Adaptive Artwork Accent** (`requestIdleCallback`-scheduled dominant poster color extraction), then save as a user `.theme.vessel` theme.
+Open **Theme Studio** to edit and preview colors live (`bgBase`, `bgSurface`, `bgElevated`, `textPrimary`, `textMuted`, `accent`, `accentSecondary`, `border`), adjust **Border Radius**, **UI Scale**, **Font Family**, optional **Surface Glass Blur** (disabled by default for zero idle GPU cost), and optional **Adaptive Artwork Accent**, then save or import `.theme.vessel` files. Every appearance, navigation, and **Continue Watching** card setting includes an instant **UI Preview Skeleton**.
 
 ---
 

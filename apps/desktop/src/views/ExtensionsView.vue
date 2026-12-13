@@ -2,8 +2,8 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import {
   Activity,
+  ArrowLeft,
   Check,
-  ChevronDown,
   ChevronRight,
   Download,
   ExternalLink,
@@ -14,11 +14,13 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import PluginSettingsDrawer from '@/components/extensions/PluginSettingsDrawer.vue'
+import ShortcodeStoreModal from '@/components/extensions/ShortcodeStoreModal.vue'
 import { useHomeCache } from '@/composables/useHomeCache'
 import { useI18n } from '@/composables/useI18n'
 import { useUiPreferences } from '@/composables/useUiPreferences'
@@ -27,6 +29,17 @@ import { isNonCatalogPlugin, isSubtitleOnlyPlugin } from '@/utils/liveTv'
 import type { PluginListEntry, PluginManifest, PluginUpdateInfo, ResolvedSource } from '@/types/vessel'
 
 defineOptions({ name: 'ExtensionsView' })
+
+const showShortcodeStore = shallowRef(false)
+const activeGroupName = shallowRef<string | null>(null)
+const activeGroup = computed(() =>
+  activeGroupName.value ? groupedPlugins.value.find((g) => g.name === activeGroupName.value) ?? null : null,
+)
+
+function openStoreSource(code: string): void {
+  sourceInput.value = code
+  void inspectSource()
+}
 
 const { t } = useI18n()
 const { uiPreferences, savePreferences } = useUiPreferences()
@@ -521,11 +534,20 @@ onMounted(() => {
           <RefreshCw v-else :size="15" />
           {{ checkingUpdates ? t('extensions.checking_updates') : t('extensions.check_updates') }}
         </button>
+        <button type="button" class="v-btn v-btn-primary" @click="showShortcodeStore = true">
+          <Sparkles :size="15" /> Kısa Kod Mağazası
+        </button>
         <button class="v-btn" @click="refreshPlugins">
           <RefreshCw :size="15" /> {{ t('common.refresh') }}
         </button>
       </div>
     </header>
+
+    <ShortcodeStoreModal
+      v-if="showShortcodeStore"
+      @close="showShortcodeStore = false"
+      @open-source="openStoreSource"
+    />
 
     <form class="source-bar" @submit.prevent="inspectSource">
       <input
@@ -707,102 +729,96 @@ onMounted(() => {
         </span>
       </div>
 
-      <div class="group-stack">
-        <div v-for="group in groupedPlugins" :key="group.name" class="v-card repo-group-card">
-          <div
-            class="repo-group-head"
-            role="button"
-            tabindex="0"
-            @click="toggleGroupExpanded(group.name, isGroupExpanded(group))"
-            @keydown.enter="toggleGroupExpanded(group.name, isGroupExpanded(group))"
-          >
-            <div class="repo-group-title">
-              <ChevronDown v-if="isGroupExpanded(group)" :size="18" class="group-chevron" />
-              <ChevronRight v-else :size="18" class="group-chevron" />
-              <span class="group-icon-box" :class="{ 'has-logo': canShowImage(group.iconUrl) }">
-                <img
-                  v-if="canShowImage(group.iconUrl)"
-                  :src="group.iconUrl"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="group-logo-img"
-                  @error="markImageFailed(group.iconUrl)"
-                />
-                <Package v-else :size="17" class="group-icon" />
+      <div v-if="activeGroup" class="v-card repo-group-card plugin-detail-page">
+        <div class="repo-group-head plugin-detail-head">
+          <div class="repo-group-title" style="min-width: 0; flex: 1;">
+            <button type="button" class="v-btn v-btn-sm" @click="activeGroupName = null">
+              <ArrowLeft :size="14" /> Geri
+            </button>
+            <span class="group-icon-box" :class="{ 'has-logo': canShowImage(activeGroup.iconUrl) }">
+              <img
+                v-if="canShowImage(activeGroup.iconUrl)"
+                :src="activeGroup.iconUrl"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                class="group-logo-img"
+                @error="markImageFailed(activeGroup.iconUrl)"
+              />
+              <Package v-else :size="17" class="group-icon" />
+            </span>
+            <div class="group-title-text" style="min-width: 0; flex: 1;">
+              <strong class="ext-truncate-name" :title="activeGroup.name">{{ activeGroup.name }}</strong>
+              <span class="v-muted group-meta">
+                {{ activeGroup.enabledCount }} / {{ activeGroup.items.length }} active · {{ activeGroup.homeCount }} on Home
               </span>
-              <div class="group-title-text">
-                <strong>{{ group.name }}</strong>
-                <span class="v-muted group-meta">
-                  {{ group.enabledCount }} / {{ group.items.length }} active · {{ group.homeCount }} on Home
-                </span>
-              </div>
-            </div>
-
-            <div class="repo-group-actions" @click.stop>
-              <button
-                v-if="!isBuiltinGroup(group) && group.items.some((i) => !isNonCatalogPlugin(i))"
-                type="button"
-                class="v-btn v-btn-sm"
-                @click="toggleGroupHome(group, group.homeCount === 0)"
-              >
-                <Home :size="13" />
-                {{ group.homeCount === 0 ? t('extensions.pin_home') : t('extensions.clear_home') }}
-              </button>
-              <button
-                type="button"
-                class="v-btn v-btn-sm"
-                @click="setGroupEnabled(group, group.enabledCount < group.items.length)"
-              >
-                {{ group.enabledCount < group.items.length ? t('extensions.enable_all') : t('extensions.disable_all') }}
-              </button>
-              <button
-                v-if="!isBuiltinGroup(group)"
-                type="button"
-                class="v-btn v-btn-sm v-btn-danger"
-                @click="removeGroup(group)"
-              >
-                <Trash2 :size="13" />
-                {{ confirmRemoveGroup === group.name ? t('common.confirm') : t('common.remove') }}
-              </button>
             </div>
           </div>
 
-          <div v-if="isGroupExpanded(group)" class="plugin-sublist">
-            <div v-for="entry in group.items" :key="entry.manifest.id" class="plugin-subrow">
-              <div class="plugin-info">
-                <div class="plugin-head">
-                  <img
-                    v-if="canShowImage(entry.manifest.icon)"
-                    :src="entry.manifest.icon"
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    class="plugin-mini-logo"
-                    @error="markImageFailed(entry.manifest.icon)"
-                  />
-                  <strong>{{ entry.manifest.name }}</strong>
-                  <span class="sub-ver v-muted">v{{ entry.manifest.version }}</span>
-                  <span
-                    class="status-dot"
-                    :class="{ active: entry.enabled }"
-                    :title="entry.enabled ? t('common.enabled') : t('common.disabled')"
-                  />
-                  <span
-                    v-if="entry.allowedDomains.length"
-                    class="domain-chip v-muted"
-                    :title="entry.allowedDomains.join(', ')"
-                  >
-                    <Globe :size="11" /> {{ entry.allowedDomains.length }} domain(s)
-                  </span>
-                  <span
-                    v-if="healthMap[entry.manifest.id]"
-                    class="domain-chip"
-                    :style="{
-                      color: healthMap[entry.manifest.id]!.ok ? 'var(--vessel-success, #a6e3a1)' : 'var(--vessel-danger, #f38ba8)',
-                    }"
-                    :title="healthMap[entry.manifest.id]!.error || `${healthMap[entry.manifest.id]!.sectionCount} sections`"
-                  >
+          <div class="repo-group-actions" style="flex-shrink: 0;">
+            <button
+              v-if="!isBuiltinGroup(activeGroup) && activeGroup.items.some((i) => !isNonCatalogPlugin(i))"
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="toggleGroupHome(activeGroup, activeGroup.homeCount === 0)"
+            >
+              <Home :size="13" />
+              {{ activeGroup.homeCount === 0 ? t('extensions.pin_home') : t('extensions.clear_home') }}
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="setGroupEnabled(activeGroup, activeGroup.enabledCount < activeGroup.items.length)"
+            >
+              {{ activeGroup.enabledCount < activeGroup.items.length ? t('extensions.enable_all') : t('extensions.disable_all') }}
+            </button>
+            <button
+              v-if="!isBuiltinGroup(activeGroup)"
+              type="button"
+              class="v-btn v-btn-sm v-btn-danger"
+              @click="removeGroup(activeGroup); activeGroupName = null"
+            >
+              <Trash2 :size="13" />
+              {{ confirmRemoveGroup === activeGroup.name ? t('common.confirm') : t('common.remove') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="plugin-sublist">
+          <div v-for="entry in activeGroup.items" :key="entry.manifest.id" class="plugin-subrow">
+            <div class="plugin-info" style="min-width: 0; flex: 1;">
+              <div class="plugin-head" style="min-width: 0;">
+                <img
+                  v-if="canShowImage(entry.manifest.icon)"
+                  :src="entry.manifest.icon"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="plugin-mini-logo"
+                  @error="markImageFailed(entry.manifest.icon)"
+                />
+                <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
+                <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }}</span>
+                <span
+                  class="status-dot"
+                  :class="{ active: entry.enabled }"
+                  :title="entry.enabled ? t('common.enabled') : t('common.disabled')"
+                />
+                <span
+                  v-if="entry.allowedDomains.length"
+                  class="domain-chip v-muted"
+                  :title="entry.allowedDomains.join(', ')"
+                >
+                  <Globe :size="11" /> {{ entry.allowedDomains.length }} domain(s)
+                </span>
+                <span
+                  v-if="healthMap[entry.manifest.id]"
+                  class="domain-chip"
+                  :style="{
+                    color: healthMap[entry.manifest.id]!.ok ? 'var(--vessel-success, #a6e3a1)' : 'var(--vessel-danger, #f38ba8)',
+                  }"
+                  :title="healthMap[entry.manifest.id]!.error || `${healthMap[entry.manifest.id]!.sectionCount} sections`"
+                >
                     <Activity :size="11" />
                     {{
                       healthMap[entry.manifest.id]!.ok
@@ -910,6 +926,43 @@ onMounted(() => {
               </div>
             </div>
           </div>
+      </div>
+
+      <div v-else class="group-stack">
+        <div
+          v-for="group in groupedPlugins"
+          :key="group.name"
+          class="v-card repo-group-card repo-group-nav-card"
+          role="button"
+          tabindex="0"
+          @click="activeGroupName = group.name"
+          @keydown.enter="activeGroupName = group.name"
+        >
+          <div class="repo-group-head">
+            <div class="repo-group-title" style="min-width: 0; flex: 1;">
+              <span class="group-icon-box" :class="{ 'has-logo': canShowImage(group.iconUrl) }">
+                <img
+                  v-if="canShowImage(group.iconUrl)"
+                  :src="group.iconUrl"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="group-logo-img"
+                  @error="markImageFailed(group.iconUrl)"
+                />
+                <Package v-else :size="17" class="group-icon" />
+              </span>
+              <div class="group-title-text" style="min-width: 0; flex: 1;">
+                <strong class="ext-truncate-name" :title="group.name">{{ group.name }}</strong>
+                <span class="v-muted group-meta">
+                  {{ group.enabledCount }} / {{ group.items.length }} active · {{ group.homeCount }} on Home
+                </span>
+              </div>
+            </div>
+            <div class="repo-group-actions" style="flex-shrink: 0;">
+              <ChevronRight :size="18" class="v-muted" />
+            </div>
+          </div>
         </div>
       </div>
     </template>
@@ -917,6 +970,32 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.ext-truncate-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-subrow {
+  gap: 0.75rem;
+}
+
+.plugin-actions {
+  flex-shrink: 0 !important;
+  flex-wrap: nowrap !important;
+}
+
+.repo-group-nav-card {
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.repo-group-nav-card:hover {
+  border-color: var(--vessel-accent);
+  transform: translateY(-1px);
+}
 .extensions-view,
 .group-stack {
   display: flex;

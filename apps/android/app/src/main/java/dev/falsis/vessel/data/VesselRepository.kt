@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -837,6 +838,212 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun clearRuntimeCaches() = withContext(Dispatchers.IO) {
         core?.clearRuntimeCaches()
+    }
+
+    /**
+     * Builds the grouped Shortcode Store catalog:
+     * each shortcode maps to at most one target, while one target/plugin may own multiple shortcodes.
+     */
+    suspend fun listShortcodeStore(): List<ShortcodeStoreEntry> = withContext(Dispatchers.IO) {
+        val codeToTarget = linkedMapOf(
+            "anthology" to "gh:falsisdev/anthology-vessel",
+            "tr" to "gh:falsisdev/anthology-vessel",
+            "nuvio" to "gh:falsisdev/anthology",
+            "cinemata" to "https://v3-cinemeta.strem.io/manifest.json",
+            "hexion" to "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json",
+        )
+        runCatching {
+            val conn = java.net.URL("https://raw.githubusercontent.com/falsisdev/vessel/main/registry.json")
+                .openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            if (conn.responseCode in 200..299) {
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = json.parseToJsonElement(raw).jsonObject
+                root["codes"]?.jsonObject?.forEach { (k, v) ->
+                    val code = k.trim().lowercase()
+                    val target = v.jsonPrimitive.content.trim()
+                    if (code.isNotEmpty() && target.isNotEmpty() && !codeToTarget.containsKey(code)) {
+                        codeToTarget[code] = target
+                    }
+                }
+            }
+            conn.disconnect()
+        }
+
+        val grouped = linkedMapOf<String, MutableList<String>>()
+        for ((code, target) in codeToTarget) {
+            val key = target.trimEnd('/')
+            grouped.getOrPut(key) { mutableListOf() }.add(code)
+        }
+
+        val installedIds = _plugins.value.map { it.manifest.id }.toSet()
+        grouped.entries.map { (target, codes) ->
+            val sortedCodes = codes.distinct().sorted()
+            val primary = sortedCodes.firstOrNull().orEmpty()
+            val resolved = runCatching { resolveSource(target) }.getOrNull()
+            when {
+                resolved?.kind == "repository" && resolved.repo != null -> {
+                    val repo = resolved.repo
+                    val previews = repo.plugins.map { p ->
+                        ShortcodeStorePluginPreview(
+                            id = p.id,
+                            name = p.name,
+                            description = p.description,
+                            iconUrl = p.iconUrl,
+                            contentTypes = p.contentTypes,
+                            installed = installedIds.contains(p.id),
+                        )
+                    }
+                    ShortcodeStoreEntry(
+                        targetSource = target,
+                        resolvedUrl = resolved.resolvedUrl,
+                        shortcodes = sortedCodes,
+                        primaryShortcode = primary,
+                        targetKind = "repository",
+                        name = repo.name,
+                        description = repo.description,
+                        author = repo.author,
+                        iconUrl = repo.iconUrl,
+                        trustBadge = resolved.badge,
+                        pluginCount = repo.plugins.size,
+                        installedCount = previews.count { it.installed },
+                        contentTypes = previews.flatMap { it.contentTypes }.distinct(),
+                        pluginsPreview = previews,
+                        reachable = true,
+                    )
+                }
+                resolved?.kind == "package" && resolved.manifest != null -> {
+                    val m = resolved.manifest
+                    val isInst = installedIds.contains(m.id)
+                    ShortcodeStoreEntry(
+                        targetSource = target,
+                        resolvedUrl = resolved.resolvedUrl,
+                        shortcodes = sortedCodes,
+                        primaryShortcode = primary,
+                        targetKind = "plugin",
+                        name = m.name,
+                        description = m.description,
+                        author = m.author,
+                        iconUrl = m.icon,
+                        trustBadge = resolved.badge,
+                        pluginCount = 1,
+                        installedCount = if (isInst) 1 else 0,
+                        contentTypes = m.contentTypes,
+                        pluginsPreview = listOf(
+                            ShortcodeStorePluginPreview(
+                                id = m.id,
+                                name = m.name,
+                                description = m.description,
+                                iconUrl = m.icon,
+                                contentTypes = m.contentTypes,
+                                installed = isInst,
+                            ),
+                        ),
+                        reachable = true,
+                    )
+                }
+                else -> ShortcodeStoreEntry(
+                    targetSource = target,
+                    resolvedUrl = target,
+                    shortcodes = sortedCodes,
+                    primaryShortcode = primary,
+                    targetKind = "repository",
+                    name = primary,
+                    reachable = false,
+                )
+            }
+        }.sortedWith(
+            compareByDescending<ShortcodeStoreEntry> { it.trustBadge == "official" }
+                .thenByDescending { it.reachable }
+                .thenBy { it.name.lowercase() },
+        )
+    }
+
+    /**
+     * RAM-safe cross-source automatic title search across all enabled VOD/search plugins.
+     * Limits concurrency to 2 on TV/low-RAM devices so QuickJS never triggers OOM.
+     */
+    suspend fun discoverCrossSourceMatches(
+        excludePluginId: String?,
+        title: String,
+        originalTitle: String? = null,
+        year: Int? = null,
+        mediaType: String = "movie",
+        isTvOrLowRam: Boolean = false,
+    ): List<CrossSourceMatch> = withContext(Dispatchers.IO) {
+        val q = title.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val queryNorms = buildList {
+            add(norm(q))
+            originalTitle?.let { orig ->
+                val n = norm(orig)
+                if (n.isNotEmpty() && !contains(n)) add(n)
+            }
+        }
+        val targets = _plugins.value.filter { p ->
+            p.enabled &&
+                p.manifest.id != excludePluginId &&
+                p.manifest.id != "titles-container" &&
+                p.manifest.id != "subtitles-container" &&
+                p.manifest.capabilities.contains("vod") &&
+                p.manifest.capabilities.contains("search")
+        }
+        val sem = kotlinx.coroutines.sync.Semaphore(if (isTvOrLowRam) 2 else 4)
+        kotlinx.coroutines.coroutineScope {
+            targets.map { plug ->
+                async {
+                    sem.acquire()
+                    try {
+                        val page = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                            runCatching { searchPluginSync(plug.manifest.id, q, 1) }.getOrNull()
+                        } ?: return@async null
+                        var best: CrossSourceMatch? = null
+                        for (item in page.items) {
+                            val candNorm = norm(item.title)
+                            if (candNorm.isEmpty()) continue
+                            var bestScore = 0
+                            for (qn in queryNorms) {
+                                var score = when {
+                                    candNorm == qn -> 92
+                                    candNorm.contains(qn) || qn.contains(candNorm) -> 72
+                                    else -> {
+                                        val qw = qn.split(" ").toSet()
+                                        val cw = candNorm.split(" ").toSet()
+                                        val inter = qw.intersect(cw).size
+                                        val denom = maxOf(qw.size, cw.size, 1)
+                                        (inter * 70) / denom
+                                    }
+                                }
+                                if (item.type.equals(mediaType, ignoreCase = true)) score += 5
+                                if (year != null && item.year != null) {
+                                    if (year == item.year) score += 8
+                                    else if (kotlin.math.abs(year - item.year) <= 1) score += 3
+                                }
+                                if (score.coerceAtMost(100) > bestScore) bestScore = score.coerceAtMost(100)
+                            }
+                            if (bestScore >= 45 && (best == null || bestScore > best.score)) {
+                                best = CrossSourceMatch(
+                                    pluginId = plug.manifest.id,
+                                    pluginName = plug.manifest.name,
+                                    pluginIconUrl = plug.manifest.icon,
+                                    nativeId = item.nativeId,
+                                    matchedTitle = item.title,
+                                    year = item.year,
+                                    poster = item.poster,
+                                    score = bestScore,
+                                )
+                            }
+                        }
+                        best
+                    } finally {
+                        sem.release()
+                    }
+                }
+            }.mapNotNull { it.await() }
+                .sortedWith(compareByDescending<CrossSourceMatch> { it.score }.thenBy { it.pluginName })
+        }
     }
 
     fun onMemoryPressure(critical: Boolean) {

@@ -42,9 +42,13 @@ class VesselApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val isLowRam = am?.isLowRamDevice == true
-        val memoryCachePercent = if (isLowRam) 0.10 else 0.15
-        val diskCacheBytes = if (isLowRam) 48L * 1024L * 1024L else 96L * 1024L * 1024L
+        val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        val isTv = uiMode?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val memInfo = ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+        val totalRamMb = memInfo.totalMem / (1024L * 1024L)
+        val isConstrained = isTv || am?.isLowRamDevice == true || (totalRamMb in 1..3072)
+        val memoryCachePercent = if (isConstrained) 0.08 else 0.14
+        val diskCacheBytes = if (isConstrained) 32L * 1024L * 1024L else 80L * 1024L * 1024L
 
         return ImageLoader.Builder(context)
             .memoryCache {
@@ -60,7 +64,7 @@ class VesselApp : Application(), SingletonImageLoader.Factory {
             }
             .allowHardware(true)
             .allowRgb565(true)
-            .crossfade(150)
+            .crossfade(if (isConstrained) 0 else 120)
             .build()
     }
 

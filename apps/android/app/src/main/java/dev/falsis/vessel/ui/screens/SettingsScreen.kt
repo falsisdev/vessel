@@ -82,7 +82,8 @@ import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.CloudSyncSection
 import dev.falsis.vessel.ui.components.DebridSettingsSection
-import dev.falsis.vessel.ui.components.StudioCenterDialog
+import dev.falsis.vessel.ui.components.ContinueWatchingPreviewSkeleton
+import dev.falsis.vessel.ui.components.UiAppearancePreviewSkeleton
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
@@ -186,7 +187,27 @@ fun SettingsScreen(
 
     var showThemeMenu by remember { mutableStateOf(false) }
     var showLocaleMenu by remember { mutableStateOf(false) }
-    var showStudioDialog by remember { mutableStateOf(false) }
+    val localContext = androidx.compose.ui.platform.LocalContext.current
+    var pendingBackupOverwrite by remember { mutableStateOf(false) }
+    val backupFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val raw = localContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader -> reader.readText() }.orEmpty()
+                    if (raw.isNotBlank()) {
+                        repo.importBackupJson(raw, overwrite = pendingBackupOverwrite)
+                    }
+                }.onSuccess {
+                    repo.notify(
+                        if (pendingBackupOverwrite) VesselI18n.tr("settings.backup_restored")
+                        else VesselI18n.tr("settings.backup_merged"),
+                    )
+                }.onFailure { repo.notifyError(it, "Import failed") }
+            }
+        }
+    }
     var themeJsonInput by remember { mutableStateOf("") }
     var showThemeImporter by remember { mutableStateOf(false) }
     var backupJsonInput by remember { mutableStateOf("") }
@@ -273,19 +294,11 @@ fun SettingsScreen(
             item {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (matches("studio", "widget", "profil", "üst bar", "düzen")) {
-                            SettingsMenuRow(
-                                icon = Icons.Default.Tune,
-                                title = "Vessel Studio",
-                                subtitle = VesselI18n.tr("settings.studio_subtitle"),
-                                onClick = { openStudio?.invoke() ?: run { showStudioDialog = true } },
-                            )
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("arayüz", "ui", "özelleştir", VesselI18n.tr("settings.ui_customization"))) {
+                        if (matches("arayüz", "ui", "özelleştir", "üst bar", "tema", "kestirme", VesselI18n.tr("settings.ui_customization"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Tune,
                                 title = VesselI18n.tr("settings.ui_customization"),
+                                subtitle = "Üst Bar & Gezinme, Görünüm & Tema, İzlemeye Devam Et, Kestirmeler & TV",
                                 onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
@@ -451,61 +464,31 @@ fun SettingsScreen(
                         VesselButton(onClick = {
                             scope.launch {
                                 runCatching { repo.exportBackupJson(includeSecretsInBackup) }
-                                    .onSuccess {
-                                        backupJsonInput = it
-                                        repo.notify(VesselI18n.tr("settings.backup_exported"))
+                                    .onSuccess { exported ->
+                                        clipboard.setText(AnnotatedString(exported))
+                                        repo.notify("${VesselI18n.tr("settings.backup_exported")} (${VesselI18n.tr("common.copied")})")
                                     }
                                     .onFailure { repo.notifyError(it, "Export failed") }
                             }
                         }) {
                             Text(VesselI18n.tr("common.export"))
                         }
-                        if (backupJsonInput.isNotBlank()) {
-                            VesselOutlinedButton(onClick = {
-                                clipboard.setText(AnnotatedString(backupJsonInput))
-                                repo.notify(VesselI18n.tr("common.copied"))
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(VesselI18n.tr("common.copy"))
-                            }
-                        }
-                    }
-
-                    VesselOutlinedTextField(
-                        value = backupJsonInput,
-                        onValueChange = { backupJsonInput = it },
-                        placeholder = { Text(VesselI18n.tr("settings.backup_paste_hint")) },
-                        minLines = 3,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth().vesselDpadInputEscape(isTextEmpty = backupJsonInput.isEmpty()),
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         VesselOutlinedButton(
-                            enabled = backupJsonInput.isNotBlank(),
                             onClick = {
-                                scope.launch {
-                                    runCatching { repo.importBackupJson(backupJsonInput, overwrite = false) }
-                                        .onSuccess { repo.notify(VesselI18n.tr("settings.backup_merged")) }
-                                        .onFailure { repo.notifyError(it, "Import failed") }
-                                }
+                                pendingBackupOverwrite = false
+                                backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                             },
                         ) {
                             Text(VesselI18n.tr("settings.backup_merge"))
                         }
-                        VesselButton(
-                            enabled = backupJsonInput.isNotBlank(),
+                        VesselOutlinedButton(
                             onClick = {
                                 if (!confirmResetBackup) {
                                     confirmResetBackup = true
                                 } else {
                                     confirmResetBackup = false
-                                    scope.launch {
-                                        runCatching { repo.importBackupJson(backupJsonInput, overwrite = true) }
-                                            .onSuccess { repo.notify(VesselI18n.tr("settings.backup_restored")) }
-                                            .onFailure { repo.notifyError(it, "Restore failed") }
-                                    }
+                                    pendingBackupOverwrite = true
+                                    backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                                 }
                             },
                         ) {
@@ -683,9 +666,7 @@ fun SettingsScreen(
         }
     }
 
-    if (showStudioDialog) {
-        StudioCenterDialog(repo = repo, onDismiss = { showStudioDialog = false })
-    }
+    // Vessel Studio dialog removed on Android
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -903,6 +884,69 @@ fun SettingsSubPageScreen(
                                                 }
                                             },
                                             label = VesselI18n.tr("settings.density_$densityKey"),
+                                        )
+                                    }
+                                }
+                            }
+
+                            UiAppearancePreviewSkeleton(
+                                cornerStyle = prefs.shell.cornerStyle,
+                                density = prefs.shell.density,
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("İzlemeye Devam Et Kart Görünümü", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                ContinueWatchingPreviewSkeleton(style = prefs.continueWatchingStyle)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        "landscape_backdrop" to "Yatay Backdrop",
+                                        "portrait_poster" to "Dikey Poster",
+                                        "compact_strip" to "Kompakt Şerit",
+                                    ).forEach { (key, label) ->
+                                        VesselFilterChip(
+                                            selected = prefs.continueWatchingStyle.layout == key,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveUiPreferences(
+                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(layout = key)),
+                                                    )
+                                                }
+                                            },
+                                            label = label,
+                                        )
+                                    }
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("small" to "Küçük", "medium" to "Orta", "large" to "Büyük").forEach { (key, label) ->
+                                        VesselFilterChip(
+                                            selected = prefs.continueWatchingStyle.cardSize == key,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveUiPreferences(
+                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(cardSize = key)),
+                                                    )
+                                                }
+                                            },
+                                            label = label,
+                                        )
+                                    }
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        "thin_line" to "İnce Çizgi",
+                                        "thick_bar" to "Kalın Bar",
+                                        "percent_badge" to "Yüzde Rozeti",
+                                    ).forEach { (key, label) ->
+                                        VesselFilterChip(
+                                            selected = prefs.continueWatchingStyle.progressStyle == key,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.saveUiPreferences(
+                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(progressStyle = key)),
+                                                    )
+                                                }
+                                            },
+                                            label = label,
                                         )
                                     }
                                 }
