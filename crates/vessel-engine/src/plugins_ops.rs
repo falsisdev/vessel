@@ -856,7 +856,7 @@ impl VesselEngine {
                         let mut installed_count = 0usize;
                         let mut previews = Vec::new();
                         for p in &repo.plugins {
-                            let is_inst = installed.contains(&p.id);
+                            let is_inst = installed.contains(p.id.as_str());
                             if is_inst {
                                 installed_count += 1;
                             }
@@ -869,7 +869,7 @@ impl VesselEngine {
                                 content_types.insert(c.clone());
                             }
                             previews.push(ShortcodeStorePluginPreview {
-                                id: p.id.clone(),
+                                id: p.id.to_string(),
                                 name: p.name.clone(),
                                 description: p.description.clone(),
                                 icon_url: p.icon_url.clone(),
