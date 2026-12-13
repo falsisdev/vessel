@@ -122,6 +122,16 @@ Then launch **Vessel** normally.
 ### Windows Note (SmartScreen)
 If Windows SmartScreen shows *"Windows protected your PC"* on unsigned alpha/beta installers, click **More info → Run anyway**.
 
+### iOS & iPadOS (100% Free via SideStore / AltStore Classic / Direct `.ipa`)
+Because Vessel executes user-installed JavaScript/TypeScript plugins locally via QuickJS, it cannot be distributed on the Apple App Store under Guideline 2.5.2. Instead, unsigned `.ipa` builds are published **100% free** on GitHub Releases and served through our official **SideStore / AltStore Classic** source:
+
+- **Official Source URL:** `https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json`
+- **SideStore (Recommended — PC-free auto-refresh):** Install [SideStore](https://sidestore.io/) once from a computer, then open **SideStore → Sources → `+`** and paste the Official Source URL above. Tap **Vessel → Free** to install and receive one-tap updates directly from GitHub Releases (SideStore refreshes the 7-day free Apple ID signature automatically over Wi-Fi without a computer).
+- **AltStore Classic:** Add the same Source URL inside **AltStore → Browse → Sources → `+`** and install **Vessel** (refreshes every 7 days over Wi-Fi when your computer is running AltServer).
+- **TrollStore / Custom Signing (ESign, Feather, etc.):** Download `Vessel-<version>-iOS-unsigned.ipa` directly from [GitHub Releases](https://github.com/falsisdev/vessel/releases) and install permanently.
+
+> See the [Installation & Setup Wiki](https://github.com/falsisdev/vessel/wiki/Installation-and-Setup) ([Türkçe Kurulum Rehberi](https://github.com/falsisdev/vessel/wiki/Installation-and-Setup-tr)) for step-by-step instructions.
+
 ---
 
 ## Building from Source
