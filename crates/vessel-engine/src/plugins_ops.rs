@@ -1029,8 +1029,12 @@ impl VesselEngine {
                 let _permit = sem.acquire().await;
                 let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
                     let provider = pool.get_or_load(&pid).await?;
+                    let empty_filters = std::collections::BTreeMap::new();
                     <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
-                        &provider, &q, 1,
+                        &provider,
+                        &q,
+                        &empty_filters,
+                        1,
                     )
                     .await
                 })
