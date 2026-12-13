@@ -914,7 +914,7 @@ impl VesselEngine {
                             id: m.id.to_string(),
                             name: m.name.clone(),
                             description: m.description.clone(),
-                            icon_url: m.icon_url.clone(),
+                            icon_url: m.icon.clone(),
                             content_types: cts.clone(),
                             installed: is_inst,
                         };
@@ -927,7 +927,7 @@ impl VesselEngine {
                             name: m.name,
                             description: m.description,
                             author: m.author,
-                            icon_url: m.icon_url,
+                            icon_url: m.icon,
                             trust_badge: match badge {
                                 SourceTrustBadge::Official => "official".into(),
                                 SourceTrustBadge::Community => "community".into(),
@@ -1019,7 +1019,7 @@ impl VesselEngine {
         for stored in targets {
             let pid = stored.manifest.id.clone();
             let pname = stored.manifest.name.clone();
-            let picon = stored.manifest.icon_url.clone();
+            let picon = stored.manifest.icon.clone();
             let pool = Arc::clone(&self.pool);
             let sem = Arc::clone(&semaphore);
             let q = search_query.clone();
