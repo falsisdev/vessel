@@ -343,3 +343,42 @@ jobs:
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           generate_release_notes: true
           files: artifacts/*
+
+      - name: Auto-update altstore-source.json for SideStore / AltStore Classic
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          IPA_FILE=$(ls artifacts/Vessel-*-iOS-unsigned.ipa 2>/dev/null | head -n 1 || true)
+          if [ -z "$IPA_FILE" ] || [ ! -f "$IPA_FILE" ]; then
+            echo "No iOS IPA artifact found; skipping altstore-source.json update."
+            exit 0
+          fi
+          IPA_NAME=$(basename "$IPA_FILE")
+          IPA_SIZE=$(stat -c%s "$IPA_FILE")
+          TODAY=$(date -u +%Y-%m-%d)
+          node -e '
+            const fs = require("fs");
+            const [ver, tag, ipaName, sizeStr, date] = process.argv.slice(1);
+            const src = JSON.parse(fs.readFileSync("altstore-source.json", "utf8"));
+            const app = src.apps[0];
+            const entry = {
+              version: ver,
+              date,
+              localizedDescription: `Vessel ${tag} release for iOS & iPadOS.`,
+              downloadURL: `https://github.com/falsisdev/vessel/releases/download/${tag}/${ipaName}`,
+              size: Number(sizeStr),
+              minOSVersion: "17.0"
+            };
+            app.versions = [entry, ...app.versions.filter((v) => v.version !== ver)].slice(0, 10);
+            fs.writeFileSync("altstore-source.json", JSON.stringify(src, null, 2) + "\n");
+          ' "$VERSION" "$TAG" "$IPA_NAME" "$IPA_SIZE" "$TODAY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet altstore-source.json; then
+            git add altstore-source.json
+            git commit -m "chore(ios): update altstore-source.json for ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi
