@@ -101,7 +101,6 @@ import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
-import dev.falsis.vessel.ui.theme.LocalOpenStudio
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -164,7 +163,6 @@ fun SettingsScreen(
 ) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
-    val openStudio = LocalOpenStudio.current
     val nestedScrollConn = LocalVesselNestedScroll.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current

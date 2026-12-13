@@ -80,7 +80,11 @@ impl VesselEngine {
         active.name = "Standard".into();
         active.is_builtin = true;
         // Strip Studio-only actions from mobile top bar & remove profile pill
-        active.mobile_blueprint.top_bar.actions.retain(|a| a != "studio");
+        active
+            .mobile_blueprint
+            .top_bar
+            .actions
+            .retain(|a| a != "studio");
         active.mobile_blueprint.top_bar.show_profile_pill = false;
         // Scope Bento widgets strictly to Home, Library, Search
         let allowed = |s: StudioScreenKind| {
@@ -89,8 +93,14 @@ impl VesselEngine {
                 StudioScreenKind::Home | StudioScreenKind::Library | StudioScreenKind::Search
             )
         };
-        active.desktop_blueprint.widgets.retain(|w| allowed(w.screen));
-        active.mobile_blueprint.widgets.retain(|w| allowed(w.screen));
+        active
+            .desktop_blueprint
+            .widgets
+            .retain(|w| allowed(w.screen));
+        active
+            .mobile_blueprint
+            .widgets
+            .retain(|w| allowed(w.screen));
         active.tv_blueprint.widgets.retain(|w| allowed(w.screen));
 
         state.active_profile_id = "standard".into();
@@ -116,7 +126,11 @@ impl VesselEngine {
         active.id = "standard".into();
         active.name = "Standard".into();
         active.is_builtin = true;
-        active.mobile_blueprint.top_bar.actions.retain(|a| a != "studio");
+        active
+            .mobile_blueprint
+            .top_bar
+            .actions
+            .retain(|a| a != "studio");
         active.mobile_blueprint.top_bar.show_profile_pill = false;
         let allowed = |s: StudioScreenKind| {
             matches!(
@@ -124,8 +138,14 @@ impl VesselEngine {
                 StudioScreenKind::Home | StudioScreenKind::Library | StudioScreenKind::Search
             )
         };
-        active.desktop_blueprint.widgets.retain(|w| allowed(w.screen));
-        active.mobile_blueprint.widgets.retain(|w| allowed(w.screen));
+        active
+            .desktop_blueprint
+            .widgets
+            .retain(|w| allowed(w.screen));
+        active
+            .mobile_blueprint
+            .widgets
+            .retain(|w| allowed(w.screen));
         active.tv_blueprint.widgets.retain(|w| allowed(w.screen));
 
         state.active_profile_id = "standard".into();

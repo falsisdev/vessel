@@ -83,7 +83,6 @@ val LocalVesselFloatingNavInset = staticCompositionLocalOf<Dp> { 0.dp }
 val LocalIsTvDevice = staticCompositionLocalOf { false }
 val LocalIsTvLayout = staticCompositionLocalOf { false }
 val LocalVesselNestedScroll = staticCompositionLocalOf<NestedScrollConnection?> { null }
-val LocalOpenStudio = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalTopBarEnabled = staticCompositionLocalOf { false }
 val LocalIsInPipMode = staticCompositionLocalOf { false }
 val LocalEnterPipMode = staticCompositionLocalOf<(() -> Unit)?> { null }

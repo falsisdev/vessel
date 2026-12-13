@@ -413,9 +413,8 @@ impl PluginPool {
             let guard = self.inner.lock().await;
             guard.sandbox_limits
         };
-        let provider = Arc::new(
-            QuickJsContentProvider::load(spec.0, spec.1, spec.2, limits).await?,
-        );
+        let provider =
+            Arc::new(QuickJsContentProvider::load(spec.0, spec.1, spec.2, limits).await?);
 
         let mut evicted_entries = Vec::new();
         {

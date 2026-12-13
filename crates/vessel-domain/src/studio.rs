@@ -145,11 +145,7 @@ impl Default for TopBarConfig {
         Self {
             enabled: true,
             scroll_behavior: "enter_always".into(),
-            actions: vec![
-                "search".into(),
-                "downloads".into(),
-                "extensions".into(),
-            ],
+            actions: vec!["search".into(), "downloads".into(), "extensions".into()],
             tabs: Vec::new(),
             show_profile_pill: false,
         }
@@ -797,7 +793,6 @@ pub fn builtin_studio_profiles() -> Vec<WorkspaceProfile> {
 
 #[allow(dead_code)]
 fn _legacy_removed_presets_anchor() {
-
     let mut cinema = WorkspaceProfile::default();
     cinema.id = "cinema_minimal".into();
     cinema.name = "Cinema Minimal".into();

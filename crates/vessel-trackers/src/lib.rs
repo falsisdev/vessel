@@ -452,8 +452,7 @@ mod tests {
         for acc in accounts {
             let expected_implemented = acc.provider == TrackerProviderKind::Anilist;
             assert_eq!(
-                acc.implemented,
-                expected_implemented,
+                acc.implemented, expected_implemented,
                 "{} implemented state mismatch",
                 acc.display_name
             );

@@ -122,7 +122,6 @@ import dev.falsis.vessel.ui.components.TabletWorkspaceTabBar
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
-import dev.falsis.vessel.ui.components.VesselStudioScreen
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
@@ -141,7 +140,6 @@ import dev.falsis.vessel.ui.screens.SettingsScreen
 import dev.falsis.vessel.ui.screens.SettingsSubPageScreen
 import dev.falsis.vessel.ui.screens.SettingsSubSection
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
-import dev.falsis.vessel.ui.theme.LocalOpenStudio
 import dev.falsis.vessel.ui.theme.LocalTopBarEnabled
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
@@ -159,7 +157,6 @@ enum class TopTab(val key: String, val icon: ImageVector) {
 }
 
 sealed interface OverlayRoute {
-    data object Studio : OverlayRoute
     data object Downloads : OverlayRoute
     data class Extensions(val initialSource: String? = null) : OverlayRoute
     data class SettingsSubPage(val section: SettingsSubSection) : OverlayRoute
@@ -491,10 +488,6 @@ fun VesselAndroidApp(
                             label = "overlay_nav_transition",
                         ) { activeOverlay ->
                             when (activeOverlay) {
-                                is OverlayRoute.Studio -> VesselStudioScreen(
-                                    repo = repo,
-                                    onBack = { popOverlay() },
-                                )
                                 is OverlayRoute.Player -> PlayerScreen(
                                     repo = repo,
                                     pluginId = activeOverlay.pluginId,
@@ -735,7 +728,6 @@ fun VesselAndroidApp(
                                         if (!showMobileTopBar || topBarCfg == null || topBarScrollBehavior == null) {
                                             CompositionLocalProvider(
                                                 LocalVesselNestedScroll provides null,
-                                                LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) },
                                                 LocalTopBarEnabled provides false,
                                             ) {
                                                 content(Modifier.fillMaxSize())
@@ -832,7 +824,6 @@ fun VesselAndroidApp(
                                             ) { topInner ->
                                                 CompositionLocalProvider(
                                                     LocalVesselNestedScroll provides topBarScrollBehavior.nestedScrollConnection,
-                                                    LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) },
                                                     LocalTopBarEnabled provides true,
                                                 ) {
                                                     content(
@@ -846,7 +837,7 @@ fun VesselAndroidApp(
                                     }
 
                                     if (isTvLayout && !showTabletTabs) {
-                                        CompositionLocalProvider(LocalOpenStudio provides { pushOverlay(OverlayRoute.Studio) }) {
+                                        CompositionLocalProvider(LocalTopBarEnabled provides false) {
                                             val tvLayout = prefs.shell.tvNavLayout
                                         if (tvLayout == "top_navbar") {
                                             Column(modifier = Modifier.fillMaxSize()) {

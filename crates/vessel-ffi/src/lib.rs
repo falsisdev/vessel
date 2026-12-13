@@ -623,9 +623,7 @@ impl VesselMobileCore {
     }
 
     pub fn list_shortcode_store_json(&self) -> Result<String, FfiError> {
-        let entries = self
-            .runtime
-            .block_on(self.engine.list_shortcode_store())?;
+        let entries = self.runtime.block_on(self.engine.list_shortcode_store())?;
         to_json(&entries)
     }
 
@@ -642,13 +640,15 @@ impl VesselMobileCore {
             "live" => MediaType::Live,
             _ => MediaType::Movie,
         };
-        let matches = self.runtime.block_on(self.engine.discover_cross_source_matches(
-            exclude_plugin_id.as_deref(),
-            &title,
-            original_title.as_deref(),
-            year,
-            mt,
-        ))?;
+        let matches = self
+            .runtime
+            .block_on(self.engine.discover_cross_source_matches(
+                exclude_plugin_id.as_deref(),
+                &title,
+                original_title.as_deref(),
+                year,
+                mt,
+            ))?;
         to_json(&matches)
     }
 

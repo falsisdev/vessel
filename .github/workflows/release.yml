@@ -270,9 +270,53 @@ jobs:
           path: android-release/*.apk
           if-no-files-found: error
 
+  build-ios-ipa:
+    name: Build iOS Unsigned IPA (AltStore / SideStore)
+    runs-on: macos-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project & build unsigned .ipa
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          cd apps/apple
+          xcodegen generate
+          xcodebuild \
+            -project Vessel.xcodeproj \
+            -scheme Vessel-iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Vessel.app Payload/
+          mkdir -p ../../ios-release
+          zip -r "../../ios-release/Vessel-${VERSION}-iOS-unsigned.ipa" Payload
+          ls -lh "../../ios-release/"
+
+      - name: Upload iOS unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-ios-ipa
+          path: ios-release/*.ipa
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build, build-flatpak, build-android]
+    needs: [build, build-flatpak, build-android, build-ios-ipa]
     if: always() && needs.build.result == 'success' && needs.build-android.result == 'success'
     runs-on: ubuntu-latest
 

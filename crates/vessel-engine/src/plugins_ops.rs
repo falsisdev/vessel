@@ -1075,7 +1075,11 @@ impl VesselEngine {
                 matches.push(m);
             }
         }
-        matches.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.plugin_name.cmp(&b.plugin_name)));
+        matches.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.plugin_name.cmp(&b.plugin_name))
+        });
         Ok(matches)
     }
 }

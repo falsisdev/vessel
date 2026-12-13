@@ -1,0 +1,38 @@
+{
+  "name": "Vessel Official Source",
+  "subtitle": "Local-first, open-source streaming & media center powered by Rust.",
+  "description": "Official free AltStore Classic & SideStore repository for Vessel (iOS & iPadOS). Releases are served directly from GitHub Releases at zero cost.",
+  "identifier": "dev.falsis.vessel.source",
+  "sourceURL": "https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json",
+  "website": "https://github.com/falsisdev/vessel",
+  "tintColor": "#CBA6F7",
+  "apps": [
+    {
+      "name": "Vessel",
+      "bundleIdentifier": "dev.falsis.vessel",
+      "developerName": "falsisdev",
+      "subtitle": "Local-first streaming, plugins, Live TV & offline downloads",
+      "localizedDescription": "Vessel is a local-first, cross-platform media center built on a shared Rust engine with isolated TypeScript/JavaScript plugins, built-in Titles & Subtitles Containers, Dual Subtitles, IPTV/EPG, and offline downloads.",
+      "iconURL": "https://raw.githubusercontent.com/falsisdev/vessel/main/apps/desktop/src-tauri/icons/icon.png",
+      "tintColor": "#CBA6F7",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "0.6.5",
+          "date": "2026-12-13",
+          "localizedDescription": "Initial iOS/iPadOS SwiftUI preview scaffold alongside v0.6.5 (Titles Container, Shortcode Store, Dual Subtitles, Live TV Go Live/Reload, and low-RAM optimizations).",
+          "downloadURL": "https://github.com/falsisdev/vessel/releases/download/v0.6.5/Vessel-0.6.5-iOS-unsigned.ipa",
+          "size": 18000000,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Vessel runs a local loopback HTTP/HLS proxy (127.0.0.1) and optional LAN companion sync on your device."
+        }
+      }
+    }
+  ],
+  "news": []
+}

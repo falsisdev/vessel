@@ -167,7 +167,6 @@ import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveTvPlugin
 import dev.falsis.vessel.ui.resolveLiveGroupName
-import dev.falsis.vessel.ui.theme.LocalOpenStudio
 import dev.falsis.vessel.ui.theme.LocalTopBarEnabled
 import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -205,7 +204,6 @@ fun HomeScreen(
 ) {
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
-    val openStudio = LocalOpenStudio.current
     val nestedScrollConn = LocalVesselNestedScroll.current
     val topBarActive = LocalTopBarEnabled.current
     val isReady by repo.isReady.collectAsState()
