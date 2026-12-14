@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -802,7 +803,7 @@ fun ExtensionsScreen(
             emptyList()
         }
         if (selectedSinglePlugin == null && trimmedFilter.isNotEmpty()) {
-            items(flatSearchHits, key = { "flat-${it.manifest.id}" }) { plugin ->
+            itemsIndexed(flatSearchHits, key = { idx, it -> "flat-${it.manifest.id}-$idx" }) { _, plugin ->
                 Surface(shape = RoundedCornerShape(12.dp), color = palette.bgSurface) {
                     Row(
                         modifier = Modifier
@@ -846,7 +847,7 @@ fun ExtensionsScreen(
         // Grouped Installed Plugins: clicking a group opens its dedicated detail page (no accordion)
         val selectedGroup = if (selectedSinglePlugin != null || trimmedFilter.isNotEmpty()) null else activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
         val visibleGroups = if (selectedSinglePlugin != null || trimmedFilter.isNotEmpty()) emptyList() else if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
-        items(visibleGroups, key = { it.name }) { group ->
+        itemsIndexed(visibleGroups, key = { idx, it -> "${it.name}:$idx" }) { _, group ->
             val expanded = selectedGroup != null
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth()) {

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -254,7 +255,7 @@ fun LibraryScreen(
                             .fillMaxSize()
                             .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
                     ) {
-                        items(filteredItems, key = { "${it.media.pluginId}:${it.media.nativeId}" }) { item ->
+                        itemsIndexed(filteredItems, key = { idx, it -> "${it.media.pluginId}:${it.media.nativeId}:$idx" }) { _, item ->
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 MediaPosterCard(
                                     item = MediaSummary(

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -94,9 +95,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -129,6 +128,8 @@ import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.VesselTextButton
+import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
 import dev.falsis.vessel.ui.components.vesselDpadLongPress
 import dev.falsis.vessel.ui.components.vesselFocusBorder
@@ -637,14 +638,14 @@ fun DetailsScreen(
         progressFor(ep)?.completed != true
     } ?: d.episodes.firstOrNull()
 
-    val watchButtonFocus = remember { FocusRequester() }
-    val firstLayoutFocus = remember { FocusRequester() }
-    val firstSeasonFocus = remember { FocusRequester() }
+    val watchButtonFocus = rememberSafeFocusRequester()
+    val firstLayoutFocus = rememberSafeFocusRequester()
+    val firstSeasonFocus = rememberSafeFocusRequester()
 
     LaunchedEffect(isTv, isActive, loading, d.nativeId, resumeCandidateEp?.streamId) {
         if (isTv && isActive && !loading && resumeCandidateEp != null) {
             delay(80)
-            runCatching { watchButtonFocus.requestFocus() }
+            watchButtonFocus.requestFocusSafely()
         }
     }
 
@@ -695,7 +696,7 @@ fun DetailsScreen(
                         containerColor = Color.Black.copy(alpha = 0.45f),
                         borderColor = Color.White.copy(alpha = 0.16f),
                         modifier = if (resumeCandidateEp != null) {
-                            Modifier.focusProperties { down = watchButtonFocus }
+                            Modifier.focusProperties { down = watchButtonFocus.orDefault() }
                         } else {
                             Modifier
                         },
@@ -723,7 +724,7 @@ fun DetailsScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .then(
                                     if (resumeCandidateEp != null) {
-                                        Modifier.focusProperties { down = watchButtonFocus }
+                                        Modifier.focusProperties { down = watchButtonFocus.orDefault() }
                                     } else {
                                         Modifier
                                     },
@@ -758,7 +759,7 @@ fun DetailsScreen(
                                 containerColor = Color.Black.copy(alpha = 0.45f),
                                 borderColor = Color.White.copy(alpha = 0.16f),
                                 modifier = if (resumeCandidateEp != null) {
-                                    Modifier.focusProperties { down = watchButtonFocus }
+                                    Modifier.focusProperties { down = watchButtonFocus.orDefault() }
                                 } else {
                                     Modifier
                                 },
@@ -907,10 +908,10 @@ fun DetailsScreen(
                         enabled = !isBusy,
                         onClick = { handleEpisodePlayClick(resumeCandidateEp) },
                         modifier = Modifier
-                            .focusRequester(watchButtonFocus)
+                            .safeFocusRequester(watchButtonFocus)
                             .then(
                                 if (downFromHeroTarget != null) {
-                                    Modifier.focusProperties { down = downFromHeroTarget }
+                                    Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
                                 } else {
                                     Modifier
                                 },
@@ -933,7 +934,7 @@ fun DetailsScreen(
                     VesselOutlinedButton(
                         onClick = { openEpisodeSources(resumeCandidateEp) },
                         modifier = if (downFromHeroTarget != null) {
-                            Modifier.focusProperties { down = downFromHeroTarget }
+                            Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
                         } else {
                             Modifier
                         },
@@ -948,7 +949,7 @@ fun DetailsScreen(
                     VesselOutlinedButton(
                         onClick = { showTrailerDialog = true },
                         modifier = if (downFromHeroTarget != null) {
-                            Modifier.focusProperties { down = downFromHeroTarget }
+                            Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
                         } else {
                             Modifier
                         },
@@ -963,7 +964,7 @@ fun DetailsScreen(
                     VesselOutlinedButton(
                         onClick = { showStatusMenu = true },
                         modifier = if (downFromHeroTarget != null) {
-                            Modifier.focusProperties { down = downFromHeroTarget }
+                            Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
                         } else {
                             Modifier
                         },
@@ -1112,7 +1113,7 @@ fun DetailsScreen(
                                     onClick = { selectedSeason = s },
                                     label = "${VesselI18n.tr("details.season")} $s",
                                     modifier = if (seasonIdx == 0) {
-                                        Modifier.focusRequester(firstSeasonFocus)
+                                        Modifier.safeFocusRequester(firstSeasonFocus)
                                     } else {
                                         Modifier
                                     },
@@ -1200,10 +1201,10 @@ fun DetailsScreen(
                                     modifier = Modifier
                                         .size(if (isTv) 36.dp else 32.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .then(if (layoutIdx == 0) Modifier.focusRequester(firstLayoutFocus) else Modifier)
+                                        .then(if (layoutIdx == 0) Modifier.safeFocusRequester(firstLayoutFocus) else Modifier)
                                         .then(
                                             if (resumeCandidateEp != null) {
-                                                Modifier.focusProperties { up = watchButtonFocus }
+                                                Modifier.focusProperties { up = watchButtonFocus.orDefault() }
                                             } else {
                                                 Modifier
                                             },
@@ -1515,7 +1516,7 @@ fun DetailsScreen(
                 }
             }
             "compact_rows" -> {
-                items(filteredEpisodes, key = { it.streamId }) { ep ->
+                itemsIndexed(filteredEpisodes, key = { idx, ep -> "${idx}:${ep.streamId}" }) { _, ep ->
                     val prog = progressFor(ep)
                     val ratio = if (prog != null && prog.durationMs > 0) {
                         (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0f, 1f)
@@ -1617,7 +1618,7 @@ fun DetailsScreen(
                 }
             }
             else -> {
-                items(filteredEpisodes, key = { it.streamId }) { ep ->
+                itemsIndexed(filteredEpisodes, key = { idx, ep -> "${idx}:${ep.streamId}" }) { _, ep ->
                     val prog = progressFor(ep)
                     val ratio = if (prog != null && prog.durationMs > 0) {
                         (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0f, 1f)

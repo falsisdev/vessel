@@ -166,6 +166,8 @@ import dev.falsis.vessel.data.SubtitleTrack
 import dev.falsis.vessel.data.UiPreferences
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.formatSizeBytes
+import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveMediaIdentifier
 import dev.falsis.vessel.ui.screens.player.ExoPlayerController
@@ -1055,16 +1057,16 @@ fun PlayerScreen(
     }
 
     val playerRootFocusRequester = remember { FocusRequester() }
-    val playPauseFocusRequester = remember { FocusRequester() }
+    val playPauseFocusRequester = rememberSafeFocusRequester()
     val drawerFirstFocusRequester = remember { FocusRequester() }
-    val drawerCloseFocusRequester = remember { FocusRequester() }
-    val backBtnFocus = remember { FocusRequester() }
-    val sourcesPillFocus = remember { FocusRequester() }
-    val scrubberFocus = remember { FocusRequester() }
-    val bottomPlayPauseFocus = remember { FocusRequester() }
+    val drawerCloseFocusRequester = rememberSafeFocusRequester()
+    val backBtnFocus = rememberSafeFocusRequester()
+    val sourcesPillFocus = rememberSafeFocusRequester()
+    val scrubberFocus = rememberSafeFocusRequester()
+    val bottomPlayPauseFocus = rememberSafeFocusRequester()
     val errorRetryFocus = remember { FocusRequester() }
-    val skipIntroFocusRequester = remember { FocusRequester() }
-    val skipCloseFocusRequester = remember { FocusRequester() }
+    val skipIntroFocusRequester = rememberSafeFocusRequester()
+    val skipCloseFocusRequester = rememberSafeFocusRequester()
     var skipIntroHasFocus by remember { mutableStateOf(false) }
     var skipCloseHasFocus by remember { mutableStateOf(false) }
 
@@ -1082,16 +1084,16 @@ fun PlayerScreen(
         } else if (activeDrawer != null && !isLocked) {
             kotlinx.coroutines.delay(110)
             runCatching { drawerFirstFocusRequester.requestFocus() }
-                .onFailure { runCatching { drawerCloseFocusRequester.requestFocus() } }
+                .onFailure { drawerCloseFocusRequester.requestFocusSafely() }
         } else if (activeDrawer == null) {
             if (!controlsVisible && !isLocked && isTv && activeSkip != null) {
                 kotlinx.coroutines.delay(80)
-                runCatching { skipIntroFocusRequester.requestFocus() }
+                skipIntroFocusRequester.requestFocusSafely()
             } else if (!controlsVisible || isLocked) {
                 runCatching { playerRootFocusRequester.requestFocus() }
             } else {
                 kotlinx.coroutines.delay(50)
-                runCatching { playPauseFocusRequester.requestFocus() }
+                playPauseFocusRequester.requestFocusSafely()
             }
         }
     }
@@ -1882,9 +1884,9 @@ fun PlayerScreen(
                             onClick = onBack,
                             size = 34.dp,
                             modifier = Modifier
-                                .focusRequester(backBtnFocus)
+                                .safeFocusRequester(backBtnFocus)
                                 .focusProperties {
-                                    down = if (!wideLayout || isTv) sourcesPillFocus else playPauseFocusRequester
+                                    down = (if (!wideLayout || isTv) sourcesPillFocus else playPauseFocusRequester).orDefault()
                                 },
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = VesselI18n.tr("common.back"), tint = Color.White, modifier = Modifier.size(17.dp))
@@ -2125,8 +2127,8 @@ fun PlayerScreen(
                                 onClick = { prevEpisode?.let(::playEpisode) },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
-                                    up = sourcesPillFocus
-                                    down = downTargetFromCenter
+                                    up = sourcesPillFocus.orDefault()
+                                    down = downTargetFromCenter.orDefault()
                                 },
                             ) {
                                 Icon(
@@ -2147,8 +2149,8 @@ fun PlayerScreen(
                                 },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
-                                    up = sourcesPillFocus
-                                    down = downTargetFromCenter
+                                    up = sourcesPillFocus.orDefault()
+                                    down = downTargetFromCenter.orDefault()
                                 },
                             ) {
                                 Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -2161,10 +2163,10 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .size(54.dp)
                                 .clip(CircleShape)
-                                .focusRequester(playPauseFocusRequester)
+                                .safeFocusRequester(playPauseFocusRequester)
                                 .focusProperties {
-                                    up = sourcesPillFocus
-                                    down = downTargetFromCenter
+                                    up = sourcesPillFocus.orDefault()
+                                    down = downTargetFromCenter.orDefault()
                                 }
                                 .vesselFocusBorder(CircleShape, width = 3.dp)
                                 .clickable { togglePlayPause() },
@@ -2197,8 +2199,8 @@ fun PlayerScreen(
                                 },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
-                                    up = sourcesPillFocus
-                                    down = downTargetFromCenter
+                                    up = sourcesPillFocus.orDefault()
+                                    down = downTargetFromCenter.orDefault()
                                 },
                             ) {
                                 Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -2210,8 +2212,8 @@ fun PlayerScreen(
                                 onClick = { nextEpisode?.let(::playEpisode) },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
-                                    up = sourcesPillFocus
-                                    down = downTargetFromCenter
+                                    up = sourcesPillFocus.orDefault()
+                                    down = downTargetFromCenter.orDefault()
                                 },
                             ) {
                                 Icon(
@@ -2266,10 +2268,10 @@ fun PlayerScreen(
                                 },
                                 onTogglePlayPause = ::togglePlayPause,
                                 scrubberModifier = Modifier
-                                    .focusRequester(scrubberFocus)
+                                    .safeFocusRequester(scrubberFocus)
                                     .focusProperties {
-                                        up = playPauseFocusRequester
-                                        down = bottomPlayPauseFocus
+                                        up = playPauseFocusRequester.orDefault()
+                                        down = bottomPlayPauseFocus.orDefault()
                                     },
                                 modifier = Modifier.weight(1f),
                             )
@@ -2350,8 +2352,8 @@ fun PlayerScreen(
                                 onClick = ::togglePlayPause,
                                 size = 36.dp,
                                 modifier = Modifier
-                                    .focusRequester(bottomPlayPauseFocus)
-                                    .focusProperties { up = bottomUpTarget },
+                                    .safeFocusRequester(bottomPlayPauseFocus)
+                                    .focusProperties { up = bottomUpTarget.orDefault() },
                             ) {
                                 Icon(
                                     if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -2367,7 +2369,7 @@ fun PlayerScreen(
                                     bumpControls()
                                 },
                                 size = 36.dp,
-                                modifier = Modifier.focusProperties { up = bottomUpTarget },
+                                modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                             ) {
                                 Icon(
                                     if (isMuted || playerVolume == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
@@ -2405,7 +2407,7 @@ fun PlayerScreen(
                                     icon = null,
                                     label = "${playbackSpeed}x",
                                     active = playbackSpeed != 1.0f,
-                                    modifier = Modifier.focusProperties { up = bottomUpTarget },
+                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                     onClick = {
                                         activeDrawer = if (activeDrawer == PlayerDrawer.SETTINGS) null else PlayerDrawer.SETTINGS
                                         bumpControls()
@@ -2416,7 +2418,7 @@ fun PlayerScreen(
                                 icon = null,
                                 label = fitLabel,
                                 active = resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                                modifier = Modifier.focusProperties { up = bottomUpTarget },
+                                modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                 onClick = ::cycleFitMode,
                             )
                             if (!isLive && nextEpisode != null) {
@@ -2424,7 +2426,7 @@ fun PlayerScreen(
                                     icon = { Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp)) },
                                     label = VesselI18n.trf("player.next_ep_short", "ep" to nextEpisode.episode),
                                     active = true,
-                                    modifier = Modifier.focusProperties { up = bottomUpTarget },
+                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                     onClick = { playEpisode(nextEpisode) },
                                 )
                             }
@@ -2432,7 +2434,7 @@ fun PlayerScreen(
                                 HudCircleIconButton(
                                     onClick = ::toggleOrientation,
                                     size = 32.dp,
-                                    modifier = Modifier.focusProperties { up = bottomUpTarget },
+                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                 ) {
                                     Icon(
                                         if (isLandscape) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
@@ -2484,12 +2486,12 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(topStart = 999.dp, bottomStart = 999.dp))
-                                .focusRequester(skipIntroFocusRequester)
+                                .safeFocusRequester(skipIntroFocusRequester)
                                 .onFocusChanged { skipIntroHasFocus = it.isFocused || it.hasFocus }
                                 .focusProperties {
-                                    right = skipCloseFocusRequester
+                                    right = skipCloseFocusRequester.orDefault()
                                     if (controlsVisible) {
-                                        down = if (!isLive && nextEpisode != null) bottomPlayPauseFocus else if (!isLive) scrubberFocus else playPauseFocusRequester
+                                        down = (if (!isLive && nextEpisode != null) bottomPlayPauseFocus else if (!isLive) scrubberFocus else playPauseFocusRequester).orDefault()
                                     }
                                 }
                                 .vesselFocusBorder(RoundedCornerShape(topStart = 999.dp, bottomStart = 999.dp), width = 2.dp)
@@ -2529,12 +2531,12 @@ fun PlayerScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(topEnd = 999.dp, bottomEnd = 999.dp))
-                                .focusRequester(skipCloseFocusRequester)
+                                .safeFocusRequester(skipCloseFocusRequester)
                                 .onFocusChanged { skipCloseHasFocus = it.isFocused || it.hasFocus }
                                 .focusProperties {
-                                    left = skipIntroFocusRequester
+                                    left = skipIntroFocusRequester.orDefault()
                                     if (controlsVisible) {
-                                        down = if (!isLive && nextEpisode != null) bottomPlayPauseFocus else if (!isLive) scrubberFocus else playPauseFocusRequester
+                                        down = (if (!isLive && nextEpisode != null) bottomPlayPauseFocus else if (!isLive) scrubberFocus else playPauseFocusRequester).orDefault()
                                     }
                                 }
                                 .vesselFocusBorder(RoundedCornerShape(topEnd = 999.dp, bottomEnd = 999.dp), width = 2.dp)
@@ -2689,7 +2691,7 @@ fun PlayerScreen(
                                     }
                                 },
                                 size = 28.dp,
-                                modifier = Modifier.focusRequester(drawerCloseFocusRequester),
+                                modifier = Modifier.safeFocusRequester(drawerCloseFocusRequester),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = VesselI18n.tr("common.close"), tint = Color.White, modifier = Modifier.size(14.dp))
                             }
@@ -2719,7 +2721,7 @@ fun PlayerScreen(
                                         val isCur = ep.streamId == currentEpisode.streamId
                                         val itemMod = Modifier
                                             .then(if (idx == initialFocusIdx) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester } else Modifier)
+                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() } else Modifier)
                                         DrawerItemCard(
                                             active = isCur,
                                             accentColor = palette.accent,
@@ -2797,7 +2799,7 @@ fun PlayerScreen(
                                         val isCur = idx == selectedIndex
                                         val itemMod = Modifier
                                             .then(if (idx == initialFocusIdx) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester } else Modifier)
+                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() } else Modifier)
                                         DrawerItemCard(
                                             active = isCur,
                                             accentColor = palette.accent,
@@ -2910,7 +2912,7 @@ fun PlayerScreen(
                                     audioTracks.forEachIndexed { idx, trk ->
                                         val itemMod = Modifier
                                             .then(if (idx == firstAudioFocusIdx) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester } else Modifier)
+                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() } else Modifier)
                                         DrawerItemCard(
                                             active = trk.selected,
                                             accentColor = palette.accent,
@@ -3098,7 +3100,7 @@ fun PlayerScreen(
                                                 active = false,
                                                 modifier = Modifier
                                                     .focusRequester(drawerFirstFocusRequester)
-                                                    .focusProperties { up = drawerCloseFocusRequester },
+                                                    .focusProperties { up = drawerCloseFocusRequester.orDefault() },
                                                 onClick = { subtitleDelayMs -= 500L },
                                             )
                                             Text(
@@ -3634,7 +3636,7 @@ fun PlayerScreen(
                                                     val isSel = playbackSpeed == spd
                                                     val chipMod = Modifier
                                                         .then(if (isSel || (playbackSpeed !in listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) && idx == 0)) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                                        .focusProperties { up = drawerCloseFocusRequester }
+                                                        .focusProperties { up = drawerCloseFocusRequester.orDefault() }
                                                     DrawerChipButton(
                                                         label = "${spd}x",
                                                         active = isSel,
@@ -3665,9 +3667,9 @@ fun PlayerScreen(
                                                 val chipMod = if (isLive && isSel) {
                                                     Modifier
                                                         .focusRequester(drawerFirstFocusRequester)
-                                                        .focusProperties { up = drawerCloseFocusRequester }
+                                                        .focusProperties { up = drawerCloseFocusRequester.orDefault() }
                                                 } else if (isLive && idx == 0) {
-                                                    Modifier.focusProperties { up = drawerCloseFocusRequester }
+                                                    Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() }
                                                 } else Modifier
                                                 DrawerChipButton(
                                                     label = label,

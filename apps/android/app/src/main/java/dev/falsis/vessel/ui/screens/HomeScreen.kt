@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -112,9 +113,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -151,6 +150,7 @@ import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.ContinueWatchingCard
 import dev.falsis.vessel.ui.components.MediaPosterCard
 import dev.falsis.vessel.ui.components.PluginDslComposeRenderer
+import dev.falsis.vessel.ui.components.SafeFocusRequester
 import dev.falsis.vessel.ui.components.TrailerPlayerDialog
 import dev.falsis.vessel.ui.components.VesselPullToRefreshBox
 import dev.falsis.vessel.ui.components.VesselButton
@@ -161,6 +161,8 @@ import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.isLandscapeCardRatio
+import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.components.scaledAdaptiveCardMinSize
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
 import dev.falsis.vessel.ui.components.vesselFocusBorder
@@ -186,7 +188,7 @@ import android.util.Log
 fun HomeScreen(
     repo: VesselRepository,
     isActive: Boolean = true,
-    heroEntryFocusRequester: FocusRequester? = null,
+    heroEntryFocusRequester: SafeFocusRequester? = null,
     openFeedsSignal: Boolean = false,
     onConsumeFeedsSignal: () -> Unit = {},
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
@@ -529,9 +531,8 @@ fun HomeScreen(
         if (hasEnabledPlugins && !showHeroWidget && !topBarActive) {
             item(key = "home-nohero-bar") {
                 val topTokens = LocalVesselUiTokens.current
-                val feedsBtnFocus = remember { FocusRequester() }
-                val studioBtnFocus = remember { FocusRequester() }
-                val refreshBtnFocus = remember { FocusRequester() }
+                val feedsBtnFocus = rememberSafeFocusRequester()
+                val refreshBtnFocus = rememberSafeFocusRequester()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -545,8 +546,8 @@ fun HomeScreen(
                         height = topTokens.smallIconButtonSize,
                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .focusRequester(feedsBtnFocus)
-                            .focusProperties { right = refreshBtnFocus },
+                            .safeFocusRequester(feedsBtnFocus)
+                            .focusProperties { right = refreshBtnFocus.orDefault() },
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
@@ -558,8 +559,8 @@ fun HomeScreen(
                         containerColor = palette.bgSurface,
                         borderColor = palette.border.copy(alpha = 0.65f),
                         modifier = Modifier
-                            .focusRequester(refreshBtnFocus)
-                            .focusProperties { left = studioBtnFocus },
+                            .safeFocusRequester(refreshBtnFocus)
+                            .focusProperties { left = feedsBtnFocus.orDefault() },
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(16.dp))
                     }
@@ -602,13 +603,12 @@ fun HomeScreen(
             item(key = "spotlight-hero") {
                 val isTv = LocalIsTvDevice.current
                 val heroTopTokens = LocalVesselUiTokens.current
-                val heroPrevFocus = heroEntryFocusRequester ?: remember { FocusRequester() }
-                val heroNextFocus = remember { FocusRequester() }
-                val feedsBtnFocus = remember { FocusRequester() }
-                val studioBtnFocus = remember { FocusRequester() }
-                val refreshBtnFocus = remember { FocusRequester() }
-                val heroWatchFocus = remember { FocusRequester() }
-                val heroInfoFocus = remember { FocusRequester() }
+                val heroPrevFocus = heroEntryFocusRequester ?: rememberSafeFocusRequester()
+                val heroNextFocus = rememberSafeFocusRequester()
+                val feedsBtnFocus = rememberSafeFocusRequester()
+                val refreshBtnFocus = rememberSafeFocusRequester()
+                val heroWatchFocus = rememberSafeFocusRequester()
+                val heroInfoFocus = rememberSafeFocusRequester()
                 var heroNavHasFocus by remember { mutableStateOf(false) }
                 Box(
                     modifier = Modifier
@@ -877,11 +877,11 @@ fun HomeScreen(
                                                 height = homeTokens.compactButtonHeight,
                                                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
                                                 modifier = Modifier
-                                                    .then(if (isCurrentHeroPage) Modifier.focusRequester(heroWatchFocus) else Modifier)
+                                                    .then(if (isCurrentHeroPage) Modifier.safeFocusRequester(heroWatchFocus) else Modifier)
                                                     .focusProperties {
-                                                        up = if (loopEnabled) heroPrevFocus else feedsBtnFocus
+                                                        up = (if (loopEnabled) heroPrevFocus else feedsBtnFocus).orDefault()
                                                         if (isCurrentHeroPage) {
-                                                            right = heroInfoFocus
+                                                            right = heroInfoFocus.orDefault()
                                                         }
                                                     },
                                             ) {
@@ -910,11 +910,11 @@ fun HomeScreen(
                                                 modifier = Modifier
                                                     .height(homeTokens.compactButtonHeight)
                                                     .clip(RoundedCornerShape(homeTokens.cornerRadius))
-                                                    .then(if (isCurrentHeroPage) Modifier.focusRequester(heroInfoFocus) else Modifier)
+                                                    .then(if (isCurrentHeroPage) Modifier.safeFocusRequester(heroInfoFocus) else Modifier)
                                                     .focusProperties {
-                                                        up = if (loopEnabled) heroNextFocus else feedsBtnFocus
+                                                        up = (if (loopEnabled) heroNextFocus else feedsBtnFocus).orDefault()
                                                         if (isCurrentHeroPage) {
-                                                            left = heroWatchFocus
+                                                            left = heroWatchFocus.orDefault()
                                                         }
                                                     }
                                                     .vesselFocusBorder(RoundedCornerShape(homeTokens.cornerRadius))
@@ -1030,11 +1030,11 @@ fun HomeScreen(
                                     containerColor = Color.Black.copy(alpha = 0.52f),
                                     borderColor = Color.White.copy(alpha = 0.22f),
                                     modifier = Modifier
-                                        .focusRequester(heroPrevFocus)
+                                        .safeFocusRequester(heroPrevFocus)
                                         .onFocusChanged { heroNavHasFocus = it.isFocused || it.hasFocus }
                                         .focusProperties {
-                                            right = heroNextFocus
-                                            down = heroWatchFocus
+                                            right = heroNextFocus.orDefault()
+                                            down = heroWatchFocus.orDefault()
                                         },
                                 ) {
                                     Icon(
@@ -1058,12 +1058,12 @@ fun HomeScreen(
                                     containerColor = Color.Black.copy(alpha = 0.52f),
                                     borderColor = Color.White.copy(alpha = 0.22f),
                                     modifier = Modifier
-                                        .focusRequester(heroNextFocus)
+                                        .safeFocusRequester(heroNextFocus)
                                         .onFocusChanged { heroNavHasFocus = it.isFocused || it.hasFocus }
                                         .focusProperties {
-                                            left = heroPrevFocus
-                                            right = feedsBtnFocus
-                                            down = heroWatchFocus
+                                            left = heroPrevFocus.orDefault()
+                                            right = feedsBtnFocus.orDefault()
+                                            down = heroWatchFocus.orDefault()
                                         },
                                 ) {
                                     Icon(
@@ -1132,14 +1132,14 @@ fun HomeScreen(
                             modifier = Modifier
                                 .height(heroTopTokens.smallIconButtonSize)
                                 .clip(RoundedCornerShape(999.dp))
-                                .focusRequester(feedsBtnFocus)
+                                .safeFocusRequester(feedsBtnFocus)
                                 .focusProperties {
                                     if (spotlightPool.size > 1) {
-                                        left = heroNextFocus
+                                        left = heroNextFocus.orDefault()
                                     }
-                                    right = studioBtnFocus
+                                    right = refreshBtnFocus.orDefault()
                                     if (spotlightPool.isNotEmpty()) {
-                                        down = heroWatchFocus
+                                        down = heroWatchFocus.orDefault()
                                     }
                                 }
                                 .vesselFocusBorder(RoundedCornerShape(999.dp))
@@ -1165,11 +1165,11 @@ fun HomeScreen(
                             containerColor = Color.Black.copy(alpha = 0.48f),
                             borderColor = Color.White.copy(alpha = 0.18f),
                             modifier = Modifier
-                                .focusRequester(refreshBtnFocus)
+                                .safeFocusRequester(refreshBtnFocus)
                                 .focusProperties {
-                                    left = studioBtnFocus
+                                    left = feedsBtnFocus.orDefault()
                                     if (spotlightPool.isNotEmpty()) {
-                                        down = heroWatchFocus
+                                        down = heroWatchFocus.orDefault()
                                     }
                                 },
                         ) {
@@ -1202,7 +1202,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    items(cwItems, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
+                                    itemsIndexed(cwItems, key = { idx, it -> "${it.progress.media.pluginId}:${it.progress.media.nativeId}:$idx" }) { _, entry ->
                                         ContinueWatchingCard(
                                             entry = entry,
                                             cardScalePercent = prefs.cards.scalePercent,
@@ -1427,7 +1427,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    items(recentIptvChannels, key = { it.id }) { ch ->
+                                    itemsIndexed(recentIptvChannels, key = { idx, it -> "${it.id}:$idx" }) { _, ch ->
                                         Surface(
                                             shape = RoundedCornerShape(cardCornerDp),
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1563,9 +1563,9 @@ fun HomeScreen(
                     }
                 }
             }
-            orderedCatalogs.forEach { cat ->
+            orderedCatalogs.forEachIndexed { catIdx, cat ->
                 val section = cat.section
-                item(key = "cat:${cat.key}") {
+                item(key = "cat:${cat.key}:$catIdx") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier
@@ -1710,7 +1710,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    items(section.items, key = { "${cat.pluginId}:${it.nativeId}" }) { item ->
+                                    itemsIndexed(section.items, key = { idx, it -> "${cat.pluginId}:${it.nativeId}:$idx" }) { _, item ->
                                         val pid = item.pluginId ?: cat.pluginId
                                         MediaPosterCard(
                                             item = item,

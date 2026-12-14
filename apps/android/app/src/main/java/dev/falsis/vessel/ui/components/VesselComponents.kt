@@ -144,7 +144,7 @@ fun Modifier.vesselFocusBorder(
     var focused by remember { mutableStateOf(false) }
     this
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
-        .then(if (focused) Modifier.border(width, palette.accent, shape) else Modifier)
+        .border(width, if (focused) palette.accent else Color.Transparent, shape)
 }
 
 @Composable
@@ -159,15 +159,8 @@ fun VesselSwitch(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .then(
-                if (focused) {
-                    Modifier
-                        .background(palette.accent.copy(alpha = 0.22f))
-                        .border(2.dp, palette.accent, CircleShape)
-                } else {
-                    Modifier
-                },
-            )
+            .background(if (focused) palette.accent.copy(alpha = 0.22f) else Color.Transparent)
+            .border(2.dp, if (focused) palette.accent else Color.Transparent, CircleShape)
             .padding(horizontal = 4.dp, vertical = 2.dp),
     ) {
         Switch(
@@ -195,15 +188,8 @@ fun VesselSwitchRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .then(
-                if (focused) {
-                    Modifier
-                        .background(palette.accent.copy(alpha = 0.14f))
-                        .border(1.5.dp, palette.accent, RoundedCornerShape(10.dp))
-                } else {
-                    Modifier
-                },
-            )
+            .background(if (focused) palette.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.5.dp, if (focused) palette.accent else Color.Transparent, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -240,15 +226,8 @@ fun VesselSlider(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .then(
-                if (focused) {
-                    Modifier
-                        .background(palette.accent.copy(alpha = 0.12f))
-                        .border(1.5.dp, palette.accent, RoundedCornerShape(10.dp))
-                } else {
-                    Modifier
-                },
-            )
+            .background(if (focused) palette.accent.copy(alpha = 0.12f) else Color.Transparent)
+            .border(1.5.dp, if (focused) palette.accent else Color.Transparent, RoundedCornerShape(10.dp))
             .focusable()
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1227,8 +1206,8 @@ fun ContinueWatchingCard(
         if (ep != null) "$prefix · $ep" else prefix
     }
 
-    val cardFocus = remember { FocusRequester() }
-    val editFocus = remember { FocusRequester() }
+    val cardFocus = rememberSafeFocusRequester()
+    val editFocus = rememberSafeFocusRequester()
     val firstMenuFocus = remember { FocusRequester() }
     var menuOpenedAtMs by remember { mutableStateOf(0L) }
 
@@ -1262,9 +1241,9 @@ fun ContinueWatchingCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .focusRequester(cardFocus)
+                .safeFocusRequester(cardFocus)
                 .focusProperties {
-                    up = editFocus
+                    up = editFocus.orDefault()
                 }
                 .vesselFocusBorder(RoundedCornerShape(12.dp))
                 .vesselDpadLongPress(onShortClick = onResume) { showMenu = true }
@@ -1413,9 +1392,9 @@ fun ContinueWatchingCard(
                 .size(cwTokens.smallIconButtonSize)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.58f))
-                .focusRequester(editFocus)
+                .safeFocusRequester(editFocus)
                 .focusProperties {
-                    down = cardFocus
+                    down = cardFocus.orDefault()
                 }
                 .vesselFocusBorder(CircleShape)
                 .clickable { onEdit() },

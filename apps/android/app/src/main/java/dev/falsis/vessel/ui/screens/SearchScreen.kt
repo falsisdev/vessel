@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -405,12 +406,8 @@ fun SearchScreen(
             )
         }
 
-        AnimatedContent(
-            targetState = groupedBuckets.isEmpty() && filteredGlobalHits.isEmpty() && !state.searching && !state.searchingGlobal,
-            transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
-            label = "search_results_transition",
-            modifier = Modifier.fillMaxSize(),
-        ) { showEmpty ->
+        val showEmpty = groupedBuckets.isEmpty() && filteredGlobalHits.isEmpty() && !state.searching && !state.searchingGlobal
+        Box(modifier = Modifier.fillMaxSize()) {
             if (showEmpty) {
                 val history = prefs.searchHistory.take(MAX_SEARCH_HISTORY)
                 if (history.isNotEmpty()) {
@@ -525,7 +522,7 @@ fun SearchScreen(
                                 }
                             }
                         }
-                        items(filteredGlobalHits, key = { "global:${it.canonicalId}" }) { hit ->
+                        itemsIndexed(filteredGlobalHits, key = { idx, it -> "global:${it.canonicalId}:$idx" }) { _, hit ->
                             val hitAnime = hit.mediaType == "anime" ||
                                 hit.externalIds.anilist != null ||
                                 hit.externalIds.mal != null ||
@@ -574,7 +571,7 @@ fun SearchScreen(
                             }
                         }
 
-                        items(bucketItems, key = { "${it.first}:${it.second.nativeId}" }) { (pid, item) ->
+                        itemsIndexed(bucketItems, key = { idx, it -> "${it.first}:${it.second.nativeId}:$idx" }) { _, (pid, item) ->
                             val itemKey = "$pid:${item.nativeId}"
                             val plug = pluginMap[pid]
                             val isLiveItem = (plug != null && isLiveTvPlugin(plug)) || isLiveMediaSummary(item, plug)

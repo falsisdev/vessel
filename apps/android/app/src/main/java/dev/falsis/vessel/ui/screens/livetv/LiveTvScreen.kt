@@ -582,7 +582,7 @@ fun LiveTvScreen(
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(pluginFavorites, key = { "fp:${it.pluginId}:${it.nativeId}" }) { fav ->
+                        itemsIndexed(pluginFavorites, key = { idx, it -> "fp:${it.pluginId}:${it.nativeId}:$idx" }) { _, fav ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = palette.bgElevated,
@@ -654,7 +654,7 @@ fun LiveTvScreen(
                                 }
                             }
                         }
-                        items(favoriteIptvChannels, key = { "fi:${it.id}" }) { ch ->
+                        itemsIndexed(favoriteIptvChannels, key = { idx, it -> "fi:${it.id}:$idx" }) { _, ch ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = palette.bgElevated,
@@ -946,7 +946,7 @@ fun LiveTvScreen(
                             contentPadding = PaddingValues(bottom = 24.dp + LocalVesselFloatingNavInset.current),
                             modifier = modifier.then(liveNested?.let { Modifier.nestedScroll(it) } ?: Modifier),
                         ) {
-                            itemsIndexed(channels, key = { _, it -> it.id }) { idx, ch ->
+                            itemsIndexed(channels, key = { idx, it -> "${it.id}:$idx" }) { idx, ch ->
                                 val chNum = idx + 1
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
@@ -1132,7 +1132,7 @@ fun LiveTvScreen(
                                             )
                                         }
                                     }
-                                    items(groups, key = { "iptv_split:$it" }) { grp ->
+                                    itemsIndexed(groups, key = { idx, it -> "iptv_split:$it:$idx" }) { _, grp ->
                                         val sel = selectedGroup == grp
                                         Surface(
                                             shape = RoundedCornerShape(9.dp),
@@ -1368,9 +1368,9 @@ fun LiveTvScreen(
                                 modifier = modifier,
                             ) {
                                 var runningChannelNum = 0
-                                filteredSections.forEach { sec ->
+                                filteredSections.forEachIndexed { secIdx, sec ->
                                     if (livePrefs.showSectionHeaders) {
-                                        item(key = "sec:${sec.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                        item(key = "sec:${sec.id}:$secIdx", span = { GridItemSpan(maxLineSpan) }) {
                                             Text(
                                                 text = "${sec.title} (${sec.items.size})",
                                                 style = MaterialTheme.typography.titleMedium,
@@ -1381,7 +1381,7 @@ fun LiveTvScreen(
                                     }
                                     val startNum = runningChannelNum
                                     runningChannelNum += sec.items.size
-                                    itemsIndexed(sec.items, key = { idx, it -> "${sec.id}:${idx}:${it.nativeId}" }) { idx, ch ->
+                                    itemsIndexed(sec.items, key = { idx, it -> "${sec.id}:$secIdx:${idx}:${it.nativeId}" }) { idx, ch ->
                                         val chNum = startNum + idx + 1
                                         val isLaunching = launchingChannelId == ch.nativeId
                                         val resolvedPid = ch.pluginId ?: selectedLivePluginId.orEmpty()
@@ -1666,7 +1666,7 @@ fun LiveTvScreen(
                                                 )
                                             }
                                         }
-                                        items(orderedSections, key = { "split:${it.id}" }) { sec ->
+                                        itemsIndexed(orderedSections, key = { idx, it -> "split:${it.id}:$idx" }) { _, sec ->
                                             val sel = selectedSectionId == sec.id
                                             Surface(
                                                 shape = RoundedCornerShape(9.dp),

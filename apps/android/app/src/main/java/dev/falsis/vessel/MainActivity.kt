@@ -98,7 +98,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -123,6 +122,7 @@ import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
+import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
@@ -320,7 +320,8 @@ fun VesselAndroidApp(
     var selectedTab by remember { mutableIntStateOf(0) }
     val lastVisitedTab by repo.lastVisitedTab.collectAsState()
     var startupTabApplied by remember { mutableStateOf(false) }
-    val homeHeroEntryFocus = remember { FocusRequester() }
+    val homeHeroEntryFocus = rememberSafeFocusRequester()
+    val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var overlayStack by remember { mutableStateOf<List<OverlayRoute>>(emptyList()) }
 
     LaunchedEffect(isReady) {
@@ -586,112 +587,119 @@ fun VesselAndroidApp(
                                 )
                                 null -> {
                                     val palette = LocalVesselPalette.current
-                                    val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                                    val isTvLayout = LocalIsTvLayout.current
+                                    val renderTabContent: @Composable (Int) -> Unit = { tabIdx ->
+                                        tabStateHolder.SaveableStateProvider(key = tabIdx) {
+                                            when (TopTab.entries[tabIdx]) {
+                                                TopTab.HOME -> HomeScreen(
+                                                    repo = repo,
+                                                    isActive = overlayStack.isEmpty() && TopTab.entries[selectedTab] == TopTab.HOME,
+                                                    heroEntryFocusRequester = homeHeroEntryFocus,
+                                                    openFeedsSignal = pendingOpenFeedsModal,
+                                                    onConsumeFeedsSignal = { pendingOpenFeedsModal = false },
+                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                    onResumeEntry = { entry ->
+                                                        scope.launch {
+                                                            runCatching {
+                                                                val detail = repo.getDetails(entry.progress.media.pluginId, entry.progress.media.nativeId)
+                                                                val sr = repo.getStreams(entry.progress.media.pluginId, entry.progress.streamId)
+                                                                val ep = detail.episodes.firstOrNull { it.streamId == entry.progress.streamId }
+                                                                    ?: Episode(
+                                                                        streamId = entry.progress.streamId,
+                                                                        season = entry.progress.season,
+                                                                        episode = entry.progress.episode,
+                                                                        title = entry.progress.episodeTitle,
+                                                                    )
+                                                                pushOverlay(
+                                                                    OverlayRoute.Player(
+                                                                        pluginId = entry.progress.media.pluginId,
+                                                                        nativeId = entry.progress.media.nativeId,
+                                                                        detail = detail,
+                                                                        episode = ep,
+                                                                        streamResult = sr,
+                                                                        streamIndex = 0,
+                                                                        positionMs = if (entry.progress.completed) 0L else entry.progress.positionMs,
+                                                                    ),
+                                                                )
+                                                            }.onFailure {
+                                                                pushOverlay(OverlayRoute.Details(entry.progress.media.pluginId, entry.progress.media.nativeId))
+                                                            }
+                                                        }
+                                                    },
+                                                    onPlayHero = { pid, nid, detail, ep, sr, idx, posMs ->
+                                                        pushOverlay(
+                                                            OverlayRoute.Player(
+                                                                pluginId = pid,
+                                                                nativeId = nid,
+                                                                detail = detail,
+                                                                episode = ep,
+                                                                streamResult = sr,
+                                                                streamIndex = idx,
+                                                                positionMs = posMs,
+                                                            ),
+                                                        )
+                                                    },
+                                                    onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
+                                                )
+                                                TopTab.SEARCH -> SearchScreen(
+                                                    repo = repo,
+                                                    state = searchSessionState,
+                                                    searchScope = scope,
+                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                    onPlayLiveStream = { pid, detail, ep, sr, idx ->
+                                                        pushOverlay(OverlayRoute.Player(pid, detail.nativeId, detail, ep, sr, idx, 0L))
+                                                    },
+                                                )
+                                                TopTab.LIBRARY -> LibraryScreen(
+                                                    repo = repo,
+                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                )
+                                                TopTab.LIVE_TV -> LiveTvScreen(
+                                                    repo = repo,
+                                                    state = liveTvSessionState,
+                                                    onPlayUrl = { title, url ->
+                                                        val liveDetail = MediaDetail(
+                                                            nativeId = url,
+                                                            type = "live",
+                                                            title = title,
+                                                        )
+                                                        val liveEp = Episode(streamId = url, season = 0, episode = 0, title = title)
+                                                        val liveStreams = StreamResult(
+                                                            streams = listOf(StreamCandidate(url = url, kind = "auto", label = title, isDefault = true)),
+                                                        )
+                                                        pushOverlay(OverlayRoute.Player("iptv", url, liveDetail, liveEp, liveStreams, 0, 0L))
+                                                    },
+                                                    onPlayLiveStream = { pid, detail, ep, sr, channelStreams, streamIdx ->
+                                                        pushOverlay(OverlayRoute.Player(pid, detail.nativeId, detail, ep, sr, streamIdx, 0L, channelStreams))
+                                                    },
+                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                )
+                                                TopTab.SETTINGS -> SettingsScreen(
+                                                    repo = repo,
+                                                    onOpenDownloads = { pushOverlay(OverlayRoute.Downloads) },
+                                                    onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
+                                                    onOpenSubSection = { sec -> pushOverlay(OverlayRoute.SettingsSubPage(sec)) },
+                                                )
+                                            }
+                                        }
+                                    }
                                     val tabBody: @Composable (Modifier) -> Unit = { bodyMod ->
                                         Box(modifier = bodyMod.fillMaxSize()) {
-                                            Crossfade(
-                                                targetState = selectedTab,
-                                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-                                                label = "top_tab_crossfade",
-                                            ) { tabIdx ->
-                                                tabStateHolder.SaveableStateProvider(key = tabIdx) {
-                                                    when (TopTab.entries[tabIdx]) {
-                                                    TopTab.HOME -> HomeScreen(
-                                                        repo = repo,
-                                                        isActive = overlayStack.isEmpty() && TopTab.entries[selectedTab] == TopTab.HOME,
-                                                        heroEntryFocusRequester = homeHeroEntryFocus,
-                                                        openFeedsSignal = pendingOpenFeedsModal,
-                                                        onConsumeFeedsSignal = { pendingOpenFeedsModal = false },
-                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
-                                                        onResumeEntry = { entry ->
-                                                            scope.launch {
-                                                                runCatching {
-                                                                    val detail = repo.getDetails(entry.progress.media.pluginId, entry.progress.media.nativeId)
-                                                                    val sr = repo.getStreams(entry.progress.media.pluginId, entry.progress.streamId)
-                                                                    val ep = detail.episodes.firstOrNull { it.streamId == entry.progress.streamId }
-                                                                        ?: Episode(
-                                                                            streamId = entry.progress.streamId,
-                                                                            season = entry.progress.season,
-                                                                            episode = entry.progress.episode,
-                                                                            title = entry.progress.episodeTitle,
-                                                                        )
-                                                                    pushOverlay(
-                                                                        OverlayRoute.Player(
-                                                                            pluginId = entry.progress.media.pluginId,
-                                                                            nativeId = entry.progress.media.nativeId,
-                                                                            detail = detail,
-                                                                            episode = ep,
-                                                                            streamResult = sr,
-                                                                            streamIndex = 0,
-                                                                            positionMs = if (entry.progress.completed) 0L else entry.progress.positionMs,
-                                                                        ),
-                                                                    )
-                                                                }.onFailure {
-                                                                    pushOverlay(OverlayRoute.Details(entry.progress.media.pluginId, entry.progress.media.nativeId))
-                                                                }
-                                                            }
-                                                        },
-                                                        onPlayHero = { pid, nid, detail, ep, sr, idx, posMs ->
-                                                            pushOverlay(
-                                                                OverlayRoute.Player(
-                                                                    pluginId = pid,
-                                                                    nativeId = nid,
-                                                                    detail = detail,
-                                                                    episode = ep,
-                                                                    streamResult = sr,
-                                                                    streamIndex = idx,
-                                                                    positionMs = posMs,
-                                                                ),
-                                                            )
-                                                        },
-                                                        onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
-                                                    )
-                                                    TopTab.SEARCH -> SearchScreen(
-                                                        repo = repo,
-                                                        state = searchSessionState,
-                                                        searchScope = scope,
-                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
-                                                        onPlayLiveStream = { pid, detail, ep, sr, idx ->
-                                                            pushOverlay(OverlayRoute.Player(pid, detail.nativeId, detail, ep, sr, idx, 0L))
-                                                        },
-                                                    )
-                                                    TopTab.LIBRARY -> LibraryScreen(
-                                                        repo = repo,
-                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
-                                                    )
-                                                    TopTab.LIVE_TV -> LiveTvScreen(
-                                                        repo = repo,
-                                                        state = liveTvSessionState,
-                                                        onPlayUrl = { title, url ->
-                                                            val liveDetail = MediaDetail(
-                                                                nativeId = url,
-                                                                type = "live",
-                                                                title = title,
-                                                            )
-                                                            val liveEp = Episode(streamId = url, season = 0, episode = 0, title = title)
-                                                            val liveStreams = StreamResult(
-                                                                streams = listOf(StreamCandidate(url = url, kind = "auto", label = title, isDefault = true)),
-                                                            )
-                                                            pushOverlay(OverlayRoute.Player("iptv", url, liveDetail, liveEp, liveStreams, 0, 0L))
-                                                        },
-                                                        onPlayLiveStream = { pid, detail, ep, sr, channelStreams, streamIdx ->
-                                                            pushOverlay(OverlayRoute.Player(pid, detail.nativeId, detail, ep, sr, streamIdx, 0L, channelStreams))
-                                                        },
-                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
-                                                    )
-                                                    TopTab.SETTINGS -> SettingsScreen(
-                                                        repo = repo,
-                                                        onOpenDownloads = { pushOverlay(OverlayRoute.Downloads) },
-                                                        onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
-                                                        onOpenSubSection = { sec -> pushOverlay(OverlayRoute.SettingsSubPage(sec)) },
-                                                    )
-                                                }
+                                            if (isTvLayout) {
+                                                // Direct switch on TV avoids 200ms dual-tab focus tree overlap and LazyGridState conflicts
+                                                renderTabContent(selectedTab)
+                                            } else {
+                                                Crossfade(
+                                                    targetState = selectedTab,
+                                                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                                    label = "top_tab_crossfade",
+                                                ) { tabIdx ->
+                                                    renderTabContent(tabIdx)
                                                 }
                                             }
                                         }
                                     }
 
-                                    val isTvLayout = LocalIsTvLayout.current
                                     val isTvDevice = LocalIsTvDevice.current
                                     val isTabletScreen = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
                                     val showTabletTabs = !isTvDevice && isTabletScreen && (activeStudioProfile?.tabSession?.tabsEnabled == true)
@@ -947,7 +955,7 @@ fun VesselAndroidApp(
                                                                         .background(pillColor)
                                                                         .focusProperties {
                                                                             if (selectedTab == TopTab.HOME.ordinal) {
-                                                                                right = homeHeroEntryFocus
+                                                                                right = homeHeroEntryFocus.orDefault()
                                                                             }
                                                                         }
                                                                         .vesselFocusBorder(RoundedCornerShape(12.dp))

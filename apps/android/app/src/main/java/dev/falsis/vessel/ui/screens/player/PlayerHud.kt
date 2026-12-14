@@ -38,9 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
+import dev.falsis.vessel.ui.components.SafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -76,9 +76,9 @@ internal fun TopActionPillsRow(
     activeDrawer: PlayerDrawer?,
     showStatsHud: Boolean,
     isLandscape: Boolean,
-    sourcesPillFocus: FocusRequester,
-    backBtnFocus: FocusRequester,
-    centerFocus: FocusRequester,
+    sourcesPillFocus: SafeFocusRequester,
+    backBtnFocus: SafeFocusRequester,
+    centerFocus: SafeFocusRequester,
     onGoToDetails: () -> Unit,
     onLock: () -> Unit,
     onToggleStats: () -> Unit,
@@ -87,8 +87,8 @@ internal fun TopActionPillsRow(
     modifier: Modifier = Modifier,
 ) {
     val pillNavModifier = Modifier.focusProperties {
-        up = backBtnFocus
-        down = centerFocus
+        up = backBtnFocus.orDefault()
+        down = centerFocus.orDefault()
     }
     Row(
         modifier = modifier,
@@ -126,7 +126,7 @@ internal fun TopActionPillsRow(
             icon = { Icon(Icons.Default.Layers, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
             label = "${VesselI18n.tr("details.sources", "Kaynaklar")} ($streamsCount)",
             active = activeDrawer == PlayerDrawer.SOURCES,
-            modifier = pillNavModifier.focusRequester(sourcesPillFocus),
+            modifier = pillNavModifier.safeFocusRequester(sourcesPillFocus),
             onClick = { onToggleDrawer(PlayerDrawer.SOURCES) },
         )
         if (!isLive) {
