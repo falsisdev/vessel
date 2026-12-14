@@ -312,7 +312,13 @@
     "shortcodeStore": "Shortcode Plugin Store",
     "storeEmpty": "No Store Repositories Loaded",
     "storeEmptyHint": "Use Add Source to install any shortcode or repo.json URL directly.",
-    "uninstall": "Uninstall Plugin"
+    "uninstall": "Uninstall Plugin",
+    "status_visibility": "Status & Visibility",
+    "enable_plugin": "Enable extension",
+    "show_on_home": "Show on Home",
+    "imdb_auto_stream": "Auto-query IMDb Streams",
+    "actions": "Actions",
+    "info_domains": "Info & Allowed Domains"
   },
   "settings": {
     "title": "Settings",
@@ -823,5 +829,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Top Bar",
+    "scroll_behavior": "Scroll Behavior",
+    "scroll_auto_hide": "Auto Hide",
+    "scroll_pinned": "Pinned",
+    "scroll_hidden": "Hidden",
+    "quick_actions": "Quick Actions",
+    "action_feeds": "Feeds",
+    "tablet_tabs": "Tablet Browser Tabs",
+    "tablet_tabs_desc": "Multi-tab strip on large tablet screens"
+  },
+  "store": {
+    "title": "Shortcode Store",
+    "subtitle": "Browse curated repositories and extensions",
+    "search_placeholder": "Search shortcodes, repos, or plugins…",
+    "loading": "Loading store…",
+    "load_failed": "Failed to load store",
+    "plugins_count": "{count} plugins",
+    "single_plugin": "Single plugin",
+    "installed_count": "{count} installed",
+    "cat_movies": "Movies & Series",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Subtitles"
   }
 }

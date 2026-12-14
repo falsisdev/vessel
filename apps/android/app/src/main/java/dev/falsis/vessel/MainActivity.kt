@@ -802,7 +802,7 @@ fun VesselAndroidApp(
                                                                     selectedTab = TopTab.HOME.ordinal
                                                                     pendingOpenFeedsModal = true
                                                                 }) {
-                                                                    Icon(Icons.Default.RssFeed, contentDescription = "Kaynaklar")
+                                                                    Icon(Icons.Default.RssFeed, contentDescription = VesselI18n.tr("topbar.action_feeds", "Feeds"))
                                                                 }
                                                             }
                                                             if (topBarCfg.actions.contains("downloads")) {
@@ -822,7 +822,7 @@ fun VesselAndroidApp(
                                                                         repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
                                                                     }
                                                                 }) {
-                                                                    Icon(Icons.Default.Refresh, contentDescription = "Yenile")
+                                                                    Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh", "Refresh"))
                                                                 }
                                                             }
                                                             // Vessel Studio button removed on Android
@@ -994,21 +994,21 @@ fun VesselAndroidApp(
                                         }
                                         }
                                     } else if (prefs.shell.mobileNavLayout == "floating_bottom") {
-                                        CompositionLocalProvider(LocalVesselFloatingNavInset provides 86.dp) {
+                                        CompositionLocalProvider(LocalVesselFloatingNavInset provides 74.dp) {
                                             MobileTopBarHost { hostMod ->
                                                 Box(modifier = hostMod) {
                                                     tabBody(Modifier.fillMaxSize())
                                                     Surface(
                                                         shape = RoundedCornerShape(999.dp),
-                                                        color = palette.bgSurface.copy(alpha = 0.86f),
+                                                        color = palette.bgSurface.copy(alpha = 0.88f),
                                                         border = BorderStroke(1.dp, palette.border.copy(alpha = 0.72f)),
                                                         shadowElevation = 20.dp,
                                                         tonalElevation = 8.dp,
                                                         modifier = Modifier
                                                             .align(Alignment.BottomCenter)
                                                             .navigationBarsPadding()
-                                                            .padding(horizontal = 18.dp, vertical = 12.dp)
-                                                            .widthIn(max = 440.dp)
+                                                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                                                            .widthIn(max = 360.dp)
                                                             .fillMaxWidth(),
                                                     ) {
                                                         Row(
@@ -1016,6 +1016,7 @@ fun VesselAndroidApp(
                                                                 .fillMaxWidth()
                                                                 .padding(horizontal = 6.dp, vertical = 5.dp),
                                                             horizontalArrangement = Arrangement.SpaceEvenly,
+                                                            verticalAlignment = Alignment.CenterVertically,
                                                         ) {
                                                             bottomBarTabs.forEach { tab ->
                                                                 val isSelected = selectedTab == tab.ordinal
@@ -1029,32 +1030,21 @@ fun VesselAndroidApp(
                                                                     animationSpec = tween(200),
                                                                     label = "float_nav_tint",
                                                                 )
-                                                                Column(
-                                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                                    verticalArrangement = Arrangement.Center,
+                                                                Box(
+                                                                    contentAlignment = Alignment.Center,
                                                                     modifier = Modifier
                                                                         .weight(1f)
                                                                         .clip(RoundedCornerShape(999.dp))
                                                                         .background(pillColor)
                                                                         .vesselFocusBorder(RoundedCornerShape(999.dp))
                                                                         .clickable { selectedTab = tab.ordinal }
-                                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                                        .padding(vertical = 10.dp),
                                                                 ) {
                                                                     Icon(
                                                                         imageVector = tab.icon,
                                                                         contentDescription = VesselI18n.tr(tab.key),
                                                                         tint = contentTint,
-                                                                        modifier = Modifier.size(19.dp),
-                                                                    )
-                                                                    Text(
-                                                                        text = VesselI18n.tr(tab.key),
-                                                                        color = contentTint,
-                                                                        maxLines = 1,
-                                                                        softWrap = false,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                        textAlign = TextAlign.Center,
-                                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        modifier = Modifier.size(22.dp),
                                                                     )
                                                                 }
                                                             }

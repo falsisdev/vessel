@@ -266,7 +266,13 @@
     "shortcodeStore": "Boutique d'extensions",
     "storeEmpty": "Aucun dépôt chargé",
     "storeEmptyHint": "Utilisez Ajouter une source pour installer un code court ou une URL repo.json.",
-    "uninstall": "Désinstaller l'extension"
+    "uninstall": "Désinstaller l'extension",
+    "status_visibility": "Statut et visibilité",
+    "enable_plugin": "Activer l'extension",
+    "show_on_home": "Afficher sur l'accueil",
+    "imdb_auto_stream": "Rechercher automatiquement les flux IMDb",
+    "actions": "Actions",
+    "info_domains": "Infos et domaines autorisés"
   },
   "settings": {
     "title": "Paramètres",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Barre supérieure",
+    "scroll_behavior": "Comportement au défilement",
+    "scroll_auto_hide": "Masquer automatiquement",
+    "scroll_pinned": "Épinglée",
+    "scroll_hidden": "Masquée",
+    "quick_actions": "Actions rapides",
+    "action_feeds": "Sources",
+    "tablet_tabs": "Onglets sur tablette",
+    "tablet_tabs_desc": "Barre multi-onglets sur les grands écrans de tablette"
+  },
+  "store": {
+    "title": "Boutique de codes courts",
+    "subtitle": "Parcourir les dépôts et extensions sélectionnés",
+    "search_placeholder": "Rechercher des codes, dépôts ou extensions…",
+    "loading": "Chargement de la boutique…",
+    "load_failed": "Échec du chargement de la boutique",
+    "plugins_count": "{count} extensions",
+    "single_plugin": "Extension unique",
+    "installed_count": "{count} installées",
+    "cat_movies": "Films & Séries",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Sous-titres"
   }
 }

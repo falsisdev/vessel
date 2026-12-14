@@ -297,7 +297,7 @@ fun SettingsScreen(
             item {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (matches("üst bar", "top bar", "gezinme", "nav", "navigation", "sekme", "tab", VesselI18n.tr("v066.top_bar_nav"))) {
+                        if (matches("üst bar", "top bar", "gezinme", "nav", "navigation", "sekme", "tab", "tv", VesselI18n.tr("v066.top_bar_nav"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Tune,
                                 title = VesselI18n.tr("v066.top_bar_nav"),
@@ -315,11 +315,11 @@ fun SettingsScreen(
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                         }
-                        if (matches("kestirme", "otomasyon", "shortcut", "automation", "tv", VesselI18n.tr("v066.shortcuts_tv"))) {
+                        if (matches("kestirme", "otomasyon", "shortcut", "automation", VesselI18n.tr("v066.shortcuts_title"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.AutoAwesome,
-                                title = VesselI18n.tr("v066.shortcuts_tv"),
-                                subtitle = VesselI18n.tr("v066.shortcuts_tv_desc"),
+                                title = VesselI18n.tr("v066.shortcuts_title"),
+                                subtitle = VesselI18n.tr("v066.shortcuts_desc"),
                                 onClick = { onOpenSubSection(SettingsSubSection.SHORTCUTS_TV) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
@@ -730,7 +730,7 @@ fun SettingsSubPageScreen(
     val pageTitle = when (section) {
         SettingsSubSection.TOP_BAR_NAV -> VesselI18n.tr("v066.top_bar_nav")
         SettingsSubSection.UI_CUSTOMIZATION -> VesselI18n.tr("v066.appearance_theme_cards")
-        SettingsSubSection.SHORTCUTS_TV -> VesselI18n.tr("v066.shortcuts_tv")
+        SettingsSubSection.SHORTCUTS_TV -> VesselI18n.tr("v066.shortcuts_title")
         SettingsSubSection.PLAYBACK_PRIVACY -> VesselI18n.tr("settings.playback_privacy")
         SettingsSubSection.DEBRID -> VesselI18n.tr("debrid.title")
         SettingsSubSection.CLOUD_SYNC -> VesselI18n.tr("sync.drive_title")
@@ -1105,18 +1105,19 @@ fun SettingsSubPageScreen(
                             val activeProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
                             if (!isTvForTabs && isTabletForTabs && activeProfile != null) {
                                 VesselSwitchRow(
-                                    title = "Tablet Tarayıcı Sekmeleri",
-                                    subtitle = "Yalnızca büyük tablet ekranlarında çoklu sekme şeridi",
+                                    title = VesselI18n.tr("topbar.tablet_tabs", "Tablet Browser Tabs"),
+                                    subtitle = VesselI18n.tr("topbar.tablet_tabs_desc", "Multi-tab strip on large tablet screens"),
                                     checked = activeProfile.tabSession.tabsEnabled,
                                     onCheckedChange = { enabled ->
                                         scope.launch {
-                                            val updated = studioState.copy(
-                                                profiles = studioState.profiles.map { p ->
-                                                    if (p.id != studioState.activeProfileId) p
-                                                    else p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled))
-                                                },
-                                            )
-                                            repo.saveStudioState(updated)
+                                            repo.updateStudioState { st ->
+                                                st.copy(
+                                                    profiles = st.profiles.map { p ->
+                                                        if (p.id != st.activeProfileId) p
+                                                        else p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled))
+                                                    },
+                                                )
+                                            }
                                         }
                                     },
                                 )
@@ -1597,14 +1598,21 @@ fun SettingsSubPageScreen(
                     val activeProf = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
                         ?: studioState.profiles.firstOrNull()
                     val topBar = activeProf?.mobileBlueprint?.topBar ?: dev.falsis.vessel.data.TopBarConfig()
-                    fun saveTopBar(next: dev.falsis.vessel.data.TopBarConfig) {
-                        val prof = activeProf ?: return
-                        val updated = studioState.copy(
-                            profiles = studioState.profiles.map { p ->
-                                if (p.id == prof.id) p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = next)) else p
-                            },
-                        )
-                        scope.launch { repo.saveStudioState(updated) }
+                    fun saveTopBar(transform: (dev.falsis.vessel.data.TopBarConfig) -> dev.falsis.vessel.data.TopBarConfig) {
+                        scope.launch {
+                            repo.updateStudioState { st ->
+                                val targetId = st.profiles.firstOrNull { it.id == st.activeProfileId }?.id
+                                    ?: st.profiles.firstOrNull()?.id
+                                    ?: return@updateStudioState st
+                                st.copy(
+                                    profiles = st.profiles.map { p ->
+                                        if (p.id == targetId) {
+                                            p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = transform(p.mobileBlueprint.topBar)))
+                                        } else p
+                                    },
+                                )
+                            }
+                        }
                     }
                     Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                         Column(
@@ -1613,42 +1621,91 @@ fun SettingsSubPageScreen(
                         ) {
                             Text(VesselI18n.tr("v066.top_bar_nav"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             VesselSwitchRow(
-                                title = "Top Bar",
+                                title = VesselI18n.tr("topbar.title", "Top Bar"),
                                 subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
                                 checked = topBar.enabled,
-                                onCheckedChange = { saveTopBar(topBar.copy(enabled = it)) },
+                                onCheckedChange = { enabled -> saveTopBar { it.copy(enabled = enabled) } },
+                            )
+                            Text(
+                                VesselI18n.tr("topbar.scroll_behavior", "Scroll Behavior"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("enter_always" to "Auto Hide", "pinned" to "Pinned", "hidden" to "Hidden").forEach { (key, label) ->
+                                listOf(
+                                    "enter_always" to VesselI18n.tr("topbar.scroll_auto_hide", "Auto Hide"),
+                                    "pinned" to VesselI18n.tr("topbar.scroll_pinned", "Pinned"),
+                                    "hidden" to VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
+                                ).forEach { (key, label) ->
                                     VesselFilterChip(
                                         selected = topBar.scrollBehavior == key,
-                                        onClick = { saveTopBar(topBar.copy(scrollBehavior = key)) },
+                                        onClick = { saveTopBar { it.copy(scrollBehavior = key) } },
                                         label = label,
                                     )
                                 }
                             }
+                            Text(
+                                VesselI18n.tr("topbar.quick_actions", "Quick Actions"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("search", "feeds", "downloads", "extensions", "refresh").forEach { act ->
+                                listOf(
+                                    "search" to VesselI18n.tr("nav.search"),
+                                    "feeds" to VesselI18n.tr("topbar.action_feeds", "Feeds"),
+                                    "downloads" to VesselI18n.tr("nav.downloads"),
+                                    "extensions" to VesselI18n.tr("nav.extensions"),
+                                    "refresh" to VesselI18n.tr("common.refresh", "Refresh"),
+                                ).forEach { (act, label) ->
                                     val on = topBar.actions.contains(act)
                                     VesselFilterChip(
                                         selected = on,
                                         onClick = {
-                                            val nextActs = if (on) topBar.actions - act else topBar.actions + act
-                                            saveTopBar(topBar.copy(actions = nextActs))
+                                            saveTopBar { cur ->
+                                                val nextActs = if (cur.actions.contains(act)) cur.actions - act else cur.actions + act
+                                                cur.copy(actions = nextActs)
+                                            }
                                         },
-                                        label = act.replaceFirstChar { it.uppercase() },
+                                        label = label,
                                     )
                                 }
                             }
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                             Text(VesselI18n.tr("settings.nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("standard" to "Standard", "floating_bottom" to "Floating Bottom").forEach { (key, label) ->
+                                listOf(
+                                    "standard" to VesselI18n.tr("settings.nav_standard"),
+                                    "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
+                                ).forEach { (key, label) ->
                                     VesselFilterChip(
                                         selected = prefs.shell.mobileNavLayout == key,
                                         onClick = {
                                             scope.launch {
-                                                repo.saveUiPreferences(prefs.copy(shell = prefs.shell.copy(mobileNavLayout = key)))
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(mobileNavLayout = key))
+                                                }
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            Text(VesselI18n.tr("settings.tv_nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
+                                    "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
+                                    "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
+                                    "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.tvNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(tvNavLayout = key))
+                                                }
                                             }
                                         },
                                         label = label,
@@ -1656,16 +1713,24 @@ fun SettingsSubPageScreen(
                                 }
                             }
                             if (activeProf != null) {
+                                HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                                 VesselSwitchRow(
-                                    title = "Tablet Browser Tabs",
+                                    title = VesselI18n.tr("topbar.tablet_tabs", "Tablet Browser Tabs"),
+                                    subtitle = VesselI18n.tr("topbar.tablet_tabs_desc", "Multi-tab strip on large tablet screens"),
                                     checked = activeProf.tabSession.tabsEnabled,
                                     onCheckedChange = { enabled ->
-                                        val updated = studioState.copy(
-                                            profiles = studioState.profiles.map { p ->
-                                                if (p.id == activeProf.id) p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled)) else p
-                                            },
-                                        )
-                                        scope.launch { repo.saveStudioState(updated) }
+                                        scope.launch {
+                                            repo.updateStudioState { st ->
+                                                val targetId = st.profiles.firstOrNull { it.id == st.activeProfileId }?.id
+                                                    ?: st.profiles.firstOrNull()?.id
+                                                    ?: return@updateStudioState st
+                                                st.copy(
+                                                    profiles = st.profiles.map { p ->
+                                                        if (p.id == targetId) p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled)) else p
+                                                    },
+                                                )
+                                            }
+                                        }
                                     },
                                 )
                             }
@@ -1734,26 +1799,6 @@ fun SettingsSubPageScreen(
                                             }
                                         }
                                     }
-                                }
-                            }
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                            Text("Android TV Navigation", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "collapsed_rail" to "Collapsed Rail",
-                                    "expanded_sidebar" to "Expanded Sidebar",
-                                    "pinned_sidebar" to "Pinned Sidebar",
-                                    "top_navbar" to "Top Bar",
-                                ).forEach { (key, label) ->
-                                    VesselFilterChip(
-                                        selected = prefs.shell.tvNavLayout == key,
-                                        onClick = {
-                                            scope.launch {
-                                                repo.saveUiPreferences(prefs.copy(shell = prefs.shell.copy(tvNavLayout = key)))
-                                            }
-                                        },
-                                        label = label,
-                                    )
                                 }
                             }
                         }

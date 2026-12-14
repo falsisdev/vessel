@@ -266,7 +266,13 @@
     "shortcodeStore": "فروشگاه افزونه‌ها",
     "storeEmpty": "مخزنی بارگذاری نشده",
     "storeEmptyHint": "برای نصب کد کوتاه یا لینک repo.json از افزودن منبع استفاده کنید.",
-    "uninstall": "حذف افزونه"
+    "uninstall": "حذف افزونه",
+    "status_visibility": "وضعیت و نمایش",
+    "enable_plugin": "فعال‌سازی افزونه",
+    "show_on_home": "نمایش در صفحه اصلی",
+    "imdb_auto_stream": "جستجوی خودکار استریم‌های IMDb",
+    "actions": "عملیات",
+    "info_domains": "اطلاعات و دامنه‌های مجاز"
   },
   "settings": {
     "title": "تنظیمات",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "نوار بالا",
+    "scroll_behavior": "رفتار هنگام اسکرول",
+    "scroll_auto_hide": "مخفی شدن خودکار",
+    "scroll_pinned": "سنجاق‌شده",
+    "scroll_hidden": "مخفی",
+    "quick_actions": "اقدامات سریع",
+    "action_feeds": "منابع",
+    "tablet_tabs": "زبانه‌های مرورگر تبلت",
+    "tablet_tabs_desc": "نوار چندزبانه در صفحه‌نمایش‌های بزرگ تبلت"
+  },
+  "store": {
+    "title": "فروشگاه کد کوتاه",
+    "subtitle": "مرور مخازن و افزونه‌های برگزیده",
+    "search_placeholder": "جستجوی کد کوتاه، مخزن یا افزونه…",
+    "loading": "در حال بارگذاری فروشگاه…",
+    "load_failed": "بارگذاری فروشگاه ناموفق بود",
+    "plugins_count": "{count} افزونه",
+    "single_plugin": "افزونه تکی",
+    "installed_count": "{count} نصب‌شده",
+    "cat_movies": "فیلم و سریال",
+    "cat_anime": "انیمه",
+    "cat_subtitles": "زیرنویس"
   }
 }

@@ -266,7 +266,13 @@
     "shortcodeStore": "متجر الإضافات",
     "storeEmpty": "لم يتم تحميل مستودعات",
     "storeEmptyHint": "استخدم إضافة مصدر لتثبيت رمز مختصر أو رابط repo.json.",
-    "uninstall": "إلغاء تثبيت الإضافة"
+    "uninstall": "إلغاء تثبيت الإضافة",
+    "status_visibility": "الحالة والظهور",
+    "enable_plugin": "تفعيل الإضافة",
+    "show_on_home": "إظهار في الرئيسية",
+    "imdb_auto_stream": "استعلام تلقائي لبث IMDb",
+    "actions": "الإجراءات",
+    "info_domains": "المعلومات والنطاقات المسموحة"
   },
   "settings": {
     "title": "الإعدادات",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "الشريط العلوي",
+    "scroll_behavior": "سلوك التمرير",
+    "scroll_auto_hide": "إخفاء تلقائي",
+    "scroll_pinned": "مثبّت",
+    "scroll_hidden": "مخفي",
+    "quick_actions": "إجراءات سريعة",
+    "action_feeds": "المصادر",
+    "tablet_tabs": "تبويبات الجهاز اللوحي",
+    "tablet_tabs_desc": "شريط تبويبات متعدد على شاشات الأجهزة اللوحية الكبيرة"
+  },
+  "store": {
+    "title": "متجر الرموز القصيرة",
+    "subtitle": "تصفح المستودعات والإضافات المختارة",
+    "search_placeholder": "ابحث عن رمز قصير أو مستودع أو إضافة…",
+    "loading": "جاري تحميل المتجر…",
+    "load_failed": "فشل تحميل المتجر",
+    "plugins_count": "{count} إضافة",
+    "single_plugin": "إضافة فردية",
+    "installed_count": "{count} مثبّتة",
+    "cat_movies": "أفلام ومسلسلات",
+    "cat_anime": "أنمي",
+    "cat_subtitles": "الترجمة"
   }
 }

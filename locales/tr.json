@@ -312,7 +312,13 @@
     "shortcodeStore": "Kısa Kod Eklenti Mağazası",
     "storeEmpty": "Mağaza Deposu Yüklenmedi",
     "storeEmptyHint": "Herhangi bir kısa kod veya repo.json bağlantısını doğrudan kurmak için Kaynak Ekle'yi kullanın.",
-    "uninstall": "Eklentiyi Kaldır"
+    "uninstall": "Eklentiyi Kaldır",
+    "status_visibility": "Durum & Görünürlük",
+    "enable_plugin": "Eklentiyi etkinleştir",
+    "show_on_home": "Ana Sayfada Göster",
+    "imdb_auto_stream": "IMDb Akışlarını Otomatik Sorgula",
+    "actions": "İşlemler",
+    "info_domains": "Bilgi & İzinli Alan Adları"
   },
   "settings": {
     "title": "Ayarlar",
@@ -823,5 +829,29 @@
     "progress": "İlerleme",
     "open_details": "Detayları Aç",
     "resume": "Kaldığın Yerden Devam Et"
+  },
+  "topbar": {
+    "title": "Üst Çubuk",
+    "scroll_behavior": "Kaydırma Davranışı",
+    "scroll_auto_hide": "Otomatik Gizle",
+    "scroll_pinned": "Sabit",
+    "scroll_hidden": "Gizli",
+    "quick_actions": "Hızlı Eylemler",
+    "action_feeds": "Kaynaklar",
+    "tablet_tabs": "Tablet Tarayıcı Sekmeleri",
+    "tablet_tabs_desc": "Büyük tablet ekranlarında çoklu sekme şeridi"
+  },
+  "store": {
+    "title": "Kısa Kod Mağazası",
+    "subtitle": "Seçili depoları ve eklentileri keşfet",
+    "search_placeholder": "Kısa kod, depo veya eklenti ara…",
+    "loading": "Mağaza yükleniyor…",
+    "load_failed": "Mağaza yüklenemedi",
+    "plugins_count": "{count} eklenti",
+    "single_plugin": "Tekil eklenti",
+    "installed_count": "{count} kurulu",
+    "cat_movies": "Film & Dizi",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Altyazı"
   }
 }

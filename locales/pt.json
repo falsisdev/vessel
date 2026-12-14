@@ -266,7 +266,13 @@
     "shortcodeStore": "Loja de extensões",
     "storeEmpty": "Nenhum repositório carregado",
     "storeEmptyHint": "Use Adicionar fonte para instalar um código curto ou URL repo.json.",
-    "uninstall": "Desinstalar extensão"
+    "uninstall": "Desinstalar extensão",
+    "status_visibility": "Status e visibilidade",
+    "enable_plugin": "Ativar extensão",
+    "show_on_home": "Mostrar no Início",
+    "imdb_auto_stream": "Consultar streams IMDb automaticamente",
+    "actions": "Ações",
+    "info_domains": "Informações e domínios permitidos"
   },
   "settings": {
     "title": "Configurações",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Barra superior",
+    "scroll_behavior": "Comportamento de rolagem",
+    "scroll_auto_hide": "Ocultar automaticamente",
+    "scroll_pinned": "Fixada",
+    "scroll_hidden": "Oculta",
+    "quick_actions": "Ações rápidas",
+    "action_feeds": "Fontes",
+    "tablet_tabs": "Abas no tablet",
+    "tablet_tabs_desc": "Barra de múltiplas abas em telas grandes de tablet"
+  },
+  "store": {
+    "title": "Loja de códigos curtos",
+    "subtitle": "Explore repositórios e extensões selecionadas",
+    "search_placeholder": "Pesquisar códigos, repos ou plugins…",
+    "loading": "Carregando loja…",
+    "load_failed": "Falha ao carregar a loja",
+    "plugins_count": "{count} plugins",
+    "single_plugin": "Plugin único",
+    "installed_count": "{count} instalados",
+    "cat_movies": "Filmes e Séries",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Legendas"
   }
 }

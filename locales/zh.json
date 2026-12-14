@@ -266,7 +266,13 @@
     "shortcodeStore": "短码插件商店",
     "storeEmpty": "未加载商店仓库",
     "storeEmptyHint": "使用添加源直接安装短码或 repo.json 链接。",
-    "uninstall": "卸载插件"
+    "uninstall": "卸载插件",
+    "status_visibility": "状态与可见性",
+    "enable_plugin": "启用扩展",
+    "show_on_home": "在主页显示",
+    "imdb_auto_stream": "自动查询 IMDb 播放源",
+    "actions": "操作",
+    "info_domains": "信息与允许的域名"
   },
   "settings": {
     "title": "设置",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "顶部栏",
+    "scroll_behavior": "滚动行为",
+    "scroll_auto_hide": "自动隐藏",
+    "scroll_pinned": "固定",
+    "scroll_hidden": "隐藏",
+    "quick_actions": "快捷操作",
+    "action_feeds": "片源",
+    "tablet_tabs": "平板浏览器标签页",
+    "tablet_tabs_desc": "在大屏平板上显示多标签页栏"
+  },
+  "store": {
+    "title": "短码商店",
+    "subtitle": "浏览精选仓库与扩展插件",
+    "search_placeholder": "搜索短码、仓库或插件…",
+    "loading": "正在加载商店…",
+    "load_failed": "商店加载失败",
+    "plugins_count": "{count} 个插件",
+    "single_plugin": "单个插件",
+    "installed_count": "已安装 {count} 个",
+    "cat_movies": "电影与剧集",
+    "cat_anime": "动漫",
+    "cat_subtitles": "字幕"
   }
 }

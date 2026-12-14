@@ -266,7 +266,13 @@
     "shortcodeStore": "Магазин плагинов",
     "storeEmpty": "Репозитории не загружены",
     "storeEmptyHint": "Используйте Добавить источник для короткого кода или ссылки repo.json.",
-    "uninstall": "Удалить плагин"
+    "uninstall": "Удалить плагин",
+    "status_visibility": "Статус и видимость",
+    "enable_plugin": "Включить расширение",
+    "show_on_home": "Показывать на главной",
+    "imdb_auto_stream": "Автопоиск потоков IMDb",
+    "actions": "Действия",
+    "info_domains": "Информация и разрешённые домены"
   },
   "settings": {
     "title": "Настройки",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Верхняя панель",
+    "scroll_behavior": "Поведение при прокрутке",
+    "scroll_auto_hide": "Автоскрытие",
+    "scroll_pinned": "Закреплена",
+    "scroll_hidden": "Скрыта",
+    "quick_actions": "Быстрые действия",
+    "action_feeds": "Источники",
+    "tablet_tabs": "Вкладки на планшете",
+    "tablet_tabs_desc": "Панель вкладок на больших экранах планшетов"
+  },
+  "store": {
+    "title": "Магазин коротких кодов",
+    "subtitle": "Обзор проверенных репозиториев и расширений",
+    "search_placeholder": "Поиск кодов, репозиториев или плагинов…",
+    "loading": "Загрузка магазина…",
+    "load_failed": "Не удалось загрузить магазин",
+    "plugins_count": "{count} плагинов",
+    "single_plugin": "Одиночный плагин",
+    "installed_count": "установлено: {count}",
+    "cat_movies": "Фильмы и сериалы",
+    "cat_anime": "Аниме",
+    "cat_subtitles": "Субтитры"
   }
 }

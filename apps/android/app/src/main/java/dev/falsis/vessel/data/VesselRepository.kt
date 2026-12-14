@@ -13,6 +13,7 @@ import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,8 +161,10 @@ class VesselRepository private constructor(private val appContext: Context) {
         appContext.getSharedPreferences("vessel_mobile_prefs", Context.MODE_PRIVATE)
     }
     private val uiPrefsMutex = Mutex()
+    private val studioStateMutex = Mutex()
     private val appSettingMutex = Mutex()
     private var uiPrefsLoaded = false
+    private var studioStateLoaded = false
     private val _lastVisitedTab = MutableStateFlow("home")
     val lastVisitedTab: StateFlow<String> = _lastVisitedTab.asStateFlow()
     private val liveStreamPrefsLock = Any()
@@ -178,6 +181,18 @@ class VesselRepository private constructor(private val appContext: Context) {
                 synchronized(liveStreamPrefsLock) {
                     liveStreamPrefsMap = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw).toMutableMap()
                 }
+            }
+        }
+        prefsStore.getString("ui_preferences_json", null)?.let { raw ->
+            runCatching {
+                _uiPreferences.value = json.decodeFromString<UiPreferences>(raw)
+                uiPrefsLoaded = true
+            }
+        }
+        prefsStore.getString("studio_state_json", null)?.let { raw ->
+            runCatching {
+                _studioState.value = json.decodeFromString<StudioState>(raw)
+                studioStateLoaded = true
             }
         }
         _locale.value = savedLocale
@@ -401,18 +416,72 @@ class VesselRepository private constructor(private val appContext: Context) {
             _activeTheme.value = list.firstOrNull { it.id == savedThemeId } ?: list.firstOrNull() ?: ThemeSpec()
         }
         uiPrefsMutex.withLock {
-            runCatching {
-                _uiPreferences.value = json.decodeFromString<UiPreferences>(c.getUiPreferencesJson())
+            val localUiRaw = prefsStore.getString("ui_preferences_json", null)
+            val localUiDirty = prefsStore.getBoolean("ui_preferences_dirty", false)
+            if (localUiDirty && !localUiRaw.isNullOrBlank()) {
+                runCatching {
+                    c.setUiPreferencesJson(localUiRaw)
+                    prefsStore.edit().putBoolean("ui_preferences_dirty", false).apply()
+                }
                 uiPrefsLoaded = true
-            }.onFailure { err ->
-                notifyError(err, "Failed to read saved UI preferences")
+            } else {
+                runCatching {
+                    val fromSql = json.decodeFromString<UiPreferences>(c.getUiPreferencesJson())
+                    val localDecoded = localUiRaw?.let { runCatching { json.decodeFromString<UiPreferences>(it) }.getOrNull() }
+                    val chosen = if (localDecoded != null && fromSql == UiPreferences() && localDecoded != UiPreferences()) {
+                        runCatching { c.setUiPreferencesJson(json.encodeToString(localDecoded)) }
+                        localDecoded
+                    } else {
+                        fromSql
+                    }
+                    _uiPreferences.value = chosen
+                    prefsStore.edit()
+                        .putString("ui_preferences_json", json.encodeToString(chosen))
+                        .putBoolean("ui_preferences_dirty", false)
+                        .apply()
+                    uiPrefsLoaded = true
+                }.onFailure { err ->
+                    if (!uiPrefsLoaded) {
+                        notifyError(err, "Failed to read saved UI preferences")
+                    }
+                }
             }
         }
         runCatching {
             _plugins.value = json.decodeFromString<List<PluginListEntry>>(c.listPluginsJson())
         }
-        runCatching {
-            _studioState.value = json.decodeFromString<StudioState>(c.getStudioStateJson())
+        studioStateMutex.withLock {
+            val localStudioRaw = prefsStore.getString("studio_state_json", null)
+            val localStudioDirty = prefsStore.getBoolean("studio_state_dirty", false)
+            if (localStudioDirty && !localStudioRaw.isNullOrBlank()) {
+                runCatching {
+                    val saved = json.decodeFromString<StudioState>(c.saveStudioStateJson(localStudioRaw))
+                    _studioState.value = saved
+                    prefsStore.edit()
+                        .putString("studio_state_json", json.encodeToString(saved))
+                        .putBoolean("studio_state_dirty", false)
+                        .apply()
+                }
+                studioStateLoaded = true
+            } else {
+                runCatching {
+                    val fromSql = json.decodeFromString<StudioState>(c.getStudioStateJson())
+                    val localDecoded = localStudioRaw?.let { runCatching { json.decodeFromString<StudioState>(it) }.getOrNull() }
+                    val defaultStudio = StudioState()
+                    val chosen = if (localDecoded != null && fromSql == defaultStudio && localDecoded != defaultStudio) {
+                        runCatching { c.saveStudioStateJson(json.encodeToString(localDecoded)) }
+                        localDecoded
+                    } else {
+                        fromSql
+                    }
+                    _studioState.value = chosen
+                    prefsStore.edit()
+                        .putString("studio_state_json", json.encodeToString(chosen))
+                        .putBoolean("studio_state_dirty", false)
+                        .apply()
+                    studioStateLoaded = true
+                }
+            }
         }
         runCatching {
             _widgetCatalog.value = json.decodeFromString<List<WidgetCatalogEntry>>(c.listWidgetCatalogJson())
@@ -1252,7 +1321,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         json.decodeFromString(c.getPlaybackStatsJson())
     }
 
-    suspend fun updateUiPreferences(transform: (UiPreferences) -> UiPreferences) = withContext(Dispatchers.IO) {
+    suspend fun updateUiPreferences(transform: (UiPreferences) -> UiPreferences) = withContext(NonCancellable + Dispatchers.IO) {
         uiPrefsMutex.withLock {
             val c = core
             val base = if (!uiPrefsLoaded && c != null) {
@@ -1269,7 +1338,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
     }
 
-    suspend fun saveUiPreferences(prefs: UiPreferences) = withContext(Dispatchers.IO) {
+    suspend fun saveUiPreferences(prefs: UiPreferences) = withContext(NonCancellable + Dispatchers.IO) {
         uiPrefsMutex.withLock {
             saveUiPreferencesLocked(prefs)
         }
@@ -1292,12 +1361,18 @@ class VesselRepository private constructor(private val appContext: Context) {
                 scalePercent = normalizedScale,
             ),
         )
+        val encoded = json.encodeToString(cleanPrefs)
         _uiPreferences.value = cleanPrefs
         uiPrefsLoaded = true
+        prefsStore.edit()
+            .putString("ui_preferences_json", encoded)
+            .putBoolean("ui_preferences_dirty", true)
+            .commit()
         runCatching {
-            requireCore().setUiPreferencesJson(json.encodeToString(cleanPrefs))
+            requireCore().setUiPreferencesJson(encoded)
+            prefsStore.edit().putBoolean("ui_preferences_dirty", false).apply()
         }.onFailure { err ->
-            notifyError(err, "Failed to save preferences")
+            android.util.Log.w("VesselRepository", "SQLite setUiPreferencesJson failed (kept in SharedPreferences): ${err.message}")
         }
     }
 
@@ -1650,12 +1725,40 @@ class VesselRepository private constructor(private val appContext: Context) {
         requireCore().vesselCloudDisconnect()
     }
 
-    suspend fun saveStudioState(next: StudioState): StudioState = withContext(Dispatchers.IO) {
-        val saved = json.decodeFromString<StudioState>(
-            requireCore().saveStudioStateJson(json.encodeToString(next)),
-        )
-        _studioState.value = saved
-        saved
+    suspend fun updateStudioState(transform: (StudioState) -> StudioState): StudioState = withContext(NonCancellable + Dispatchers.IO) {
+        studioStateMutex.withLock {
+            saveStudioStateLocked(transform(_studioState.value))
+        }
+    }
+
+    suspend fun saveStudioState(next: StudioState): StudioState = withContext(NonCancellable + Dispatchers.IO) {
+        studioStateMutex.withLock {
+            saveStudioStateLocked(next)
+        }
+    }
+
+    private fun saveStudioStateLocked(next: StudioState): StudioState {
+        val encoded = json.encodeToString(next)
+        _studioState.value = next
+        studioStateLoaded = true
+        prefsStore.edit()
+            .putString("studio_state_json", encoded)
+            .putBoolean("studio_state_dirty", true)
+            .commit()
+        return runCatching {
+            val saved = json.decodeFromString<StudioState>(
+                requireCore().saveStudioStateJson(encoded),
+            )
+            _studioState.value = saved
+            prefsStore.edit()
+                .putString("studio_state_json", json.encodeToString(saved))
+                .putBoolean("studio_state_dirty", false)
+                .apply()
+            saved
+        }.getOrElse { err ->
+            android.util.Log.w("VesselRepository", "SQLite saveStudioStateJson failed (kept in SharedPreferences): ${err.message}")
+            next
+        }
     }
 
     suspend fun activateWorkspaceProfile(profileId: String): StudioState = withContext(Dispatchers.IO) {

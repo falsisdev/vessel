@@ -266,7 +266,13 @@
     "shortcodeStore": "Shortcode-Plugin-Store",
     "storeEmpty": "Keine Repositories geladen",
     "storeEmptyHint": "Nutzen Sie Quelle hinzufügen für einen Shortcode oder eine repo.json-URL.",
-    "uninstall": "Plugin deinstallieren"
+    "uninstall": "Plugin deinstallieren",
+    "status_visibility": "Status & Sichtbarkeit",
+    "enable_plugin": "Erweiterung aktivieren",
+    "show_on_home": "Auf der Startseite anzeigen",
+    "imdb_auto_stream": "IMDb-Streams automatisch abfragen",
+    "actions": "Aktionen",
+    "info_domains": "Info & Erlaubte Domains"
   },
   "settings": {
     "title": "Einstellungen",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Obere Leiste",
+    "scroll_behavior": "Scroll-Verhalten",
+    "scroll_auto_hide": "Automatisch ausblenden",
+    "scroll_pinned": "Angeheftet",
+    "scroll_hidden": "Ausgeblendet",
+    "quick_actions": "Schnellaktionen",
+    "action_feeds": "Quellen",
+    "tablet_tabs": "Tablet-Browser-Tabs",
+    "tablet_tabs_desc": "Multi-Tab-Leiste auf großen Tablet-Bildschirmen"
+  },
+  "store": {
+    "title": "Kurzcode-Store",
+    "subtitle": "Kuratierte Repositories und Erweiterungen durchsuchen",
+    "search_placeholder": "Kurzcodes, Repos oder Plugins suchen…",
+    "loading": "Store wird geladen…",
+    "load_failed": "Store konnte nicht geladen werden",
+    "plugins_count": "{count} Plugins",
+    "single_plugin": "Einzelnes Plugin",
+    "installed_count": "{count} installiert",
+    "cat_movies": "Filme & Serien",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Untertitel"
   }
 }

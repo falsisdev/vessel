@@ -266,7 +266,13 @@
     "shortcodeStore": "ショートコードストア",
     "storeEmpty": "リポジトリが読み込まれていません",
     "storeEmptyHint": "ソースを追加からショートコードまたは repo.json URL を入力してください。",
-    "uninstall": "プラグインを削除"
+    "uninstall": "プラグインを削除",
+    "status_visibility": "状態と表示設定",
+    "enable_plugin": "拡張機能を有効化",
+    "show_on_home": "ホームに表示",
+    "imdb_auto_stream": "IMDbストリームを自動検索",
+    "actions": "操作",
+    "info_domains": "情報と許可ドメイン"
   },
   "settings": {
     "title": "設定",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "トップバー",
+    "scroll_behavior": "スクロール動作",
+    "scroll_auto_hide": "自動で隠す",
+    "scroll_pinned": "固定",
+    "scroll_hidden": "非表示",
+    "quick_actions": "クイックアクション",
+    "action_feeds": "ソース",
+    "tablet_tabs": "タブレットブラウザタブ",
+    "tablet_tabs_desc": "大画面タブレットでマルチタブバーを表示"
+  },
+  "store": {
+    "title": "ショートコードストア",
+    "subtitle": "厳選されたリポジトリと拡張機能を探す",
+    "search_placeholder": "コード・リポジトリ・プラグインを検索…",
+    "loading": "ストアを読み込み中…",
+    "load_failed": "ストアの読み込みに失敗しました",
+    "plugins_count": "{count} 件のプラグイン",
+    "single_plugin": "単体プラグイン",
+    "installed_count": "{count} 件インストール済み",
+    "cat_movies": "映画・ドラマ",
+    "cat_anime": "アニメ",
+    "cat_subtitles": "字幕"
   }
 }

@@ -266,7 +266,13 @@
     "shortcodeStore": "Tienda de complementos",
     "storeEmpty": "No hay repositorios cargados",
     "storeEmptyHint": "Usa Añadir fuente para instalar un código corto o URL repo.json.",
-    "uninstall": "Desinstalar complemento"
+    "uninstall": "Desinstalar complemento",
+    "status_visibility": "Estado y visibilidad",
+    "enable_plugin": "Activar extensión",
+    "show_on_home": "Mostrar en Inicio",
+    "imdb_auto_stream": "Consultar streams de IMDb automáticamente",
+    "actions": "Acciones",
+    "info_domains": "Información y dominios permitidos"
   },
   "settings": {
     "title": "Ajustes",
@@ -681,5 +687,29 @@
     "progress": "Progress",
     "open_details": "Open Details",
     "resume": "Resume Playback"
+  },
+  "topbar": {
+    "title": "Barra superior",
+    "scroll_behavior": "Comportamiento al desplazar",
+    "scroll_auto_hide": "Ocultar automáticamente",
+    "scroll_pinned": "Fija",
+    "scroll_hidden": "Oculta",
+    "quick_actions": "Acciones rápidas",
+    "action_feeds": "Fuentes",
+    "tablet_tabs": "Pestañas en tableta",
+    "tablet_tabs_desc": "Barra multipestaña en pantallas grandes de tableta"
+  },
+  "store": {
+    "title": "Tienda de códigos cortos",
+    "subtitle": "Explora repositorios y extensiones seleccionadas",
+    "search_placeholder": "Buscar códigos, repos o complementos…",
+    "loading": "Cargando tienda…",
+    "load_failed": "Error al cargar la tienda",
+    "plugins_count": "{count} complementos",
+    "single_plugin": "Complemento único",
+    "installed_count": "{count} instalados",
+    "cat_movies": "Películas y Series",
+    "cat_anime": "Anime",
+    "cat_subtitles": "Subtítulos"
   }
 }
