@@ -37,3 +37,6 @@ axum.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 rquickjs = { version = "0.14", features = ["bindgen", "futures", "loader", "macro", "parallel"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+rquickjs = { version = "0.14", features = ["bindgen", "futures", "loader", "macro", "parallel"] }
