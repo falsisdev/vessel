@@ -18,6 +18,14 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "0.7.1",
+          "date": "2026-12-14",
+          "localizedDescription": "Vessel v0.7.1 release for iOS & iPadOS.",
+          "downloadURL": "https://github.com/falsisdev/vessel/releases/download/v0.7.1/Vessel-0.7.1-iOS-unsigned.ipa",
+          "size": 14192096,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.7.0",
           "date": "2026-12-14",
           "localizedDescription": "Vessel v0.7.0 release for iOS & iPadOS.",
