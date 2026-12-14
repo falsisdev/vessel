@@ -18,6 +18,14 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "0.7.0",
+          "date": "2026-12-13",
+          "localizedDescription": "v0.7.0: Full-parity Native SwiftUI Apple app (iOS 17+, iPadOS 17+, macOS 14+ Universal) powered by shared Rust vessel-ffi, hybrid AVPlayer/MPVKit player, Dual Subtitles, PiP, Live TV/EPG, 2-level Extensions & Shortcode Store, 11 themes, 12 locales, and Apple Keychain.",
+          "downloadURL": "https://github.com/falsisdev/vessel/releases/download/v0.7.0/Vessel-0.7.0-iOS-unsigned.ipa",
+          "size": 24000000,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.6.66",
           "date": "2026-12-13",
           "localizedDescription": "v0.6.66: Unified 11 themes (Obsidian Gold & luxury jewel palette), restored Android TopBar/Theme/Shortcuts settings, 2-level Extensions navigation, crisp Continue Watching cards, full i18n, and SemVer updater fix.",

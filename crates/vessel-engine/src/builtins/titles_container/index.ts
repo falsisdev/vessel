@@ -114,7 +114,7 @@ async function fetchCatalog(
 async function getOptionalTmdbLocalization(
   imdbId: string,
   mediaType: "movie" | "series",
-): Promise<{ title?: string; synopsis?: string; tmdbId?: string } | null> {
+): Promise<{ title?: string; synopsis?: string; tmdbId?: number } | null> {
   const apiKey = String((await storage.get("setting:tmdbApiKey")) ?? "").trim();
   if (!apiKey) return null;
   const lang = String((await storage.get("setting:language")) ?? "tr-TR").trim() || "tr-TR";
@@ -129,7 +129,7 @@ async function getOptionalTmdbLocalization(
     return {
       title: first?.title || undefined,
       synopsis: first?.overview || undefined,
-      tmdbId: first?.id ? String(first.id) : undefined,
+      tmdbId: typeof first?.id === "number" && first.id > 0 ? first.id : undefined,
     };
   }
   if (mediaType === "series" && data.tv_results && data.tv_results.length > 0) {
@@ -137,7 +137,7 @@ async function getOptionalTmdbLocalization(
     return {
       title: first?.name || undefined,
       synopsis: first?.overview || undefined,
-      tmdbId: first?.id ? String(first.id) : undefined,
+      tmdbId: typeof first?.id === "number" && first.id > 0 ? first.id : undefined,
     };
   }
   return null;

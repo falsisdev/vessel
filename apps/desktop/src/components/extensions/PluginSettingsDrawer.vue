@@ -7,6 +7,7 @@ import type { PluginManifest } from '@/types/vessel'
 
 const props = defineProps<{
   manifest: PluginManifest
+  inline?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -35,7 +36,7 @@ async function save(): Promise<void> {
   try {
     await vesselApi.setPluginSettings(props.manifest.id, values.value)
     pushToast('info', `Saved settings for ${props.manifest.name}`)
-    emit('close')
+    if (!props.inline) emit('close')
   } catch (err) {
     pushToast('error', String(err))
   }
@@ -43,10 +44,12 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="v-card drawer-card">
+  <div class="v-card drawer-card" :class="{ 'inline-settings-card': inline }">
     <div class="drawer-head">
-      <h3 class="drawer-title">{{ manifest.name }} — {{ t('extensions.settings') }}</h3>
-      <button class="v-btn" @click="emit('close')">{{ t('common.cancel') }}</button>
+      <h3 class="drawer-title">
+        {{ inline ? t('extensions.settings') : `${manifest.name} — ${t('extensions.settings')}` }}
+      </h3>
+      <button v-if="!inline" class="v-btn" @click="emit('close')">{{ t('common.cancel') }}</button>
     </div>
 
     <div v-for="field in manifest.settingsSchema" :key="field.key" class="field-row">

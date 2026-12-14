@@ -4,6 +4,90 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ExternalIds, MediaRef, PluginId};
 
+fn de_opt_u16<'de, D>(deserializer: D) -> Result<Option<u16>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(val) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    match val {
+        serde_json::Value::Number(n) => {
+            if let Some(u) = n.as_u64() {
+                Ok(u16::try_from(u).ok().filter(|&y| y > 0))
+            } else if let Some(f) = n.as_f64() {
+                Ok((f.is_finite() && f > 0.0 && f <= u16::MAX as f64).then_some(f as u16))
+            } else {
+                Ok(None)
+            }
+        }
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if let Ok(y) = trimmed.parse::<u16>() {
+                return Ok((y > 0).then_some(y));
+            }
+            if trimmed.len() >= 4
+                && let Ok(y) = trimmed[..4].parse::<u16>()
+            {
+                return Ok((y > 0).then_some(y));
+            }
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+
+fn de_opt_u32<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(val) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    match val {
+        serde_json::Value::Number(n) => {
+            if let Some(u) = n.as_u64() {
+                Ok(u32::try_from(u).ok())
+            } else if let Some(f) = n.as_f64() {
+                Ok((f.is_finite() && f >= 0.0 && f <= u32::MAX as f64).then_some(f as u32))
+            } else {
+                Ok(None)
+            }
+        }
+        serde_json::Value::String(s) => Ok(s.trim().parse::<u32>().ok()),
+        _ => Ok(None),
+    }
+}
+
+fn de_u32_flexible<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(de_opt_u32(deserializer)?.unwrap_or(0))
+}
+
+fn de_opt_f32<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(val) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    match val {
+        serde_json::Value::Number(n) => Ok(n
+            .as_f64()
+            .filter(|f| f.is_finite() && *f > 0.0)
+            .map(|f| f as f32)),
+        serde_json::Value::String(s) => Ok(s
+            .trim()
+            .replace(',', ".")
+            .parse::<f32>()
+            .ok()
+            .filter(|f| f.is_finite() && *f > 0.0)),
+        _ => Ok(None),
+    }
+}
+
 /// Structural playback format of a media item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,11 +138,19 @@ pub struct MediaSummary {
     #[serde(default)]
     pub is_anime: bool,
     pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_opt_u16",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub year: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_opt_f32",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rating: Option<f32>,
 }
 
@@ -96,9 +188,15 @@ pub struct MediaRelation {
 #[serde(rename_all = "camelCase")]
 pub struct Episode {
     pub stream_id: String,
+    #[serde(default, deserialize_with = "de_u32_flexible")]
     pub season: u32,
+    #[serde(default, deserialize_with = "de_u32_flexible")]
     pub episode: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_opt_u32",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub absolute_episode: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -126,7 +224,11 @@ pub struct MediaDetail {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_opt_u16",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub year: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub synopsis: Option<String>,
@@ -138,7 +240,11 @@ pub struct MediaDetail {
     pub trailer_url: Option<String>,
     #[serde(default)]
     pub genres: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_opt_f32",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rating: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,

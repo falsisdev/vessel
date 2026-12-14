@@ -47,7 +47,11 @@
     "portrait": "Dikey",
     "landscape": "Yatay",
     "previous": "Önceki",
-    "next": "Sonraki"
+    "next": "Sonraki",
+    "see_all": "Tümünü Gör",
+    "show_less": "Daha Az Göster",
+    "show_more": "Devamını Göster",
+    "seconds_short": "sn"
   },
   "home": {
     "title": "Ana Sayfa",
@@ -87,10 +91,19 @@
     "go_to_details": "İçeriğe Git",
     "engine_setup_required": "Yerel Motor Kurulumu Gerekli",
     "section_view_mode": "Bölüm görünümü",
-    "view_rail": "Şerit",
+    "view_rail": "Yatay Raf",
     "view_grid": "Izgara",
     "view_compact_list": "Liste",
-    "details": "Detaylar"
+    "details": "Detaylar",
+    "catalogs": "Kataloglar",
+    "emptySubtitle": "Ana sayfa raflarını doldurmak için Titles Container'ı etkinleştirin veya Eklentiler'den depo ekleyin.",
+    "emptyTitle": "Keşfetmeye Hazır",
+    "section_layout": "Katalog Görünümü",
+    "hidden_catalogs": "gizli katalog",
+    "show_all": "Hepsini Göster",
+    "enable_all": "Tümünü Aç",
+    "disable_all": "Tümünü Gizle",
+    "hero_sources_hint": "Hero vitrini için belirli eklentiler seçin (boş = tüm görünür eklentiler)"
   },
   "search": {
     "title": "Ara",
@@ -106,7 +119,10 @@
     "recent_searches": "Son Aramalar",
     "clear_history": "Geçmişi Temizle",
     "global_catalog": "Genel Katalog (Cinemeta / TMDB)",
-    "global_catalog_desc": "Katalog eklentisi olmadan doğrudan IMDb ve TMDB üzerinden arayıp Torrentio/Debrid ile izleyin."
+    "global_catalog_desc": "Katalog eklentisi olmadan doğrudan IMDb ve TMDB üzerinden arayıp Torrentio/Debrid ile izleyin.",
+    "subtitle": "Titles Container ve tüm etkin eklentiler paralel olarak sorgulanır.",
+    "type_movie": "Film",
+    "type_series": "Dizi"
   },
   "details": {
     "episodes": "Bölümler",
@@ -144,7 +160,23 @@
     "layout_grid": "Izgara",
     "layout_detailed": "Detaylı",
     "layout_compact": "Kompakt",
-    "trailer": "Fragman"
+    "trailer": "Fragman",
+    "add_library": "Kütüphaneye Ekle",
+    "custom_source_query": "Alternatif kaynak aramak için başlığı düzenleyin...",
+    "episode_short": "Bölüm",
+    "moreInfo": "Detaylar",
+    "no_other_sources": "Başka Kaynak Eşleşmedi",
+    "no_other_sources_hint": "Yukarıdaki arama başlığını düzenleyin (örn. orijinal İngilizce ad) veya daha fazla eklenti kurun.",
+    "other_sources": "Diğer Kaynaklar",
+    "other_sources_subtitle": "Kurulu eklentilerde eşleştirildi — elle aramak için başlığı düzenleyin",
+    "overall_progress": "Genel İzleme İlerlemesi",
+    "play": "Oynat",
+    "remove_library": "Kütüphaneden Kaldır",
+    "saved_library": "Kütüphaneye Kaydedildi",
+    "scanning_sources": "Taranıyor...",
+    "search_episodes": "Bölüm ara...",
+    "season_short": "Sezon",
+    "sources_available": "kaynak mevcut"
   },
   "library": {
     "title": "Kütüphane",
@@ -156,7 +188,9 @@
     "dropped": "Bırakıldı",
     "remove_item": "Kütüphaneden kaldır",
     "watched_episodes": "İzlenen Bölüm",
-    "watch_time": "İzleme Süresi"
+    "watch_time": "İzleme Süresi",
+    "emptySubtitle": "Herhangi bir içerik sayfasından film, dizi veya animeleri kütüphanenize ekleyin.",
+    "emptyTitle": "Kütüphaneniz Boş"
   },
   "iptv": {
     "title": "Canlı TV & IPTV",
@@ -235,7 +269,9 @@
     "stream_default": "Çevrimdışı Kaynak",
     "seasons_count": "sezon",
     "episodes_count": "bölüm",
-    "episode_label": "Bölüm"
+    "episode_label": "Bölüm",
+    "emptySubtitle": "İndirilen filmler, bölümler ve HLS yayınları çevrimdışı izleme için burada görünür.",
+    "emptyTitle": "Çevrimdışı İndirme Yok"
   },
   "extensions": {
     "title": "Eklentiler ve Depolar",
@@ -270,7 +306,13 @@
     "updates_found": "{count} güncelleme mevcut",
     "updated_msg": "{name} güncellendi (v{version})",
     "update_failed": "Güncelleme başarısız",
-    "batch_updated_msg": "{count} eklenti güncellendi"
+    "batch_updated_msg": "{count} eklenti güncellendi",
+    "allowedDomains": "Tanımlı Ağ Alan Adları",
+    "pluginSettings": "Eklenti Ayarları",
+    "shortcodeStore": "Kısa Kod Eklenti Mağazası",
+    "storeEmpty": "Mağaza Deposu Yüklenmedi",
+    "storeEmptyHint": "Herhangi bir kısa kod veya repo.json bağlantısını doğrudan kurmak için Kaynak Ekle'yi kullanın.",
+    "uninstall": "Eklentiyi Kaldır"
   },
   "settings": {
     "title": "Ayarlar",
@@ -419,7 +461,19 @@
     "device_mode_auto": "Otomatik",
     "device_mode_phone": "Telefon",
     "device_mode_tablet": "Tablet",
-    "device_mode_tv": "TV"
+    "device_mode_tv": "TV",
+    "sync_integrations": "Bulut Eşitleme, Debrid ve İzleyiciler",
+    "touchpad_title": "Touchpad ve Sağ Tık Hareketleri",
+    "touchpad_subtitle": "2, 3 ve 4 parmak izleme dörtgeni hareketlerini, kıstırmayı ve sağ tık menülerini özelleştirin",
+    "right_click_menus": "Sağ Tık Bağlam Menüleri",
+    "right_click_menus_desc": "Kartlar, bölümler, kütüphane, canlı TV ve oynatıcıda hızlı menüleri etkinleştir",
+    "touchpad_sensitivity": "Kaydırma Hassasiyeti",
+    "player_engine_label": "Oynatıcı Motoru",
+    "player_engine_desc_apple": "Otomatik mod AVPlayer kullanır, MKV/ASS yayınlarında MPVKit'e geçer",
+    "auto_next_episode": "Otomatik Sonraki Bölüm",
+    "watched_threshold": "İzlendi Eşiği",
+    "play_ask_short": "Kaynak Sor",
+    "play_quick_short": "Hemen Başlat"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
@@ -488,7 +542,12 @@
     "prev_channel": "Önceki Kanal",
     "next_channel": "Sonraki Kanal",
     "channel_list": "Kanallar",
-    "zap_hint": "Kanal-/+ veya ↑/↓ geçiş · ← kanallar"
+    "zap_hint": "Kanal-/+ veya ↑/↓ geçiş · ← kanallar",
+    "ui_style": "Oynatıcı Arayüzü",
+    "ui_custom": "Özel Arayüz",
+    "ui_system": "Dahili Sistem Oynatıcısı",
+    "ui_style_desc": "Vessel'ın özel sinema kontrolleri ile işletim sisteminin dahili video oynatıcısı arasında geçiş yapın.",
+    "unlock": "Kilidi Aç"
   },
   "overlay": {
     "domain_title": "Eklenti Alan Adı İzin İsteği",
@@ -633,7 +692,21 @@
     "guide_anilist_desktop_3": "3. AniList Developer panelinde Redirect URL olarak http://127.0.0.1:48921/callback girin.",
     "guide_anilist_android_1": "1. Yerleşik AniList Android istemcisi zaten tanımlıdır; doğrudan Bağlan'a basabilirsiniz.",
     "guide_anilist_android_2": "2. Yalnızca kendi özel AniList geliştirici uygulamanızı kullanmak isterseniz burayı doldurun.",
-    "guide_anilist_android_3": "3. AniList Developer panelinde Redirect URL olarak vessel://oauth/anilist girin."
+    "guide_anilist_android_3": "3. AniList Developer panelinde Redirect URL olarak vessel://oauth/anilist girin.",
+    "create_key": "Eşitleme Oluştur",
+    "pair_qr": "QR / PIN ile Eşleştir",
+    "show_key": "Kurtarma Anahtarı",
+    "scan_qr_or_pin": "Diğer Cihazınızda QR Kodu Okutun veya PIN Girin",
+    "waiting_approval": "Onay bekleniyor...",
+    "enter_pin_placeholder": "Onaylamak için diğer cihazdaki 6 haneli PIN'i girin...",
+    "approve_pin": "PIN'i Onayla",
+    "recovery_key_placeholder": "Mevcut Vessel Cloud kurtarma anahtarını yapıştırın...",
+    "connect": "Bağlan",
+    "key_created": "Eşitleme anahtarı oluşturuldu",
+    "connected": "Vessel Cloud bağlandı",
+    "paired_ok": "Cihaz başarıyla eşleştirildi",
+    "pin_approved": "Cihaz PIN'i onaylandı",
+    "completed": "Bulut eşitleme tamamlandı"
   },
   "studio": {
     "short_label": "Stüdyo",
@@ -700,5 +773,55 @@
     "auto_discovering": "Tüm etkin kaynaklarda başlık otomatik aranıyor…",
     "no_cross_matches": "Başka hiçbir etkin kaynakta eşleşen başlık bulunamadı.",
     "open_update_modal": "Güncellemeyi Yükle"
+  },
+  "detail": {
+    "fix_match": "Eşleşmeyi Düzelt",
+    "fix_match_subtitle": "Bu içeriği tam TMDB, IMDb, AniList, MAL veya Kitsu kaydına bağlayın",
+    "fix_match_saved": "Metadata eşleşmesi güncellendi",
+    "mark_season_watched": "Sezonu İzlendi İşaretle",
+    "mark_season_unwatched": "Sezonu İzlenmedi İşaretle",
+    "link_source": "Bağla",
+    "linked": "Bağlı",
+    "linked_updated": "Bağlı kaynaklar güncellendi"
+  },
+  "touchpad": {
+    "two_h": "2 Parmak Yatay Kaydırma",
+    "two_v": "2 Parmak Dikey Kaydırma",
+    "three_tap": "3 Parmak Tıklama",
+    "three_left": "3 Parmak Sola Kaydırma",
+    "three_right": "3 Parmak Sağa Kaydırma",
+    "three_up": "3 Parmak Yukarı Kaydırma",
+    "three_down": "3 Parmak Aşağı Kaydırma",
+    "four_tap": "4 Parmak Tıklama",
+    "four_h": "4 Parmak Yatay Kaydırma",
+    "pinch": "Kıstırma / Yakınlaştırma",
+    "act_seek": "Zaman Çizelgesini Sar",
+    "act_volume": "Ses Seviyesi",
+    "act_play_pause": "Oynat / Duraklat",
+    "act_mute": "Sesi Kapat / Aç",
+    "act_fullscreen": "Tam Ekranı Aç / Kapat",
+    "act_exit_fullscreen": "Tam Ekrandan Çık",
+    "act_mini_player": "Mini Oynatıcı",
+    "act_aspect_ratio": "Görüntü Oranını Değiştir",
+    "act_back": "Geri Git",
+    "act_forward": "İleri Git",
+    "act_next_ep": "Sonraki Bölüm",
+    "act_prev_ep": "Önceki Bölüm",
+    "act_seek_back": "10 sn Geri Sar",
+    "act_seek_forward": "10 sn İleri Sar",
+    "act_vol_up": "Sesi Artır",
+    "act_vol_down": "Sesi Azalt",
+    "act_search": "Aramayı Aç",
+    "act_switch_tab": "Sekme Değiştir",
+    "act_next_prev_ep": "Önceki / Sonraki Bölüm",
+    "act_none": "Kapalı"
+  },
+  "cw": {
+    "edit_title": "İzlemeye Devam Et'i Düzenle",
+    "remove": "İzlemeye Devam Et'ten Kaldır",
+    "mark_watched": "İzlendi İşaretle",
+    "progress": "İlerleme",
+    "open_details": "Detayları Aç",
+    "resume": "Kaldığın Yerden Devam Et"
   }
 }

@@ -47,7 +47,11 @@
     "portrait": "Portrait",
     "landscape": "Landscape",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "see_all": "See All",
+    "show_less": "Show Less",
+    "show_more": "Show More",
+    "seconds_short": "s"
   },
   "home": {
     "title": "Home",
@@ -90,7 +94,16 @@
     "view_rail": "Rail",
     "view_grid": "Grid",
     "view_compact_list": "List",
-    "details": "Details"
+    "details": "Details",
+    "catalogs": "Catalogs",
+    "emptySubtitle": "Enable Titles Container or add repositories from Extensions to fill your home shelves.",
+    "emptyTitle": "Ready to Explore",
+    "section_layout": "Catalog View",
+    "hidden_catalogs": "hidden catalogs",
+    "show_all": "Show All",
+    "enable_all": "Enable All",
+    "disable_all": "Hide All",
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
   },
   "search": {
     "title": "Search",
@@ -106,7 +119,10 @@
     "recent_searches": "Recent Searches",
     "clear_history": "Clear History",
     "global_catalog": "Global Catalog (Cinemeta / TMDB)",
-    "global_catalog_desc": "Search IMDb & TMDB metadata directly to stream via Torrentio and Debrid addons without catalog plugins."
+    "global_catalog_desc": "Search IMDb & TMDB metadata directly to stream via Torrentio and Debrid addons without catalog plugins.",
+    "subtitle": "Titles Container and all enabled plugins are queried in parallel.",
+    "type_movie": "Movie",
+    "type_series": "Series"
   },
   "details": {
     "episodes": "Episodes",
@@ -144,7 +160,23 @@
     "layout_grid": "Grid",
     "layout_detailed": "Detailed",
     "layout_compact": "Compact",
-    "trailer": "Trailer"
+    "trailer": "Trailer",
+    "add_library": "Add to Library",
+    "custom_source_query": "Edit title to search alternate sources...",
+    "episode_short": "Episode",
+    "moreInfo": "Details",
+    "no_other_sources": "No Other Sources Matched",
+    "no_other_sources_hint": "Try editing the search title above (e.g. original English title) or install more plugins.",
+    "other_sources": "Other Sources",
+    "other_sources_subtitle": "Matched across installed plugins — edit title to search manually",
+    "overall_progress": "Overall Watched Progress",
+    "play": "Play",
+    "remove_library": "Remove from Library",
+    "saved_library": "Saved to Library",
+    "scanning_sources": "Scanning...",
+    "search_episodes": "Search episodes...",
+    "season_short": "Season",
+    "sources_available": "sources available"
   },
   "library": {
     "title": "Library",
@@ -156,7 +188,9 @@
     "dropped": "Dropped",
     "remove_item": "Remove from library",
     "watched_episodes": "Watched Episodes",
-    "watch_time": "Watch Time"
+    "watch_time": "Watch Time",
+    "emptySubtitle": "Bookmark movies, series, or anime from any detail screen.",
+    "emptyTitle": "Your Library is Empty"
   },
   "iptv": {
     "title": "Live TV & IPTV",
@@ -235,7 +269,9 @@
     "stream_default": "Offline Stream",
     "seasons_count": "seasons",
     "episodes_count": "episodes",
-    "episode_label": "Episode"
+    "episode_label": "Episode",
+    "emptySubtitle": "Downloaded movies, episodes, and HLS streams will appear here for offline playback.",
+    "emptyTitle": "No Offline Downloads"
   },
   "extensions": {
     "title": "Extensions & Repos",
@@ -270,7 +306,13 @@
     "updates_found": "{count} update(s) available",
     "updated_msg": "{name} updated to v{version}",
     "update_failed": "Update failed",
-    "batch_updated_msg": "Updated {count} plugin(s)"
+    "batch_updated_msg": "Updated {count} plugin(s)",
+    "allowedDomains": "Declared Network Domains",
+    "pluginSettings": "Plugin Settings",
+    "shortcodeStore": "Shortcode Plugin Store",
+    "storeEmpty": "No Store Repositories Loaded",
+    "storeEmptyHint": "Use Add Source to install any shortcode or repo.json URL directly.",
+    "uninstall": "Uninstall Plugin"
   },
   "settings": {
     "title": "Settings",
@@ -419,7 +461,19 @@
     "device_mode_auto": "Auto",
     "device_mode_phone": "Phone",
     "device_mode_tablet": "Tablet",
-    "device_mode_tv": "TV"
+    "device_mode_tv": "TV",
+    "sync_integrations": "Cloud Sync, Debrid & Trackers",
+    "touchpad_title": "Touchpad & Right-Click Gestures",
+    "touchpad_subtitle": "Customize 2, 3, and 4-finger trackpad gestures, pinch, and context menus",
+    "right_click_menus": "Right-Click Context Menus",
+    "right_click_menus_desc": "Enable quick actions on cards, episodes, library, live TV, and player",
+    "touchpad_sensitivity": "Scroll Sensitivity",
+    "player_engine_label": "Playback Engine",
+    "player_engine_desc_apple": "Auto uses AVPlayer and falls back to MPVKit for MKV/ASS streams",
+    "auto_next_episode": "Auto-Next Episode",
+    "watched_threshold": "Watched Threshold",
+    "play_ask_short": "Ask Source",
+    "play_quick_short": "Quick Play"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",
@@ -488,7 +542,12 @@
     "prev_channel": "Previous Channel",
     "next_channel": "Next Channel",
     "channel_list": "Channels",
-    "zap_hint": "Ch-/Ch+ or ↑/↓ zap · ← channels"
+    "zap_hint": "Ch-/Ch+ or ↑/↓ zap · ← channels",
+    "ui_style": "Player Interface",
+    "ui_custom": "Custom HUD",
+    "ui_system": "Native System Player",
+    "ui_style_desc": "Switch between Vessel's custom cinema controls and the built-in system video player.",
+    "unlock": "Unlock"
   },
   "overlay": {
     "domain_title": "Plugin Domain Permission Request",
@@ -633,7 +692,21 @@
     "guide_anilist_desktop_3": "3. Set Redirect URL to http://127.0.0.1:48921/callback in AniList Developer settings.",
     "guide_anilist_android_1": "1. Built-in AniList Android client is already included—you can tap Connect directly.",
     "guide_anilist_android_2": "2. Only fill this in if you want to override with your own AniList Developer app.",
-    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings."
+    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings.",
+    "create_key": "Create Sync",
+    "pair_qr": "Pair via QR / PIN",
+    "show_key": "Recovery Key",
+    "scan_qr_or_pin": "Scan QR or Enter PIN on Your Other Device",
+    "waiting_approval": "Waiting for approval...",
+    "enter_pin_placeholder": "Enter 6-digit PIN from another device to approve...",
+    "approve_pin": "Approve PIN",
+    "recovery_key_placeholder": "Paste existing Vessel Cloud Recovery Key...",
+    "connect": "Connect",
+    "key_created": "Sync key created",
+    "connected": "Vessel Cloud connected",
+    "paired_ok": "Device paired successfully",
+    "pin_approved": "Device PIN approved",
+    "completed": "Cloud sync completed"
   },
   "studio": {
     "short_label": "Studio",
@@ -700,5 +773,55 @@
     "auto_discovering": "Searching all enabled sources automatically…",
     "no_cross_matches": "No matching title was found in other enabled sources.",
     "open_update_modal": "Install Update"
+  },
+  "detail": {
+    "fix_match": "Fix Match",
+    "fix_match_subtitle": "Bind this title to the exact TMDB, IMDb, AniList, MAL or Kitsu entry",
+    "fix_match_saved": "Metadata match updated",
+    "mark_season_watched": "Mark Season Watched",
+    "mark_season_unwatched": "Mark Season Unwatched",
+    "link_source": "Link",
+    "linked": "Linked",
+    "linked_updated": "Linked sources updated"
+  },
+  "touchpad": {
+    "two_h": "2-Finger Horizontal Swipe",
+    "two_v": "2-Finger Vertical Swipe",
+    "three_tap": "3-Finger Tap",
+    "three_left": "3-Finger Swipe Left",
+    "three_right": "3-Finger Swipe Right",
+    "three_up": "3-Finger Swipe Up",
+    "three_down": "3-Finger Swipe Down",
+    "four_tap": "4-Finger Tap",
+    "four_h": "4-Finger Horizontal Swipe",
+    "pinch": "Pinch / Zoom Gesture",
+    "act_seek": "Seek Timeline",
+    "act_volume": "Volume",
+    "act_play_pause": "Play / Pause",
+    "act_mute": "Mute / Unmute",
+    "act_fullscreen": "Toggle Full Screen",
+    "act_exit_fullscreen": "Exit Full Screen",
+    "act_mini_player": "Mini Player",
+    "act_aspect_ratio": "Cycle Aspect Ratio",
+    "act_back": "Navigate Back",
+    "act_forward": "Forward",
+    "act_next_ep": "Next Episode",
+    "act_prev_ep": "Previous Episode",
+    "act_seek_back": "Seek -10s",
+    "act_seek_forward": "Seek +10s",
+    "act_vol_up": "Volume Up",
+    "act_vol_down": "Volume Down",
+    "act_search": "Open Search",
+    "act_switch_tab": "Switch Sidebar Tab",
+    "act_next_prev_ep": "Prev / Next Episode",
+    "act_none": "Disabled"
+  },
+  "cw": {
+    "edit_title": "Edit Continue Watching",
+    "remove": "Remove from Continue Watching",
+    "mark_watched": "Mark as Watched",
+    "progress": "Progress",
+    "open_details": "Open Details",
+    "resume": "Resume Playback"
   }
 }

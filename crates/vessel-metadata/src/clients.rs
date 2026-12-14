@@ -455,14 +455,16 @@ struct TmdbGenre {
 
 #[derive(Deserialize)]
 struct TmdbSeason {
-    season_number: u32,
-    episode_count: u32,
+    #[serde(default)]
+    season_number: i32,
+    #[serde(default)]
+    episode_count: i32,
 }
 
 #[derive(Deserialize)]
 struct TmdbExternalIds {
     imdb_id: Option<String>,
-    tvdb_id: Option<u64>,
+    tvdb_id: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -684,7 +686,7 @@ struct CinemetaMeta {
     background: Option<String>,
     #[serde(default)]
     genres: Vec<String>,
-    imdb_rating: Option<String>,
+    imdb_rating: Option<serde_json::Value>,
     release_info: Option<String>,
     year: Option<serde_json::Value>,
     #[serde(default)]
@@ -711,8 +713,9 @@ struct CinemetaTrailerStream {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CinemetaVideo {
-    season: Option<u32>,
-    episode: Option<u32>,
+    season: Option<serde_json::Value>,
+    episode: Option<serde_json::Value>,
+    number: Option<serde_json::Value>,
     name: Option<String>,
     title: Option<String>,
     overview: Option<String>,
@@ -765,11 +768,49 @@ fn parse_cinemeta_year(meta: &CinemetaMeta) -> Option<u16> {
     parse_year_prefix(meta.release_info.as_deref())
 }
 
+fn json_val_to_u32(val: Option<&serde_json::Value>) -> Option<u32> {
+    let v = val?;
+    if let Some(u) = v.as_u64() {
+        u32::try_from(u).ok()
+    } else if let Some(s) = v.as_str() {
+        s.trim().parse::<u32>().ok()
+    } else {
+        None
+    }
+}
+
+fn json_val_to_u64(val: Option<&serde_json::Value>) -> Option<u64> {
+    let v = val?;
+    if let Some(u) = v.as_u64() {
+        (u > 0).then_some(u)
+    } else if let Some(s) = v.as_str() {
+        s.trim().parse::<u64>().ok().filter(|&u| u > 0)
+    } else {
+        None
+    }
+}
+
+fn json_val_to_f32(val: Option<&serde_json::Value>) -> Option<f32> {
+    let v = val?;
+    if let Some(f) = v.as_f64() {
+        (f.is_finite() && f > 0.0).then_some(f as f32)
+    } else if let Some(s) = v.as_str() {
+        s.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|f| f.is_finite() && *f > 0.0)
+    } else {
+        None
+    }
+}
+
 fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
     let year = parse_cinemeta_year(&meta);
     let mut season_counts: BTreeMap<u32, u32> = BTreeMap::new();
     for video in &meta.videos {
-        if let (Some(season), Some(_ep)) = (video.season, video.episode)
+        let s = json_val_to_u32(video.season.as_ref());
+        let e = json_val_to_u32(video.episode.as_ref().or(video.number.as_ref()));
+        if let (Some(season), Some(_ep)) = (s, e)
             && season > 0
         {
             *season_counts.entry(season).or_insert(0) += 1;
@@ -786,8 +827,8 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         .videos
         .into_iter()
         .filter_map(|video| {
-            let season = video.season?;
-            let episode = video.episode?;
+            let season = json_val_to_u32(video.season.as_ref())?;
+            let episode = json_val_to_u32(video.episode.as_ref().or(video.number.as_ref()))?;
             if season == 0 || episode == 0 {
                 return None;
             }
@@ -821,10 +862,7 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         })
         .collect();
     let imdb = meta.id.starts_with("tt").then(|| meta.id.clone());
-    let rating = meta
-        .imdb_rating
-        .as_deref()
-        .and_then(|s| s.parse::<f32>().ok());
+    let rating = json_val_to_f32(meta.imdb_rating.as_ref());
     let trailer_url = meta
         .trailers
         .iter()
@@ -901,6 +939,7 @@ impl MetadataClients {
     }
 
     /// Resolves canonical metadata with optional TMDB API key and optional Simkl Client ID.
+    /// Individual provider errors degrade gracefully to subsequent fallbacks rather than aborting enrichment.
     pub async fn resolve_for_detail_with_keys(
         &self,
         detail: &MediaDetail,
@@ -909,7 +948,7 @@ impl MetadataClients {
         simkl_client_id: Option<&str>,
     ) -> VesselResult<Option<CanonicalMetadata>> {
         if let Some(anilist_id) = detail.external_ids.anilist
-            && let Some(mut meta) = self.fetch_anilist_by_id(anilist_id).await?
+            && let Ok(Some(mut meta)) = self.fetch_anilist_by_id(anilist_id).await
         {
             self.enrich_anime_episodes_by(
                 "anilist_id",
@@ -925,7 +964,7 @@ impl MetadataClients {
         }
 
         if let Some(mal_id) = detail.external_ids.mal
-            && let Some(mut meta) = self.fetch_mal_by_id(mal_id).await?
+            && let Ok(Some(mut meta)) = self.fetch_mal_by_id(mal_id).await
         {
             self.enrich_anime_episodes_by(
                 "mal_id",
@@ -941,7 +980,7 @@ impl MetadataClients {
         }
 
         if let Some(kitsu_id) = detail.external_ids.kitsu
-            && let Some(mut meta) = self.fetch_kitsu_by_id(kitsu_id).await?
+            && let Ok(Some(mut meta)) = self.fetch_kitsu_by_id(kitsu_id).await
         {
             self.enrich_anime_episodes_by(
                 "kitsu_id",
@@ -958,9 +997,9 @@ impl MetadataClients {
 
         if let Some(simkl_id) = detail.external_ids.simkl
             && let Some(client_id) = simkl_client_id.filter(|k| !k.trim().is_empty())
-            && let Some(mut meta) = self
+            && let Ok(Some(mut meta)) = self
                 .fetch_simkl_by_id(simkl_id, detail.media_type, client_id)
-                .await?
+                .await
         {
             self.fill_missing_trailer(detail.media_type, preferred_lang, tmdb_api_key, &mut meta)
                 .await;
@@ -969,9 +1008,9 @@ impl MetadataClients {
 
         if let Some(tmdb_id) = detail.external_ids.tmdb
             && let Some(key) = tmdb_api_key.filter(|k| !k.trim().is_empty())
-            && let Some(mut meta) = self
+            && let Ok(Some(mut meta)) = self
                 .fetch_tmdb_by_id(tmdb_id, detail.media_type, preferred_lang, key)
-                .await?
+                .await
         {
             self.fill_missing_trailer(detail.media_type, preferred_lang, tmdb_api_key, &mut meta)
                 .await;
@@ -979,51 +1018,87 @@ impl MetadataClients {
         }
 
         if let Some(ref imdb_id) = detail.external_ids.imdb
-            && let Some(meta) = self
+            && let Ok(Some(meta)) = self
                 .fetch_cinemeta_any_type(imdb_id, detail.media_type)
-                .await?
+                .await
         {
             return Ok(Some(meta));
         }
 
-        if detail.is_anime
-            && let Some(mut meta) = self
-                .search_anilist_confident(&detail.title, detail.year)
-                .await?
-        {
-            if let Some(anilist_id) = meta.external_ids.anilist {
-                self.enrich_anime_episodes_by(
-                    "anilist_id",
-                    anilist_id,
-                    preferred_lang,
-                    tmdb_api_key,
-                    &mut meta,
-                )
-                .await;
+        let candidate_queries: Vec<&str> = {
+            let mut q = Vec::with_capacity(2);
+            if !detail.title.trim().is_empty() {
+                q.push(detail.title.as_str());
             }
-            self.fill_missing_trailer(detail.media_type, preferred_lang, tmdb_api_key, &mut meta)
-                .await;
-            return Ok(Some(meta));
+            if let Some(ref orig) = detail.original_title {
+                let trimmed = orig.trim();
+                if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(detail.title.trim()) {
+                    q.push(trimmed);
+                }
+            }
+            q
+        };
+
+        if detail.is_anime {
+            for query in &candidate_queries {
+                if let Ok(Some(mut meta)) = self.search_anilist_confident(query, detail.year).await
+                {
+                    if let Some(anilist_id) = meta.external_ids.anilist {
+                        self.enrich_anime_episodes_by(
+                            "anilist_id",
+                            anilist_id,
+                            preferred_lang,
+                            tmdb_api_key,
+                            &mut meta,
+                        )
+                        .await;
+                    }
+                    self.fill_missing_trailer(
+                        detail.media_type,
+                        preferred_lang,
+                        tmdb_api_key,
+                        &mut meta,
+                    )
+                    .await;
+                    return Ok(Some(meta));
+                }
+            }
         }
 
-        if let Some(key) = tmdb_api_key.filter(|k| !k.trim().is_empty())
-            && let Some(mut meta) = self
-                .search_tmdb_confident(
-                    &detail.title,
-                    detail.year,
-                    detail.media_type,
-                    preferred_lang,
-                    key,
-                )
-                .await?
-        {
-            self.fill_missing_trailer(detail.media_type, preferred_lang, tmdb_api_key, &mut meta)
-                .await;
-            return Ok(Some(meta));
+        if let Some(key) = tmdb_api_key.filter(|k| !k.trim().is_empty()) {
+            for query in &candidate_queries {
+                if let Ok(Some(mut meta)) = self
+                    .search_tmdb_confident(
+                        query,
+                        detail.year,
+                        detail.media_type,
+                        preferred_lang,
+                        key,
+                    )
+                    .await
+                {
+                    self.fill_missing_trailer(
+                        detail.media_type,
+                        preferred_lang,
+                        tmdb_api_key,
+                        &mut meta,
+                    )
+                    .await;
+                    return Ok(Some(meta));
+                }
+            }
         }
 
-        self.search_cinemeta_confident(&detail.title, detail.year, detail.media_type)
-            .await
+        for query in &candidate_queries {
+            if let Ok(Some(meta)) = self
+                .search_cinemeta_confident(query, detail.year, detail.media_type)
+                .await
+            {
+                return Ok(Some(meta));
+            }
+        }
+
+        Ok(None)
     }
 
     async fn fill_missing_trailer(
@@ -1289,7 +1364,10 @@ impl MetadataClients {
         let external_ids = ExternalIds {
             tmdb: Some(detail.id),
             imdb: detail.external_ids.as_ref().and_then(|e| e.imdb_id.clone()),
-            tvdb: detail.external_ids.and_then(|e| e.tvdb_id),
+            tvdb: detail
+                .external_ids
+                .as_ref()
+                .and_then(|e| json_val_to_u64(e.tvdb_id.as_ref())),
             ..ExternalIds::default()
         };
         let canonical_id = canonical_id_from_external_ids(&external_ids, media_type)
@@ -1305,8 +1383,8 @@ impl MetadataClients {
             .into_iter()
             .filter(|s| s.season_number > 0 && s.episode_count > 0)
             .map(|s| SeasonSpan {
-                season: s.season_number,
-                episode_count: s.episode_count,
+                season: s.season_number as u32,
+                episode_count: s.episode_count as u32,
             })
             .collect();
 

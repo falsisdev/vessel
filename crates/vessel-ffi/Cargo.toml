@@ -8,7 +8,7 @@ repository.workspace = true
 
 [lib]
 name = "vessel_ffi"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [[bin]]
 name = "uniffi-bindgen"

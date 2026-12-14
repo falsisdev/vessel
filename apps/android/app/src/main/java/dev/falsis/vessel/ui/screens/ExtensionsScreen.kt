@@ -764,13 +764,15 @@ fun ExtensionsScreen(
                                 color = palette.textMuted,
                             )
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (selectedSinglePlugin.manifest.settingsSchema.isNotEmpty()) {
-                                VesselButton(onClick = { settingsManifest = selectedSinglePlugin.manifest }) {
-                                    Text(VesselI18n.tr("extensions.settings"))
-                                }
-                            }
-                            if (selectedSinglePlugin.sourceType != "builtin") {
+                        if (selectedSinglePlugin.manifest.settingsSchema.isNotEmpty()) {
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.45f))
+                            InlinePluginSettingsSection(
+                                manifest = selectedSinglePlugin.manifest,
+                                repo = repo,
+                            )
+                        }
+                        if (selectedSinglePlugin.sourceType != "builtin") {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 VesselOutlinedButton(
                                     onClick = {
                                         scope.launch {
@@ -788,9 +790,62 @@ fun ExtensionsScreen(
             }
         }
 
+        // Instant Global Search Results when typing in filter (jumps directly to Level 3)
+        val trimmedFilter = installedFilter.trim().lowercase()
+        val flatSearchHits = if (selectedSinglePlugin == null && trimmedFilter.isNotEmpty()) {
+            plugins.filter { p ->
+                p.manifest.name.lowercase().contains(trimmedFilter) ||
+                    p.manifest.id.lowercase().contains(trimmedFilter) ||
+                    resolveGroupName(p).lowercase().contains(trimmedFilter)
+            }
+        } else {
+            emptyList()
+        }
+        if (selectedSinglePlugin == null && trimmedFilter.isNotEmpty()) {
+            items(flatSearchHits, key = { "flat-${it.manifest.id}" }) { plugin ->
+                Surface(shape = RoundedCornerShape(12.dp), color = palette.bgSurface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .vesselFocusBorder(RoundedCornerShape(12.dp))
+                            .clickable { activePluginId = plugin.manifest.id }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = plugin.manifest.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "v${plugin.manifest.version} · ${resolveGroupName(plugin)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                        }
+                        Switch(
+                            checked = plugin.enabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { repo.setPluginEnabled(plugin.manifest.id, enabled) }
+                            },
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = palette.textMuted,
+                        )
+                    }
+                }
+            }
+        }
+
         // Grouped Installed Plugins: clicking a group opens its dedicated detail page (no accordion)
-        val selectedGroup = if (selectedSinglePlugin != null) null else activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
-        val visibleGroups = if (selectedSinglePlugin != null) emptyList() else if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
+        val selectedGroup = if (selectedSinglePlugin != null || trimmedFilter.isNotEmpty()) null else activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
+        val visibleGroups = if (selectedSinglePlugin != null || trimmedFilter.isNotEmpty()) emptyList() else if (selectedGroup != null) listOf(selectedGroup) else groupedPlugins
         items(visibleGroups, key = { it.name }) { group ->
             val expanded = selectedGroup != null
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
@@ -1320,6 +1375,95 @@ fun ExtensionsScreen(
             repo = repo,
             onDismiss = { settingsManifest = null },
         )
+    }
+}
+
+@Composable
+private fun InlinePluginSettingsSection(
+    manifest: PluginManifest,
+    repo: VesselRepository,
+) {
+    val palette = LocalVesselPalette.current
+    val scope = rememberCoroutineScope()
+    var loading by remember(manifest.id) { mutableStateOf(true) }
+    var saving by remember(manifest.id) { mutableStateOf(false) }
+    val values = remember(manifest.id) { mutableStateMapOf<String, JsonElement>() }
+
+    LaunchedEffect(manifest.id) {
+        loading = true
+        runCatching { repo.getPluginSettingsMap(manifest.id) }
+            .onSuccess { loaded ->
+                values.clear()
+                values.putAll(loaded)
+                for (field in manifest.settingsSchema) {
+                    if (field.key !in values && field.default != null) {
+                        values[field.key] = field.default
+                    }
+                }
+            }
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = VesselI18n.tr("extensions.settings"),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary,
+        )
+        if (loading) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(VesselI18n.tr("common.loading"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            }
+        } else {
+            for (field in manifest.settingsSchema) {
+                val curVal = values[field.key]
+                if (field.type == "toggle") {
+                    val checked = curVal?.jsonPrimitive?.booleanOrNull ?: false
+                    VesselSwitchRow(
+                        title = field.label,
+                        checked = checked,
+                        onCheckedChange = { values[field.key] = JsonPrimitive(it) },
+                    )
+                } else {
+                    val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = field.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textMuted,
+                        )
+                        VesselOutlinedTextField(
+                            value = strVal,
+                            onValueChange = { values[field.key] = JsonPrimitive(it) },
+                            placeholder = field.placeholder?.takeIf { it.isNotBlank() }?.let { ph -> { Text(ph) } },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                VesselButton(
+                    enabled = !loading && !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            runCatching { repo.setPluginSettingsMap(manifest.id, values.toMap()) }
+                                .onSuccess { repo.notify(VesselI18n.tr("common.save")) }
+                                .onFailure { repo.notifyError(it, VesselI18n.tr("common.error")) }
+                            saving = false
+                        }
+                    },
+                ) {
+                    Text(VesselI18n.tr("common.save"))
+                }
+            }
+        }
     }
 }
 

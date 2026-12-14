@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v0.1.0). Defaults to current ref name.'
+        description: 'Release tag name (e.g. v0.7.0). Defaults to current ref name.'
         required: false
         type: string
 
@@ -178,7 +178,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -270,42 +270,85 @@ jobs:
           path: android-release/*.apk
           if-no-files-found: error
 
-  build-ios-ipa:
-    name: Build iOS Unsigned IPA (AltStore / SideStore)
+  build-apple:
+    name: Build Apple Native (iOS .ipa & macOS Universal .dmg)
     runs-on: macos-latest
-    continue-on-error: true
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Rust toolchain (iOS + macOS Universal)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: apple-ffi
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate Xcode project & build unsigned .ipa
+      - name: Build Rust VesselFFI.xcframework & UniFFI Swift bindings
+        run: bash apps/apple/scripts/build-xcframework.sh
+
+      - name: Generate Xcode project (with VesselFFI.xcframework)
+        run: |
+          cd apps/apple
+          xcodegen generate --spec project-ffi.yml
+
+      - name: Build iOS Unsigned IPA (AltStore / SideStore)
         shell: bash
         run: |
           set -euo pipefail
           TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
           cd apps/apple
-          xcodegen generate
           xcodebuild \
             -project Vessel.xcodeproj \
             -scheme Vessel-iOS \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            -derivedDataPath build-ios \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=NO \
             build
+          rm -rf Payload
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Vessel.app Payload/
+          cp -R build-ios/Build/Products/Release-iphoneos/Vessel.app Payload/
           mkdir -p ../../ios-release
           zip -r "../../ios-release/Vessel-${VERSION}-iOS-unsigned.ipa" Payload
+          rm -rf Payload build-ios
           ls -lh "../../ios-release/"
+
+      - name: Build macOS Native Preview Universal .dmg (arm64 + x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          cd apps/apple
+          xcodebuild \
+            -project Vessel.xcodeproj \
+            -scheme Vessel-macOS \
+            -configuration Release \
+            -derivedDataPath build-macos \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+          bash scripts/package-macos-dmg.sh \
+            "build-macos/Build/Products/Release/Vessel Native.app" \
+            "../../macos-release/Vessel_${VERSION}_macos_native_preview.dmg"
+          rm -rf build-macos
+          ls -lh "../../macos-release/"
 
       - name: Upload iOS unsigned IPA artifact
         uses: actions/upload-artifact@v4
@@ -314,10 +357,17 @@ jobs:
           path: ios-release/*.ipa
           if-no-files-found: error
 
+      - name: Upload macOS Universal DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-universal
+          path: macos-release/*.dmg
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build, build-flatpak, build-android, build-ios-ipa]
-    if: always() && needs.build.result == 'success' && needs.build-android.result == 'success'
+    needs: [build, build-flatpak, build-android, build-apple]
+    if: always() && needs.build.result == 'success' && needs.build-android.result == 'success' && needs.build-apple.result == 'success'
     runs-on: ubuntu-latest
 
     steps:

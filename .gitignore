@@ -27,3 +27,14 @@ apps/android/keystore.properties
 *.jks
 *.keystore
 apps/android/app/src/main/jniLibs/
+
+# Apple / SwiftPM / XcodeGen generated artifacts
+apps/apple/.build/
+apps/apple/.build-ios/
+apps/apple/.swiftpm/
+apps/apple/build/
+apps/apple/build-ios/
+apps/apple/build-macos/
+apps/apple/Generated/
+apps/apple/Vessel.xcodeproj/
+apps/apple/Payload/

@@ -44,7 +44,11 @@
     "copy": "کپی",
     "copied": "کپی شد",
     "portrait": "عمودی",
-    "landscape": "افقی"
+    "landscape": "افقی",
+    "see_all": "مشاهده همه",
+    "show_less": "نمایش کمتر",
+    "show_more": "نمایش بیشتر",
+    "seconds_short": "s"
   },
   "home": {
     "title": "خانه",
@@ -78,7 +82,18 @@
     "cw_mark_done": "پایان‌یافته / بعدی",
     "go_to_details": "مشاهده جزئیات",
     "engine_setup_required": "نیاز به راه‌اندازی موتور بومی",
-    "details": "Details"
+    "details": "Details",
+    "catalogs": "فهرست‌ها",
+    "emptySubtitle": "Titles Container را فعال کنید یا از بخش افزونه‌ها مخزن اضافه کنید.",
+    "emptyTitle": "آماده کاوش",
+    "section_layout": "Catalog View",
+    "view_rail": "Rail",
+    "view_grid": "Grid",
+    "hidden_catalogs": "hidden catalogs",
+    "show_all": "Show All",
+    "enable_all": "Enable All",
+    "disable_all": "Hide All",
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
   },
   "search": {
     "title": "جستجو",
@@ -90,7 +105,10 @@
     "filter_movies": "فیلم‌ها",
     "filter_series": "سریال‌ها",
     "filter_anime": "انیمه",
-    "all_plugins": "همه افزونه‌ها"
+    "all_plugins": "همه افزونه‌ها",
+    "subtitle": "Titles Container و همه افزونه‌های فعال به‌صورت همزمان جستجو می‌شوند.",
+    "type_movie": "فیلم",
+    "type_series": "سریال"
   },
   "details": {
     "episodes": "قسمت‌ها",
@@ -125,7 +143,23 @@
     "match_search_placeholder": "جستجوی عنوان در TMDB، IMDb، Simkl، AniList، MAL، Kitsu…",
     "match_no_hits": "نتیجه‌ای یافت نشد. واژه دیگری را امتحان کنید یا شناسه را به‌صورت دستی در پایین وارد کنید.",
     "match_manual_toggle": "یا شناسه خارجی را دستی وارد کنید",
-    "trailer": "Trailer"
+    "trailer": "Trailer",
+    "add_library": "افزودن به کتابخانه",
+    "custom_source_query": "عنوان را برای جستجوی منابع دیگر ویرایش کنید...",
+    "episode_short": "قسمت",
+    "moreInfo": "جزئیات",
+    "no_other_sources": "منبع دیگری یافت نشد",
+    "no_other_sources_hint": "عنوان جستجو را در بالا ویرایش کنید یا افزونه‌های بیشتری نصب کنید.",
+    "other_sources": "منابع دیگر",
+    "other_sources_subtitle": "تطبیق با افزونه‌های نصب‌شده — برای جستجوی دستی عنوان را ویرایش کنید",
+    "overall_progress": "پیشرفت کلی",
+    "play": "پخش",
+    "remove_library": "حذف از کتابخانه",
+    "saved_library": "در کتابخانه ذخیره شد",
+    "scanning_sources": "در حال جستجو...",
+    "search_episodes": "جستجوی قسمت‌ها...",
+    "season_short": "فصل",
+    "sources_available": "منبع موجود"
   },
   "library": {
     "title": "کتابخانه",
@@ -137,7 +171,9 @@
     "dropped": "رهاشده",
     "remove_item": "حذف از کتابخانه",
     "watched_episodes": "Watched Episodes",
-    "watch_time": "Watch Time"
+    "watch_time": "Watch Time",
+    "emptySubtitle": "فیلم‌ها، سریال‌ها یا انیمه‌ها را از صفحه جزئیات ذخیره کنید.",
+    "emptyTitle": "کتابخانه شما خالی است"
   },
   "iptv": {
     "title": "تلویزیون زنده و IPTV",
@@ -195,7 +231,9 @@
     "stream_default": "جریان آفلاین",
     "seasons_count": "فصل",
     "episodes_count": "قسمت",
-    "episode_label": "قسمت"
+    "episode_label": "قسمت",
+    "emptySubtitle": "فیلم‌ها و قسمت‌های دانلود شده برای تماشای آفلاین اینجا نمایش داده می‌شوند.",
+    "emptyTitle": "دانلودی وجود ندارد"
   },
   "extensions": {
     "title": "افزونه‌ها و مخازن",
@@ -222,7 +260,13 @@
     "disabled_group": "{name} غیرفعال شد",
     "removed_group": "{name} حذف شد",
     "domains_count": "{count} دامنه",
-    "home_label": "خانه"
+    "home_label": "خانه",
+    "allowedDomains": "دامنه‌های شبکه مجاز",
+    "pluginSettings": "تنظیمات افزونه",
+    "shortcodeStore": "فروشگاه افزونه‌ها",
+    "storeEmpty": "مخزنی بارگذاری نشده",
+    "storeEmptyHint": "برای نصب کد کوتاه یا لینک repo.json از افزودن منبع استفاده کنید.",
+    "uninstall": "حذف افزونه"
   },
   "settings": {
     "title": "تنظیمات",
@@ -335,7 +379,19 @@
     "ui_style": "Interface Style",
     "ui_style_desc": "Switch between Material 3 Expressive and Classic Vessel look",
     "ui_style_material3": "Material 3 Expressive",
-    "ui_style_classic": "Classic (Vessel)"
+    "ui_style_classic": "Classic (Vessel)",
+    "sync_integrations": "Cloud Sync, Debrid & Trackers",
+    "touchpad_title": "Touchpad & Right-Click Gestures",
+    "touchpad_subtitle": "Customize 2, 3, and 4-finger trackpad gestures, pinch, and context menus",
+    "right_click_menus": "Right-Click Context Menus",
+    "right_click_menus_desc": "Enable quick actions on cards, episodes, library, live TV, and player",
+    "touchpad_sensitivity": "Scroll Sensitivity",
+    "player_engine_label": "Playback Engine",
+    "player_engine_desc_apple": "Auto uses AVPlayer and falls back to MPVKit for MKV/ASS streams",
+    "auto_next_episode": "Auto-Next Episode",
+    "watched_threshold": "Watched Threshold",
+    "play_ask_short": "Ask Source",
+    "play_quick_short": "Quick Play"
   },
   "subtitles": {
     "preview_title": "پیش‌نمایش زیرنویس",
@@ -388,7 +444,12 @@
     "subtitles_sync": "زیرنویس و همگام‌سازی",
     "next_ep_short": "بعدی E{ep}",
     "seek_back_10": "-10ث",
-    "seek_fwd_10": "+10ث"
+    "seek_fwd_10": "+10ث",
+    "ui_style": "رابط پخش‌کننده",
+    "ui_custom": "کنترل‌های سفارشی",
+    "ui_system": "پخش‌کننده بومی سیستم",
+    "ui_style_desc": "تغییر بین کنترل‌های سفارشی و پخش‌کننده ویدیوی داخلی سیستم.",
+    "unlock": "Unlock"
   },
   "overlay": {
     "domain_title": "درخواست مجوز دامنه افزونه",
@@ -489,7 +550,21 @@
     "guide_anilist_desktop_3": "3. Set Redirect URL to http://127.0.0.1:48921/callback in AniList Developer settings.",
     "guide_anilist_android_1": "1. Built-in AniList Android client is already included—you can tap Connect directly.",
     "guide_anilist_android_2": "2. Only fill this in if you want to override with your own AniList Developer app.",
-    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings."
+    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings.",
+    "create_key": "Create Sync",
+    "pair_qr": "Pair via QR / PIN",
+    "show_key": "Recovery Key",
+    "scan_qr_or_pin": "Scan QR or Enter PIN on Your Other Device",
+    "waiting_approval": "Waiting for approval...",
+    "enter_pin_placeholder": "Enter 6-digit PIN from another device to approve...",
+    "approve_pin": "Approve PIN",
+    "recovery_key_placeholder": "Paste existing Vessel Cloud Recovery Key...",
+    "connect": "Connect",
+    "key_created": "Sync key created",
+    "connected": "Vessel Cloud connected",
+    "paired_ok": "Device paired successfully",
+    "pin_approved": "Device PIN approved",
+    "completed": "Cloud sync completed"
   },
   "studio": {
     "short_label": "Studio",
@@ -556,5 +631,55 @@
     "auto_discovering": "در حال جستجوی خودکار در همه منابع فعال…",
     "no_cross_matches": "عنوان مطابقی در سایر منابع فعال پیدا نشد.",
     "open_update_modal": "نصب به‌روزرسانی"
+  },
+  "detail": {
+    "fix_match": "Fix Match",
+    "fix_match_subtitle": "Bind this title to the exact TMDB, IMDb, AniList, MAL or Kitsu entry",
+    "fix_match_saved": "Metadata match updated",
+    "mark_season_watched": "Mark Season Watched",
+    "mark_season_unwatched": "Mark Season Unwatched",
+    "link_source": "Link",
+    "linked": "Linked",
+    "linked_updated": "Linked sources updated"
+  },
+  "touchpad": {
+    "two_h": "2-Finger Horizontal Swipe",
+    "two_v": "2-Finger Vertical Swipe",
+    "three_tap": "3-Finger Tap",
+    "three_left": "3-Finger Swipe Left",
+    "three_right": "3-Finger Swipe Right",
+    "three_up": "3-Finger Swipe Up",
+    "three_down": "3-Finger Swipe Down",
+    "four_tap": "4-Finger Tap",
+    "four_h": "4-Finger Horizontal Swipe",
+    "pinch": "Pinch / Zoom Gesture",
+    "act_seek": "Seek Timeline",
+    "act_volume": "Volume",
+    "act_play_pause": "Play / Pause",
+    "act_mute": "Mute / Unmute",
+    "act_fullscreen": "Toggle Full Screen",
+    "act_exit_fullscreen": "Exit Full Screen",
+    "act_mini_player": "Mini Player",
+    "act_aspect_ratio": "Cycle Aspect Ratio",
+    "act_back": "Navigate Back",
+    "act_forward": "Forward",
+    "act_next_ep": "Next Episode",
+    "act_prev_ep": "Previous Episode",
+    "act_seek_back": "Seek -10s",
+    "act_seek_forward": "Seek +10s",
+    "act_vol_up": "Volume Up",
+    "act_vol_down": "Volume Down",
+    "act_search": "Open Search",
+    "act_switch_tab": "Switch Sidebar Tab",
+    "act_next_prev_ep": "Prev / Next Episode",
+    "act_none": "Disabled"
+  },
+  "cw": {
+    "edit_title": "Edit Continue Watching",
+    "remove": "Remove from Continue Watching",
+    "mark_watched": "Mark as Watched",
+    "progress": "Progress",
+    "open_details": "Open Details",
+    "resume": "Resume Playback"
   }
 }

@@ -44,7 +44,11 @@
     "copy": "复制",
     "copied": "已复制",
     "portrait": "竖屏",
-    "landscape": "横屏"
+    "landscape": "横屏",
+    "see_all": "查看全部",
+    "show_less": "收起",
+    "show_more": "展开更多",
+    "seconds_short": "s"
   },
   "home": {
     "title": "首页",
@@ -78,7 +82,18 @@
     "cw_mark_done": "标记看完 / 下一集",
     "go_to_details": "查看详情",
     "engine_setup_required": "需要设置原生引擎",
-    "details": "Details"
+    "details": "Details",
+    "catalogs": "目录",
+    "emptySubtitle": "启用 Titles Container 或在扩展中添加仓库以填充首页。",
+    "emptyTitle": "准备探索",
+    "section_layout": "Catalog View",
+    "view_rail": "Rail",
+    "view_grid": "Grid",
+    "hidden_catalogs": "hidden catalogs",
+    "show_all": "Show All",
+    "enable_all": "Enable All",
+    "disable_all": "Hide All",
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
   },
   "search": {
     "title": "搜索",
@@ -90,7 +105,10 @@
     "filter_movies": "电影",
     "filter_series": "剧集",
     "filter_anime": "动漫",
-    "all_plugins": "所有插件"
+    "all_plugins": "所有插件",
+    "subtitle": "并行查询 Titles Container 及所有已启用插件。",
+    "type_movie": "电影",
+    "type_series": "剧集"
   },
   "details": {
     "episodes": "剧集列表",
@@ -125,7 +143,23 @@
     "match_search_placeholder": "在 TMDB、IMDb、Simkl、AniList、MAL、Kitsu 中搜索标题…",
     "match_no_hits": "未找到匹配结果。请尝试其他关键词，或在下方手动输入 ID。",
     "match_manual_toggle": "或手动输入外部 ID",
-    "trailer": "Trailer"
+    "trailer": "Trailer",
+    "add_library": "加入媒体库",
+    "custom_source_query": "编辑标题以搜索其他片源...",
+    "episode_short": "集",
+    "moreInfo": "详情",
+    "no_other_sources": "未匹配到其他片源",
+    "no_other_sources_hint": "请尝试修改上方标题（如英文原名）或安装更多插件。",
+    "other_sources": "其他片源",
+    "other_sources_subtitle": "已跨插件匹配 — 可手动修改标题重新搜索",
+    "overall_progress": "总观看进度",
+    "play": "播放",
+    "remove_library": "从媒体库移除",
+    "saved_library": "已保存到媒体库",
+    "scanning_sources": "扫描中...",
+    "search_episodes": "搜索剧集...",
+    "season_short": "季",
+    "sources_available": "个可用源"
   },
   "library": {
     "title": "媒体库",
@@ -137,7 +171,9 @@
     "dropped": "弃坑",
     "remove_item": "从媒体库移除",
     "watched_episodes": "Watched Episodes",
-    "watch_time": "Watch Time"
+    "watch_time": "Watch Time",
+    "emptySubtitle": "在任意详情页收藏电影、剧集或动漫。",
+    "emptyTitle": "媒体库为空"
   },
   "iptv": {
     "title": "电视直播 & IPTV",
@@ -195,7 +231,9 @@
     "stream_default": "离线片源",
     "seasons_count": "季",
     "episodes_count": "集",
-    "episode_label": "第"
+    "episode_label": "第",
+    "emptySubtitle": "已下载的电影、剧集与视频流将在此显示以供离线播放。",
+    "emptyTitle": "暂无离线下载"
   },
   "extensions": {
     "title": "扩展与仓库",
@@ -222,7 +260,13 @@
     "disabled_group": "已禁用 {name}",
     "removed_group": "已移除 {name}",
     "domains_count": "{count} 个域名",
-    "home_label": "首页"
+    "home_label": "首页",
+    "allowedDomains": "声明的网络域名",
+    "pluginSettings": "插件设置",
+    "shortcodeStore": "短码插件商店",
+    "storeEmpty": "未加载商店仓库",
+    "storeEmptyHint": "使用添加源直接安装短码或 repo.json 链接。",
+    "uninstall": "卸载插件"
   },
   "settings": {
     "title": "设置",
@@ -335,7 +379,19 @@
     "ui_style": "Interface Style",
     "ui_style_desc": "Switch between Material 3 Expressive and Classic Vessel look",
     "ui_style_material3": "Material 3 Expressive",
-    "ui_style_classic": "Classic (Vessel)"
+    "ui_style_classic": "Classic (Vessel)",
+    "sync_integrations": "Cloud Sync, Debrid & Trackers",
+    "touchpad_title": "Touchpad & Right-Click Gestures",
+    "touchpad_subtitle": "Customize 2, 3, and 4-finger trackpad gestures, pinch, and context menus",
+    "right_click_menus": "Right-Click Context Menus",
+    "right_click_menus_desc": "Enable quick actions on cards, episodes, library, live TV, and player",
+    "touchpad_sensitivity": "Scroll Sensitivity",
+    "player_engine_label": "Playback Engine",
+    "player_engine_desc_apple": "Auto uses AVPlayer and falls back to MPVKit for MKV/ASS streams",
+    "auto_next_episode": "Auto-Next Episode",
+    "watched_threshold": "Watched Threshold",
+    "play_ask_short": "Ask Source",
+    "play_quick_short": "Quick Play"
   },
   "subtitles": {
     "preview_title": "字幕预览",
@@ -388,7 +444,12 @@
     "subtitles_sync": "字幕与同步",
     "next_ep_short": "下集 E{ep}",
     "seek_back_10": "-10秒",
-    "seek_fwd_10": "+10秒"
+    "seek_fwd_10": "+10秒",
+    "ui_style": "播放器界面",
+    "ui_custom": "自定义界面",
+    "ui_system": "系统原生播放器",
+    "ui_style_desc": "在自定义影院控件与系统内置视频播放器之间切换。",
+    "unlock": "Unlock"
   },
   "overlay": {
     "domain_title": "插件域名权限请求",
@@ -489,7 +550,21 @@
     "guide_anilist_desktop_3": "3. Set Redirect URL to http://127.0.0.1:48921/callback in AniList Developer settings.",
     "guide_anilist_android_1": "1. Built-in AniList Android client is already included—you can tap Connect directly.",
     "guide_anilist_android_2": "2. Only fill this in if you want to override with your own AniList Developer app.",
-    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings."
+    "guide_anilist_android_3": "3. Set Redirect URL to vessel://oauth/anilist in AniList Developer settings.",
+    "create_key": "Create Sync",
+    "pair_qr": "Pair via QR / PIN",
+    "show_key": "Recovery Key",
+    "scan_qr_or_pin": "Scan QR or Enter PIN on Your Other Device",
+    "waiting_approval": "Waiting for approval...",
+    "enter_pin_placeholder": "Enter 6-digit PIN from another device to approve...",
+    "approve_pin": "Approve PIN",
+    "recovery_key_placeholder": "Paste existing Vessel Cloud Recovery Key...",
+    "connect": "Connect",
+    "key_created": "Sync key created",
+    "connected": "Vessel Cloud connected",
+    "paired_ok": "Device paired successfully",
+    "pin_approved": "Device PIN approved",
+    "completed": "Cloud sync completed"
   },
   "studio": {
     "short_label": "Studio",
@@ -556,5 +631,55 @@
     "auto_discovering": "正在自动搜索所有已启用的源…",
     "no_cross_matches": "在其他已启用的源中未找到匹配内容。",
     "open_update_modal": "安装更新"
+  },
+  "detail": {
+    "fix_match": "Fix Match",
+    "fix_match_subtitle": "Bind this title to the exact TMDB, IMDb, AniList, MAL or Kitsu entry",
+    "fix_match_saved": "Metadata match updated",
+    "mark_season_watched": "Mark Season Watched",
+    "mark_season_unwatched": "Mark Season Unwatched",
+    "link_source": "Link",
+    "linked": "Linked",
+    "linked_updated": "Linked sources updated"
+  },
+  "touchpad": {
+    "two_h": "2-Finger Horizontal Swipe",
+    "two_v": "2-Finger Vertical Swipe",
+    "three_tap": "3-Finger Tap",
+    "three_left": "3-Finger Swipe Left",
+    "three_right": "3-Finger Swipe Right",
+    "three_up": "3-Finger Swipe Up",
+    "three_down": "3-Finger Swipe Down",
+    "four_tap": "4-Finger Tap",
+    "four_h": "4-Finger Horizontal Swipe",
+    "pinch": "Pinch / Zoom Gesture",
+    "act_seek": "Seek Timeline",
+    "act_volume": "Volume",
+    "act_play_pause": "Play / Pause",
+    "act_mute": "Mute / Unmute",
+    "act_fullscreen": "Toggle Full Screen",
+    "act_exit_fullscreen": "Exit Full Screen",
+    "act_mini_player": "Mini Player",
+    "act_aspect_ratio": "Cycle Aspect Ratio",
+    "act_back": "Navigate Back",
+    "act_forward": "Forward",
+    "act_next_ep": "Next Episode",
+    "act_prev_ep": "Previous Episode",
+    "act_seek_back": "Seek -10s",
+    "act_seek_forward": "Seek +10s",
+    "act_vol_up": "Volume Up",
+    "act_vol_down": "Volume Down",
+    "act_search": "Open Search",
+    "act_switch_tab": "Switch Sidebar Tab",
+    "act_next_prev_ep": "Prev / Next Episode",
+    "act_none": "Disabled"
+  },
+  "cw": {
+    "edit_title": "Edit Continue Watching",
+    "remove": "Remove from Continue Watching",
+    "mark_watched": "Mark as Watched",
+    "progress": "Progress",
+    "open_details": "Open Details",
+    "resume": "Resume Playback"
   }
 }

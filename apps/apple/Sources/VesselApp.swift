@@ -1,136 +1,109 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+
+final class VesselMacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Essential when running as a SwiftPM executable from Xcode or CLI:
+        // promotes process to a foreground GUI app so TextFields accept keyboard focus
+        // and native macOS Fullscreen works reliably.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            for window in NSApp.windows {
+                window.collectionBehavior.insert(.fullScreenPrimary)
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            NSApp.windows.first?.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        return true
+    }
+}
+#endif
 
 @main
 struct VesselAppleApp: App {
-    @StateObject private var store = VesselCoreStore()
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(VesselMacAppDelegate.self) private var macDelegate
+    #endif
+    @StateObject private var appState = VesselAppState()
 
     var body: some Scene {
         WindowGroup {
-            VesselRootShell()
-                .environmentObject(store)
-                .preferredColorScheme(.dark)
-        }
-        #if os(macOS)
-        .windowStyle(.titleBar)
-        .windowToolbarStyle(.unified)
-        #endif
-    }
-}
-
-enum VesselTab: String, CaseIterable, Identifiable {
-    case home = "Ana Sayfa"
-    case search = "Ara"
-    case library = "Kütüphane"
-    case liveTv = "Canlı TV"
-    case extensions = "Eklentiler"
-    case settings = "Ayarlar"
-
-    var id: String { rawValue }
-
-    var systemImage: String {
-        switch self {
-        case .home: return "house.fill"
-        case .search: return "magnifyingglass"
-        case .library: return "books.vertical.fill"
-        case .liveTv: return "tv.fill"
-        case .extensions: return "puzzlepiece.extension.fill"
-        case .settings: return "gearshape.fill"
-        }
-    }
-}
-
-struct VesselRootShell: View {
-    @EnvironmentObject private var store: VesselCoreStore
-    @State private var selectedTab: VesselTab = .home
-
-    var body: some View {
-        #if os(macOS)
-        NavigationSplitView {
-            List(VesselTab.allCases, selection: $selectedTab) { tab in
-                Label(tab.rawValue, systemImage: tab.systemImage)
-                    .tag(tab)
+            VesselRootShell(
+                themeManager: appState.themeManager,
+                i18n: appState.i18n,
+                player: appState.playerController
+            )
+            .environmentObject(appState)
+            #if os(macOS)
+            .frame(minWidth: 1020, minHeight: 680)
+            #endif
+            .onAppear {
+                #if os(macOS)
+                NSApp.setActivationPolicy(.regular)
+                NSApp.activate(ignoringOtherApps: true)
+                DispatchQueue.main.async {
+                    for window in NSApp.windows {
+                        window.collectionBehavior.insert(.fullScreenPrimary)
+                    }
+                }
+                #endif
+                appState.bootstrap()
             }
-            .navigationTitle("Vessel")
-        } detail: {
-            tabContent(selectedTab)
-        }
-        #else
-        TabView(selection: $selectedTab) {
-            ForEach(VesselTab.allCases) { tab in
-                NavigationStack {
-                    tabContent(tab)
-                }
-                .tabItem {
-                    Label(tab.rawValue, systemImage: tab.systemImage)
-                }
-                .tag(tab)
+            .onOpenURL { url in
+                appState.handleIncomingURL(url)
             }
         }
+        #if os(macOS)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1340, height: 860)
+        .commands {
+            CommandGroup(after: .windowSize) {
+                Button("Toggle Full Screen") {
+                    NSApp.keyWindow?.toggleFullScreen(nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command, .control])
+            }
+            CommandMenu("Playback") {
+                Button("Play / Pause") {
+                    appState.playerController.togglePlayPause()
+                }
+                .keyboardShortcut(.space, modifiers: [])
+
+                Button("Seek Backward 10s") {
+                    appState.playerController.seek(by: -10)
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+
+                Button("Seek Forward 10s") {
+                    appState.playerController.seek(by: 10)
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+
+                Button("Mute / Unmute") {
+                    appState.playerController.toggleMute()
+                }
+                .keyboardShortcut("m", modifiers: [])
+
+                Divider()
+
+                Button("Toggle Mini Player") {
+                    if appState.playerController.presentationMode == .fullscreen {
+                        appState.playerController.minimizeToMiniPlayer()
+                    } else if appState.playerController.hasActiveSession {
+                        appState.playerController.expandToFullscreen()
+                    }
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+            }
+        }
         #endif
-    }
-
-    @ViewBuilder
-    private func tabContent(_ tab: VesselTab) -> some View {
-        switch tab {
-        case .home:
-            VesselPlaceholderScreen(
-                title: "Vessel",
-                subtitle: "Rust Core (vessel-ffi) + Native SwiftUI & AVPlayer / MPVKit",
-                systemImage: "sparkles.tv"
-            )
-        case .search:
-            VesselPlaceholderScreen(
-                title: "Ara",
-                subtitle: "Built-in Titles Container ve tüm kurulu eklentilerde paralel arama.",
-                systemImage: "magnifyingglass"
-            )
-        case .library:
-            VesselPlaceholderScreen(
-                title: "Kütüphane",
-                subtitle: "İzlemeye Devam Et, izlenenler ve çevrimdışı indirmeler.",
-                systemImage: "books.vertical"
-            )
-        case .liveTv:
-            VesselPlaceholderScreen(
-                title: "Canlı TV",
-                subtitle: "Canlı TV eklentileri, M3U/Xtream ve Canlıya Al / Yenile destekli oynatıcı.",
-                systemImage: "tv"
-            )
-        case .extensions:
-            VesselPlaceholderScreen(
-                title: "Eklentiler & Kısa Kod Mağazası",
-                subtitle: "Titles Container, Subtitles Container ve Kısa Kodlu Eklenti Mağazası.",
-                systemImage: "puzzlepiece.extension"
-            )
-        case .settings:
-            VesselPlaceholderScreen(
-                title: "Ayarlar",
-                subtitle: "Görünüm & Tema, Çift Altyazı, Kestirmeler ve Yedekleme (v\(store.appVersion)).",
-                systemImage: "gearshape"
-            )
-        }
-    }
-}
-
-struct VesselPlaceholderScreen: View {
-    let title: String
-    let subtitle: String
-    let systemImage: String
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.purple)
-            Text(title)
-                .font(.title2.bold())
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(title)
     }
 }

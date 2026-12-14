@@ -39,6 +39,16 @@ const activeGroup = computed(() =>
 const activePluginEntry = computed(() =>
   activePluginId.value ? plugins.value.find((p) => p.manifest.id === activePluginId.value) ?? null : null,
 )
+const flatFilteredPlugins = computed(() => {
+  const q = installedFilter.value.trim().toLowerCase()
+  if (!q) return []
+  return plugins.value.filter(
+    (entry) =>
+      entry.manifest.name.toLowerCase().includes(q) ||
+      entry.manifest.id.toLowerCase().includes(q) ||
+      resolveGroupName(entry).toLowerCase().includes(q),
+  )
+})
 
 function openStoreSource(code: string): void {
   sourceInput.value = code
@@ -776,14 +786,6 @@ onMounted(() => {
               <Home :size="13" /> {{ selectedHomeSet.has(activePluginEntry.manifest.id) ? t('extensions.clear_home') : t('extensions.pin_home') }}
             </button>
             <button
-              v-if="activePluginEntry.manifest.settingsSchema.length"
-              type="button"
-              class="v-btn v-btn-sm"
-              @click="activeSettingsManifest = activePluginEntry.manifest"
-            >
-              <Settings2 :size="13" /> {{ t('extensions.settings') }}
-            </button>
-            <button
               v-if="activePluginEntry.sourceType !== 'builtin'"
               type="button"
               class="v-btn v-btn-sm"
@@ -804,6 +806,63 @@ onMounted(() => {
               <Trash2 :size="13" /> {{ t('common.uninstall') }}
             </button>
           </div>
+          <PluginSettingsDrawer
+            v-if="activePluginEntry.manifest.settingsSchema.length"
+            :key="activePluginEntry.manifest.id"
+            :manifest="activePluginEntry.manifest"
+            inline
+          />
+        </div>
+      </div>
+
+      <!-- Instant Global Search Results (jumps directly to Level 3 Plugin Detail & Settings) -->
+      <div v-else-if="installedFilter.trim().length > 0" class="v-card repo-group-card plugin-detail-page">
+        <div class="plugin-sublist">
+          <div v-if="!flatFilteredPlugins.length" class="v-muted" style="padding: 1rem;">
+            {{ t('common.empty') }}
+          </div>
+          <div
+            v-for="entry in flatFilteredPlugins"
+            :key="entry.manifest.id"
+            class="plugin-subrow repo-group-nav-card"
+            role="button"
+            tabindex="0"
+            @click="activePluginId = entry.manifest.id"
+            @keydown.enter="activePluginId = entry.manifest.id"
+          >
+            <div class="plugin-info" style="min-width: 0; flex: 1;">
+              <div class="plugin-head" style="min-width: 0; flex-wrap: nowrap;">
+                <img
+                  v-if="canShowImage(entry.manifest.icon)"
+                  :src="entry.manifest.icon"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="plugin-mini-logo"
+                  @error="markImageFailed(entry.manifest.icon)"
+                />
+                <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
+                <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }} · {{ resolveGroupName(entry) }}</span>
+                <span
+                  class="status-dot"
+                  :class="{ active: entry.enabled }"
+                  :title="entry.enabled ? t('common.enabled') : t('common.disabled')"
+                />
+              </div>
+            </div>
+            <div class="plugin-actions" style="flex-shrink: 0; display: flex; align-items: center; gap: 0.5rem;" @click.stop>
+              <label class="v-switch">
+                <input
+                  :checked="entry.enabled"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="toggleEnabled(entry)"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+              </label>
+              <ChevronRight :size="16" class="v-muted" @click="activePluginId = entry.manifest.id" />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -812,7 +871,7 @@ onMounted(() => {
         <div class="repo-group-head plugin-detail-head">
           <div class="repo-group-title" style="min-width: 0; flex: 1;">
             <button type="button" class="v-btn v-btn-sm" @click="activeGroupName = null">
-              <ArrowLeft :size="14" /> Geri
+              <ArrowLeft :size="14" /> {{ t('v066.back') }}
             </button>
             <span class="group-icon-box" :class="{ 'has-logo': canShowImage(activeGroup.iconUrl) }">
               <img
@@ -909,136 +968,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Legacy row block removed -->
-      <div v-if="false">
-        <div>
-          <div v-for="entry in activeGroup?.items || []" :key="`unused-${entry.manifest.id}`">
-            <div>
-              <div>
-                <span
-                  v-if="entry.allowedDomains.length"
-                  class="domain-chip v-muted"
-                  :title="entry.allowedDomains.join(', ')"
-                >
-                  <Globe :size="11" /> {{ entry.allowedDomains.length }} domain(s)
-                </span>
-                <span
-                  v-if="healthMap[entry.manifest.id]"
-                  class="domain-chip"
-                  :style="{
-                    color: healthMap[entry.manifest.id]!.ok ? 'var(--vessel-success, #a6e3a1)' : 'var(--vessel-danger, #f38ba8)',
-                  }"
-                  :title="healthMap[entry.manifest.id]!.error || `${healthMap[entry.manifest.id]!.sectionCount} sections`"
-                >
-                    <Activity :size="11" />
-                    {{
-                      healthMap[entry.manifest.id]!.ok
-                        ? `${healthMap[entry.manifest.id]!.latencyMs}ms`
-                        : 'ERR'
-                    }}
-                  </span>
-                </div>
-                <p v-if="entry.manifest.description" class="v-muted plugin-desc">
-                  {{ entry.manifest.description }}
-                </p>
-              </div>
-
-              <div class="plugin-actions">
-                <label
-                  v-if="!isNonCatalogPlugin(entry)"
-                  class="v-switch"
-                  :title="`Show ${entry.manifest.name} on Home screen`"
-                >
-                  <input
-                    type="checkbox"
-                    class="v-switch-input"
-                    :checked="selectedHomeSet.has(entry.manifest.id)"
-                    :disabled="!entry.enabled"
-                    @change="togglePluginHome(entry.manifest.id)"
-                  />
-                  <span class="v-switch-track" />
-                  <span class="home-toggle-label">Home</span>
-                </label>
-
-                <label
-                  v-if="entry.manifest.capabilities.includes('stream')"
-                  class="v-switch"
-                  :title="t('debrid.auto_stream_addon')"
-                >
-                  <input
-                    type="checkbox"
-                    class="v-switch-input"
-                    :checked="!disabledStreamAddons.includes(entry.manifest.id)"
-                    :disabled="!entry.enabled"
-                    @change="toggleAutoStreamAddon(entry.manifest.id)"
-                  />
-                  <span class="v-switch-track" />
-                  <span class="home-toggle-label">{{ t('debrid.auto_stream_addon') }}</span>
-                </label>
-
-                <button
-                  v-if="entry.manifest.configureUrl"
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  @click="vesselApi.openExternalUrl(entry.manifest.configureUrl)"
-                >
-                  <ExternalLink :size="13" /> {{ t('debrid.configure_addon') }}
-                </button>
-
-                <span v-if="entry.sourceType === 'builtin'" class="domain-chip v-muted">
-                  Built-in
-                </span>
-                <button
-                  v-else-if="entry.sourceType === 'dev_dir'"
-                  class="v-btn v-btn-sm"
-                  @click="installSourceTarget(entry.localPath, false)"
-                >
-                  <RefreshCw :size="13" /> Reload
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  :class="{ 'v-btn-primary': updateMap[entry.manifest.id]?.updateAvailable }"
-                  :disabled="updatingId === entry.manifest.id || updatingAll"
-                  :title="
-                    updateMap[entry.manifest.id]?.updateAvailable
-                      ? `${t('common.update')} → v${updateMap[entry.manifest.id]?.latestVersion}`
-                      : t('common.update')
-                  "
-                  @click="updateSinglePlugin(entry)"
-                >
-                  <Loader2 v-if="updatingId === entry.manifest.id" :size="13" class="spin" />
-                  <Download v-else-if="updateMap[entry.manifest.id]?.updateAvailable" :size="13" />
-                  <RefreshCw v-else :size="13" />
-                  <span v-if="updateMap[entry.manifest.id]?.updateAvailable">
-                    {{ t('common.update') }} v{{ updateMap[entry.manifest.id]?.latestVersion }}
-                  </span>
-                </button>
-                <button
-                  v-if="entry.manifest.settingsSchema.length"
-                  class="v-btn v-btn-sm"
-                  @click="activeSettingsManifest = entry.manifest"
-                >
-                  <Settings2 :size="13" />
-                </button>
-                <button class="v-btn v-btn-sm" @click="toggleEnabled(entry)">
-                  {{ entry.enabled ? t('common.disable') : t('common.enable') }}
-                </button>
-                <button
-                  v-if="entry.sourceType !== 'builtin'"
-                  type="button"
-                  class="v-btn v-btn-icon v-btn-danger"
-                  :title="confirmUninstallId === entry.manifest.id ? 'Confirm uninstall' : t('common.uninstall')"
-                  @click="removePlugin(entry.manifest.id)"
-                >
-                  <Trash2 :size="13" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-      </div>
-
+      <!-- Level 1: Plugin Repository Packages List -->
       <div v-else-if="!activeGroup && !activePluginEntry" class="group-stack">
         <div
           v-for="group in groupedPlugins"

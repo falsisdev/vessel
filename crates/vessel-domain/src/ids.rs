@@ -66,23 +66,107 @@ impl MediaRef {
     }
 }
 
+fn de_flexible_opt_u64<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let Some(v) = val else {
+        return Ok(None);
+    };
+    match v {
+        serde_json::Value::Number(n) => {
+            if let Some(u) = n.as_u64() {
+                Ok((u > 0).then_some(u))
+            } else if let Some(f) = n.as_f64() {
+                Ok((f.is_finite() && f > 0.0).then_some(f as u64))
+            } else {
+                Ok(None)
+            }
+        }
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if let Ok(u) = trimmed.parse::<u64>() {
+                return Ok((u > 0).then_some(u));
+            }
+            // Handle prefixed IDs like "tmdb:1234" or "tmdb:movie:1234"
+            if let Some(last) = trimmed.rsplit(':').next()
+                && let Ok(u) = last.trim().parse::<u64>()
+            {
+                return Ok((u > 0).then_some(u));
+            }
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+
+fn de_flexible_opt_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let Some(v) = val else {
+        return Ok(None);
+    };
+    match v {
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+        }
+        serde_json::Value::Number(n) => Ok(Some(n.to_string())),
+        _ => Ok(None),
+    }
+}
+
 /// Optional cross-provider external ID hints for metadata enrichment.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ExternalIds {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tmdb: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_string",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub imdb: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tvdb: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub anilist: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub kitsu: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub mal: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "de_flexible_opt_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub simkl: Option<u64>,
 }
 
