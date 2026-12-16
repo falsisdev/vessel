@@ -44,7 +44,7 @@ struct AutomationSettingsView: View {
             }
             .padding(20)
         }
-        .background(palette.bgPrimary.ignoresSafeArea())
+        .background(palette.bgBase.ignoresSafeArea())
     }
 
     private var shortcutsSection: some View {
