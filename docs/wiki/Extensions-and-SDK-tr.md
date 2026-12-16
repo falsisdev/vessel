@@ -1,4 +1,4 @@
-> 🌐 [English (Extensions)](Extensions-and-Repositories) · [English (Plugin SDK)](Plugin-Development-SDK) · **Türkçe** · [Türkçe Ana Sayfa](Home-tr)
+> 🌐 [English (Extensions)](Extensions-and-Repositories) · [English (Plugin SDK)](Plugin-Development-SDK) · **Türkçe** · [Adım Adım Kılavuz](Plugin-Development-Guide-tr) · [Tam API Referansı](Plugin-API-Reference-tr) · [Türkçe Ana Sayfa](Home-tr)
 
 # Eklentiler, Canlı TV (IPTV) ve Geliştirici SDK
 
@@ -50,6 +50,6 @@ export default vessel.definePlugin({
 });
 ```
 
-- **Yerleşik Köprüler:** `vessel.http`, `vessel.html.parse`, `vessel.crypto`, `vessel.storage`, `vessel.unpack`, `vessel.evalWithEnv`
+- **Yerleşik Köprüler:** `vessel.http`, `vessel.html.parse`, `vessel.crypto`, `vessel.storage`, `vessel.archive`, `vessel.unpack`, `vessel.evalWithEnv`
 - **Uyumluluk Katmanı:** `fetch`, `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`, `atob`/`btoa`, `require("cheerio" | "crypto-js" | "axios" | "path")`
-- Detaylı şema, tüm TypeScript alanları ve hata standartları (`[Vessel<Variant>Error]`) için tam İngilizce **[Plugin Development SDK](Plugin-Development-SDK)** sayfasına göz atın.
+- Kapsamlı uçtan uca geliştirme adımları için **[Adım Adım Eklenti Geliştirme Kılavuzu](Plugin-Development-Guide-tr)**, tüm metot/tip/enum ve `vessel.d.ts` tanımları için **[Tam Eklenti API Referansı](Plugin-API-Reference-tr)** sayfalarına göz atın.

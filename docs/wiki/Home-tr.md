@@ -26,7 +26,9 @@ Merkezi sunuculara yaslanan uygulamaların aksine Vessel tüm bileşenleri doğr
 | **[Kurulum ve Derleme](Installation-and-Setup-tr)** | macOS (`.dmg`) & Windows (`.exe`) kurulumu, macOS `xattr -cr` Gatekeeper çözümü, Windows SmartScreen, `<VesselRoot>` dizin yapısı, GitHub güncelleyici ve kaynaktan derleme |
 | **[Masaüstü Kullanım Rehberi](Desktop-App-User-Guide-tr)** | Hero Vitrin, **Akıllı İzlemeye Devam Et** & Manuel Düzenleyici, sağ tık menüsü, Arama filtreleri, **Eşleşmeyi Düzelt (Fix Match)**, Hızlı İzleme Durumu, `.backup.vessel` yedekleri |
 | **[Oynatıcı, Skip & Çevrimdışı İndirmeler](Player-and-Downloads-tr)** | Tam ekran `/watch` oynatıcı, Ses parçaları, Altyazı özelleştirme & canlı önizleme, Klavye/Touchpad kontrolleri, **TheIntroDB/IntroDB/AniSkip** atlama, 4 seviyeli İndirme hiyerarşisi ve Sürükle-Bırak Kuyruk |
-| **[Eklentiler, IPTV & SDK](Extensions-and-SDK-tr)** | `gh:`, `gl:`, kısa kodlar, Dev Mode kurulumu, Alan adı izinleri, M3U+/Xtream & XMLTV EPG, Canlı TV Eklentileri ve TypeScript Eklenti Geliştirme SDK'sı |
+| **[Eklentiler, IPTV & SDK](Extensions-and-SDK-tr)** | `gh:`, `gl:`, kısa kodlar, Dev Mode kurulumu, Alan adı izinleri, M3U+/Xtream & XMLTV EPG ve Canlı TV Eklentileri |
+| **[Adım Adım Eklenti Kılavuzu](Plugin-Development-Guide-tr)** | Boş klasörden Dev Mode canlı testine, `.plugin.vessel` paketlemeye ve `repo.json` yayınlamaya kadar uçtan uca geliştirme rehberi |
+| **[Tam Eklenti API Referansı](Plugin-API-Reference-tr)** | Tüm `manifest.json` alanları, enum'lar, yaşam döngüsü metotları, `vessel.*` (`http`, `html`, `crypto`, `storage`, `archive`, `unpack`), UI DSL ve `vessel.d.ts` |
 | **[Vessel Studio, Widget'lar & Sekmeler](Studio-Customization-and-Widgets)** | 12 sütunlu Bento düzeni, Widget Store + Eklenti UI DSL, Çalışma Alanı Profilleri, Canlı Tema Stüdyosu, Masaüstü Tarayıcı Sekmeleri + 4'lü Split View, Otomasyonlar ve LAN PIN TV Eşleme |
 | **[OAuth, Bulut & Takipçiler](OAuth-Sync-and-Trackers-Setup)** | Google Drive `appDataFolder`, Redirect URI kopyalama ve Trakt, AniList, Simkl, MyAnimeList, Kitsu kurulum rehberi |
 

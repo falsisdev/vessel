@@ -1,6 +1,9 @@
-> 🌐 **English** · [Türkçe](Extensions-and-SDK-tr) · [Wiki Home](Home)
+> 🌐 **English** · [Türkçe](Extensions-and-SDK-tr) · [Step-by-Step Guide](Plugin-Development-Guide) · [Complete API Reference](Plugin-API-Reference) · [Wiki Home](Home)
 
 # Plugin Development SDK
+
+> 🚀 **New to Vessel plugins?** Follow the **[Step-by-Step Plugin Development Guide](Plugin-Development-Guide)** ([Türkçe](Plugin-Development-Guide-tr) · [Español](Plugin-Development-Guide-es) · [Deutsch](Plugin-Development-Guide-de) · [Français](Plugin-Development-Guide-fr) · [Русский](Plugin-Development-Guide-ru) · [日本語](Plugin-Development-Guide-ja) · [中文](Plugin-Development-Guide-zh)).  
+> 📘 **Need every type, enum, hook, and `vessel.d.ts`?** Jump to the **[Complete Plugin API Reference](Plugin-API-Reference)** ([Türkçe](Plugin-API-Reference-tr)).
 
 Vessel plugins are written in **TypeScript** (`.ts`) or **JavaScript** (`.js` / `.mjs`) and executed inside isolated **QuickJS** sandboxes with **oxc** TypeScript compilation cached in SQLite. Plugins require **no Node.js runtime or build step** when loading a Dev Mode folder!
 
@@ -84,7 +87,7 @@ my-plugin/
 ```
 
 #### Allowed Values
-- `capabilities` (non-empty): `"vod"`, `"search"`, `"live_tv"`, `"subtitles"`, `"extractor"`
+- `capabilities` (non-empty): `"vod"`, `"search"`, `"live_tv"`, `"subtitles"`, `"extractor"`, `"stream"`, `"debrid"`
 - `contentTypes`: `"movie"`, `"series"`, `"anime"`, `"live"`
 - `settingsSchema[].type`: `"text"`, `"secret"`, `"toggle"`, `"select"`
 - `uiModules` *(optional, v0.5.0+)*: Declares custom **Declarative UI DSL** widgets, navbar popovers/pages, or details/player slots rendered natively on Desktop & Android without raw HTML/JS injection:
@@ -301,6 +304,12 @@ Isolated per-plugin persistent SQLite KV store & user settings reader:
 - `await vessel.storage.set(key, value)`
 - `await vessel.storage.remove(key)`
 - `await vessel.storage.getSetting(key)` *(reads `settingsSchema` values configured by the user)*
+
+### `vessel.archive`
+Native Rust archive extraction & character-set decoding (for ZIP/GZIP subtitle packages):
+- `vessel.archive.unzipEntries(bytes)` → `Array<{ name, bytes, text(encoding?) }>` (max `64` entries, `4 MiB`/entry, `16 MiB` total)
+- `vessel.archive.gunzip(bytes)` → `Uint8Array`
+- `vessel.archive.decodeText(bytes, encoding?)` → explicit encoding → BOM → strict UTF-8 → `windows-1254` fallback
 
 ### `vessel.unpack` & `vessel.evalWithEnv`
 - `vessel.unpack(packedJs)` — Unpacks Dean Edwards `eval(function(p,a,c,k,e,d){...})` obfuscated embed scripts cleanly in Rust.

@@ -9,6 +9,8 @@
 * [🧠 Metadata & Episode Sync](Metadata-and-Episode-Sync)
 * [🧩 Extensions & Repositories](Extensions-and-Repositories)
 * [🛠️ Plugin Development SDK](Plugin-Development-SDK)
+* [🚀 Step-by-Step Plugin Guide](Plugin-Development-Guide)
+* [📘 Complete Plugin API Reference](Plugin-API-Reference)
 * [🏗️ Architecture & Crates](Architecture-and-Crates)
 * [🎨 Themes, i18n & Privacy](Themes-Localization-and-Privacy)
 * [🎛️ Vessel Studio, Widgets & Tabs](Studio-Customization-and-Widgets)
@@ -23,6 +25,8 @@
 * [🖥️ Masaüstü Kullanım Rehberi](Desktop-App-User-Guide-tr)
 * [🎬 Oynatıcı, Skip & İndirmeler](Player-and-Downloads-tr)
 * [🧩 Eklentiler, IPTV & Geliştirme](Extensions-and-SDK-tr)
+* [🚀 Adım Adım Eklenti Kılavuzu](Plugin-Development-Guide-tr)
+* [📘 Tam Eklenti API Referansı](Plugin-API-Reference-tr)
 
 ---
 
