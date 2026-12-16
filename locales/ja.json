@@ -48,7 +48,9 @@
     "see_all": "すべて表示",
     "show_less": "折りたたむ",
     "show_more": "もっと見る",
-    "seconds_short": "s"
+    "seconds_short": "s",
+    "previous": "Previous",
+    "next": "Next"
   },
   "home": {
     "title": "ホーム",
@@ -397,7 +399,8 @@
     "auto_next_episode": "Auto-Next Episode",
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
-    "play_quick_short": "Quick Play"
+    "play_quick_short": "Quick Play",
+    "cw_show_plugin_badge": "Show plugin badge"
   },
   "subtitles": {
     "preview_title": "字幕プレビュー",
@@ -425,7 +428,8 @@
     "shadow_opacity": "影の強さ",
     "bg_color": "背景色",
     "outline_color": "輪郭・影の色",
-    "letter_spacing": "文字間隔"
+    "letter_spacing": "文字間隔",
+    "toggle_preview_bg": "Toggle preview background"
   },
   "player": {
     "audio": "音声",
@@ -746,5 +750,35 @@
     "play_external": "外部プレイヤーで再生",
     "play_from": "ソースを選んで再生",
     "mark_up_to_here": "この話まで視聴済みにする"
+  },
+  "shortcuts": {
+    "templates_title": "Quick Templates",
+    "new_rule": "New Rule",
+    "edit_rule": "Edit Rule",
+    "rule_name_placeholder": "Shortcut name…",
+    "section_when": "WHEN (Trigger)",
+    "section_if": "IF (Optional Conditions)",
+    "section_do": "DO (Actions — chainable)",
+    "trig_manual": "Manual Shortcut",
+    "trig_app_launch": "App Launch",
+    "trig_screen_enter": "Screen Enter",
+    "trig_playback_start": "Playback Start",
+    "trig_playback_end": "Playback End",
+    "cond_time_range": "Time of day",
+    "cond_network": "Network type",
+    "cond_device": "Device type",
+    "net_cellular": "Mobile Data",
+    "act_theme": "Theme",
+    "act_check_episodes": "Check New Episodes",
+    "act_notify": "Notify",
+    "act_notify_hint": "Custom notification message…",
+    "actions_count": "actions",
+    "run_now": "Run now",
+    "ran_rule": "Ran: {name}",
+    "empty_hint": "No shortcuts yet. Pick a template above or create a custom rule.",
+    "tpl_night_cinema": "Night Cinema (22:00-07:00)",
+    "tpl_anime_mode": "Anime Big Subtitles",
+    "tpl_cellular_ask": "Ask Source on Mobile Data",
+    "tpl_maintenance": "Quick Maintenance & Episodes"
   }
 }

@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -500,6 +503,7 @@ fun SearchScreen(
                 ) {
                     if (filteredGlobalHits.isNotEmpty()) {
                         item(key = "bucket:vessel.metadata") {
+                            val globalRowState = rememberLazyListState()
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -510,6 +514,9 @@ fun SearchScreen(
                                         text = VesselI18n.tr("search.global_catalog", "Global Catalog (Cinemeta / TMDB)"),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
                                         Text(
@@ -519,8 +526,45 @@ fun SearchScreen(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        VesselCompactIconButton(
+                                            size = 28.dp,
+                                            enabled = globalRowState.canScrollBackward,
+                                            containerColor = palette.bgSurface,
+                                            onClick = {
+                                                scope.launch {
+                                                    globalRowState.animateScrollToItem((globalRowState.firstVisibleItemIndex - 2).coerceAtLeast(0))
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                                contentDescription = VesselI18n.tr("common.previous", "Previous"),
+                                                tint = if (globalRowState.canScrollBackward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                        VesselCompactIconButton(
+                                            size = 28.dp,
+                                            enabled = globalRowState.canScrollForward,
+                                            containerColor = palette.bgSurface,
+                                            onClick = {
+                                                scope.launch {
+                                                    globalRowState.animateScrollToItem((globalRowState.firstVisibleItemIndex + 2).coerceAtMost((filteredGlobalHits.size - 1).coerceAtLeast(0)))
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = VesselI18n.tr("common.next", "Next"),
+                                                tint = if (globalRowState.canScrollForward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
                                 }
                                 LazyRow(
+                                    state = globalRowState,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(end = 8.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -554,6 +598,7 @@ fun SearchScreen(
 
                     groupedBuckets.forEach { (pluginId, bucketItems) ->
                         item(key = "bucket:$pluginId") {
+                            val rowState = rememberLazyListState()
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -564,6 +609,9 @@ fun SearchScreen(
                                         text = pluginNameMap[pluginId] ?: pluginId,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
                                         Text(
@@ -573,8 +621,45 @@ fun SearchScreen(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        VesselCompactIconButton(
+                                            size = 28.dp,
+                                            enabled = rowState.canScrollBackward,
+                                            containerColor = palette.bgSurface,
+                                            onClick = {
+                                                scope.launch {
+                                                    rowState.animateScrollToItem((rowState.firstVisibleItemIndex - 2).coerceAtLeast(0))
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                                contentDescription = VesselI18n.tr("common.previous", "Previous"),
+                                                tint = if (rowState.canScrollBackward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                        VesselCompactIconButton(
+                                            size = 28.dp,
+                                            enabled = rowState.canScrollForward,
+                                            containerColor = palette.bgSurface,
+                                            onClick = {
+                                                scope.launch {
+                                                    rowState.animateScrollToItem((rowState.firstVisibleItemIndex + 2).coerceAtMost((bucketItems.size - 1).coerceAtLeast(0)))
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = VesselI18n.tr("common.next", "Next"),
+                                                tint = if (rowState.canScrollForward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
                                 }
                                 LazyRow(
+                                    state = rowState,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(end = 8.dp),
                                     modifier = Modifier.fillMaxWidth(),

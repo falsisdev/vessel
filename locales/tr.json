@@ -479,7 +479,8 @@
     "auto_next_episode": "Otomatik Sonraki Bölüm",
     "watched_threshold": "İzlendi Eşiği",
     "play_ask_short": "Kaynak Sor",
-    "play_quick_short": "Hemen Başlat"
+    "play_quick_short": "Hemen Başlat",
+    "cw_show_plugin_badge": "Eklenti rozetini göster"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
@@ -507,7 +508,8 @@
     "shadow_opacity": "Gölge şiddeti",
     "bg_color": "Kutu arka plan rengi",
     "outline_color": "Kontür / gölge rengi",
-    "letter_spacing": "Harf aralığı"
+    "letter_spacing": "Harf aralığı",
+    "toggle_preview_bg": "Önizleme arka planını değiştir"
   },
   "player": {
     "audio": "Ses",
@@ -888,5 +890,35 @@
     "play_external": "Harici oynatıcı ile oynat",
     "play_from": "Şu kaynaktan oynat",
     "mark_up_to_here": "Bu bölüme kadar izlenmiş olarak işaretle"
+  },
+  "shortcuts": {
+    "templates_title": "Hazır Şablonlar",
+    "new_rule": "Yeni Kural",
+    "edit_rule": "Kuralı Düzenle",
+    "rule_name_placeholder": "Kestirme adı…",
+    "section_when": "NE ZAMAN? (Tetikleyici)",
+    "section_if": "EĞER... (İsteğe Bağlı Koşullar)",
+    "section_do": "BUNLARI YAP (Zincirlenebilir Eylemler)",
+    "trig_manual": "Manuel Kestirme",
+    "trig_app_launch": "Uygulama Açıldığında",
+    "trig_screen_enter": "Ekran Açıldığında",
+    "trig_playback_start": "Oynatma Başladığında",
+    "trig_playback_end": "Oynatma Bittiğinde",
+    "cond_time_range": "Saat aralığı",
+    "cond_network": "Ağ türü",
+    "cond_device": "Cihaz türü",
+    "net_cellular": "Mobil Veri",
+    "act_theme": "Tema",
+    "act_check_episodes": "Yeni Bölümleri Tara",
+    "act_notify": "Bildirim",
+    "act_notify_hint": "Özel bildirim mesajı…",
+    "actions_count": "eylem",
+    "run_now": "Şimdi çalıştır",
+    "ran_rule": "Çalıştırıldı: {name}",
+    "empty_hint": "Henüz kestirme yok. Yukarıdan hazır şablon ekle veya kendi kuralını oluştur.",
+    "tpl_night_cinema": "Gece Sineması (22:00-07:00)",
+    "tpl_anime_mode": "Büyük Altyazı Modu",
+    "tpl_cellular_ask": "Mobil Veride Kaynak Sor",
+    "tpl_maintenance": "Hızlı Bakım & Bölüm Kontrolü"
   }
 }

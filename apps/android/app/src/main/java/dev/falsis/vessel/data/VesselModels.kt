@@ -551,7 +551,7 @@ data class LiveTvPreferences(
 @Serializable
 data class ShellPreferences(
     val layout: String = "expanded_sidebar",
-    val mobileNavLayout: String = "standard",
+    val mobileNavLayout: String = "floating_bottom",
     val tvNavLayout: String = "collapsed_rail",
     val startTab: String = "home",
     val androidDeviceMode: String = "auto",
@@ -969,7 +969,7 @@ data class ScreenWidgetPlacement(
 
 @Serializable
 data class TopBarConfig(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val scrollBehavior: String = "enter_always",
     val actions: List<String> = listOf("search", "downloads", "extensions", "studio"),
     val tabs: List<String> = emptyList(),

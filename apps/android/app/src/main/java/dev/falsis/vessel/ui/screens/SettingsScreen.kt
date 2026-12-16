@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Switch
 import androidx.compose.ui.text.style.TextOverflow
@@ -984,6 +986,17 @@ fun SettingsSubPageScreen(
                                         )
                                     }
                                 }
+                                VesselSwitchRow(
+                                    title = VesselI18n.tr("settings.cw_show_plugin_badge", "Show plugin badge"),
+                                    checked = prefs.continueWatchingStyle.showPluginBadge,
+                                    onCheckedChange = { show ->
+                                        scope.launch {
+                                            repo.updateUiPreferences { cur ->
+                                                cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showPluginBadge = show))
+                                            }
+                                        }
+                                    },
+                                )
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1362,8 +1375,27 @@ fun SettingsSubPageScreen(
 
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
 
-                            // Subtitle Styling + Live Preview Box
-                            Text(VesselI18n.tr("settings.subtitles_title"), fontWeight = FontWeight.Bold)
+                            // Subtitle Styling + Live Preview Box (with 1-tap Light/Dark background toggle)
+                            var subPreviewLight by remember { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.subtitles_title"), fontWeight = FontWeight.Bold)
+                                VesselCompactIconButton(
+                                    size = 32.dp,
+                                    containerColor = palette.bgElevated,
+                                    onClick = { subPreviewLight = !subPreviewLight },
+                                ) {
+                                    Icon(
+                                        imageVector = if (subPreviewLight) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                        contentDescription = VesselI18n.tr("subtitles.toggle_preview_bg", "Toggle preview background"),
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                             val sub = prefs.subtitles
                             val previewColor = parseHexColor(sub.textColor, Color.White)
                             val previewBgBase = parseHexColor(sub.backgroundColor, Color(0xFF080A10))
@@ -1381,7 +1413,7 @@ fun SettingsSubPageScreen(
                                     .fillMaxWidth()
                                     .height(92.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF10121A))
+                                    .background(if (subPreviewLight) Color(0xFFE8ECF5) else Color(0xFF10121A))
                                     .padding(bottom = (sub.bottomOffsetPx / 12).coerceIn(4, 24).dp),
                                 contentAlignment = Alignment.BottomCenter,
                             ) {
@@ -1882,68 +1914,7 @@ fun SettingsSubPageScreen(
 
             SettingsSubSection.SHORTCUTS_TV -> {
                 item {
-                    val rules by repo.automationRules.collectAsState()
-                    var newRuleName by remember { mutableStateOf("") }
-                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(VesselI18n.tr("v066.shortcuts_title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(VesselI18n.tr("v066.shortcuts_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                VesselOutlinedTextField(
-                                    value = newRuleName,
-                                    onValueChange = { newRuleName = it },
-                                    placeholder = { Text(VesselI18n.tr("v066.shortcuts_title")) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                VesselButton(
-                                    enabled = newRuleName.isNotBlank(),
-                                    onClick = {
-                                        val rule = dev.falsis.vessel.data.AutomationRule(
-                                            id = "rule_${System.currentTimeMillis()}",
-                                            name = newRuleName.trim(),
-                                            enabled = true,
-                                        )
-                                        newRuleName = ""
-                                        scope.launch { repo.saveAutomationRules(rules + rule) }
-                                    },
-                                ) {
-                                    Text("+")
-                                }
-                            }
-                            if (rules.isEmpty()) {
-                                Text(VesselI18n.tr("common.empty"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                            } else {
-                                rules.forEach { r ->
-                                    Surface(shape = RoundedCornerShape(10.dp), color = palette.bgElevated) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Text(r.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Switch(
-                                                checked = r.enabled,
-                                                onCheckedChange = { on ->
-                                                    val next = rules.map { if (it.id == r.id) it.copy(enabled = on) else it }
-                                                    scope.launch { repo.saveAutomationRules(next) }
-                                                },
-                                            )
-                                            VesselCompactIconButton(
-                                                size = 30.dp,
-                                                onClick = { scope.launch { repo.saveAutomationRules(rules.filterNot { it.id == r.id }) } },
-                                            ) {
-                                                Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    dev.falsis.vessel.ui.components.AutomationBuilderSection(repo = repo)
                 }
             }
 

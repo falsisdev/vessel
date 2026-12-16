@@ -41,7 +41,6 @@ pub const DEFAULT_REGISTRY_URL: &str =
 pub const BUILTIN_SHORTCODES: &[(&str, &str)] = &[
     ("anthology", "gh:falsisdev/anthology-vessel"),
     ("tr", "gh:falsisdev/anthology-vessel"),
-    ("nuvio", "gh:falsisdev/anthology"),
     ("cinemata", "https://v3-cinemeta.strem.io/manifest.json"),
     (
         "hexion",

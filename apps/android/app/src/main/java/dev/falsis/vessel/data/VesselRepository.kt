@@ -162,6 +162,7 @@ class VesselRepository private constructor(private val appContext: Context) {
     }
     private val uiPrefsMutex = Mutex()
     private val studioStateMutex = Mutex()
+    private val automationRulesMutex = Mutex()
     private val appSettingMutex = Mutex()
     private var uiPrefsLoaded = false
     private var studioStateLoaded = false
@@ -193,6 +194,11 @@ class VesselRepository private constructor(private val appContext: Context) {
             runCatching {
                 _studioState.value = json.decodeFromString<StudioState>(raw)
                 studioStateLoaded = true
+            }
+        }
+        prefsStore.getString("automation_rules_json", null)?.let { raw ->
+            runCatching {
+                _automationRules.value = json.decodeFromString<List<AutomationRule>>(raw)
             }
         }
         _locale.value = savedLocale
@@ -347,6 +353,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         val c = core ?: return@withContext
         val nowMs = System.currentTimeMillis()
         val needsMigrationV2 = prefsStore.getInt("prefs_migration_version", 0) < 2
+        val needsMigrationV3 = prefsStore.getInt("prefs_migration_version", 0) < 3
 
         // 1. Locale reconciliation (timestamped: local SharedPreferences wins unless SQLite is strictly newer or forceFromSql)
         val localLocale = prefsStore.getString("locale", null)?.takeIf { it.isNotBlank() }
@@ -548,19 +555,47 @@ class VesselRepository private constructor(private val appContext: Context) {
             }
         }
 
-        if (needsMigrationV2) {
-            prefsStore.edit().putInt("prefs_migration_version", 2).commit()
-        }
         runCatching {
             _widgetCatalog.value = json.decodeFromString<List<WidgetCatalogEntry>>(c.listWidgetCatalogJson())
         }
-        runCatching {
-            val rawRules = c.getAppSettingJson("studio_automation_rules")
-            _automationRules.value = if (rawRules.isNullOrBlank()) {
-                emptyList()
-            } else {
-                json.decodeFromString<List<AutomationRule>>(rawRules)
+        // 6. AutomationRules reconciliation (timestamped: local SharedPreferences is authoritative against stale SQLite/WAL)
+        automationRulesMutex.withLock {
+            val localRulesRaw = prefsStore.getString("automation_rules_json", null)
+            val localRulesDecoded = localRulesRaw?.let { runCatching { json.decodeFromString<List<AutomationRule>>(it) }.getOrNull() }
+            val localRulesTs = prefsStore.getLong("automation_rules_updated_at", 0L)
+            val sqlRulesRaw = runCatching { c.getAppSettingJson("studio_automation_rules") }.getOrNull()
+            val sqlRulesDecoded = sqlRulesRaw?.takeIf { it.isNotBlank() }?.let {
+                runCatching { json.decodeFromString<List<AutomationRule>>(it) }.getOrNull()
             }
+            val sqlRulesTs = readSqlLongSetting(c, "app_setting:studio_automation_rules_updated_at")
+            val chosenRules = when {
+                forceFromSql && sqlRulesDecoded != null -> sqlRulesDecoded
+                localRulesDecoded != null && (localRulesTs >= sqlRulesTs || sqlRulesDecoded == null) -> {
+                    if (needsMigrationV3 && localRulesTs == 0L && localRulesDecoded.isEmpty() && !sqlRulesDecoded.isNullOrEmpty()) {
+                        sqlRulesDecoded
+                    } else {
+                        localRulesDecoded
+                    }
+                }
+                sqlRulesDecoded != null -> sqlRulesDecoded
+                else -> _automationRules.value
+            }
+            val chosenRulesTs = maxOf(localRulesTs, sqlRulesTs, if (needsMigrationV3) nowMs else 0L)
+            val encodedRules = json.encodeToString(chosenRules)
+            _automationRules.value = chosenRules
+            prefsStore.edit()
+                .putString("automation_rules_json", encodedRules)
+                .putLong("automation_rules_updated_at", chosenRulesTs)
+                .commit()
+            if (sqlRulesDecoded != chosenRules || sqlRulesTs < chosenRulesTs) {
+                runCatching {
+                    c.setAppSettingJson("studio_automation_rules", encodedRules)
+                    c.setAppSettingJson("app_setting:studio_automation_rules_updated_at", json.encodeToString(chosenRulesTs))
+                }
+            }
+        }
+        if (needsMigrationV3) {
+            prefsStore.edit().putInt("prefs_migration_version", 3).commit()
         }
         runCatching {
             _libraryStats.value = json.decodeFromString<LibraryStats>(c.getLibraryStatsJson())
@@ -1458,7 +1493,16 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
     }
 
-    suspend fun resetUiPreferences() = saveUiPreferences(UiPreferences())
+    suspend fun resetUiPreferences() {
+        saveUiPreferences(UiPreferences())
+        updateStudioState { st ->
+            st.copy(
+                profiles = st.profiles.map { p ->
+                    p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = TopBarConfig(enabled = false)))
+                },
+            )
+        }
+    }
 
     fun setAutoCheckUpdates(enabled: Boolean) {
         _autoCheckUpdates.value = enabled
@@ -1954,10 +1998,131 @@ class VesselRepository private constructor(private val appContext: Context) {
         saveStudioState(cur.copy(profiles = updatedProfiles))
     }
 
-    suspend fun saveAutomationRules(rules: List<AutomationRule>): List<AutomationRule> = withContext(Dispatchers.IO) {
-        requireCore().setAppSettingJson("studio_automation_rules", json.encodeToString(rules))
-        _automationRules.value = rules
-        rules
+    suspend fun saveAutomationRules(rules: List<AutomationRule>): List<AutomationRule> = withContext(NonCancellable + Dispatchers.IO) {
+        automationRulesMutex.withLock {
+            val now = System.currentTimeMillis()
+            val encoded = json.encodeToString(rules)
+            _automationRules.value = rules
+            prefsStore.edit()
+                .putString("automation_rules_json", encoded)
+                .putLong("automation_rules_updated_at", now)
+                .commit()
+            runCatching {
+                val c = requireCore()
+                c.setAppSettingJson("studio_automation_rules", encoded)
+                c.setAppSettingJson("app_setting:studio_automation_rules_updated_at", json.encodeToString(now))
+            }.onFailure { err ->
+                android.util.Log.w("VesselRepository", "SQLite saveAutomationRules failed (kept in SharedPreferences): ${err.message}")
+            }
+            rules
+        }
+    }
+
+    private fun checkAutomationCondition(cond: JsonObject): Boolean {
+        return when (cond["type"]?.jsonPrimitive?.content) {
+            "time_range" -> {
+                val startH = cond["startHour"]?.jsonPrimitive?.content?.toIntOrNull() ?: 22
+                val endH = cond["endHour"]?.jsonPrimitive?.content?.toIntOrNull() ?: 7
+                val cal = java.util.Calendar.getInstance()
+                val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                if (startH <= endH) {
+                    hour in startH until endH
+                } else {
+                    hour >= startH || hour < endH
+                }
+            }
+            "network_type" -> {
+                val expected = cond["network"]?.jsonPrimitive?.content ?: "wifi"
+                val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                when (expected) {
+                    "wifi" -> caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                    "cellular" -> caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                    else -> true
+                }
+            }
+            "device_mode" -> {
+                val expected = cond["mode"]?.jsonPrimitive?.content ?: "phone"
+                val uiMode = appContext.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+                val isTv = uiMode?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+                val sw = appContext.resources.configuration.smallestScreenWidthDp
+                val actual = when {
+                    isTv -> "tv"
+                    sw >= 600 -> "tablet"
+                    else -> "phone"
+                }
+                actual == expected
+            }
+            else -> true
+        }
+    }
+
+    private suspend fun executeAutomationActions(actions: List<JsonElement>) {
+        for (actEl in actions) {
+            val act = actEl as? JsonObject ?: continue
+            when (act["type"]?.jsonPrimitive?.content) {
+                "switch_workspace_profile" -> {
+                    val pid = act["profileId"]?.jsonPrimitive?.content
+                    if (!pid.isNullOrBlank() && pid != _studioState.value.activeProfileId) {
+                        runCatching { activateWorkspaceProfile(pid) }
+                    }
+                }
+                "apply_theme" -> {
+                    val tid = act["themeId"]?.jsonPrimitive?.content
+                    if (!tid.isNullOrBlank() && tid != _activeTheme.value.id) {
+                        withContext(Dispatchers.Main) { selectTheme(tid) }
+                    }
+                }
+                "set_device_brightness" -> {
+                    val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                    updateUiPreferences { cur ->
+                        cur.copy(playback = cur.playback.copy(useDeviceBrightness = enabled))
+                    }
+                }
+                "set_subtitle_size" -> {
+                    val px = act["fontSizePx"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(16, 52) ?: 32
+                    val bold = act["bold"]?.jsonPrimitive?.booleanOrNull
+                    updateUiPreferences { cur ->
+                        cur.copy(
+                            subtitles = cur.subtitles.copy(
+                                fontSizePx = px,
+                                bold = bold ?: cur.subtitles.bold,
+                            ),
+                        )
+                    }
+                }
+                "set_play_behavior" -> {
+                    val behavior = act["behavior"]?.jsonPrimitive?.content ?: "always_ask_source"
+                    updateUiPreferences { cur ->
+                        cur.copy(playback = cur.playback.copy(clickBehavior = behavior))
+                    }
+                }
+                "set_always_proxy" -> {
+                    val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: false
+                    runCatching { setAlwaysProxy(enabled) }
+                }
+                "clear_cache" -> {
+                    runCatching { clearRuntimeCaches() }
+                }
+                "check_new_episodes" -> {
+                    runCatching {
+                        val alerts = checkNewEpisodes()
+                        if (alerts.isNotEmpty()) {
+                            notify("${alerts.size} ${VesselI18n.tr("notifications.channel_name", "New Episodes")}")
+                        }
+                    }
+                }
+                "show_notification" -> {
+                    val msg = act["message"]?.jsonPrimitive?.content ?: act["title"]?.jsonPrimitive?.content
+                    if (!msg.isNullOrBlank()) notify(msg)
+                }
+            }
+        }
+    }
+
+    suspend fun runAutomationRuleNow(rule: AutomationRule) {
+        executeAutomationActions(rule.actions)
+        notify(VesselI18n.trf("shortcuts.ran_rule", "name" to rule.name, fallback = "Ran: ${rule.name}"))
     }
 
     suspend fun evaluateStudioAutomations(
@@ -1974,7 +2139,7 @@ class VesselRepository private constructor(private val appContext: Context) {
             if (tType != triggerType) continue
             if (triggerType == "screen_enter") {
                 val expectedScreen = trig["screen"]?.jsonPrimitive?.content
-                if (expectedScreen != null && expectedScreen != screen) continue
+                if (!expectedScreen.isNullOrBlank() && expectedScreen != screen) continue
             }
             if (triggerType == "playback_start") {
                 val expectedMt = trig["mediaType"]?.jsonPrimitive?.content
@@ -1982,27 +2147,12 @@ class VesselRepository private constructor(private val appContext: Context) {
                 if (!expectedMt.isNullOrBlank() && !expectedMt.equals(mediaType, ignoreCase = true)) continue
                 if (!expectedPid.isNullOrBlank() && expectedPid != pluginId) continue
             }
-            for (actEl in rule.actions) {
-                val act = actEl as? JsonObject ?: continue
-                when (act["type"]?.jsonPrimitive?.content) {
-                    "switch_workspace_profile" -> {
-                        val pid = act["profileId"]?.jsonPrimitive?.content
-                        if (!pid.isNullOrBlank() && pid != _studioState.value.activeProfileId) {
-                            runCatching { activateWorkspaceProfile(pid) }
-                        }
-                    }
-                    "apply_theme" -> {
-                        val tid = act["themeId"]?.jsonPrimitive?.content
-                        if (!tid.isNullOrBlank() && tid != _activeTheme.value.id) {
-                            withContext(Dispatchers.Main) { selectTheme(tid) }
-                        }
-                    }
-                    "show_notification" -> {
-                        val msg = act["message"]?.jsonPrimitive?.content ?: act["title"]?.jsonPrimitive?.content
-                        if (!msg.isNullOrBlank()) notify(msg)
-                    }
-                }
+            if (rule.conditions.isNotEmpty()) {
+                val results = rule.conditions.mapNotNull { it as? JsonObject }.map { checkAutomationCondition(it) }
+                val passed = if (rule.conditionLogic == "any") results.any { it } else results.all { it }
+                if (!passed) continue
             }
+            executeAutomationActions(rule.actions)
         }
     }
 

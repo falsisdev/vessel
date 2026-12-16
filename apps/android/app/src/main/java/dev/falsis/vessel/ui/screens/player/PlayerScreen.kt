@@ -25,10 +25,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -1540,28 +1541,142 @@ fun PlayerScreen(
                         },
                     )
                 }
-                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode, totalDurMs) {
-                    var totalDragX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            totalDragX = 0f
-                            if (!isLocked && !isLive && activeDrawer == null && totalDurMs > 0L) {
-                                swipeSeekActive = true
-                                swipeSeekBaseMs = controller.state.value.positionMs.coerceAtLeast(0L)
-                                swipeSeekDeltaMs = 0L
+                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode, totalDurMs, prefs.playback.useDeviceBrightness) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val firstDown = awaitFirstDown(requireUnconsumed = false)
+                        if (isLocked || activeDrawer != null) return@awaitEachGesture
+                        val startX = firstDown.position.x
+                        var mode = 0 // 0=undecided, 1=horizontal, 2=vertical, 3=pinch
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var pinchAccum = 1f
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+
+                            if (pressed.size >= 2) {
+                                mode = 3
+                                val zoom = event.calculateZoom()
+                                if (abs(zoom - 1f) >= 0.01f) {
+                                    pinchAccum *= zoom
+                                    if (pinchAccum >= 1.22f) {
+                                        pinchAccum = 1f
+                                        val nextMode = when (resizeMode) {
+                                            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                            else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                        }
+                                        if (nextMode != resizeMode) {
+                                            resizeMode = nextMode
+                                            controller.setResizeMode(nextMode)
+                                            val lbl = when (nextMode) {
+                                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
+                                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
+                                                else -> VesselI18n.tr("player.fit_contain")
+                                            }
+                                            showHud(lbl)
+                                        }
+                                    } else if (pinchAccum <= 0.80f) {
+                                        pinchAccum = 1f
+                                        val nextMode = when (resizeMode) {
+                                            AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                        }
+                                        if (nextMode != resizeMode) {
+                                            resizeMode = nextMode
+                                            controller.setResizeMode(nextMode)
+                                            val lbl = when (nextMode) {
+                                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
+                                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
+                                                else -> VesselI18n.tr("player.fit_contain")
+                                            }
+                                            showHud(lbl)
+                                        }
+                                    }
+                                }
+                                event.changes.forEach { it.consume() }
+                                continue
                             }
-                        },
-                        onHorizontalDrag = { _, dragAmount ->
-                            totalDragX += dragAmount
-                            if (swipeSeekActive && !isLocked && !isLive && activeDrawer == null) {
+
+                            if (mode == 3) continue // wait for all fingers up after pinch
+
+                            val change = pressed.first()
+                            val delta = change.positionChange()
+                            if (delta.x == 0f && delta.y == 0f) continue
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (mode == 0) {
+                                if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                    mode = if (abs(totalDx) > abs(totalDy)) 1 else 2
+                                    if (mode == 1 && !isLive && totalDurMs > 0L) {
+                                        swipeSeekActive = true
+                                        swipeSeekBaseMs = controller.state.value.positionMs.coerceAtLeast(0L)
+                                        swipeSeekDeltaMs = 0L
+                                    }
+                                }
+                            }
+
+                            if (mode == 1) {
+                                change.consume()
+                                if (swipeSeekActive && !isLive && totalDurMs > 0L) {
+                                    val width = size.width.toFloat().coerceAtLeast(1f)
+                                    val deltaMs = ((totalDx / width) * 90_000f).toLong()
+                                    val clampedTarget = (swipeSeekBaseMs + deltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
+                                    swipeSeekDeltaMs = clampedTarget - swipeSeekBaseMs
+                                }
+                            } else if (mode == 2) {
+                                change.consume()
                                 val width = size.width.toFloat().coerceAtLeast(1f)
-                                val deltaMs = ((totalDragX / width) * 90_000f).toLong()
-                                val clampedTarget = (swipeSeekBaseMs + deltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
-                                swipeSeekDeltaMs = clampedTarget - swipeSeekBaseMs
+                                val height = size.height.toFloat().coerceAtLeast(1f)
+                                val deltaRatio = (-delta.y / height) * 1.45f
+                                if (startX < width / 2f) {
+                                    if (!prefs.playback.useDeviceBrightness) {
+                                        val win = activity?.window
+                                        if (win != null) {
+                                            val next = (virtualBrightness + deltaRatio).coerceIn(-0.72f, 1.0f)
+                                            virtualBrightness = next
+                                            val lp = win.attributes
+                                            if (next <= 0f) {
+                                                lp.screenBrightness = 0.01f
+                                                extraDimAlpha = (-next).coerceIn(0f, 0.72f)
+                                            } else {
+                                                lp.screenBrightness = next.coerceIn(0.01f, 1.0f)
+                                                extraDimAlpha = 0f
+                                            }
+                                            win.attributes = lp
+                                            val normFrac = ((next + 0.72f) / 1.72f).coerceIn(0f, 1f)
+                                            verticalBarType = "brightness"
+                                            verticalBarFraction = normFrac
+                                            verticalBarPercent = if (next < 0f) "-${((-next / 0.72f) * 100f).roundToInt()}%" else "${(next * 100f).roundToInt()}%"
+                                            verticalBarNonce++
+                                        }
+                                    }
+                                } else if (audioManager != null) {
+                                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                    val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    val step = if (abs(deltaRatio) > 0.035f) (if (deltaRatio > 0) 1 else -1) else 0
+                                    if (step != 0) {
+                                        val nextVol = (curVol + step).coerceIn(0, maxVol)
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                        isMuted = nextVol == 0
+                                        val frac = nextVol.toFloat() / maxVol.toFloat()
+                                        verticalBarType = "volume"
+                                        verticalBarFraction = frac
+                                        verticalBarPercent = "${(frac * 100f).roundToInt()}%"
+                                        verticalBarNonce++
+                                    }
+                                }
                             }
-                        },
-                        onDragEnd = {
-                            if (swipeSeekActive && !isLocked && !isLive && activeDrawer == null) {
+                        }
+
+                        // Gesture ended: commit seek or live channel switch
+                        if (mode == 1) {
+                            if (swipeSeekActive && !isLive) {
                                 if (abs(swipeSeekDeltaMs) >= 1_000L) {
                                     val target = (swipeSeekBaseMs + swipeSeekDeltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
                                     controller.seekTo(target)
@@ -1569,112 +1684,15 @@ fun PlayerScreen(
                                 }
                                 swipeSeekActive = false
                                 swipeSeekDeltaMs = 0L
-                            } else if (!isLocked && isLive && activeDrawer == null) {
-                                if (totalDragX < -90f && nextEpisode != null) {
+                            } else if (isLive) {
+                                if (totalDx < -90f && nextEpisode != null) {
                                     playEpisode(nextEpisode)
-                                } else if (totalDragX > 90f && prevEpisode != null) {
+                                } else if (totalDx > 90f && prevEpisode != null) {
                                     playEpisode(prevEpisode)
                                 }
                             }
-                            totalDragX = 0f
-                        },
-                        onDragCancel = {
-                            swipeSeekActive = false
-                            swipeSeekDeltaMs = 0L
-                            totalDragX = 0f
-                        },
-                    )
-                }
-                .pointerInput(isLocked, activeDrawer) {
-                    var pinchAccum = 1f
-                    detectTransformGestures { _, _, zoom, _ ->
-                        if (isLocked || activeDrawer != null) return@detectTransformGestures
-                        if (abs(zoom - 1f) < 0.01f) return@detectTransformGestures
-                        pinchAccum *= zoom
-                        if (pinchAccum >= 1.24f) {
-                            pinchAccum = 1f
-                            val nextMode = when (resizeMode) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                            }
-                            if (nextMode != resizeMode) {
-                                resizeMode = nextMode
-                                controller.setResizeMode(nextMode)
-                                val lbl = when (nextMode) {
-                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
-                                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
-                                    else -> VesselI18n.tr("player.fit_contain")
-                                }
-                                showHud(lbl)
-                            }
-                        } else if (pinchAccum <= 0.80f) {
-                            pinchAccum = 1f
-                            val nextMode = when (resizeMode) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                            if (nextMode != resizeMode) {
-                                resizeMode = nextMode
-                                controller.setResizeMode(nextMode)
-                                val lbl = when (nextMode) {
-                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
-                                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
-                                    else -> VesselI18n.tr("player.fit_contain")
-                                }
-                                showHud(lbl)
-                            }
                         }
                     }
-                }
-                .pointerInput(isLocked, prefs.playback.useDeviceBrightness) {
-                    var startX = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { startX = it.x },
-                        onVerticalDrag = { _, dragAmount ->
-                            if (isLocked || activeDrawer != null) return@detectVerticalDragGestures
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            val height = size.height.toFloat().coerceAtLeast(1f)
-                            val deltaRatio = (-dragAmount / height) * 1.45f
-                            if (startX < width / 2f) {
-                                if (prefs.playback.useDeviceBrightness) return@detectVerticalDragGestures
-                                val win = activity?.window
-                                if (win != null) {
-                                    val next = (virtualBrightness + deltaRatio).coerceIn(-0.72f, 1.0f)
-                                    virtualBrightness = next
-                                    val lp = win.attributes
-                                    if (next <= 0f) {
-                                        lp.screenBrightness = 0.01f
-                                        extraDimAlpha = (-next).coerceIn(0f, 0.72f)
-                                    } else {
-                                        lp.screenBrightness = next.coerceIn(0.01f, 1.0f)
-                                        extraDimAlpha = 0f
-                                    }
-                                    win.attributes = lp
-                                    val normFrac = ((next + 0.72f) / 1.72f).coerceIn(0f, 1f)
-                                    verticalBarType = "brightness"
-                                    verticalBarFraction = normFrac
-                                    verticalBarPercent = if (next < 0f) "-${((-next / 0.72f) * 100f).roundToInt()}%" else "${(next * 100f).roundToInt()}%"
-                                    verticalBarNonce++
-                                }
-                            } else if (audioManager != null) {
-                                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                val step = if (abs(deltaRatio) > 0.035f) (if (deltaRatio > 0) 1 else -1) else 0
-                                if (step != 0) {
-                                    val nextVol = (curVol + step).coerceIn(0, maxVol)
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
-                                    isMuted = nextVol == 0
-                                    val frac = nextVol.toFloat() / maxVol.toFloat()
-                                    verticalBarType = "volume"
-                                    verticalBarFraction = frac
-                                    verticalBarPercent = "${(frac * 100f).roundToInt()}%"
-                                    verticalBarNonce++
-                                }
-                            }
-                        },
-                    )
                 },
         )
 
@@ -2692,6 +2710,40 @@ fun PlayerScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
+                            if (!isLive) {
+                                HudCircleIconButton(
+                                    onClick = {
+                                        activeDrawer = if (activeDrawer == PlayerDrawer.AUDIO) null else PlayerDrawer.AUDIO
+                                        bumpControls()
+                                    },
+                                    size = 36.dp,
+                                    active = activeDrawer == PlayerDrawer.AUDIO,
+                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
+                                ) {
+                                    Icon(
+                                        Icons.Default.Audiotrack,
+                                        contentDescription = VesselI18n.tr("player.audio", "Ses"),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                HudCircleIconButton(
+                                    onClick = {
+                                        activeDrawer = if (activeDrawer == PlayerDrawer.SUBTITLES) null else PlayerDrawer.SUBTITLES
+                                        bumpControls()
+                                    },
+                                    size = 36.dp,
+                                    active = activeDrawer == PlayerDrawer.SUBTITLES || activeExternalSubIndex >= 0 || !embeddedSubsDisabled,
+                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
+                                ) {
+                                    Icon(
+                                        Icons.Default.ClosedCaption,
+                                        contentDescription = VesselI18n.tr("settings.tab_subtitles", "Altyazı"),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
 
                         Row(
@@ -2699,19 +2751,13 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (!isLive && nextEpisode != null) {
-                                HudCircleIconButton(
-                                    onClick = { playEpisode(nextEpisode) },
-                                    size = 36.dp,
+                                PlayerHudPill(
+                                    icon = { Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                    label = VesselI18n.trf("player.next_ep_short", "ep" to nextEpisode.episode),
                                     active = true,
                                     modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
-                                ) {
-                                    Icon(
-                                        Icons.Default.SkipNext,
-                                        contentDescription = VesselI18n.trf("player.next_ep_short", "ep" to nextEpisode.episode),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                    onClick = { playEpisode(nextEpisode) },
+                                )
                             }
                             // Sources button: spinning loading indicator while discovering more streams in background!
                             HudCircleIconButton(

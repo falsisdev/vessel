@@ -48,7 +48,9 @@
     "see_all": "Tout voir",
     "show_less": "Voir moins",
     "show_more": "Voir plus",
-    "seconds_short": "s"
+    "seconds_short": "s",
+    "previous": "Previous",
+    "next": "Next"
   },
   "home": {
     "title": "Accueil",
@@ -397,7 +399,8 @@
     "auto_next_episode": "Auto-Next Episode",
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
-    "play_quick_short": "Quick Play"
+    "play_quick_short": "Quick Play",
+    "cw_show_plugin_badge": "Show plugin badge"
   },
   "subtitles": {
     "preview_title": "Aperçu des sous-titres",
@@ -425,7 +428,8 @@
     "shadow_opacity": "Intensité de l'ombre",
     "bg_color": "Couleur d'arrière-plan",
     "outline_color": "Couleur du contour/ombre",
-    "letter_spacing": "Espacement des lettres"
+    "letter_spacing": "Espacement des lettres",
+    "toggle_preview_bg": "Toggle preview background"
   },
   "player": {
     "audio": "Audio",
@@ -746,5 +750,35 @@
     "play_external": "Lire dans un lecteur externe",
     "play_from": "Lire depuis une source",
     "mark_up_to_here": "Marquer comme vu jusqu'ici"
+  },
+  "shortcuts": {
+    "templates_title": "Quick Templates",
+    "new_rule": "New Rule",
+    "edit_rule": "Edit Rule",
+    "rule_name_placeholder": "Shortcut name…",
+    "section_when": "WHEN (Trigger)",
+    "section_if": "IF (Optional Conditions)",
+    "section_do": "DO (Actions — chainable)",
+    "trig_manual": "Manual Shortcut",
+    "trig_app_launch": "App Launch",
+    "trig_screen_enter": "Screen Enter",
+    "trig_playback_start": "Playback Start",
+    "trig_playback_end": "Playback End",
+    "cond_time_range": "Time of day",
+    "cond_network": "Network type",
+    "cond_device": "Device type",
+    "net_cellular": "Mobile Data",
+    "act_theme": "Theme",
+    "act_check_episodes": "Check New Episodes",
+    "act_notify": "Notify",
+    "act_notify_hint": "Custom notification message…",
+    "actions_count": "actions",
+    "run_now": "Run now",
+    "ran_rule": "Ran: {name}",
+    "empty_hint": "No shortcuts yet. Pick a template above or create a custom rule.",
+    "tpl_night_cinema": "Night Cinema (22:00-07:00)",
+    "tpl_anime_mode": "Anime Big Subtitles",
+    "tpl_cellular_ask": "Ask Source on Mobile Data",
+    "tpl_maintenance": "Quick Maintenance & Episodes"
   }
 }

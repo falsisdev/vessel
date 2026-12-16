@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -948,6 +949,19 @@ internal fun HomeEditContinueWatchingDialog(
                         Text("$curDurMin min", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
+
+                val cwPrefs by repo.uiPreferences.collectAsState()
+                dev.falsis.vessel.ui.components.VesselSwitchRow(
+                    title = VesselI18n.tr("settings.cw_show_plugin_badge", "Show plugin badge"),
+                    checked = cwPrefs.continueWatchingStyle.showPluginBadge,
+                    onCheckedChange = { show ->
+                        scope.launch {
+                            repo.updateUiPreferences { cur ->
+                                cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showPluginBadge = show))
+                            }
+                        }
+                    },
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

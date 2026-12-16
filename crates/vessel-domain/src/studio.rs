@@ -143,7 +143,7 @@ pub struct TopBarConfig {
 impl Default for TopBarConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             scroll_behavior: "enter_always".into(),
             actions: vec!["search".into(), "downloads".into(), "extensions".into()],
             tabs: Vec::new(),

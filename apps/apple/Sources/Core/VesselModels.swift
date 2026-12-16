@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Core Engine Info & Preferences
 
 struct EngineInfo: Codable, Equatable {
-    var version: String = "0.7.2"
+    var version: String = "0.7.21"
     var proxyBaseUrl: String = "http://127.0.0.1:0"
     var alwaysProxy: Bool = false
     var metadataEnabled: Bool = true

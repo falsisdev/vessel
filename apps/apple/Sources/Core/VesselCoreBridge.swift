@@ -144,7 +144,7 @@ final class VesselCoreBridge: @unchecked Sendable {
             guard let core else { return EngineInfo() }
             return try decode(EngineInfo.self, from: try core.getEngineInfoJson())
             #else
-            return EngineInfo(version: "0.7.2", installedPluginCount: 2)
+            return EngineInfo(version: "0.7.21", installedPluginCount: 2)
             #endif
         }
     }

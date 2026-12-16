@@ -479,7 +479,8 @@
     "auto_next_episode": "Auto-Next Episode",
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
-    "play_quick_short": "Quick Play"
+    "play_quick_short": "Quick Play",
+    "cw_show_plugin_badge": "Show plugin badge"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",
@@ -507,7 +508,8 @@
     "shadow_opacity": "Shadow strength",
     "bg_color": "Background color",
     "outline_color": "Outline / shadow color",
-    "letter_spacing": "Letter spacing"
+    "letter_spacing": "Letter spacing",
+    "toggle_preview_bg": "Toggle preview background"
   },
   "player": {
     "audio": "Audio",
@@ -888,5 +890,35 @@
     "play_external": "Play in external player",
     "play_from": "Play from source",
     "mark_up_to_here": "Mark watched up to this episode"
+  },
+  "shortcuts": {
+    "templates_title": "Quick Templates",
+    "new_rule": "New Rule",
+    "edit_rule": "Edit Rule",
+    "rule_name_placeholder": "Shortcut name…",
+    "section_when": "WHEN (Trigger)",
+    "section_if": "IF (Optional Conditions)",
+    "section_do": "DO (Actions — chainable)",
+    "trig_manual": "Manual Shortcut",
+    "trig_app_launch": "App Launch",
+    "trig_screen_enter": "Screen Enter",
+    "trig_playback_start": "Playback Start",
+    "trig_playback_end": "Playback End",
+    "cond_time_range": "Time of day",
+    "cond_network": "Network type",
+    "cond_device": "Device type",
+    "net_cellular": "Mobile Data",
+    "act_theme": "Theme",
+    "act_check_episodes": "Check New Episodes",
+    "act_notify": "Notify",
+    "act_notify_hint": "Custom notification message…",
+    "actions_count": "actions",
+    "run_now": "Run now",
+    "ran_rule": "Ran: {name}",
+    "empty_hint": "No shortcuts yet. Pick a template above or create a custom rule.",
+    "tpl_night_cinema": "Night Cinema (22:00-07:00)",
+    "tpl_anime_mode": "Anime Big Subtitles",
+    "tpl_cellular_ask": "Ask Source on Mobile Data",
+    "tpl_maintenance": "Quick Maintenance & Episodes"
   }
 }

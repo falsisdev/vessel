@@ -389,8 +389,8 @@ pub enum UiStyleMode {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MobileNavLayout {
-    #[default]
     Standard,
+    #[default]
     FloatingBottom,
 }
 

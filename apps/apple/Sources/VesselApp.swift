@@ -33,6 +33,7 @@ struct VesselAppleApp: App {
     @NSApplicationDelegateAdaptor(VesselMacAppDelegate.self) private var macDelegate
     #endif
     @StateObject private var appState = VesselAppState()
+    @StateObject private var updater = AppUpdater.shared
 
     var body: some Scene {
         WindowGroup {
@@ -56,7 +57,25 @@ struct VesselAppleApp: App {
                 }
                 #endif
                 appState.bootstrap()
+                #if os(macOS)
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    await updater.checkForUpdates(silent: true)
+                }
+                #endif
             }
+            #if os(macOS)
+            .alert(item: $updater.availableUpdate) { info in
+                Alert(
+                    title: Text("Vessel v\(info.version)"),
+                    message: Text(info.releaseNotes.isEmpty ? "A new version of Vessel Native is available." : String(info.releaseNotes.prefix(280))),
+                    primaryButton: .default(Text("Download & Install")) {
+                        Task { await updater.downloadAndOpenUpdate() }
+                    },
+                    secondaryButton: .cancel()
+                )
+            }
+            #endif
             .onOpenURL { url in
                 appState.handleIncomingURL(url)
             }
@@ -65,6 +84,11 @@ struct VesselAppleApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1340, height: 860)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    Task { await updater.checkForUpdates(silent: false) }
+                }
+            }
             CommandGroup(after: .windowSize) {
                 Button("Toggle Full Screen") {
                     NSApp.keyWindow?.toggleFullScreen(nil)

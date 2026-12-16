@@ -489,20 +489,36 @@ fun HomeScreen(
             runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.content } }.getOrNull()
         } ?: listOf("watch", "details", "trailer")
     }
-    val showHeroWidget = (heroPlacement != null || visibleHomeWidgets.isEmpty()) && prefs.home.heroBanner != "hidden"
-    val effectiveHomeLayoutWidgets = remember(visibleHomeWidgets) {
-        if (visibleHomeWidgets.isNotEmpty()) visibleHomeWidgets
-        else listOf(
-            ScreenWidgetPlacement(instanceId = "fb-hero", widgetId = "core.home.hero", order = 0),
-            ScreenWidgetPlacement(instanceId = "fb-cw", widgetId = "core.home.continue_watching", order = 1),
-            ScreenWidgetPlacement(instanceId = "fb-cat", widgetId = "core.home.plugin_catalogs", order = 2),
+    val showHeroWidget = prefs.home.heroBanner != "hidden"
+    // Widgets are permanently removed on Android: always render ONLY the 3 core Home sections
+    // regardless of any legacy widget entries remaining in SQLite / StudioState.
+    val effectiveHomeLayoutWidgets = remember {
+        listOf(
+            ScreenWidgetPlacement(instanceId = "core-hero", widgetId = "core.home.hero", order = 0),
+            ScreenWidgetPlacement(instanceId = "core-cw", widgetId = "core.home.continue_watching", order = 1),
+            ScreenWidgetPlacement(instanceId = "core-cat", widgetId = "core.home.plugin_catalogs", order = 2),
         )
     }
+    var isPullRefreshing by remember { mutableStateOf(false) }
+    val floatingFeedsFocus = rememberSafeFocusRequester()
 
     VesselPullToRefreshBox(
         enabled = !LocalIsTvDevice.current && !LocalIsTvLayout.current,
-        isRefreshing = loading && shelves.isNotEmpty(),
-        onRefresh = { scope.launch { loadHome(forceRefresh = true) } },
+        isRefreshing = isPullRefreshing,
+        onRefresh = {
+            if (!isPullRefreshing) {
+                isPullRefreshing = true
+                scope.launch {
+                    try {
+                        kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                            loadHome(forceRefresh = true)
+                        }
+                    } finally {
+                        isPullRefreshing = false
+                    }
+                }
+            }
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bgBase),
@@ -780,27 +796,6 @@ fun HomeScreen(
                                             ),
                                         ),
                                 )
-
-                                // Top-left CloudStream Search icon over Hero (Phone/Tablet; TV uses its dedicated nav rail/bar)
-                                if (!isTv && !isTvLayout) {
-                                    VesselCompactIconButton(
-                                        onClick = onOpenSearch,
-                                        size = 38.dp,
-                                        containerColor = Color.Black.copy(alpha = 0.42f),
-                                        borderColor = Color.White.copy(alpha = 0.18f),
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
-                                            .padding(start = 14.dp, top = 10.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Search,
-                                            contentDescription = VesselI18n.tr("nav.search"),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
 
                                 Column(
                                     modifier = Modifier
@@ -1092,7 +1087,7 @@ fun HomeScreen(
                                         .onFocusChanged { heroNavHasFocus = it.isFocused || it.hasFocus }
                                         .focusProperties {
                                             left = heroPrevFocus.orDefault()
-                                            right = feedsBtnFocus.orDefault()
+                                            right = floatingFeedsFocus.orDefault()
                                             down = heroWatchFocus.orDefault()
                                         },
                                 ) {
@@ -1143,72 +1138,6 @@ fun HomeScreen(
                                     Text(VesselI18n.tr("home.choose_feeds"))
                                 }
                             }
-                        }
-                    }
-
-                    // Floating compact Source & Refresh controls over top-right of Hero with safe top cutout inset
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.48f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                            modifier = Modifier
-                                .height(heroTopTokens.smallIconButtonSize)
-                                .clip(RoundedCornerShape(999.dp))
-                                .safeFocusRequester(feedsBtnFocus)
-                                .focusProperties {
-                                    if (spotlightPool.size > 1) {
-                                        left = heroNextFocus.orDefault()
-                                    }
-                                    right = refreshBtnFocus.orDefault()
-                                    if (spotlightPool.isNotEmpty()) {
-                                        down = heroWatchFocus.orDefault()
-                                    }
-                                }
-                                .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                .clickable { showFeedsModal = true },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(Icons.Default.Tune, contentDescription = VesselI18n.tr("home.choose_feeds"), tint = Color.White, modifier = Modifier.size(15.dp))
-                                Text(
-                                    text = "${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        VesselCompactIconButton(
-                            onClick = { scope.launch { loadHome(forceRefresh = true) } },
-                            size = heroTopTokens.smallIconButtonSize,
-                            containerColor = Color.Black.copy(alpha = 0.48f),
-                            borderColor = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier
-                                .safeFocusRequester(refreshBtnFocus)
-                                .focusProperties {
-                                    left = feedsBtnFocus.orDefault()
-                                    if (spotlightPool.isNotEmpty()) {
-                                        down = heroWatchFocus.orDefault()
-                                    }
-                                },
-                        ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = VesselI18n.tr("common.refresh"),
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
                         }
                     }
                 }
@@ -1818,47 +1747,28 @@ fun HomeScreen(
         }
     }
 
-    // CloudStream-style Floating Provider Pill at bottom-right (Phone/Tablet ONLY; TV uses top/sidebar controls for D-pad clarity)
-    val isTvForFab = LocalIsTvDevice.current || LocalIsTvLayout.current
-    if (!isTvForFab && hasEnabledPlugins) {
-        val activeSourceLabel = remember(effectiveHomeIds, homeEligiblePlugins) {
-            if (effectiveHomeIds.size == 1) {
-                homeEligiblePlugins.firstOrNull { it.manifest.id == effectiveHomeIds.first() }?.manifest?.name
-                    ?: VesselI18n.tr("home.feeds")
-            } else {
-                "${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})"
-            }
-        }
+    // Icon-only Floating Feeds Button at bottom-right (accessible via touch AND TV D-pad!)
+    if (hasEnabledPlugins) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = CircleShape,
             color = palette.bgElevated.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
             shadowElevation = 10.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp + LocalVesselFloatingNavInset.current)
-                .clip(RoundedCornerShape(16.dp))
-                .vesselFocusBorder(RoundedCornerShape(16.dp))
+                .size(46.dp)
+                .clip(CircleShape)
+                .safeFocusRequester(floatingFeedsFocus)
+                .vesselFocusBorder(CircleShape)
                 .clickable { showFeedsModal = true },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Default.FilterList,
                     contentDescription = VesselI18n.tr("home.feeds"),
                     tint = palette.accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = activeSourceLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.size(21.dp),
                 )
             }
         }

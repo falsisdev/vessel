@@ -230,6 +230,11 @@ onActivated(() => {
   void refreshLibraryState()
 })
 
+function scrollSliderBy(el: Element | null, delta: number): void {
+  if (!el) return
+  el.scrollBy({ left: delta, behavior: 'smooth' })
+}
+
 async function stopSearch(): Promise<void> {
   try {
     await vesselApi.cancelSearch()
@@ -432,6 +437,20 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
       <div class="bucket-head">
         <h2 class="bucket-title">{{ pluginNameMap.get(pluginId) ?? pluginId }}</h2>
         <span class="v-badge">{{ items.length }}</span>
+        <div class="slider-arrows">
+          <button
+            type="button"
+            class="v-btn v-btn-ghost slider-arrow-btn"
+            aria-label="Scroll left"
+            @click="scrollSliderBy(($event.currentTarget as HTMLElement)?.closest('.bucket')?.querySelector('.search-slider') ?? null, -480)"
+          >‹</button>
+          <button
+            type="button"
+            class="v-btn v-btn-ghost slider-arrow-btn"
+            aria-label="Scroll right"
+            @click="scrollSliderBy(($event.currentTarget as HTMLElement)?.closest('.bucket')?.querySelector('.search-slider') ?? null, 480)"
+          >›</button>
+        </div>
       </div>
       <div class="search-slider">
         <MediaCard
@@ -505,6 +524,22 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
   display: flex;
   align-items: center;
   gap: 0.55rem;
+}
+
+.slider-arrows {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.slider-arrow-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 .search-slider {
