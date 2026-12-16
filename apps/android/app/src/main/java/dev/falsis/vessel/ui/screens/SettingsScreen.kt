@@ -1411,9 +1411,10 @@ fun SettingsSubPageScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(92.dp)
+                                    .height(96.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (subPreviewLight) Color(0xFFE8ECF5) else Color(0xFF10121A))
+                                    .padding(horizontal = 12.dp)
                                     .padding(bottom = (sub.bottomOffsetPx / 12).coerceIn(4, 24).dp),
                                 contentAlignment = Alignment.BottomCenter,
                             ) {
@@ -1425,9 +1426,11 @@ fun SettingsSubPageScreen(
                                             horizontal = sub.boxPaddingXPx.coerceIn(0, 32).dp,
                                             vertical = sub.boxPaddingYPx.coerceIn(0, 20).dp,
                                         ),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = VesselI18n.tr("subtitles.preview_sample", "Sample Subtitle Line"),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         style = androidx.compose.ui.text.TextStyle(
                                             color = previewColor,
                                             fontSize = (sub.fontSizePx * 0.58f).coerceIn(12f, 24f).sp,
@@ -1439,6 +1442,7 @@ fun SettingsSubPageScreen(
                                                 else -> FontFamily.SansSerif
                                             },
                                             shadow = previewShadow,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         ),
                                     )
                                 }

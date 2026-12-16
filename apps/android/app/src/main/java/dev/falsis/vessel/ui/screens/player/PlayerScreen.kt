@@ -238,6 +238,7 @@ fun PlayerScreen(
 
     // Progressive CloudStream-style stream discovery state
     var isDiscoveringStreams by remember(episode, streamResult) { mutableStateOf(streamResult == null || streamResult.streams.isEmpty()) }
+    var streamLoadingSkipped by remember(episode, streamResult) { mutableStateOf(false) }
     var discoveryCheckedCount by remember(episode, streamResult) { mutableIntStateOf(0) }
     var discoveryTotalCount by remember(episode, streamResult) { mutableIntStateOf(1) }
     var discoveryError by remember(episode, streamResult) { mutableStateOf<String?>(null) }
@@ -1983,9 +1984,12 @@ fun PlayerScreen(
             }
         }
 
+        val showStreamLoadingOverlay =
+            !streamLoadingSkipped && activeStreamResult.streams.isEmpty() && (isDiscoveringStreams || discoveryError != null)
+
         // Top & Bottom Cinematic Vignettes
         AnimatedVisibility(
-            visible = controlsVisible && !isLocked && !isInPipMode,
+            visible = controlsVisible && !isLocked && !isInPipMode && !showStreamLoadingOverlay,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -2086,8 +2090,8 @@ fun PlayerScreen(
             }
         }
 
-        // CloudStream-style Instant-Open Progressive Stream Loading Screen
-        if (activeStreamResult.streams.isEmpty() && (isDiscoveringStreams || discoveryError != null)) {
+        // Instant-Open Progressive Stream Loading Screen (hides player HUD until ready or skipped)
+        if (showStreamLoadingOverlay) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2131,7 +2135,11 @@ fun PlayerScreen(
                             textAlign = TextAlign.Center,
                         )
                         OutlinedButton(
-                            onClick = { activeDrawer = PlayerDrawer.SOURCES },
+                            onClick = {
+                                streamLoadingSkipped = true
+                                controlsVisible = true
+                                activeDrawer = PlayerDrawer.SOURCES
+                            },
                             modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
                         ) {
                             Text(VesselI18n.tr("player.skip_loading", "Skip Loading"), color = Color.White)
@@ -2146,7 +2154,10 @@ fun PlayerScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = { discoveryRetryNonce++ },
+                                onClick = {
+                                    streamLoadingSkipped = false
+                                    discoveryRetryNonce++
+                                },
                                 modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
                             ) {
                                 Text(VesselI18n.tr("common.retry", "Retry"))
@@ -2333,9 +2344,9 @@ fun PlayerScreen(
             }
         }
 
-        // Full Desktop-Parity HUD Overlay
+        // Full Desktop-Parity HUD Overlay (hidden while initial stream-loading overlay is active)
         AnimatedVisibility(
-            visible = controlsVisible && !isLocked,
+            visible = controlsVisible && !isLocked && !showStreamLoadingOverlay,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),

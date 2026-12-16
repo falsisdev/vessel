@@ -105,14 +105,15 @@ fun ContinueWatchingPreviewSkeleton(
             .border(1.dp, palette.border.copy(alpha = 0.6f), shape)
             .padding(10.dp),
     ) {
+        val sizeFactor = when (style.cardSize) {
+            "small" -> 0.82f
+            "large" -> 1.18f
+            else -> 1.0f
+        }
         val cardWidth = when (style.layout) {
-            "portrait_poster" -> 118.dp
-            "compact_strip" -> 240.dp
-            else -> when (style.cardSize) {
-                "small" -> 168.dp
-                "large" -> 228.dp
-                else -> 196.dp
-            }
+            "portrait_poster" -> (118.dp * sizeFactor)
+            "compact_strip" -> (236.dp * sizeFactor).coerceAtMost(290.dp)
+            else -> (196.dp * sizeFactor)
         }
         if (style.layout == "compact_strip") {
             Row(

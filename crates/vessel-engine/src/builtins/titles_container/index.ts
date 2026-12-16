@@ -1,11 +1,16 @@
 import { definePlugin, http, storage } from "vessel";
 
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
+const IMDB_SUGGEST_BASE = "https://v3.sg.media-imdb.com/suggestion";
+const TVMAZE_BASE = "https://api.tvmaze.com";
 const TMDB_BASE = "https://api.themoviedb.org/3";
+const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
 
 interface CinemetaMeta {
   id?: string;
   imdb_id?: string;
+  moviedb_id?: number | string;
+  tvdb_id?: number | string;
   type?: string;
   name?: string;
   poster?: string;
@@ -24,14 +29,82 @@ interface CinemetaVideo {
   id?: string;
   title?: string;
   name?: string;
-  season?: number;
-  episode?: number;
-  number?: number;
+  season?: number | string;
+  episode?: number | string;
+  number?: number | string;
   overview?: string;
   description?: string;
   thumbnail?: string;
   released?: string;
   firstAired?: string;
+}
+
+interface ImdbSuggestItem {
+  id?: string;
+  l?: string;
+  q?: string;
+  qid?: string;
+  y?: number;
+  i?: {
+    imageUrl?: string;
+  };
+}
+
+interface TvMazeShow {
+  id?: number;
+  summary?: string;
+  image?: { medium?: string; original?: string };
+  genres?: string[];
+  rating?: { average?: number };
+}
+
+interface TvMazeShowImage {
+  type?: string;
+  resolutions?: {
+    original?: { url?: string };
+    medium?: { url?: string };
+  };
+}
+
+interface TvMazeEpisode {
+  season?: number;
+  number?: number;
+  name?: string;
+  summary?: string;
+  airdate?: string;
+  image?: { medium?: string; original?: string };
+}
+
+interface MediaSummaryItem {
+  nativeId: string;
+  type: "movie" | "series";
+  isAnime: boolean;
+  title: string;
+  year?: number;
+  poster?: string;
+  rating?: number;
+}
+
+function cleanImageUrl(raw: string | undefined | null): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return undefined;
+  if (trimmed.toLowerCase().includes("metahub.space")) return undefined;
+  return trimmed;
+}
+
+function stripHtml(raw: string | undefined | null): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = String(raw)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || undefined;
 }
 
 function parseYear(meta: CinemetaMeta): number | undefined {
@@ -44,6 +117,12 @@ function parseRating(val: string | number | undefined): number | undefined {
   if (val === undefined || val === null || val === "") return undefined;
   const n = Number(val);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : undefined;
+}
+
+function parsePositiveInt(val: string | number | undefined): number | undefined {
+  if (val === undefined || val === null || val === "") return undefined;
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
 }
 
 function toMediaType(raw: string | undefined): "movie" | "series" {
@@ -71,28 +150,36 @@ function formatAirDate(raw: string | undefined): string | undefined {
   return iso ? iso[1] : undefined;
 }
 
-function mapSummary(meta: CinemetaMeta, fallbackType: "movie" | "series") {
-  const imdbId = String(meta.imdb_id ?? meta.id ?? "").trim();
-  if (!imdbId) return null;
-  const mediaType = toMediaType(meta.type ?? fallbackType);
-  return {
-    nativeId: toNativeId(mediaType, imdbId),
-    type: mediaType,
-    isAnime: false,
-    title: String(meta.name ?? imdbId).trim(),
-    year: parseYear(meta),
-    poster: meta.poster || undefined,
-    rating: parseRating(meta.imdbRating),
-  };
+async function readSetting(key: string): Promise<string> {
+  try {
+    const s = storage as unknown as {
+      getSetting?: (k: string) => Promise<string | boolean | null | undefined>;
+      get?: (k: string) => Promise<string | null | undefined>;
+    };
+    if (typeof s.getSetting === "function") {
+      const val = await s.getSetting(key);
+      if (val !== null && val !== undefined) return String(val).trim();
+    }
+    if (typeof s.get === "function") {
+      const val = await s.get(`setting:${key}`);
+      if (val !== null && val !== undefined) return String(val).trim();
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return "";
 }
 
-async function fetchJson<T>(url: string): Promise<T | null> {
+async function fetchJson<T>(url: string, timeoutMs = 10000): Promise<T | null> {
   try {
     const res = await http.get(url, {
       headers: { Accept: "application/json" },
+      timeoutMs,
     });
     if (res.status < 200 || res.status >= 300) return null;
-    return JSON.parse(res.body) as T;
+    const rawText = typeof res.text === "function" ? res.text() : "";
+    if (!rawText) return null;
+    return JSON.parse(rawText) as T;
   } catch (err) {
     if (String(err).includes("VesselDomainBlockedError")) throw err;
     return null;
@@ -111,36 +198,163 @@ async function fetchCatalog(
   return Array.isArray(data?.metas) ? data.metas : [];
 }
 
-async function getOptionalTmdbLocalization(
+async function fetchImdbSuggestByQuery(query: string): Promise<ImdbSuggestItem[]> {
+  const clean = query.trim().toLowerCase();
+  if (!clean) return [];
+  const firstCh = clean.match(/[a-z0-9]/)?.[0] ?? "a";
+  const url = `${IMDB_SUGGEST_BASE}/${firstCh}/${encodeURIComponent(clean)}.json`;
+  const data = await fetchJson<{ d?: ImdbSuggestItem[] }>(url, 7000);
+  return Array.isArray(data?.d) ? data.d : [];
+}
+
+async function fetchImdbPoster(imdbId: string): Promise<string | undefined> {
+  const id = imdbId.trim().toLowerCase();
+  if (!id.startsWith("tt")) return undefined;
+  const items = await fetchImdbSuggestByQuery(id);
+  const hit = items.find((it) => String(it.id ?? "").toLowerCase() === id) ?? items[0];
+  return cleanImageUrl(hit?.i?.imageUrl);
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIdx < items.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      results[idx] = await worker(items[idx]!);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function mapSummary(meta: CinemetaMeta, fallbackType: "movie" | "series"): MediaSummaryItem | null {
+  const imdbId = String(meta.imdb_id ?? meta.id ?? "").trim();
+  if (!imdbId) return null;
+  const mediaType = toMediaType(meta.type ?? fallbackType);
+  return {
+    nativeId: toNativeId(mediaType, imdbId),
+    type: mediaType,
+    isAnime: false,
+    title: String(meta.name ?? imdbId).trim(),
+    year: parseYear(meta),
+    poster: cleanImageUrl(meta.poster),
+    rating: parseRating(meta.imdbRating),
+  };
+}
+
+async function fillMissingPosters(items: MediaSummaryItem[]): Promise<MediaSummaryItem[]> {
+  await runWithConcurrency(items, 8, async (item) => {
+    if (item.poster) return;
+    const { imdbId } = parseNativeId(item.nativeId);
+    const poster = await fetchImdbPoster(imdbId);
+    if (poster) {
+      item.poster = poster;
+    }
+  });
+  return items;
+}
+
+async function getOptionalTmdbDetails(
   imdbId: string,
   mediaType: "movie" | "series",
-): Promise<{ title?: string; synopsis?: string; tmdbId?: number } | null> {
-  const apiKey = String((await storage.get("setting:tmdbApiKey")) ?? "").trim();
+): Promise<{
+  title?: string;
+  synopsis?: string;
+  poster?: string;
+  backdrop?: string;
+  tmdbId?: number;
+} | null> {
+  const apiKey = await readSetting("tmdbApiKey");
   if (!apiKey) return null;
-  const lang = String((await storage.get("setting:language")) ?? "tr-TR").trim() || "tr-TR";
+  const lang = (await readSetting("language")) || "tr-TR";
   const url = `${TMDB_BASE}/find/${encodeURIComponent(imdbId)}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=${encodeURIComponent(lang)}`;
   const data = await fetchJson<{
-    movie_results?: Array<{ id?: number; title?: string; overview?: string }>;
-    tv_results?: Array<{ id?: number; name?: string; overview?: string }>;
+    movie_results?: Array<{
+      id?: number;
+      title?: string;
+      overview?: string;
+      poster_path?: string;
+      backdrop_path?: string;
+    }>;
+    tv_results?: Array<{
+      id?: number;
+      name?: string;
+      overview?: string;
+      poster_path?: string;
+      backdrop_path?: string;
+    }>;
   }>(url);
   if (!data) return null;
-  if (mediaType === "movie" && data.movie_results && data.movie_results.length > 0) {
-    const first = data.movie_results[0];
-    return {
-      title: first?.title || undefined,
-      synopsis: first?.overview || undefined,
-      tmdbId: typeof first?.id === "number" && first.id > 0 ? first.id : undefined,
-    };
+  const first =
+    mediaType === "movie"
+      ? data.movie_results?.[0]
+      : data.tv_results?.[0];
+  if (!first) return null;
+  const title = "title" in first ? first.title : "name" in first ? first.name : undefined;
+  return {
+    title: title || undefined,
+    synopsis: first.overview || undefined,
+    poster: first.poster_path ? `${TMDB_IMAGE_BASE}/w780${first.poster_path}` : undefined,
+    backdrop: first.backdrop_path ? `${TMDB_IMAGE_BASE}/w1280${first.backdrop_path}` : undefined,
+    tmdbId: typeof first.id === "number" && first.id > 0 ? first.id : undefined,
+  };
+}
+
+async function fetchTvMazeEnrichment(imdbId: string): Promise<{
+  poster?: string;
+  backdrop?: string;
+  synopsis?: string;
+  episodes: Map<string, { title?: string; overview?: string; thumbnail?: string; airDate?: string }>;
+} | null> {
+  const show = await fetchJson<TvMazeShow>(
+    `${TVMAZE_BASE}/lookup/shows?imdb=${encodeURIComponent(imdbId)}`,
+    8000,
+  );
+  if (!show?.id) return null;
+
+  const [images, eps] = await Promise.all([
+    fetchJson<TvMazeShowImage[]>(`${TVMAZE_BASE}/shows/${show.id}/images`, 8000),
+    fetchJson<TvMazeEpisode[]>(`${TVMAZE_BASE}/shows/${show.id}/episodes`, 8000),
+  ]);
+
+  let poster = cleanImageUrl(show.image?.original ?? show.image?.medium);
+  let backdrop: string | undefined;
+  if (Array.isArray(images)) {
+    const bg = images.find((img) => img.type === "background");
+    backdrop = cleanImageUrl(bg?.resolutions?.original?.url ?? bg?.resolutions?.medium?.url);
+    if (!poster) {
+      const p = images.find((img) => img.type === "poster");
+      poster = cleanImageUrl(p?.resolutions?.original?.url ?? p?.resolutions?.medium?.url);
+    }
   }
-  if (mediaType === "series" && data.tv_results && data.tv_results.length > 0) {
-    const first = data.tv_results[0];
-    return {
-      title: first?.name || undefined,
-      synopsis: first?.overview || undefined,
-      tmdbId: typeof first?.id === "number" && first.id > 0 ? first.id : undefined,
-    };
+
+  const epMap = new Map<string, { title?: string; overview?: string; thumbnail?: string; airDate?: string }>();
+  if (Array.isArray(eps)) {
+    for (const ep of eps) {
+      const s = parsePositiveInt(ep.season);
+      const n = parsePositiveInt(ep.number);
+      if (!s || !n) continue;
+      epMap.set(`${s}:${n}`, {
+        title: ep.name?.trim() || undefined,
+        overview: stripHtml(ep.summary),
+        thumbnail: cleanImageUrl(ep.image?.original ?? ep.image?.medium),
+        airDate: formatAirDate(ep.airdate),
+      });
+    }
   }
-  return null;
+
+  return {
+    poster,
+    backdrop,
+    synopsis: stripHtml(show.summary),
+    episodes: epMap,
+  };
 }
 
 export default definePlugin({
@@ -152,47 +366,68 @@ export default definePlugin({
       fetchCatalog("series", "imdbRating"),
     ]);
 
-    const sections = [];
     const mapList = (list: CinemetaMeta[], kind: "movie" | "series") =>
       list
-        .slice(0, 24)
+        .slice(0, 18)
         .map((m) => mapSummary(m, kind))
-        .filter((x): x is NonNullable<typeof x> => x !== null);
+        .filter((x): x is MediaSummaryItem => x !== null);
 
     const popMovies = mapList(topMovies, "movie");
-    if (popMovies.length > 0) {
+    const popSeries = mapList(topSeries, "series");
+    const topRatedMovies = mapList(ratedMovies, "movie");
+    const topRatedSeries = mapList(ratedSeries, "series");
+
+    // Resolve working IMDb posters in parallel (deduped by nativeId) because metahub.space is dead/blocked.
+    const uniqueByKey = new Map<string, MediaSummaryItem>();
+    for (const item of [...popMovies, ...popSeries, ...topRatedMovies, ...topRatedSeries]) {
+      if (!uniqueByKey.has(item.nativeId)) {
+        uniqueByKey.set(item.nativeId, item);
+      }
+    }
+    const uniqueItems = Array.from(uniqueByKey.values());
+    await fillMissingPosters(uniqueItems);
+    const posterMap = new Map<string, string>();
+    for (const item of uniqueItems) {
+      if (item.poster) posterMap.set(item.nativeId, item.poster);
+    }
+    const attachPosters = (list: MediaSummaryItem[]) =>
+      list.map((it) => ({ ...it, poster: it.poster ?? posterMap.get(it.nativeId) }));
+
+    const sections = [];
+    const s1 = attachPosters(popMovies);
+    if (s1.length > 0) {
       sections.push({
         id: "titles-popular-movies",
         title: "Popüler Filmler",
         layout: "carousel",
-        items: popMovies,
+        items: s1,
       });
     }
-    const popSeries = mapList(topSeries, "series");
-    if (popSeries.length > 0) {
+    const s2 = attachPosters(popSeries);
+    if (s2.length > 0) {
       sections.push({
         id: "titles-popular-series",
         title: "Popüler Diziler",
         layout: "carousel",
-        items: popSeries,
+        items: s2,
       });
     }
-    const topRatedMovies = mapList(ratedMovies, "movie");
-    if (topRatedMovies.length > 0) {
+    const s3 = attachPosters(topRatedMovies);
+    if (s3.length > 0) {
       sections.push({
         id: "titles-top-rated-movies",
         title: "En Yüksek Puanlı Filmler",
         layout: "carousel",
-        items: topRatedMovies,
+        items: s3,
       });
     }
-    const topRatedSeries = mapList(ratedSeries, "series");
-    if (topRatedSeries.length > 0) {
+    const s4 = attachPosters(topRatedSeries);
+    if (s4.length > 0) {
       sections.push({
         id: "titles-top-rated-series",
         title: "En Yüksek Puanlı Diziler",
         layout: "carousel",
-        items: topRatedSeries,
+        items: s4,
       });
     }
     return { sections };
@@ -204,87 +439,159 @@ export default definePlugin({
       return { items: [], hasMore: false };
     }
     const encoded = `search=${encodeURIComponent(q)}`;
-    const [movies, series] = await Promise.all([
+    const [imdbHits, movies, series] = await Promise.all([
+      fetchImdbSuggestByQuery(q),
       fetchCatalog("movie", "top", encoded),
       fetchCatalog("series", "top", encoded),
     ]);
 
-    const items = [];
+    const seen = new Set<string>();
+    const items: MediaSummaryItem[] = [];
+
+    for (const hit of imdbHits) {
+      const imdbId = String(hit.id ?? "").trim();
+      const title = String(hit.l ?? "").trim();
+      if (!imdbId.startsWith("tt") || !title) continue;
+      const qid = String(hit.qid ?? hit.q ?? "").toLowerCase();
+      if (qid.includes("game") || qid.includes("podcast") || qid.includes("music")) continue;
+      const mediaType: "movie" | "series" =
+        qid.includes("series") || qid.includes("tv") ? "series" : "movie";
+      if (seen.has(imdbId)) continue;
+      seen.add(imdbId);
+      items.push({
+        nativeId: toNativeId(mediaType, imdbId),
+        type: mediaType,
+        isAnime: false,
+        title,
+        year: typeof hit.y === "number" ? hit.y : undefined,
+        poster: cleanImageUrl(hit.i?.imageUrl),
+      });
+    }
+
     const maxLen = Math.max(movies.length, series.length);
-    for (let i = 0; i < maxLen && items.length < 40; i += 1) {
+    for (let i = 0; i < maxLen && items.length < 30; i += 1) {
       const m = movies[i];
       if (m) {
         const mapped = mapSummary(m, "movie");
-        if (mapped) items.push(mapped);
+        if (mapped) {
+          const { imdbId } = parseNativeId(mapped.nativeId);
+          if (!seen.has(imdbId)) {
+            seen.add(imdbId);
+            items.push(mapped);
+          }
+        }
       }
       const s = series[i];
       if (s) {
         const mapped = mapSummary(s, "series");
-        if (mapped) items.push(mapped);
+        if (mapped) {
+          const { imdbId } = parseNativeId(mapped.nativeId);
+          if (!seen.has(imdbId)) {
+            seen.add(imdbId);
+            items.push(mapped);
+          }
+        }
       }
     }
-    return { items, hasMore: false };
+
+    await fillMissingPosters(items.slice(0, 18));
+    return { items: items.slice(0, 30), hasMore: false };
   },
 
   async getDetails(nativeId: string) {
     const { type, imdbId } = parseNativeId(nativeId);
-    const data = await fetchJson<{ meta?: CinemetaMeta }>(
-      `${CINEMETA_BASE}/meta/${type}/${encodeURIComponent(imdbId)}.json`,
-    );
-    const meta = data?.meta;
-    if (!meta) {
+    const [cinemetaRes, localized, tvmaze] = await Promise.all([
+      fetchJson<{ meta?: CinemetaMeta }>(
+        `${CINEMETA_BASE}/meta/${type}/${encodeURIComponent(imdbId)}.json`,
+      ),
+      getOptionalTmdbDetails(imdbId, type),
+      type === "series" ? fetchTvMazeEnrichment(imdbId) : Promise.resolve(null),
+    ]);
+    const meta = cinemetaRes?.meta;
+    if (!meta && !tvmaze && !localized) {
       throw new Error(`Title not found in Cinemeta: ${nativeId}`);
     }
 
-    const localized = await getOptionalTmdbLocalization(imdbId, type);
+    let poster = localized?.poster ?? cleanImageUrl(meta?.poster) ?? tvmaze?.poster;
+    if (!poster) {
+      poster = await fetchImdbPoster(imdbId);
+    }
+    const backdrop = localized?.backdrop ?? cleanImageUrl(meta?.background) ?? tvmaze?.backdrop;
+
     const episodes =
-      type === "series" && Array.isArray(meta.videos)
-        ? meta.videos
-            .filter((v) => typeof v.season === "number" && v.season > 0)
-            .map((v, idx) => {
-              const season = Number(v.season ?? 1);
-              const episode = Number(v.episode ?? v.number ?? idx + 1);
-              return {
-                streamId: `${type}:${imdbId}:${season}:${episode}`,
-                season,
-                episode,
-                title: v.title || v.name || undefined,
-                overview: v.overview || v.description || undefined,
-                thumbnail: v.thumbnail || undefined,
-                airDate: formatAirDate(v.released ?? v.firstAired),
-                tags: [],
-              };
-            })
-            .sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
-        : type === "movie"
-          ? [
-              {
-                streamId: `movie:${imdbId}`,
-                season: 1,
-                episode: 1,
-                title: localized?.title || meta.name || imdbId,
-                airDate: formatAirDate(meta.releaseInfo),
-                tags: [],
-              },
-            ]
-          : [];
+      type === "series"
+        ? (() => {
+            const rawVideos = Array.isArray(meta?.videos) ? meta.videos : [];
+            const mapped = rawVideos
+              .map((v, idx) => {
+                const season = parsePositiveInt(v.season);
+                const episode = parsePositiveInt(v.episode ?? v.number ?? idx + 1);
+                if (!season || !episode) return null;
+                const tvmEp = tvmaze?.episodes.get(`${season}:${episode}`);
+                return {
+                  streamId: `${type}:${imdbId}:${season}:${episode}`,
+                  season,
+                  episode,
+                  title: (v.title || v.name || tvmEp?.title || "").trim() || undefined,
+                  overview: (v.overview || v.description || tvmEp?.overview || "").trim() || undefined,
+                  thumbnail: cleanImageUrl(v.thumbnail) ?? tvmEp?.thumbnail,
+                  airDate: formatAirDate(v.released ?? v.firstAired) ?? tvmEp?.airDate,
+                  tags: [],
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => x !== null)
+              .sort((a, b) => a.season - b.season || a.episode - b.episode);
+
+            if (mapped.length > 0) return mapped;
+            if (tvmaze && tvmaze.episodes.size > 0) {
+              return Array.from(tvmaze.episodes.entries())
+                .map(([key, ep]) => {
+                  const [sStr, eStr] = key.split(":");
+                  const season = Number(sStr);
+                  const episode = Number(eStr);
+                  return {
+                    streamId: `${type}:${imdbId}:${season}:${episode}`,
+                    season,
+                    episode,
+                    title: ep.title,
+                    overview: ep.overview,
+                    thumbnail: ep.thumbnail,
+                    airDate: ep.airDate,
+                    tags: [],
+                  };
+                })
+                .sort((a, b) => a.season - b.season || a.episode - b.episode);
+            }
+            return [];
+          })()
+        : [
+            {
+              streamId: `movie:${imdbId}`,
+              season: 1,
+              episode: 1,
+              title: localized?.title || meta?.name || imdbId,
+              airDate: formatAirDate(meta?.releaseInfo),
+              tags: [],
+            },
+          ];
 
     return {
       nativeId: toNativeId(type, imdbId),
       type,
       isAnime: false,
-      title: localized?.title || meta.name || imdbId,
-      originalTitle: meta.name || undefined,
-      year: parseYear(meta),
-      synopsis: localized?.synopsis || meta.description || undefined,
-      poster: meta.poster || undefined,
-      backdrop: meta.background || undefined,
-      genres: Array.isArray(meta.genres) ? meta.genres : [],
-      rating: parseRating(meta.imdbRating),
-      status: meta.status || undefined,
+      title: localized?.title || meta?.name || imdbId,
+      originalTitle: meta?.name || undefined,
+      year: meta ? parseYear(meta) : undefined,
+      synopsis: localized?.synopsis || meta?.description || tvmaze?.synopsis || undefined,
+      poster,
+      backdrop,
+      genres: Array.isArray(meta?.genres) ? meta.genres : [],
+      rating: meta ? parseRating(meta.imdbRating) : undefined,
+      status: meta?.status || undefined,
       externalIds: {
         imdb: imdbId.startsWith("tt") ? imdbId : undefined,
-        tmdb: localized?.tmdbId,
+        tmdb: localized?.tmdbId ?? parsePositiveInt(meta?.moviedb_id),
+        tvdb: parsePositiveInt(meta?.tvdb_id),
       },
       episodes,
       relations: [],

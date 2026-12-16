@@ -105,10 +105,16 @@ pub fn merge_detail_with_override(
         }
     }
 
-    if let Some(ref ext_poster) = enriched.poster {
+    if let Some(ref ext_poster) = enriched.poster
+        && !ext_poster.trim().is_empty()
+        && !ext_poster.to_ascii_lowercase().contains("metahub.space")
+    {
         merged.poster = Some(ext_poster.clone());
     }
-    if let Some(ref ext_backdrop) = enriched.backdrop {
+    if let Some(ref ext_backdrop) = enriched.backdrop
+        && !ext_backdrop.trim().is_empty()
+        && !ext_backdrop.to_ascii_lowercase().contains("metahub.space")
+    {
         merged.backdrop = Some(ext_backdrop.clone());
     }
     if let Some(ref ext_trailer) = enriched.trailer_url
@@ -158,12 +164,14 @@ pub fn merge_detail_with_override(
         merged.external_ids.simkl = merged.external_ids.simkl.or(enriched.external_ids.simkl);
     }
 
-    // Clear cloned poster thumbnails on episodes so external episode stills replace show-poster placeholders.
+    // Clear cloned poster thumbnails and dead metahub URLs on episodes so working episode stills replace them.
     for ep in &mut merged.episodes {
-        if let (Some(thumb), Some(raw_poster)) = (&ep.thumbnail, &raw.poster)
-            && thumb == raw_poster
-        {
-            ep.thumbnail = None;
+        if let Some(thumb) = &ep.thumbnail {
+            let is_dead_metahub = thumb.to_ascii_lowercase().contains("metahub.space");
+            let is_cloned_poster = raw.poster.as_deref().is_some_and(|rp| rp == thumb);
+            if is_dead_metahub || is_cloned_poster {
+                ep.thumbnail = None;
+            }
         }
     }
 

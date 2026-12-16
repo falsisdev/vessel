@@ -1222,166 +1222,305 @@ fun ContinueWatchingCard(
 
     val cwScale = cardScalePercent.coerceIn(70, 150) / 100f
     val sizeMul = when (cwStyle.cardSize) {
-        "small" -> 0.84f
-        "large" -> 1.18f
+        "small" -> 0.80f
+        "large" -> 1.22f
         else -> 1.0f
     }
     val baseWidthDp = when (cwStyle.layout) {
-        "portrait_poster" -> if (isTv) 124.dp else 148.dp
-        "compact_strip" -> if (isTv) 220.dp else 264.dp
-        else -> if (isTv) 164.dp else 228.dp
+        "portrait_poster" -> if (isTv) 124.dp else 138.dp
+        "compact_strip" -> if (isTv) 248.dp else 272.dp
+        else -> if (isTv) 168.dp else 228.dp
     }
     val thumbAspect = when (cwStyle.layout) {
         "portrait_poster" -> 2f / 3f
-        "compact_strip" -> 2.1f
         else -> 16f / 9f
     }
     val pctInt = (ratio * 100f).toInt().coerceIn(1, 99)
+    val cardShape = RoundedCornerShape(12.dp)
     Box(modifier = modifier.width(baseWidthDp * cwScale * sizeMul)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .safeFocusRequester(cardFocus)
-                .focusProperties {
-                    up = editFocus.orDefault()
-                }
-                .vesselFocusBorder(RoundedCornerShape(12.dp))
-                .vesselDpadLongPress(onShortClick = onResume) { showMenu = true }
-                .combinedClickable(
-                    onClick = onResume,
-                    onLongClick = { showMenu = true },
-                ),
-        ) {
-            Box(
+        if (cwStyle.layout == "compact_strip") {
+            val stripThumbW = (92.dp * sizeMul).coerceIn(72.dp, 124.dp)
+            val stripThumbH = (58.dp * sizeMul).coerceIn(48.dp, 76.dp)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(thumbAspect)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.bgElevated)
-                    .border(1.dp, palette.border.copy(alpha = 0.48f), RoundedCornerShape(12.dp)),
-            ) {
-                val thumb = if (cwStyle.layout == "portrait_poster") {
-                    p.posterUrl ?: p.backdropUrl
-                } else {
-                    p.backdropUrl ?: p.posterUrl
-                }
-                if (!thumb.isNullOrBlank()) {
-                    AsyncImage(
-                        model = thumb,
-                        contentDescription = p.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                    .clip(cardShape)
+                    .background(palette.bgSurface)
+                    .border(1.dp, palette.border.copy(alpha = 0.55f), cardShape)
+                    .safeFocusRequester(cardFocus)
+                    .focusProperties {
+                        up = editFocus.orDefault()
+                    }
+                    .vesselFocusBorder(cardShape)
+                    .vesselDpadLongPress(onShortClick = onResume) { showMenu = true }
+                    .combinedClickable(
+                        onClick = onResume,
+                        onLongClick = { showMenu = true },
                     )
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(stripThumbW)
+                        .height(stripThumbH)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.bgElevated),
+                ) {
+                    val thumb = p.backdropUrl ?: p.posterUrl
+                    if (!thumb.isNullOrBlank()) {
+                        AsyncImage(
+                            model = thumb,
+                            contentDescription = p.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (cwStyle.showQuickPlayIcon) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .align(Alignment.Center),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = VesselI18n.tr("details.resume"),
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                    if (cwStyle.progressStyle == "percent_badge") {
+                        Surface(
+                            color = palette.accent,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp),
+                        ) {
+                            Text(
+                                text = "$pctInt%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            color = palette.accent,
+                            trackColor = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (cwStyle.progressStyle == "thick_bar") 5.dp else 3.dp)
+                                .align(Alignment.BottomCenter),
+                        )
+                    }
                 }
-
-                if (cwStyle.showPluginBadge) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(if (isTv) 5.dp else 6.dp),
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (cwStyle.showPluginBadge) {
                         Text(
                             text = pluginDisplayName?.takeIf { it.isNotBlank() } ?: p.media.pluginId,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.5.sp,
-                            color = Color.White,
+                            fontSize = 9.sp,
+                            color = palette.accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                         )
                     }
-                }
-
-                if (cwStyle.showQuickPlayIcon) {
-                    Box(
-                        modifier = Modifier
-                            .size((if (isTv) 32f else 40f * cwTokens.scale).dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.56f))
-                            .align(Alignment.Center),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = VesselI18n.tr("details.resume"),
-                            tint = Color.White,
-                            modifier = Modifier.size((if (isTv) 17f else 21f * cwTokens.scale).dp),
-                        )
-                    }
-                }
-
-                if (cwStyle.showRemainingTime && remainingMin > 0) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(if (isTv) 6.dp else 8.dp),
-                    ) {
-                        Text(
-                            text = "${remainingMin}m",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(
-                                horizontal = cwTokens.badgeHorizontalPadding,
-                                vertical = cwTokens.badgeVerticalPadding,
-                            ),
-                        )
-                    }
-                }
-
-                if (cwStyle.progressStyle == "percent_badge") {
-                    Surface(
-                        color = palette.accent,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(if (isTv) 6.dp else 8.dp),
-                    ) {
-                        Text(
-                            text = "$pctInt%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                } else {
-                    LinearProgressIndicator(
-                        progress = { ratio },
-                        color = palette.accent,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (cwStyle.progressStyle == "thick_bar") 6.dp else 3.5.dp)
-                            .align(Alignment.BottomCenter),
+                    Text(
+                        text = p.title ?: p.media.nativeId,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = if (isTv) 12.sp else 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = palette.textPrimary,
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (cwStyle.showEpisodeCode) {
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = palette.textMuted,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (cwStyle.showRemainingTime && remainingMin > 0) {
+                            Text(
+                                text = "${remainingMin}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accent,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(palette.bgSurface)
+                    .border(1.dp, palette.border.copy(alpha = 0.5f), cardShape)
+                    .safeFocusRequester(cardFocus)
+                    .focusProperties {
+                        up = editFocus.orDefault()
+                    }
+                    .vesselFocusBorder(cardShape)
+                    .vesselDpadLongPress(onShortClick = onResume) { showMenu = true }
+                    .combinedClickable(
+                        onClick = onResume,
+                        onLongClick = { showMenu = true },
+                    )
+                    .padding(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(thumbAspect)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.bgElevated),
+                ) {
+                    val thumb = if (cwStyle.layout == "portrait_poster") {
+                        p.posterUrl ?: p.backdropUrl
+                    } else {
+                        p.backdropUrl ?: p.posterUrl
+                    }
+                    if (!thumb.isNullOrBlank()) {
+                        AsyncImage(
+                            model = thumb,
+                            contentDescription = p.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = p.title ?: p.media.nativeId,
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = if (isTv) 12.sp else 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = palette.textPrimary,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            if (cwStyle.showEpisodeCode) {
+                    if (cwStyle.showPluginBadge) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(if (isTv) 5.dp else 6.dp),
+                        ) {
+                            Text(
+                                text = pluginDisplayName?.takeIf { it.isNotBlank() } ?: p.media.pluginId,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.5.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+
+                    if (cwStyle.showQuickPlayIcon) {
+                        Box(
+                            modifier = Modifier
+                                .size((if (isTv) 32f else 38f * cwTokens.scale).dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .align(Alignment.Center),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = VesselI18n.tr("details.resume"),
+                                tint = Color.White,
+                                modifier = Modifier.size((if (isTv) 17f else 20f * cwTokens.scale).dp),
+                            )
+                        }
+                    }
+
+                    if (cwStyle.showRemainingTime && remainingMin > 0) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(7.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(if (isTv) 6.dp else 8.dp),
+                        ) {
+                            Text(
+                                text = "${remainingMin}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(
+                                    horizontal = cwTokens.badgeHorizontalPadding,
+                                    vertical = cwTokens.badgeVerticalPadding,
+                                ),
+                            )
+                        }
+                    }
+
+                    if (cwStyle.progressStyle == "percent_badge") {
+                        Surface(
+                            color = palette.accent,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(if (isTv) 6.dp else 8.dp),
+                        ) {
+                            Text(
+                                text = "$pctInt%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            color = palette.accent,
+                            trackColor = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (cwStyle.progressStyle == "thick_bar") 6.dp else 3.5.dp)
+                                .align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = p.title ?: p.media.nativeId,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = if (isTv) 12.sp else 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = palette.textMuted,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 2.dp),
                 )
+                if (cwStyle.showEpisodeCode) {
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = palette.textMuted,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                }
             }
         }
 

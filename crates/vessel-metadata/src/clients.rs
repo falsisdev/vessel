@@ -689,12 +689,114 @@ struct CinemetaMeta {
     imdb_rating: Option<serde_json::Value>,
     release_info: Option<String>,
     year: Option<serde_json::Value>,
+    #[serde(rename = "moviedb_id")]
+    moviedb_id: Option<serde_json::Value>,
+    #[serde(rename = "tvdb_id")]
+    tvdb_id: Option<serde_json::Value>,
     #[serde(default)]
     videos: Vec<CinemetaVideo>,
     #[serde(default)]
     trailers: Vec<CinemetaTrailer>,
     #[serde(default)]
     trailer_streams: Vec<CinemetaTrailerStream>,
+}
+
+#[derive(Deserialize)]
+struct TmdbFindResponse {
+    #[serde(default)]
+    movie_results: Vec<TmdbFindItem>,
+    #[serde(default)]
+    tv_results: Vec<TmdbFindItem>,
+}
+
+#[derive(Deserialize)]
+struct TmdbFindItem {
+    id: u64,
+}
+
+#[derive(Deserialize)]
+struct TvMazeShow {
+    id: u64,
+    summary: Option<String>,
+    image: Option<TvMazeImage>,
+    #[serde(default)]
+    genres: Vec<String>,
+    rating: Option<TvMazeRating>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeRating {
+    average: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeImage {
+    medium: Option<String>,
+    original: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeShowImage {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    resolutions: Option<TvMazeImageResolutions>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeImageResolutions {
+    original: Option<TvMazeImageUrl>,
+    medium: Option<TvMazeImageUrl>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeImageUrl {
+    url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TvMazeEpisode {
+    season: Option<u32>,
+    number: Option<u32>,
+    name: Option<String>,
+    summary: Option<String>,
+    airdate: Option<String>,
+    image: Option<TvMazeImage>,
+}
+
+/// Drops dead or unreachable external image hosts (e.g. `metahub.space` which fails TLS/reset
+/// in many regions) so working fallbacks can fill poster, backdrop, and episode stills.
+fn sanitize_external_image_url(raw: Option<String>) -> Option<String> {
+    let trimmed = raw?.trim().to_owned();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("metahub.space") {
+        return None;
+    }
+    Some(trimmed)
+}
+
+fn strip_html_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Deserialize)]
@@ -842,10 +944,7 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
                 .or(video.description)
                 .map(|o| o.trim().to_owned())
                 .filter(|o| !o.is_empty());
-            let thumbnail = video
-                .thumbnail
-                .map(|t| t.trim().to_owned())
-                .filter(|t| !t.is_empty());
+            let thumbnail = sanitize_external_image_url(video.thumbnail);
             let air_date = video
                 .released
                 .map(|d| d.trim().to_owned())
@@ -862,6 +961,8 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         })
         .collect();
     let imdb = meta.id.starts_with("tt").then(|| meta.id.clone());
+    let tmdb = json_val_to_u64(meta.moviedb_id.as_ref());
+    let tvdb = json_val_to_u64(meta.tvdb_id.as_ref());
     let rating = json_val_to_f32(meta.imdb_rating.as_ref());
     let trailer_url = meta
         .trailers
@@ -887,6 +988,8 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         canonical_id: format!("imdb:{}", meta.id),
         external_ids: ExternalIds {
             imdb,
+            tmdb,
+            tvdb,
             ..ExternalIds::default()
         },
         title: meta.name.unwrap_or_else(|| meta.id.clone()),
@@ -894,8 +997,8 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         year,
         synopsis: meta.description,
         synopsis_lang: Some("en".into()),
-        poster: meta.poster,
-        backdrop: meta.background,
+        poster: sanitize_external_image_url(meta.poster),
+        backdrop: sanitize_external_image_url(meta.background),
         trailer_url,
         genres: meta.genres,
         rating,
@@ -1017,12 +1120,38 @@ impl MetadataClients {
             return Ok(Some(meta));
         }
 
-        if let Some(ref imdb_id) = detail.external_ids.imdb
-            && let Ok(Some(meta)) = self
+        if let Some(ref imdb_id) = detail.external_ids.imdb {
+            if let Some(key) = tmdb_api_key.filter(|k| !k.trim().is_empty())
+                && let Ok(Some(mut meta)) = self
+                    .fetch_tmdb_by_imdb(imdb_id, detail.media_type, preferred_lang, key)
+                    .await
+            {
+                if meta.external_ids.imdb.is_none() {
+                    meta.external_ids.imdb = Some(imdb_id.clone());
+                }
+                self.fill_missing_trailer(
+                    detail.media_type,
+                    preferred_lang,
+                    tmdb_api_key,
+                    &mut meta,
+                )
+                .await;
+                return Ok(Some(meta));
+            }
+            if let Ok(Some(mut meta)) = self
                 .fetch_cinemeta_any_type(imdb_id, detail.media_type)
                 .await
-        {
-            return Ok(Some(meta));
+            {
+                self.enrich_imdb_canonical(
+                    imdb_id,
+                    detail.media_type,
+                    preferred_lang,
+                    tmdb_api_key,
+                    &mut meta,
+                )
+                .await;
+                return Ok(Some(meta));
+            }
         }
 
         let candidate_queries: Vec<&str> = {
@@ -1090,10 +1219,20 @@ impl MetadataClients {
         }
 
         for query in &candidate_queries {
-            if let Ok(Some(meta)) = self
+            if let Ok(Some(mut meta)) = self
                 .search_cinemeta_confident(query, detail.year, detail.media_type)
                 .await
             {
+                if let Some(imdb_id) = meta.external_ids.imdb.clone() {
+                    self.enrich_imdb_canonical(
+                        &imdb_id,
+                        detail.media_type,
+                        preferred_lang,
+                        tmdb_api_key,
+                        &mut meta,
+                    )
+                    .await;
+                }
                 return Ok(Some(meta));
             }
         }
@@ -1663,6 +1802,299 @@ impl MetadataClients {
         self.fetch_cinemeta_by_id(imdb_id, alt).await
     }
 
+    async fn fetch_tmdb_by_imdb(
+        &self,
+        imdb_id: &str,
+        preferred: MediaType,
+        preferred_lang: &str,
+        api_key: &str,
+    ) -> VesselResult<Option<CanonicalMetadata>> {
+        let lang = map_tmdb_lang(preferred_lang);
+        let url = format!(
+            "{}/find/{}?api_key={api_key}&external_source=imdb_id&language={lang}",
+            self.endpoints.tmdb_api_base,
+            encode_path_segment(imdb_id)
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .send()
+            .await
+            .map_err(|err| VesselError::Network(format!("TMDB find by IMDb failed: {err}")))?;
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let parsed: TmdbFindResponse = resp
+            .json()
+            .await
+            .map_err(|err| VesselError::Network(format!("decode TMDB find: {err}")))?;
+        let candidate = match preferred {
+            MediaType::Movie => parsed
+                .movie_results
+                .first()
+                .map(|m| (m.id, MediaType::Movie))
+                .or_else(|| parsed.tv_results.first().map(|t| (t.id, MediaType::Series))),
+            MediaType::Series | MediaType::Live => parsed
+                .tv_results
+                .first()
+                .map(|t| (t.id, MediaType::Series))
+                .or_else(|| {
+                    parsed
+                        .movie_results
+                        .first()
+                        .map(|m| (m.id, MediaType::Movie))
+                }),
+        };
+        match candidate {
+            Some((tmdb_id, kind)) => {
+                self.fetch_tmdb_by_id(tmdb_id, kind, preferred_lang, api_key)
+                    .await
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn fetch_imdb_suggest_poster(&self, imdb_id: &str) -> Option<String> {
+        let trimmed = imdb_id.trim();
+        let first_ch = trimmed
+            .chars()
+            .next()
+            .map(|c| c.to_ascii_lowercase())
+            .unwrap_or('t');
+        let url = format!(
+            "{}/{}/{}.json",
+            self.endpoints.imdb_suggest_base,
+            first_ch,
+            encode_path_segment(&trimmed.to_ascii_lowercase())
+        );
+        let resp = self.http.get(&url).send().await.ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let parsed: ImdbSuggestEnvelope = resp.json().await.ok()?;
+        parsed
+            .d
+            .into_iter()
+            .find(|item| item.id.eq_ignore_ascii_case(trimmed))
+            .and_then(|item| item.i)
+            .and_then(|img| img.image_url)
+            .filter(|u| !u.trim().is_empty())
+    }
+
+    /// Fills dead `metahub.space` artwork and missing/partial episode metadata on IMDb/Cinemeta
+    /// matches using TMDB (if key present), TVMaze (keyless series), and IMDb Suggest (keyless poster).
+    async fn enrich_imdb_canonical(
+        &self,
+        imdb_id: &str,
+        media_type: MediaType,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+        meta: &mut CanonicalMetadata,
+    ) {
+        if self.endpoints.cinemeta_base.contains("127.0.0.1")
+            || self.endpoints.cinemeta_base.contains("localhost")
+        {
+            return;
+        }
+
+        // 1. If a TMDB API key is configured and Cinemeta gave us moviedb_id, upgrade fully from TMDB.
+        if let (Some(tmdb_id), Some(key)) = (
+            meta.external_ids.tmdb,
+            tmdb_api_key.filter(|k| !k.trim().is_empty()),
+        ) && let Ok(Some(tmdb_meta)) = self
+            .fetch_tmdb_by_id(tmdb_id, media_type, preferred_lang, key)
+            .await
+        {
+            if tmdb_meta.poster.is_some() {
+                meta.poster = tmdb_meta.poster;
+            }
+            if tmdb_meta.backdrop.is_some() {
+                meta.backdrop = tmdb_meta.backdrop;
+            }
+            if tmdb_meta
+                .synopsis
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+            {
+                meta.synopsis = tmdb_meta.synopsis;
+                meta.synopsis_lang = tmdb_meta.synopsis_lang;
+            }
+            if !tmdb_meta.title.trim().is_empty() {
+                meta.title = tmdb_meta.title;
+            }
+            if tmdb_meta.trailer_url.is_some() && meta.trailer_url.is_none() {
+                meta.trailer_url = tmdb_meta.trailer_url;
+            }
+            if !tmdb_meta.episodes.is_empty() {
+                meta.episodes = tmdb_meta.episodes;
+                meta.season_spans = tmdb_meta.season_spans;
+            }
+            return;
+        }
+
+        // 2. For series (or anything with episodes), query TVMaze (free & keyless) for working
+        //    poster, backdrop, and full episode titles, descriptions, air dates, and still thumbnails.
+        let is_series_like = media_type == MediaType::Series || !meta.episodes.is_empty();
+        if is_series_like
+            && let Ok(resp) = self
+                .http
+                .get(format!(
+                    "https://api.tvmaze.com/lookup/shows?imdb={}",
+                    encode_path_segment(imdb_id)
+                ))
+                .send()
+                .await
+            && resp.status().is_success()
+            && let Ok(show) = resp.json::<TvMazeShow>().await
+        {
+            if meta.poster.is_none() {
+                meta.poster = show
+                    .image
+                    .as_ref()
+                    .and_then(|img| img.original.clone().or_else(|| img.medium.clone()));
+            }
+            if meta.synopsis.as_deref().is_none_or(|s| s.trim().is_empty())
+                && let Some(ref sum) = show.summary
+            {
+                let cleaned = strip_html_tags(sum);
+                if !cleaned.is_empty() {
+                    meta.synopsis = Some(cleaned);
+                }
+            }
+            if meta.genres.is_empty() && !show.genres.is_empty() {
+                meta.genres = show.genres;
+            }
+            if meta.rating.is_none() {
+                meta.rating = show.rating.and_then(|r| r.average);
+            }
+
+            let images_url = format!("https://api.tvmaze.com/shows/{}/images", show.id);
+            let episodes_url = format!("https://api.tvmaze.com/shows/{}/episodes", show.id);
+            let (images_res, episodes_res) = tokio::join!(
+                self.http.get(&images_url).send(),
+                self.http.get(&episodes_url).send()
+            );
+
+            if let Ok(img_resp) = images_res
+                && img_resp.status().is_success()
+                && let Ok(imgs) = img_resp.json::<Vec<TvMazeShowImage>>().await
+            {
+                if meta.backdrop.is_none() {
+                    meta.backdrop = imgs
+                        .iter()
+                        .find(|img| img.kind.as_deref() == Some("background"))
+                        .and_then(|img| img.resolutions.as_ref())
+                        .and_then(|r| {
+                            r.original
+                                .as_ref()
+                                .and_then(|u| u.url.clone())
+                                .or_else(|| r.medium.as_ref().and_then(|u| u.url.clone()))
+                        });
+                }
+                if meta.poster.is_none() {
+                    meta.poster = imgs
+                        .iter()
+                        .find(|img| img.kind.as_deref() == Some("poster"))
+                        .and_then(|img| img.resolutions.as_ref())
+                        .and_then(|r| {
+                            r.original
+                                .as_ref()
+                                .and_then(|u| u.url.clone())
+                                .or_else(|| r.medium.as_ref().and_then(|u| u.url.clone()))
+                        });
+                }
+            }
+
+            if let Ok(ep_resp) = episodes_res
+                && ep_resp.status().is_success()
+                && let Ok(tvm_eps) = ep_resp.json::<Vec<TvMazeEpisode>>().await
+                && !tvm_eps.is_empty()
+            {
+                let mut tvm_map: BTreeMap<(u32, u32), &TvMazeEpisode> = BTreeMap::new();
+                for ep in &tvm_eps {
+                    if let (Some(s), Some(n)) = (ep.season, ep.number)
+                        && s > 0
+                        && n > 0
+                    {
+                        tvm_map.insert((s, n), ep);
+                    }
+                }
+                if meta.episodes.is_empty() {
+                    let mut season_counts: BTreeMap<u32, u32> = BTreeMap::new();
+                    for &(s, _) in tvm_map.keys() {
+                        *season_counts.entry(s).or_insert(0) += 1;
+                    }
+                    meta.season_spans = season_counts
+                        .into_iter()
+                        .map(|(season, episode_count)| SeasonSpan {
+                            season,
+                            episode_count,
+                        })
+                        .collect();
+                    meta.episodes = tvm_map
+                        .iter()
+                        .map(|(&(season, episode), ep)| CanonicalEpisodeMeta {
+                            season,
+                            episode,
+                            absolute_episode: season_episode_to_absolute(
+                                &meta.season_spans,
+                                season,
+                                episode,
+                            ),
+                            title: ep.name.clone().filter(|t| !t.trim().is_empty()),
+                            overview: ep
+                                .summary
+                                .as_deref()
+                                .map(strip_html_tags)
+                                .filter(|s| !s.is_empty()),
+                            thumbnail: ep.image.as_ref().and_then(|img| {
+                                img.original.clone().or_else(|| img.medium.clone())
+                            }),
+                            air_date: ep.airdate.clone().filter(|d| !d.trim().is_empty()),
+                        })
+                        .collect();
+                } else {
+                    for existing in &mut meta.episodes {
+                        if let Some(ep) = tvm_map.get(&(existing.season, existing.episode)) {
+                            if existing
+                                .title
+                                .as_deref()
+                                .is_none_or(|t| t.trim().is_empty())
+                            {
+                                existing.title = ep.name.clone().filter(|t| !t.trim().is_empty());
+                            }
+                            if existing
+                                .overview
+                                .as_deref()
+                                .is_none_or(|o| o.trim().is_empty())
+                            {
+                                existing.overview = ep
+                                    .summary
+                                    .as_deref()
+                                    .map(strip_html_tags)
+                                    .filter(|s| !s.is_empty());
+                            }
+                            if existing.thumbnail.is_none() {
+                                existing.thumbnail = ep.image.as_ref().and_then(|img| {
+                                    img.original.clone().or_else(|| img.medium.clone())
+                                });
+                            }
+                            if existing.air_date.is_none() {
+                                existing.air_date =
+                                    ep.airdate.clone().filter(|d| !d.trim().is_empty());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Always ensure a working high-res poster via IMDb Suggest (m.media-amazon.com) when missing.
+        if meta.poster.is_none() {
+            meta.poster = self.fetch_imdb_suggest_poster(imdb_id).await;
+        }
+    }
+
     async fn fetch_mal_by_id(&self, mal_id: u64) -> VesselResult<Option<CanonicalMetadata>> {
         let url = format!("{}/anime/{mal_id}/full", self.endpoints.jikan_base);
         let resp = self.http.get(&url).send().await.map_err(|err| {
@@ -2101,7 +2533,7 @@ impl MetadataClients {
                             original_title: None,
                             year,
                             media_type: Some(kind.into()),
-                            poster: meta.poster,
+                            poster: sanitize_external_image_url(meta.poster),
                             synopsis: meta.description.map(|s| s.chars().take(220).collect()),
                             external_ids: ExternalIds {
                                 imdb: Some(meta.id),
