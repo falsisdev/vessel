@@ -40,3 +40,6 @@ rquickjs = { version = "0.14", features = ["bindgen", "futures", "loader", "macr
 
 [target.'cfg(target_os = "ios")'.dependencies]
 rquickjs = { version = "0.14", features = ["bindgen", "futures", "loader", "macro", "parallel"] }
+
+[target.'cfg(all(target_os = "windows", target_arch = "x86"))'.dependencies]
+rquickjs = { version = "0.14", features = ["bindgen", "futures", "loader", "macro", "parallel"] }
