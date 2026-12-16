@@ -1,0 +1,99 @@
+name: Windows Builds
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.7.23). Defaults to current ref name.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-builds-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64 (.exe)
+            os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            artifact_name: installer-windows-x64
+          - label: Windows x86 (.exe)
+            os: windows-latest
+            rust_target: i686-pc-windows-msvc
+            artifact_name: installer-windows-x86
+          - label: Windows ARM64 (.exe)
+            os: windows-11-arm
+            rust_target: aarch64-pc-windows-msvc
+            artifact_name: installer-windows-arm64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.rust_target }}
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri Windows installer (.exe)
+        env:
+          CI: true
+        run: pnpm --filter @vessel/desktop tauri build --bundles nsis --target ${{ matrix.rust_target }}
+
+      - name: Collect Windows NSIS installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          shopt -s nullglob
+          for file in target/${{ matrix.rust_target }}/release/bundle/nsis/*-setup.exe; do
+            cp "$file" release-assets/
+          done
+          ls -lh release-assets/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: release-assets/*.exe
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash .github/scripts/publish-release-asset.sh "$RELEASE_TAG" release-assets/*.exe

@@ -1,0 +1,268 @@
+name: Apple Builds
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.7.23). Defaults to current ref name.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apple-builds-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-apple-silicon:
+    name: macOS Apple Silicon (.dmg)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri macOS Apple Silicon (.dmg)
+        env:
+          CI: true
+        run: pnpm --filter @vessel/desktop tauri build --bundles dmg --target aarch64-apple-darwin
+
+      - name: Collect macOS DMG installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          shopt -s nullglob
+          for file in target/aarch64-apple-darwin/release/bundle/dmg/*.dmg; do
+            cp "$file" release-assets/
+          done
+          ls -lh release-assets/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-aarch64
+          path: release-assets/*.dmg
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash .github/scripts/publish-release-asset.sh "$RELEASE_TAG" release-assets/*.dmg
+
+  macos-apple-native:
+    name: macOS Apple Native (.dmg)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (macOS arm64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: apple-ffi-macos
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust VesselFFI.xcframework (macOS arm64)
+        run: bash apps/apple/scripts/build-xcframework.sh --macos
+
+      - name: Generate Xcode project
+        run: |
+          cd apps/apple
+          xcodegen generate --spec project-ffi.yml
+
+      - name: Build macOS Apple Native (.dmg)
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          cd apps/apple
+          xcodebuild \
+            -project Vessel.xcodeproj \
+            -scheme Vessel-macOS \
+            -configuration Release \
+            -derivedDataPath build-macos \
+            ARCHS="arm64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+          mkdir -p ../../macos-release
+          bash scripts/package-macos-dmg.sh \
+            "build-macos/Build/Products/Release/Vessel Native.app" \
+            "../../macos-release/Vessel_${VERSION}_macos_native_arm64.dmg"
+          rm -rf build-macos
+          ls -lh ../../macos-release/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-native-arm64
+          path: macos-release/*.dmg
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash .github/scripts/publish-release-asset.sh "$RELEASE_TAG" macos-release/*.dmg
+
+  ios-ipados:
+    name: iOS / iPadOS (.ipa)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (iOS arm64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: apple-ffi-ios
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust VesselFFI.xcframework (iOS arm64)
+        run: bash apps/apple/scripts/build-xcframework.sh --ios
+
+      - name: Generate Xcode project
+        run: |
+          cd apps/apple
+          xcodegen generate --spec project-ffi.yml
+
+      - name: Build iOS / iPadOS Unsigned IPA (AltStore / SideStore)
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          cd apps/apple
+          xcodebuild \
+            -project Vessel.xcodeproj \
+            -scheme Vessel-iOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R build-ios/Build/Products/Release-iphoneos/Vessel.app Payload/
+          mkdir -p ../../ios-release
+          zip -r "../../ios-release/Vessel-${VERSION}-iOS-unsigned.ipa" Payload
+          rm -rf Payload build-ios
+          ls -lh ../../ios-release/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-ios-ipa
+          path: ios-release/*.ipa
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash .github/scripts/publish-release-asset.sh "$RELEASE_TAG" ios-release/*.ipa
+
+      - name: Auto-update altstore-source.json for SideStore / AltStore Classic
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="$RELEASE_TAG"
+          VERSION="${TAG#v}"
+          IPA_FILE=$(ls ios-release/Vessel-*-iOS-unsigned.ipa 2>/dev/null | head -n 1 || true)
+          if [ -z "$IPA_FILE" ] || [ ! -f "$IPA_FILE" ]; then
+            echo "No iOS IPA artifact found; skipping altstore-source.json update."
+            exit 0
+          fi
+          IPA_NAME=$(basename "$IPA_FILE")
+          IPA_SIZE=$(wc -c < "$IPA_FILE" | tr -d ' ')
+          TODAY=$(date -u +%Y-%m-%d)
+
+          git fetch origin main
+          git checkout -B main origin/main
+
+          node -e '
+            const fs = require("fs");
+            const [ver, tag, ipaName, sizeStr, date] = process.argv.slice(1);
+            const src = JSON.parse(fs.readFileSync("altstore-source.json", "utf8"));
+            const app = src.apps[0];
+            const entry = {
+              version: ver,
+              date,
+              localizedDescription: `Vessel ${tag} release for iOS & iPadOS.`,
+              downloadURL: `https://github.com/falsisdev/vessel/releases/download/${tag}/${ipaName}`,
+              size: Number(sizeStr),
+              minOSVersion: "17.0"
+            };
+            app.versions = [entry, ...app.versions.filter((v) => v.version !== ver)].slice(0, 10);
+            fs.writeFileSync("altstore-source.json", JSON.stringify(src, null, 2) + "\n");
+          ' "$VERSION" "$TAG" "$IPA_NAME" "$IPA_SIZE" "$TODAY"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet altstore-source.json; then
+            git add altstore-source.json
+            git commit -m "chore(ios): update altstore-source.json for ${TAG} [skip ci]"
+            git push origin main
+          fi
