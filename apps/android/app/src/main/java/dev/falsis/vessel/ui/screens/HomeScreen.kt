@@ -52,6 +52,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -67,6 +69,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Tune
@@ -203,6 +206,7 @@ fun HomeScreen(
         startPosMs: Long,
     ) -> Unit,
     onOpenExtensions: () -> Unit,
+    onOpenSearch: () -> Unit = {},
 ) {
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
@@ -602,6 +606,7 @@ fun HomeScreen(
             val heroHeight = if (prefs.home.heroBanner == "compact") 280.dp else 400.dp
             item(key = "spotlight-hero") {
                 val isTv = LocalIsTvDevice.current
+                val isTvLayout = LocalIsTvLayout.current
                 val heroTopTokens = LocalVesselUiTokens.current
                 val heroPrevFocus = heroEntryFocusRequester ?: rememberSafeFocusRequester()
                 val heroNextFocus = rememberSafeFocusRequester()
@@ -776,11 +781,33 @@ fun HomeScreen(
                                         ),
                                 )
 
+                                // Top-left CloudStream Search icon over Hero (Phone/Tablet; TV uses its dedicated nav rail/bar)
+                                if (!isTv && !isTvLayout) {
+                                    VesselCompactIconButton(
+                                        onClick = onOpenSearch,
+                                        size = 38.dp,
+                                        containerColor = Color.Black.copy(alpha = 0.42f),
+                                        borderColor = Color.White.copy(alpha = 0.18f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                                            .padding(start = 14.dp, top = 10.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = VesselI18n.tr("nav.search"),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+
                                 Column(
                                     modifier = Modifier
-                                        .align(Alignment.BottomStart)
+                                        .align(if (!isTv && !isTvLayout) Alignment.BottomCenter else Alignment.BottomStart)
                                         .fillMaxWidth()
                                         .padding(start = 16.dp, end = 16.dp, bottom = if (loopEnabled) 28.dp else 14.dp),
+                                    horizontalAlignment = if (!isTv && !isTvLayout) Alignment.CenterHorizontally else Alignment.Start,
                                     verticalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
                                     Row(
@@ -847,6 +874,7 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.headlineMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
+                                        textAlign = if (!isTv && !isTvLayout) TextAlign.Center else TextAlign.Start,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -858,6 +886,7 @@ fun HomeScreen(
                                             text = subLine,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color.White.copy(alpha = 0.78f),
+                                            textAlign = if (!isTv && !isTvLayout) TextAlign.Center else TextAlign.Start,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -868,7 +897,8 @@ fun HomeScreen(
                                     val isCurrentHeroPage = pagerState.currentPage == page
                                     Row(
                                         modifier = Modifier.padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (!isTv && !isTvLayout) 14.dp else 8.dp, if (!isTv && !isTvLayout) Alignment.CenterHorizontally else Alignment.Start),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (heroButtonsList.contains("watch")) {
                                             VesselButton(
@@ -1784,6 +1814,52 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // CloudStream-style Floating Provider Pill at bottom-right (Phone/Tablet ONLY; TV uses top/sidebar controls for D-pad clarity)
+    val isTvForFab = LocalIsTvDevice.current || LocalIsTvLayout.current
+    if (!isTvForFab && hasEnabledPlugins) {
+        val activeSourceLabel = remember(effectiveHomeIds, homeEligiblePlugins) {
+            if (effectiveHomeIds.size == 1) {
+                homeEligiblePlugins.firstOrNull { it.manifest.id == effectiveHomeIds.first() }?.manifest?.name
+                    ?: VesselI18n.tr("home.feeds")
+            } else {
+                "${VesselI18n.tr("home.feeds")} (${effectiveHomeIds.size})"
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = palette.bgElevated.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp + LocalVesselFloatingNavInset.current)
+                .clip(RoundedCornerShape(16.dp))
+                .vesselFocusBorder(RoundedCornerShape(16.dp))
+                .clickable { showFeedsModal = true },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Default.FilterList,
+                    contentDescription = VesselI18n.tr("home.feeds"),
+                    tint = palette.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = activeSourceLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

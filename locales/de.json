@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "Abgerundet",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Eckenradius der Box",
+    "box_padding_x": "Horizontaler Innenabstand",
+    "box_padding_y": "Vertikaler Innenabstand",
+    "outline_size": "Konturgröße",
+    "shadow_blur": "Schattenweichheit",
+    "shadow_opacity": "Schattenstärke",
+    "bg_color": "Hintergrundfarbe",
+    "outline_color": "Kontur-/Schattenfarbe",
+    "letter_spacing": "Zeichenabstand"
   },
   "player": {
     "audio": "Audio",
@@ -455,7 +464,13 @@
     "ui_custom": "Benutzerdefiniert",
     "ui_system": "Nativer System-Player",
     "ui_style_desc": "Zwischen benutzerdefinierten Steuerelementen und dem integrierten System-Player wechseln.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Audio & Untertitel",
+    "use_device_brightness": "Gerätehelligkeit verwenden",
+    "discovering_streams": "Suche Streams… ({found} gefunden · {checked}/{total})",
+    "discovering_more_sources": "Weitere Quellen laden… ({found} gefunden)",
+    "skip_loading": "Laden überspringen",
+    "no_streams_found": "Keine Streams gefunden"
   },
   "overlay": {
     "domain_title": "Plugin-Domain-Berechtigung",
@@ -711,5 +726,25 @@
     "cat_movies": "Filme & Serien",
     "cat_anime": "Anime",
     "cat_subtitles": "Untertitel"
+  },
+  "notifications": {
+    "channel_name": "Neue Folgen",
+    "new_episode_bell": "Benachrichtigungen für neue Folgen",
+    "subscribed": "Benachrichtigungen aktiviert",
+    "unsubscribed": "Benachrichtigungen deaktiviert",
+    "new_episodes_body": "{count} neue Folgen (neueste S{season}:E{episode})",
+    "new_episode_single_body": "Neue Folge verfügbar: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Hier abspielen",
+    "auto_download": "Automatisch herunterladen",
+    "download_from": "Von Quelle herunterladen",
+    "download_subs": "Untertitel herunterladen",
+    "reload_links": "Links neu laden",
+    "play_browser": "Im Browser abspielen",
+    "copy_link": "Link kopieren",
+    "play_external": "Im externen Player abspielen",
+    "play_from": "Von Quelle abspielen",
+    "mark_up_to_here": "Bis zu dieser Folge als gesehen markieren"
   }
 }

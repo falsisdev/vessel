@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -488,154 +491,162 @@ fun SearchScreen(
                 }
             } else {
                 val searchNestedScroll = LocalVesselNestedScroll.current
-                LazyVerticalGrid(
-                    state = state.gridState,
-                    columns = GridCells.Adaptive(minSize = scaledAdaptiveCardMinSize(prefs.cards)),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp + LocalVesselFloatingNavInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                LazyColumn(
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp + LocalVesselFloatingNavInset.current),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .then(searchNestedScroll?.let { Modifier.nestedScroll(it) } ?: Modifier),
                 ) {
                     if (filteredGlobalHits.isNotEmpty()) {
-                        item(key = "hdr:vessel.metadata", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = VesselI18n.tr("search.global_catalog", "Global Catalog (Cinemeta / TMDB)"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
+                        item(key = "bucket:vessel.metadata") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Text(
-                                        text = "${filteredGlobalHits.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        text = VesselI18n.tr("search.global_catalog", "Global Catalog (Cinemeta / TMDB)"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                     )
+                                    Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
+                                        Text(
+                                            text = "${filteredGlobalHits.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(end = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    lazyItemsIndexed(filteredGlobalHits, key = { idx, it -> "global:${it.canonicalId}:$idx" }) { _, hit ->
+                                        val hitAnime = hit.mediaType == "anime" ||
+                                            hit.externalIds.anilist != null ||
+                                            hit.externalIds.mal != null ||
+                                            hit.externalIds.kitsu != null
+                                        val summary = MediaSummary(
+                                            pluginId = "vessel.metadata",
+                                            nativeId = hit.canonicalId,
+                                            title = hit.title,
+                                            poster = hit.poster,
+                                            year = hit.year,
+                                            type = if (hit.mediaType == "movie") "movie" else "series",
+                                            isAnime = hitAnime,
+                                        )
+                                        MediaPosterCard(
+                                            item = summary,
+                                            cards = prefs.cards,
+                                            currentStatus = libraryStatusMap["vessel.metadata:${hit.canonicalId}"],
+                                            fillGridWidth = false,
+                                            onClick = { onOpenDetails("vessel.metadata", hit.canonicalId) },
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        itemsIndexed(filteredGlobalHits, key = { idx, it -> "global:${it.canonicalId}:$idx" }) { _, hit ->
-                            val hitAnime = hit.mediaType == "anime" ||
-                                hit.externalIds.anilist != null ||
-                                hit.externalIds.mal != null ||
-                                hit.externalIds.kitsu != null
-                            val summary = MediaSummary(
-                                pluginId = "vessel.metadata",
-                                nativeId = hit.canonicalId,
-                                title = hit.title,
-                                poster = hit.poster,
-                                year = hit.year,
-                                type = if (hit.mediaType == "movie") "movie" else "series",
-                                isAnime = hitAnime,
-                            )
-                            MediaPosterCard(
-                                item = summary,
-                                cards = prefs.cards,
-                                currentStatus = libraryStatusMap["vessel.metadata:${hit.canonicalId}"],
-                                fillGridWidth = true,
-                                onClick = { onOpenDetails("vessel.metadata", hit.canonicalId) },
-                            )
                         }
                     }
 
                     groupedBuckets.forEach { (pluginId, bucketItems) ->
-                        item(key = "hdr:$pluginId", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = pluginNameMap[pluginId] ?: pluginId,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
+                        item(key = "bucket:$pluginId") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Text(
-                                        text = "${bucketItems.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        text = pluginNameMap[pluginId] ?: pluginId,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                     )
+                                    Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
+                                        Text(
+                                            text = "${bucketItems.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(end = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    lazyItemsIndexed(bucketItems, key = { idx, it -> "${it.first}:${it.second.nativeId}:$idx" }) { _, (pid, item) ->
+                                        val itemKey = "$pid:${item.nativeId}"
+                                        val plug = pluginMap[pid]
+                                        val isLiveItem = (plug != null && isLiveTvPlugin(plug)) || isLiveMediaSummary(item, plug)
+                                        MediaPosterCard(
+                                            item = if (isLiveItem) item.copy(type = "live") else item,
+                                            cards = prefs.cards,
+                                            currentStatus = if (isLiveItem) null else libraryStatusMap[itemKey],
+                                            fillGridWidth = false,
+                                            onClick = {
+                                                if (!isLiveItem) {
+                                                    onOpenDetails(pid, item.nativeId)
+                                                } else if (launchingLiveKey == null) {
+                                                    launchingLiveKey = itemKey
+                                                    scope.launch {
+                                                        runCatching {
+                                                            val detail = repo.getDetails(pid, item.nativeId)
+                                                            val ep = detail.episodes.firstOrNull() ?: Episode(
+                                                                streamId = item.nativeId,
+                                                                season = 1,
+                                                                episode = 1,
+                                                                title = item.title,
+                                                                thumbnail = item.poster,
+                                                            )
+                                                            val sr = repo.getStreams(pid, ep.streamId)
+                                                            if (sr.streams.isEmpty()) {
+                                                                repo.notify(VesselI18n.tr("details.no_streams"))
+                                                            } else {
+                                                                onPlayLiveStream(
+                                                                    pid,
+                                                                    detail.copy(
+                                                                        type = "live",
+                                                                        title = detail.title.ifBlank { item.title },
+                                                                        poster = detail.poster ?: item.poster,
+                                                                        backdrop = detail.backdrop ?: item.poster,
+                                                                    ),
+                                                                    ep,
+                                                                    sr,
+                                                                    repo.getPreferredLiveStreamIndex(pid, detail.nativeId, ep.streamId, sr.streams),
+                                                                )
+                                                            }
+                                                        }.onFailure {
+                                                            repo.notifyError(it, "Failed to play ${item.title}")
+                                                        }
+                                                        launchingLiveKey = null
+                                                    }
+                                                }
+                                            },
+                                            onQuickStatus = if (isLiveItem) null else { status ->
+                                                scope.launch {
+                                                    repo.upsertLibrary(
+                                                        LibraryItem(
+                                                            media = MediaRef(pid, item.nativeId),
+                                                            mediaType = item.type,
+                                                            isAnime = item.isAnime,
+                                                            title = item.title,
+                                                            posterUrl = item.poster,
+                                                            status = status,
+                                                        ),
+                                                    )
+                                                    libraryStatusMap = libraryStatusMap + (itemKey to status)
+                                                    repo.notify("${item.title} · ${VesselI18n.tr("library.$status")}")
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
-                        }
-
-                        itemsIndexed(bucketItems, key = { idx, it -> "${it.first}:${it.second.nativeId}:$idx" }) { _, (pid, item) ->
-                            val itemKey = "$pid:${item.nativeId}"
-                            val plug = pluginMap[pid]
-                            val isLiveItem = (plug != null && isLiveTvPlugin(plug)) || isLiveMediaSummary(item, plug)
-                            MediaPosterCard(
-                                item = if (isLiveItem) item.copy(type = "live") else item,
-                                cards = prefs.cards,
-                                currentStatus = if (isLiveItem) null else libraryStatusMap[itemKey],
-                                fillGridWidth = true,
-                                onClick = {
-                                    if (!isLiveItem) {
-                                        onOpenDetails(pid, item.nativeId)
-                                    } else if (launchingLiveKey == null) {
-                                        launchingLiveKey = itemKey
-                                        scope.launch {
-                                            runCatching {
-                                                val detail = repo.getDetails(pid, item.nativeId)
-                                                val ep = detail.episodes.firstOrNull() ?: Episode(
-                                                    streamId = item.nativeId,
-                                                    season = 1,
-                                                    episode = 1,
-                                                    title = item.title,
-                                                    thumbnail = item.poster,
-                                                )
-                                                val sr = repo.getStreams(pid, ep.streamId)
-                                                if (sr.streams.isEmpty()) {
-                                                    repo.notify(VesselI18n.tr("details.no_streams"))
-                                                } else {
-                                                    onPlayLiveStream(
-                                                        pid,
-                                                        detail.copy(
-                                                            type = "live",
-                                                            title = detail.title.ifBlank { item.title },
-                                                            poster = detail.poster ?: item.poster,
-                                                            backdrop = detail.backdrop ?: item.poster,
-                                                        ),
-                                                        ep,
-                                                        sr,
-                                                        repo.getPreferredLiveStreamIndex(pid, detail.nativeId, ep.streamId, sr.streams),
-                                                    )
-                                                }
-                                            }.onFailure {
-                                                repo.notifyError(it, "Failed to play ${item.title}")
-                                            }
-                                            launchingLiveKey = null
-                                        }
-                                    }
-                                },
-                                onQuickStatus = if (isLiveItem) null else { status ->
-                                    scope.launch {
-                                        repo.upsertLibrary(
-                                            LibraryItem(
-                                                media = MediaRef(pid, item.nativeId),
-                                                mediaType = item.type,
-                                                isAnime = item.isAnime,
-                                                title = item.title,
-                                                posterUrl = item.poster,
-                                                status = status,
-                                            ),
-                                        )
-                                        libraryStatusMap = libraryStatusMap + (itemKey to status)
-                                        repo.notify("${item.title} · ${VesselI18n.tr("library.$status")}")
-                                    }
-                                },
-                            )
                         }
                     }
                 }

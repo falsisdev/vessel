@@ -688,6 +688,7 @@ pub struct PlaybackPreferences {
     pub auto_next_delay_secs: u16,
     pub watched_threshold_percent: u8,
     pub natural_touchpad_scroll: bool,
+    pub use_device_brightness: bool,
 }
 
 impl Default for PlaybackPreferences {
@@ -699,6 +700,7 @@ impl Default for PlaybackPreferences {
             auto_next_delay_secs: 10,
             watched_threshold_percent: 90,
             natural_touchpad_scroll: false,
+            use_device_brightness: false,
         }
     }
 }
@@ -721,9 +723,19 @@ pub struct SubtitlePreferences {
     pub font_size_px: u8,
     pub font_family: String,
     pub text_color: String,
+    pub background_color: String,
     pub background_opacity: u8,
+    pub box_corner_radius_px: u8,
+    pub box_padding_x_px: u8,
+    pub box_padding_y_px: u8,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub outline_style: SubtitleOutlineStyle,
+    pub outline_size_px: u8,
+    pub outline_color: String,
+    pub shadow_blur_px: u8,
+    pub shadow_opacity: u8,
+    pub letter_spacing_pct: i8,
+    pub line_height_pct: u8,
     pub bottom_offset_px: u16,
     pub bold: bool,
 }
@@ -734,8 +746,18 @@ impl Default for SubtitlePreferences {
             font_size_px: 28,
             font_family: "system-ui".into(),
             text_color: "#ffffff".into(),
+            background_color: "#080a10".into(),
             background_opacity: 72,
+            box_corner_radius_px: 8,
+            box_padding_x_px: 12,
+            box_padding_y_px: 6,
             outline_style: SubtitleOutlineStyle::Outline,
+            outline_size_px: 2,
+            outline_color: "#000000".into(),
+            shadow_blur_px: 4,
+            shadow_opacity: 80,
+            letter_spacing_pct: 0,
+            line_height_pct: 125,
             bottom_offset_px: 56,
             bold: false,
         }

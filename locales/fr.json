@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "Arrondie",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Arrondi des coins",
+    "box_padding_x": "Marge horizontale",
+    "box_padding_y": "Marge verticale",
+    "outline_size": "Épaisseur du contour",
+    "shadow_blur": "Flou de l'ombre",
+    "shadow_opacity": "Intensité de l'ombre",
+    "bg_color": "Couleur d'arrière-plan",
+    "outline_color": "Couleur du contour/ombre",
+    "letter_spacing": "Espacement des lettres"
   },
   "player": {
     "audio": "Audio",
@@ -455,7 +464,13 @@
     "ui_custom": "Interface personnalisée",
     "ui_system": "Lecteur natif du système",
     "ui_style_desc": "Basculez entre les commandes personnalisées et le lecteur vidéo natif du système.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Audio et sous-titres",
+    "use_device_brightness": "Utiliser la luminosité de l'appareil",
+    "discovering_streams": "Recherche de sources… ({found} trouvées · {checked}/{total})",
+    "discovering_more_sources": "Chargement d'autres sources… ({found} trouvées)",
+    "skip_loading": "Passer le chargement",
+    "no_streams_found": "Aucune source trouvée"
   },
   "overlay": {
     "domain_title": "Demande d'autorisation de domaine",
@@ -711,5 +726,25 @@
     "cat_movies": "Films & Séries",
     "cat_anime": "Anime",
     "cat_subtitles": "Sous-titres"
+  },
+  "notifications": {
+    "channel_name": "Nouveaux épisodes",
+    "new_episode_bell": "Notifications de nouveaux épisodes",
+    "subscribed": "Alertes activées",
+    "unsubscribed": "Alertes désactivées",
+    "new_episodes_body": "{count} nouveaux épisodes (dernier S{season}:E{episode})",
+    "new_episode_single_body": "Nouvel épisode disponible : S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Lire ici",
+    "auto_download": "Téléchargement auto",
+    "download_from": "Télécharger depuis une source",
+    "download_subs": "Télécharger les sous-titres",
+    "reload_links": "Recharger les liens",
+    "play_browser": "Lire dans le navigateur",
+    "copy_link": "Copier le lien",
+    "play_external": "Lire dans un lecteur externe",
+    "play_from": "Lire depuis une source",
+    "mark_up_to_here": "Marquer comme vu jusqu'ici"
   }
 }

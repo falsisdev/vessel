@@ -27,6 +27,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -174,6 +175,7 @@ import dev.falsis.vessel.ui.screens.player.ExoPlayerController
 import dev.falsis.vessel.ui.screens.player.MpvKitController
 import dev.falsis.vessel.ui.screens.player.PlayerBackendEngine
 import dev.falsis.vessel.ui.screens.player.VesselPlayerController
+import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.theme.LocalIsInPipMode
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -203,9 +205,9 @@ fun PlayerScreen(
     nativeId: String,
     detail: MediaDetail,
     episode: Episode,
-    streamResult: StreamResult,
-    initialStreamIndex: Int,
-    initialPositionMs: Long,
+    streamResult: StreamResult? = null,
+    initialStreamIndex: Int = 0,
+    initialPositionMs: Long = 0L,
     channelStreams: Map<String, List<StreamCandidate>> = emptyMap(),
     onBack: () -> Unit,
     onGoToDetails: () -> Unit,
@@ -225,11 +227,50 @@ fun PlayerScreen(
 
     var activeDetail by remember(detail) { mutableStateOf(detail) }
     var currentEpisode by remember(episode) { mutableStateOf(episode) }
-    var activeStreamResult by remember(streamResult) { mutableStateOf(streamResult) }
+    val initialNonNullStreamResult = streamResult ?: StreamResult()
+    var activeStreamResult by remember(streamResult) { mutableStateOf(initialNonNullStreamResult) }
     var selectedIndex by remember(streamResult) {
-        mutableIntStateOf(initialStreamIndex.coerceIn(0, (streamResult.streams.size - 1).coerceAtLeast(0)))
+        mutableIntStateOf(initialStreamIndex.coerceIn(0, (initialNonNullStreamResult.streams.size - 1).coerceAtLeast(0)))
     }
     var currentStartPosMs by remember(episode) { mutableLongStateOf(initialPositionMs) }
+
+    // Progressive CloudStream-style stream discovery state
+    var isDiscoveringStreams by remember(episode, streamResult) { mutableStateOf(streamResult == null || streamResult.streams.isEmpty()) }
+    var discoveryCheckedCount by remember(episode, streamResult) { mutableIntStateOf(0) }
+    var discoveryTotalCount by remember(episode, streamResult) { mutableIntStateOf(1) }
+    var discoveryError by remember(episode, streamResult) { mutableStateOf<String?>(null) }
+    var discoveryRetryNonce by remember { mutableIntStateOf(0) }
+
+    // Brightness (-0.72f..1.0f where <=0 is extra-dim overlay + min hardware brightness) & opposite-side vertical HUD bars
+    var virtualBrightness by remember { mutableFloatStateOf(0.5f) }
+    var extraDimAlpha by remember { mutableFloatStateOf(0f) }
+    var verticalBarType by remember { mutableStateOf<String?>(null) } // "volume" | "brightness"
+    var verticalBarFraction by remember { mutableFloatStateOf(0.5f) }
+    var verticalBarPercent by remember { mutableStateOf("50%") }
+    var verticalBarNonce by remember { mutableIntStateOf(0) }
+
+    // YouTube-style horizontal swipe-to-seek state
+    var swipeSeekActive by remember { mutableStateOf(false) }
+    var swipeSeekDeltaMs by remember { mutableLongStateOf(0L) }
+    var swipeSeekBaseMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(verticalBarNonce) {
+        if (verticalBarType != null) {
+            delay(1100)
+            verticalBarType = null
+        }
+    }
+
+    LaunchedEffect(prefs.playback.useDeviceBrightness, activity) {
+        if (prefs.playback.useDeviceBrightness) {
+            extraDimAlpha = 0f
+            activity?.window?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                win.attributes = lp
+            }
+        }
+    }
 
     val activePlugin = remember(plugins, pluginId) { plugins.firstOrNull { it.manifest.id == pluginId } }
     val isLive = remember(activeDetail.type, pluginId, nativeId, currentEpisode.streamId, activePlugin) {
@@ -311,6 +352,91 @@ fun PlayerScreen(
 
     val activeCandidate =
         activeStreamResult.streams.getOrNull(selectedIndex) ?: activeStreamResult.streams.firstOrNull()
+
+    // CloudStream-style instant-open progressive stream loader:
+    // Opens immediately, starts playback as soon as the first stream arrives, and continues discovering
+    // additional cross-source streams in the background (spinning Sources icon until done).
+    LaunchedEffect(currentEpisode.streamId, discoveryRetryNonce) {
+        if (isLive) {
+            isDiscoveringStreams = false
+            return@LaunchedEffect
+        }
+        val alreadyHasStreams = activeStreamResult.streams.isNotEmpty()
+        isDiscoveringStreams = true
+        discoveryError = null
+        discoveryCheckedCount = 0
+        discoveryTotalCount = 2
+
+        if (!alreadyHasStreams) {
+            val primaryRes = runCatching { repo.getStreams(pluginId, currentEpisode.streamId) }
+            discoveryCheckedCount = 1
+            primaryRes.onSuccess { sr ->
+                if (sr.streams.isNotEmpty()) {
+                    activeStreamResult = sr
+                    selectedIndex = sr.streams.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
+                }
+            }.onFailure { err ->
+                discoveryError = err.message ?: VesselI18n.tr("player.no_streams_found", "No streams found")
+            }
+        } else {
+            discoveryCheckedCount = 1
+        }
+
+        // Background cross-source stream discovery (silently appends to Sources list while playing!)
+        runCatching {
+            val matches = repo.discoverCrossSourceMatches(
+                excludePluginId = pluginId,
+                title = activeDetail.title,
+                originalTitle = activeDetail.originalTitle,
+                year = activeDetail.year,
+                mediaType = activeDetail.type,
+            ).take(3)
+            discoveryTotalCount = 1 + matches.size
+            for (match in matches) {
+                runCatching {
+                    val mDetail = repo.getDetails(match.pluginId, match.nativeId)
+                    val targetEp = if (activeDetail.type == "movie") {
+                        mDetail.episodes.firstOrNull()
+                    } else {
+                        mDetail.episodes.firstOrNull {
+                            it.season == currentEpisode.season && it.episode == currentEpisode.episode
+                        }
+                    }
+                    if (targetEp != null) {
+                        val extraSr = repo.getStreams(match.pluginId, targetEp.streamId)
+                        if (extraSr.streams.isNotEmpty()) {
+                            val existingUrls = activeStreamResult.streams.map { it.url }.toSet()
+                            val tagged = extraSr.streams
+                                .filter { it.url !in existingUrls }
+                                .map { s ->
+                                    s.copy(
+                                        pluginId = s.pluginId ?: match.pluginId,
+                                        pluginName = s.pluginName ?: match.pluginName,
+                                    )
+                                }
+                            if (tagged.isNotEmpty()) {
+                                val wasEmpty = activeStreamResult.streams.isEmpty()
+                                activeStreamResult = activeStreamResult.copy(
+                                    streams = activeStreamResult.streams + tagged,
+                                    subtitles = (activeStreamResult.subtitles + extraSr.subtitles).distinctBy { it.id },
+                                )
+                                if (wasEmpty) {
+                                    selectedIndex = 0
+                                    discoveryError = null
+                                }
+                            }
+                        }
+                    }
+                }
+                discoveryCheckedCount++
+            }
+        }
+
+        isDiscoveringStreams = false
+        if (activeStreamResult.streams.isEmpty() && discoveryError == null) {
+            discoveryError = VesselI18n.tr("player.no_streams_found", "No streams found")
+        }
+    }
 
     val availableExternalSubs = remember(activeCandidate, activeStreamResult, extraFetchedSubs) {
         (activeCandidate?.subtitles ?: emptyList()) + activeStreamResult.subtitles + extraFetchedSubs
@@ -1414,15 +1540,36 @@ fun PlayerScreen(
                         },
                     )
                 }
-                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode) {
+                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode, totalDurMs) {
                     var totalDragX = 0f
                     detectHorizontalDragGestures(
-                        onDragStart = { totalDragX = 0f },
+                        onDragStart = {
+                            totalDragX = 0f
+                            if (!isLocked && !isLive && activeDrawer == null && totalDurMs > 0L) {
+                                swipeSeekActive = true
+                                swipeSeekBaseMs = controller.state.value.positionMs.coerceAtLeast(0L)
+                                swipeSeekDeltaMs = 0L
+                            }
+                        },
                         onHorizontalDrag = { _, dragAmount ->
                             totalDragX += dragAmount
+                            if (swipeSeekActive && !isLocked && !isLive && activeDrawer == null) {
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                val deltaMs = ((totalDragX / width) * 90_000f).toLong()
+                                val clampedTarget = (swipeSeekBaseMs + deltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
+                                swipeSeekDeltaMs = clampedTarget - swipeSeekBaseMs
+                            }
                         },
                         onDragEnd = {
-                            if (!isLocked && isLive && activeDrawer == null) {
+                            if (swipeSeekActive && !isLocked && !isLive && activeDrawer == null) {
+                                if (abs(swipeSeekDeltaMs) >= 1_000L) {
+                                    val target = (swipeSeekBaseMs + swipeSeekDeltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
+                                    controller.seekTo(target)
+                                    currentPosMs = target
+                                }
+                                swipeSeekActive = false
+                                swipeSeekDeltaMs = 0L
+                            } else if (!isLocked && isLive && activeDrawer == null) {
                                 if (totalDragX < -90f && nextEpisode != null) {
                                     playEpisode(nextEpisode)
                                 } else if (totalDragX > 90f && prevEpisode != null) {
@@ -1431,10 +1578,57 @@ fun PlayerScreen(
                             }
                             totalDragX = 0f
                         },
-                        onDragCancel = { totalDragX = 0f },
+                        onDragCancel = {
+                            swipeSeekActive = false
+                            swipeSeekDeltaMs = 0L
+                            totalDragX = 0f
+                        },
                     )
                 }
-                .pointerInput(isLocked) {
+                .pointerInput(isLocked, activeDrawer) {
+                    var pinchAccum = 1f
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (isLocked || activeDrawer != null) return@detectTransformGestures
+                        if (abs(zoom - 1f) < 0.01f) return@detectTransformGestures
+                        pinchAccum *= zoom
+                        if (pinchAccum >= 1.24f) {
+                            pinchAccum = 1f
+                            val nextMode = when (resizeMode) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            }
+                            if (nextMode != resizeMode) {
+                                resizeMode = nextMode
+                                controller.setResizeMode(nextMode)
+                                val lbl = when (nextMode) {
+                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
+                                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
+                                    else -> VesselI18n.tr("player.fit_contain")
+                                }
+                                showHud(lbl)
+                            }
+                        } else if (pinchAccum <= 0.80f) {
+                            pinchAccum = 1f
+                            val nextMode = when (resizeMode) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                            if (nextMode != resizeMode) {
+                                resizeMode = nextMode
+                                controller.setResizeMode(nextMode)
+                                val lbl = when (nextMode) {
+                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> VesselI18n.tr("player.fit_fill")
+                                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> VesselI18n.tr("player.fit_stretch")
+                                    else -> VesselI18n.tr("player.fit_contain")
+                                }
+                                showHud(lbl)
+                            }
+                        }
+                    }
+                }
+                .pointerInput(isLocked, prefs.playback.useDeviceBrightness) {
                     var startX = 0f
                     detectVerticalDragGestures(
                         onDragStart = { startX = it.x },
@@ -1442,16 +1636,27 @@ fun PlayerScreen(
                             if (isLocked || activeDrawer != null) return@detectVerticalDragGestures
                             val width = size.width.toFloat().coerceAtLeast(1f)
                             val height = size.height.toFloat().coerceAtLeast(1f)
-                            val deltaRatio = (-dragAmount / height) * 1.4f
+                            val deltaRatio = (-dragAmount / height) * 1.45f
                             if (startX < width / 2f) {
+                                if (prefs.playback.useDeviceBrightness) return@detectVerticalDragGestures
                                 val win = activity?.window
                                 if (win != null) {
+                                    val next = (virtualBrightness + deltaRatio).coerceIn(-0.72f, 1.0f)
+                                    virtualBrightness = next
                                     val lp = win.attributes
-                                    val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                                    val next = (cur + deltaRatio).coerceIn(0.05f, 1.0f)
-                                    lp.screenBrightness = next
+                                    if (next <= 0f) {
+                                        lp.screenBrightness = 0.01f
+                                        extraDimAlpha = (-next).coerceIn(0f, 0.72f)
+                                    } else {
+                                        lp.screenBrightness = next.coerceIn(0.01f, 1.0f)
+                                        extraDimAlpha = 0f
+                                    }
                                     win.attributes = lp
-                                    showHud("${VesselI18n.tr("player.brightness", "Parlaklık")} ${(next * 100).roundToInt()}%")
+                                    val normFrac = ((next + 0.72f) / 1.72f).coerceIn(0f, 1f)
+                                    verticalBarType = "brightness"
+                                    verticalBarFraction = normFrac
+                                    verticalBarPercent = if (next < 0f) "-${((-next / 0.72f) * 100f).roundToInt()}%" else "${(next * 100f).roundToInt()}%"
+                                    verticalBarNonce++
                                 }
                             } else if (audioManager != null) {
                                 val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -1461,13 +1666,26 @@ fun PlayerScreen(
                                     val nextVol = (curVol + step).coerceIn(0, maxVol)
                                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
                                     isMuted = nextVol == 0
-                                    showHud("${VesselI18n.tr("player.volume", "Ses")} ${(nextVol * 100) / maxVol}%")
+                                    val frac = nextVol.toFloat() / maxVol.toFloat()
+                                    verticalBarType = "volume"
+                                    verticalBarFraction = frac
+                                    verticalBarPercent = "${(frac * 100f).roundToInt()}%"
+                                    verticalBarNonce++
                                 }
                             }
                         },
                     )
                 },
         )
+
+        // Extra-Dim Black Overlay (below HUD, makes brightness genuinely dimmer than device hardware minimum)
+        if (!prefs.playback.useDeviceBrightness && extraDimAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = extraDimAlpha)),
+            )
+        }
 
         // Live Player Stats HUD Overlay
         val st = playbackStats
@@ -1608,17 +1826,26 @@ fun PlayerScreen(
             val baseBottomDp = (sub.bottomOffsetPx.coerceIn(12, 220) * 0.45f).dp
             val raisedBottomDp = if (controlsVisible && !isLocked) baseBottomDp + 96.dp else baseBottomDp
             val bgAlpha = (sub.backgroundOpacity.coerceIn(0, 100) / 100f)
-            val lineBg = if (sub.outlineStyle == "none") Color.Transparent else Color(0xFF08090E).copy(alpha = bgAlpha)
+            val baseBgColor = parseHexColor(sub.backgroundColor, Color(0xFF080A10))
+            val lineBg = if (sub.outlineStyle == "none" || bgAlpha <= 0.01f) Color.Transparent else baseBgColor.copy(alpha = bgAlpha)
+            val cornerRadius = sub.boxCornerRadiusPx.coerceIn(0, 24).dp
+            val padX = sub.boxPaddingXPx.coerceIn(0, 32).dp
+            val padY = sub.boxPaddingYPx.coerceIn(0, 20).dp
             val fontFamily = when (sub.fontFamily) {
                 "serif" -> FontFamily.Serif
                 "monospace" -> FontFamily.Monospace
                 else -> FontFamily.SansSerif
             }
+            val outlineColor = parseHexColor(sub.outlineColor, Color.Black)
+            val shadowAlpha = (sub.shadowOpacity.coerceIn(0, 100) / 100f)
+            val shadowBlur = sub.shadowBlurPx.coerceIn(0, 16).toFloat()
+            val outlineSize = sub.outlineSizePx.coerceIn(0, 8).toFloat()
             val textShadow = when (sub.outlineStyle) {
                 "none" -> null
-                "shadow" -> Shadow(color = Color.Black.copy(alpha = 0.95f), offset = Offset(0f, 3f), blurRadius = 8f)
-                else -> Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 4f)
+                "shadow" -> Shadow(color = outlineColor.copy(alpha = shadowAlpha), offset = Offset(0f, (outlineSize + 1f)), blurRadius = shadowBlur.coerceAtLeast(1f))
+                else -> Shadow(color = outlineColor.copy(alpha = shadowAlpha), offset = Offset(outlineSize.coerceAtLeast(1f), outlineSize.coerceAtLeast(1f)), blurRadius = shadowBlur.coerceAtLeast(1f))
             }
+            val fontSizeSp = (sub.fontSizePx.coerceIn(14, 52) * 0.68f)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1630,16 +1857,18 @@ fun PlayerScreen(
                 activeExternalLines.forEach { line ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(cornerRadius))
                             .background(lineBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = padX, vertical = padY),
                     ) {
                         Text(
                             text = line,
                             textAlign = TextAlign.Center,
                             style = TextStyle(
                                 color = parseHexColor(sub.textColor, Color.White),
-                                fontSize = (sub.fontSizePx.coerceIn(14, 52) * 0.68f).sp,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * (sub.lineHeightPct.coerceIn(100, 180) / 100f)).sp,
+                                letterSpacing = (sub.letterSpacingPct.coerceIn(-5, 20) * 0.08f).sp,
                                 fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.SemiBold,
                                 fontFamily = fontFamily,
                                 shadow = textShadow,
@@ -1682,7 +1911,155 @@ fun PlayerScreen(
             }
         }
 
-        // Gesture Feedback Pill
+        // Opposite-Side CloudStream Vertical Volume Bar (LEFT when dragging right half)
+        AnimatedVisibility(
+            visible = verticalBarType == "volume",
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .systemBarsPadding()
+                .padding(start = 22.dp),
+        ) {
+            CloudStreamVerticalBar(
+                fraction = verticalBarFraction,
+                percentText = verticalBarPercent,
+                isBrightness = false,
+                accentColor = palette.accent,
+            )
+        }
+
+        // Opposite-Side CloudStream Vertical Brightness Bar (RIGHT when dragging left half)
+        AnimatedVisibility(
+            visible = verticalBarType == "brightness",
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .systemBarsPadding()
+                .padding(end = 22.dp),
+        ) {
+            CloudStreamVerticalBar(
+                fraction = verticalBarFraction,
+                percentText = verticalBarPercent,
+                isBrightness = true,
+                isExtraDim = virtualBrightness < 0f,
+                accentColor = palette.accent,
+            )
+        }
+
+        // YouTube-style Horizontal Swipe-to-Seek Center Preview
+        AnimatedVisibility(
+            visible = swipeSeekActive && abs(swipeSeekDeltaMs) >= 500L,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            val targetMs = (swipeSeekBaseMs + swipeSeekDeltaMs).coerceIn(0L, totalDurMs.coerceAtLeast(1L))
+            val sign = if (swipeSeekDeltaMs >= 0L) "+" else "-"
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xE00C0D16),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "$sign${formatClockMs(abs(swipeSeekDeltaMs))}",
+                        color = palette.accent,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${formatClockMs(targetMs)} / ${formatClockMs(totalDurMs)}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        // CloudStream-style Instant-Open Progressive Stream Loading Screen
+        if (activeStreamResult.streams.isEmpty() && (isDiscoveringStreams || discoveryError != null)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF208090F))
+                    .systemBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HudCircleIconButton(onClick = onBack, size = 36.dp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = VesselI18n.tr("common.back"), tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(activeDetail.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (activeDetail.type != "movie") {
+                            Text("S${currentEpisode.season} · E${currentEpisode.episode}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (isDiscoveringStreams) {
+                        CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
+                        Text(
+                            text = VesselI18n.trf(
+                                "player.discovering_streams",
+                                "found" to activeStreamResult.streams.size,
+                                "checked" to discoveryCheckedCount,
+                                "total" to discoveryTotalCount,
+                                fallback = "Searching streams… (${activeStreamResult.streams.size} found · $discoveryCheckedCount/$discoveryTotalCount)",
+                            ),
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        OutlinedButton(
+                            onClick = { activeDrawer = PlayerDrawer.SOURCES },
+                            modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
+                        ) {
+                            Text(VesselI18n.tr("player.skip_loading", "Skip Loading"), color = Color.White)
+                        }
+                    } else {
+                        Text(
+                            text = discoveryError ?: VesselI18n.tr("player.no_streams_found", "No streams found"),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { discoveryRetryNonce++ },
+                                modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
+                            ) {
+                                Text(VesselI18n.tr("common.retry", "Retry"))
+                            }
+                            OutlinedButton(
+                                onClick = onBack,
+                                modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
+                            ) {
+                                Text(VesselI18n.tr("common.back"), color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gesture Feedback Pill (for 2x long press & pinch fit mode changes)
         AnimatedVisibility(
             visible = longPressSpeedActive || gestureHudLabel != null,
             enter = fadeIn(),
@@ -1896,10 +2273,11 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .let { m ->
-                                    if (!isLive && !isTv) {
+                                    if (!isLive) {
                                         m.clip(RoundedCornerShape(8.dp))
                                             .vesselFocusBorder(RoundedCornerShape(8.dp))
                                             .clickable { onGoToDetails() }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
                                     } else m
                                 },
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2045,70 +2423,22 @@ fun PlayerScreen(
                             }
                         }
 
-                        if (wideLayout && !isTv) {
-                            TopActionPillsRow(
-                                pluginId = pluginId,
-                                isLive = isLive,
-                                isTv = isTv,
-                                episodesCount = episodes.size,
-                                streamsCount = activeStreamResult.streams.size,
-                                audioCount = audioTracks.size,
-                                activeDrawer = activeDrawer,
-                                showStatsHud = showStatsHud,
-                                isLandscape = isLandscape,
-                                sourcesPillFocus = sourcesPillFocus,
-                                backBtnFocus = backBtnFocus,
-                                centerFocus = playPauseFocusRequester,
-                                onGoToDetails = onGoToDetails,
-                                onLock = {
-                                    isLocked = true
-                                    activeDrawer = null
-                                },
-                                onToggleStats = {
-                                    showStatsHud = !showStatsHud
-                                    bumpControls()
-                                },
-                                onToggleDrawer = { d ->
-                                    activeDrawer = if (activeDrawer == d) null else d
-                                    bumpControls()
-                                },
-                                onToggleOrientation = ::toggleOrientation,
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            )
-                        }
-                    }
-
-                    if (!wideLayout || isTv) {
                         TopActionPillsRow(
-                            pluginId = pluginId,
                             isLive = isLive,
                             isTv = isTv,
                             episodesCount = episodes.size,
-                            streamsCount = activeStreamResult.streams.size,
-                            audioCount = audioTracks.size,
                             activeDrawer = activeDrawer,
-                            showStatsHud = showStatsHud,
-                            isLandscape = isLandscape,
                             sourcesPillFocus = sourcesPillFocus,
                             backBtnFocus = backBtnFocus,
                             centerFocus = playPauseFocusRequester,
-                            onGoToDetails = onGoToDetails,
                             onLock = {
                                 isLocked = true
                                 activeDrawer = null
-                            },
-                            onToggleStats = {
-                                showStatsHud = !showStatsHud
-                                bumpControls()
                             },
                             onToggleDrawer = { d ->
                                 activeDrawer = if (activeDrawer == d) null else d
                                 bumpControls()
                             },
-                            onToggleOrientation = ::toggleOrientation,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
                         )
                     }
                 }
@@ -2362,85 +2692,63 @@ fun PlayerScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            HudCircleIconButton(
-                                onClick = {
-                                    isMuted = !isMuted
-                                    controller.setVolume(if (isMuted) 0f else playerVolume)
-                                    bumpControls()
-                                },
-                                size = 36.dp,
-                                modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
-                            ) {
-                                Icon(
-                                    if (isMuted || playerVolume == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = "Mute",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            if (wideLayout && !isTv) {
-                                Slider(
-                                    value = if (isMuted) 0f else playerVolume,
-                                    onValueChange = { v ->
-                                        playerVolume = v.coerceIn(0f, 1f)
-                                        isMuted = playerVolume == 0f
-                                        controller.setVolume(playerVolume)
-                                        bumpControls()
-                                    },
-                                    valueRange = 0f..1f,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = Color.White,
-                                        activeTrackColor = palette.accent,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                                    ),
-                                    modifier = Modifier.width(86.dp).height(24.dp),
-                                )
-                            }
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (!isLive) {
-                                PlayerHudPill(
-                                    icon = null,
-                                    label = "${playbackSpeed}x",
-                                    active = playbackSpeed != 1.0f,
-                                    modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
-                                    onClick = {
-                                        activeDrawer = if (activeDrawer == PlayerDrawer.SETTINGS) null else PlayerDrawer.SETTINGS
-                                        bumpControls()
-                                    },
-                                )
-                            }
-                            PlayerHudPill(
-                                icon = null,
-                                label = fitLabel,
-                                active = resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                                modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
-                                onClick = ::cycleFitMode,
-                            )
                             if (!isLive && nextEpisode != null) {
-                                PlayerHudPill(
-                                    icon = { Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp)) },
-                                    label = VesselI18n.trf("player.next_ep_short", "ep" to nextEpisode.episode),
+                                HudCircleIconButton(
+                                    onClick = { playEpisode(nextEpisode) },
+                                    size = 36.dp,
                                     active = true,
                                     modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
-                                    onClick = { playEpisode(nextEpisode) },
-                                )
+                                ) {
+                                    Icon(
+                                        Icons.Default.SkipNext,
+                                        contentDescription = VesselI18n.trf("player.next_ep_short", "ep" to nextEpisode.episode),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            // Sources button: spinning loading indicator while discovering more streams in background!
+                            HudCircleIconButton(
+                                onClick = {
+                                    activeDrawer = if (activeDrawer == PlayerDrawer.SOURCES) null else PlayerDrawer.SOURCES
+                                    bumpControls()
+                                },
+                                size = 36.dp,
+                                active = activeDrawer == PlayerDrawer.SOURCES || isDiscoveringStreams,
+                                modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
+                            ) {
+                                if (isDiscoveringStreams) {
+                                    CircularProgressIndicator(
+                                        color = palette.accent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Layers,
+                                        contentDescription = VesselI18n.tr("details.sources", "Kaynaklar"),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                             if (!isTv) {
                                 HudCircleIconButton(
                                     onClick = ::toggleOrientation,
-                                    size = 32.dp,
+                                    size = 36.dp,
                                     modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                 ) {
                                     Icon(
-                                        if (isLandscape) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                        contentDescription = VesselI18n.tr("common.landscape"),
+                                        Icons.Default.ScreenRotation,
+                                        contentDescription = if (isLandscape) VesselI18n.tr("common.portrait") else VesselI18n.tr("common.landscape"),
                                         tint = Color.White,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(17.dp),
                                     )
                                 }
                             }
@@ -2795,6 +3103,38 @@ fun PlayerScreen(
                                     modifier = Modifier.fillMaxSize().padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    if (isDiscoveringStreams) {
+                                        item(key = "sources-discovering") {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = palette.accent.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        color = palette.accent,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Text(
+                                                        text = VesselI18n.trf(
+                                                            "player.discovering_more_sources",
+                                                            "found" to activeStreamResult.streams.size,
+                                                            fallback = "Loading more sources… (${activeStreamResult.streams.size} found)",
+                                                        ),
+                                                        color = Color.White,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     itemsIndexed(activeStreamResult.streams) { idx, cand ->
                                         val isCur = idx == selectedIndex
                                         val itemMod = Modifier
@@ -3627,6 +3967,54 @@ fun PlayerScreen(
                                     verticalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
                                     if (!isLive) {
+                                        DrawerSettingBlock(title = VesselI18n.tr("player.audio_subtitles", "Audio & Subtitles")) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                DrawerChipButton(
+                                                    label = if (audioTracks.size > 1) "${VesselI18n.tr("player.audio", "Ses")} (${audioTracks.size})" else VesselI18n.tr("player.audio", "Ses"),
+                                                    active = false,
+                                                    accentColor = palette.accent,
+                                                    modifier = Modifier
+                                                        .focusRequester(drawerFirstFocusRequester)
+                                                        .focusProperties { up = drawerCloseFocusRequester.orDefault() },
+                                                    onClick = {
+                                                        activeDrawer = PlayerDrawer.AUDIO
+                                                        bumpControls()
+                                                    },
+                                                )
+                                                DrawerChipButton(
+                                                    label = VesselI18n.tr("settings.tab_subtitles", "Altyazı"),
+                                                    active = activeExternalSubIndex >= 0 || !embeddedSubsDisabled,
+                                                    accentColor = palette.accent,
+                                                    modifier = Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() },
+                                                    onClick = {
+                                                        activeDrawer = PlayerDrawer.SUBTITLES
+                                                        bumpControls()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (!isTv) {
+                                        DrawerSettingBlock(title = VesselI18n.tr("player.brightness", "Brightness")) {
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("player.use_device_brightness", "Use device brightness"),
+                                                checked = prefs.playback.useDeviceBrightness,
+                                                onCheckedChange = { useDevice ->
+                                                    scope.launch {
+                                                        repo.updateUiPreferences { cur ->
+                                                            cur.copy(playback = cur.playback.copy(useDeviceBrightness = useDevice))
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    if (!isLive) {
                                         DrawerSettingBlock(title = VesselI18n.tr("player.playback_speed")) {
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -3634,14 +4022,10 @@ fun PlayerScreen(
                                             ) {
                                                 listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEachIndexed { idx, spd ->
                                                     val isSel = playbackSpeed == spd
-                                                    val chipMod = Modifier
-                                                        .then(if (isSel || (playbackSpeed !in listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) && idx == 0)) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                                        .focusProperties { up = drawerCloseFocusRequester.orDefault() }
                                                     DrawerChipButton(
                                                         label = "${spd}x",
                                                         active = isSel,
                                                         accentColor = palette.accent,
-                                                        modifier = chipMod,
                                                         onClick = {
                                                             playbackSpeed = spd
                                                             controller.setSpeed(spd)

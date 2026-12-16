@@ -464,6 +464,7 @@ data class PlaybackPreferences(
     val autoNextDelaySecs: Int = 10,
     val watchedThresholdPercent: Int = 90,
     val androidPlayerEngine: String = "auto",
+    val useDeviceBrightness: Boolean = false,
 )
 
 @Serializable
@@ -471,10 +472,50 @@ data class SubtitlePreferences(
     val fontSizePx: Int = 28,
     val fontFamily: String = "system-ui",
     val textColor: String = "#ffffff",
+    val backgroundColor: String = "#080a10",
     val backgroundOpacity: Int = 72,
+    val boxCornerRadiusPx: Int = 8,
+    val boxPaddingXPx: Int = 12,
+    val boxPaddingYPx: Int = 6,
     val outlineStyle: String = "outline",
+    val outlineSizePx: Int = 2,
+    val outlineColor: String = "#000000",
+    val shadowBlurPx: Int = 4,
+    val shadowOpacity: Int = 80,
+    val letterSpacingPct: Int = 0,
+    val lineHeightPct: Int = 125,
     val bottomOffsetPx: Int = 56,
     val bold: Boolean = false,
+)
+
+@Serializable
+data class EpisodeSubscription(
+    val pluginId: String = "",
+    val nativeId: String = "",
+    val title: String = "",
+    val posterUrl: String? = null,
+    val knownEpisodeCount: Int = 0,
+    val lastSeason: Int = 0,
+    val lastEpisode: Int = 0,
+    val lastCheckedEpochMs: Long = 0L,
+    val enabled: Boolean = true,
+) {
+    fun key(): String = "$pluginId::$nativeId"
+}
+
+@Serializable
+data class NewEpisodeAlert(
+    val pluginId: String,
+    val nativeId: String,
+    val title: String,
+    val posterUrl: String? = null,
+    val previousEpisodeCount: Int = 0,
+    val currentEpisodeCount: Int = 0,
+    val newEpisodeCount: Int = 1,
+    val latestSeason: Int = 0,
+    val latestEpisode: Int = 0,
+    val latestEpisodeTitle: String? = null,
+    val detectedAtEpochMs: Long = 0L,
 )
 
 @Serializable

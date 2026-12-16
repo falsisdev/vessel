@@ -433,12 +433,13 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
         <h2 class="bucket-title">{{ pluginNameMap.get(pluginId) ?? pluginId }}</h2>
         <span class="v-badge">{{ items.length }}</span>
       </div>
-      <div class="v-grid">
+      <div class="search-slider">
         <MediaCard
           v-for="item in items"
           :key="`${pluginId}:${item.nativeId}`"
           :item="cardItemFor(pluginId, item)"
           :cards="uiPreferences.cards"
+          class="search-slider-card"
           @open="handleCardOpen"
         />
       </div>
@@ -449,12 +450,13 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
         <h2 class="bucket-title">{{ t('search.global_catalog') }}</h2>
         <span class="v-badge v-badge-accent">{{ filteredMetadataHits.length }}</span>
       </div>
-      <div class="v-grid">
+      <div class="search-slider">
         <MediaCard
           v-for="item in filteredMetadataHits"
           :key="item.nativeId"
           :item="item"
           :cards="uiPreferences.cards"
+          class="search-slider-card"
           @open="openGlobalMetadataHit"
         />
       </div>
@@ -503,6 +505,22 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
   display: flex;
   align-items: center;
   gap: 0.55rem;
+}
+
+.search-slider {
+  display: flex;
+  flex-direction: row;
+  gap: var(--vessel-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  padding-bottom: 0.45rem;
+  scrollbar-width: thin;
+}
+
+.search-slider-card {
+  flex: 0 0 164px;
+  scroll-snap-align: start;
 }
 
 .search-skeleton-card {

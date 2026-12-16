@@ -1,5 +1,10 @@
 package dev.falsis.vessel.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +45,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
@@ -167,15 +174,21 @@ fun DetailsScreen(
     isActive: Boolean = true,
     onBack: () -> Unit,
     onOpenDebridSettings: () -> Unit = {},
-    onPlayStream: (detail: MediaDetail, episode: Episode, streams: StreamResult, selectedIdx: Int, resumePosMs: Long) -> Unit,
+    onPlayStream: (detail: MediaDetail, episode: Episode, streams: StreamResult?, selectedIdx: Int, resumePosMs: Long) -> Unit,
     onPlayLiveReplace: ((detail: MediaDetail, episode: Episode, streams: StreamResult, selectedIdx: Int) -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvDevice.current
+    val localContext = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val engineInfo by repo.engineInfo.collectAsState()
+    val episodeSubscriptions by repo.episodeSubscriptions.collectAsState()
+    val isSubscribedNewEp = remember(episodeSubscriptions, pluginId, nativeId) {
+        episodeSubscriptions.any { it.enabled && it.pluginId == pluginId && it.nativeId == nativeId }
+    }
+    var longPressedEpisode by remember { mutableStateOf<Episode?>(null) }
     val activePlugin = remember(plugins, pluginId) { plugins.firstOrNull { it.manifest.id == pluginId } }
 
     var loading by remember { mutableStateOf(true) }
@@ -251,6 +264,7 @@ fun DetailsScreen(
             currentLibraryStatus = repo.listLibrary()
                 .firstOrNull { it.media.pluginId == pluginId && it.media.nativeId == nativeId }
                 ?.status
+            runCatching { repo.listEpisodeSubscriptions() }
         }.onFailure {
             repo.notifyError(it, "Failed to load details")
         }
@@ -535,49 +549,9 @@ fun DetailsScreen(
             openEpisodeSources(ep)
             return
         }
-        quickStartingStreamId = ep.streamId
-        scope.launch {
-            runCatching {
-                repo.getStreamsWithExternalIds(
-                    pluginId = pluginId,
-                    nativeId = nativeId,
-                    episodeId = ep.streamId,
-                    season = ep.season,
-                    episode = ep.episode,
-                    absoluteEpisode = ep.absoluteEpisode,
-                    isMovie = d.type == "movie",
-                    externalIds = d.externalIds,
-                )
-            }
-                .onSuccess { sr ->
-                    quickStartingStreamId = null
-                    if (sr.streams.isEmpty()) {
-                        repo.notify(VesselI18n.tr("details.no_streams"))
-                    } else if (sr.streams.size == 1 || prefs.playback.clickBehavior == "quick_start_best") {
-                        val bestIdx = sr.streams.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
-                        val savedPos = progressFor(ep)?.takeIf { !it.completed }?.positionMs ?: 0L
-                        resolveAndLaunchCandidate(d, ep, sr, bestIdx, savedPos)
-                    } else {
-                        activeEpisodeForSources = ep
-                        resolvedStreamResult = sr
-                        loadingStreams = false
-                        if (sr.streams.any(::isTorrentCandidate)) {
-                            scope.launch {
-                                runCatching { repo.probeTorrentCache(sr.streams) }
-                                    .onSuccess { probed ->
-                                        if (activeEpisodeForSources?.streamId == ep.streamId) {
-                                            resolvedStreamResult = sr.copy(streams = probed)
-                                        }
-                                    }
-                            }
-                        }
-                    }
-                }
-                .onFailure {
-                    quickStartingStreamId = null
-                    repo.notifyError(it, "Failed to resolve streams")
-                }
-        }
+        // CloudStream-style instant-open: open PlayerScreen immediately without waiting for stream search!
+        val savedPos = progressFor(ep)?.takeIf { !it.completed }?.positionMs ?: 0L
+        onPlayStream(d, ep, null, 0, savedPos)
     }
 
     fun toggleEpisodeWatched(ep: Episode) {
@@ -748,6 +722,45 @@ fun DetailsScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
+                                )
+                            }
+                        }
+
+                        if (d.type != "movie") {
+                            VesselCompactIconButton(
+                                onClick = {
+                                    scope.launch {
+                                        val latestEp = d.episodes.maxWithOrNull(compareBy<Episode>({ it.season }, { it.episode }))
+                                        val sub = dev.falsis.vessel.data.EpisodeSubscription(
+                                            pluginId = pluginId,
+                                            nativeId = nativeId,
+                                            title = d.title,
+                                            posterUrl = d.poster,
+                                            knownEpisodeCount = d.episodes.size,
+                                            lastSeason = latestEp?.season ?: 1,
+                                            lastEpisode = latestEp?.episode ?: 0,
+                                        )
+                                        val on = repo.toggleEpisodeSubscription(sub)
+                                        repo.notify(
+                                            if (on) VesselI18n.tr("notifications.subscribed", "New episode alerts enabled")
+                                            else VesselI18n.tr("notifications.unsubscribed", "New episode alerts disabled"),
+                                        )
+                                    }
+                                },
+                                size = 34.dp,
+                                containerColor = if (isSubscribedNewEp) palette.accent.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.45f),
+                                borderColor = if (isSubscribedNewEp) palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
+                                modifier = if (resumeCandidateEp != null) {
+                                    Modifier.focusProperties { down = watchButtonFocus.orDefault() }
+                                } else {
+                                    Modifier
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (isSubscribedNewEp) Icons.Default.Notifications else Icons.Default.NotificationsNone,
+                                    contentDescription = VesselI18n.tr("notifications.new_episode_bell", "New episode notifications"),
+                                    tint = if (isSubscribedNewEp) palette.accent else Color.White,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -1401,13 +1414,13 @@ fun DetailsScreen(
                                                         if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                                     },
                                                 ) {
-                                                    enterSelectionWithEpisode(ep)
+                                                    longPressedEpisode = ep
                                                 }
                                                 .combinedClickable(
                                                     onClick = {
                                                         if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                                     },
-                                                    onLongClick = { enterSelectionWithEpisode(ep) },
+                                                    onLongClick = { longPressedEpisode = ep },
                                                 ),
                                         ) {
                                             Column {
@@ -1541,13 +1554,13 @@ fun DetailsScreen(
                                     if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                 },
                             ) {
-                                enterSelectionWithEpisode(ep)
+                                longPressedEpisode = ep
                             }
                             .combinedClickable(
                                 onClick = {
                                     if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                 },
-                                onLongClick = { enterSelectionWithEpisode(ep) },
+                                onLongClick = { longPressedEpisode = ep },
                             ),
                     ) {
                         Column {
@@ -1643,13 +1656,13 @@ fun DetailsScreen(
                                     if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                 },
                             ) {
-                                enterSelectionWithEpisode(ep)
+                                longPressedEpisode = ep
                             }
                             .combinedClickable(
                                 onClick = {
                                     if (selectionMode) toggleEpisodeSelection(ep) else handleEpisodePlayClick(ep)
                                 },
-                                onLongClick = { enterSelectionWithEpisode(ep) },
+                                onLongClick = { longPressedEpisode = ep },
                             ),
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2375,5 +2388,175 @@ fun DetailsScreen(
                 }
             },
         )
+    }
+
+    // CloudStream-style Episode Long-Press Action ModalBottomSheet (Görsel 3 — full D-pad support!)
+    val sheetEp = longPressedEpisode
+    val sheetDetail = detail
+    if (sheetEp != null && sheetDetail != null) {
+        val isEpWatched = progressFor(sheetEp)?.completed == true
+        val epHeader = buildString {
+            if (sheetDetail.type != "movie") {
+                append("S${sheetEp.season}:B${sheetEp.episode}")
+                sheetEp.title?.takeIf { it.isNotBlank() }?.let { append(" $it") }
+            } else {
+                append(sheetEp.title?.takeIf { it.isNotBlank() } ?: sheetDetail.title)
+            }
+        }
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { longPressedEpisode = null },
+            containerColor = palette.bgSurface,
+            contentColor = palette.textPrimary,
+        ) {
+            @Composable
+            fun SheetActionRow(label: String, onClick: () -> Unit) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .vesselFocusBorder(RoundedCornerShape(8.dp))
+                        .clickable {
+                            longPressedEpisode = null
+                            onClick()
+                        }
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.textPrimary,
+                    )
+                }
+            }
+
+            fun resolveBestStreamThen(action: (StreamResult, StreamCandidate) -> Unit) {
+                scope.launch {
+                    runCatching {
+                        repo.getStreamsWithExternalIds(
+                            pluginId = pluginId,
+                            nativeId = nativeId,
+                            episodeId = sheetEp.streamId,
+                            season = sheetEp.season,
+                            episode = sheetEp.episode,
+                            absoluteEpisode = sheetEp.absoluteEpisode,
+                            isMovie = sheetDetail.type == "movie",
+                            externalIds = sheetDetail.externalIds,
+                        )
+                    }.onSuccess { sr ->
+                        val best = sr.streams.firstOrNull { it.isDefault } ?: sr.streams.firstOrNull()
+                        if (best == null) {
+                            repo.notify(VesselI18n.tr("details.no_streams"))
+                        } else {
+                            action(sr, best)
+                        }
+                    }.onFailure { repo.notifyError(it, "Failed to resolve streams") }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 28.dp),
+            ) {
+                Text(
+                    text = epHeader,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+                SheetActionRow(VesselI18n.tr("ep_menu.play_here", "Play here")) {
+                    val savedPos = progressFor(sheetEp)?.takeIf { !it.completed }?.positionMs ?: 0L
+                    onPlayStream(sheetDetail, sheetEp, null, 0, savedPos)
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.auto_download", "Auto download")) {
+                    resolveBestStreamThen { sr, best ->
+                        val bestIdx = sr.streams.indexOf(best).coerceAtLeast(0)
+                        scope.launch { resolveAndDownloadCandidate(sheetDetail, sheetEp, sr, bestIdx) }
+                    }
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.download_from", "Download from source")) {
+                    openEpisodeSources(sheetEp)
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.download_subs", "Download subtitles")) {
+                    openEpisodeSources(sheetEp)
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.reload_links", "Reload links")) {
+                    scope.launch {
+                        runCatching { repo.clearRuntimeCaches() }
+                        val savedPos = progressFor(sheetEp)?.takeIf { !it.completed }?.positionMs ?: 0L
+                        onPlayStream(sheetDetail, sheetEp, null, 0, savedPos)
+                    }
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.play_browser", "Play in browser")) {
+                    resolveBestStreamThen { _, best ->
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(best.url))
+                            localContext.startActivity(intent)
+                        }.onFailure { repo.notifyError(it, "Cannot open browser") }
+                    }
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.copy_link", "Copy to clipboard")) {
+                    resolveBestStreamThen { _, best ->
+                        val cm = localContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Vessel Stream URL", best.url))
+                        repo.notify(VesselI18n.tr("common.copied", "Copied"))
+                    }
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.play_external", "Play in external player")) {
+                    resolveBestStreamThen { _, best ->
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(Uri.parse(best.url), "video/*")
+                            }
+                            localContext.startActivity(intent)
+                        }.onFailure { repo.notifyError(it, "No external player found") }
+                    }
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.play_from", "Play from source")) {
+                    openEpisodeSources(sheetEp)
+                }
+                SheetActionRow(
+                    if (isEpWatched) VesselI18n.tr("details.mark_unwatched", "Mark as unwatched")
+                    else VesselI18n.tr("details.mark_watched", "Mark as watched"),
+                ) {
+                    toggleEpisodeWatched(sheetEp)
+                }
+                SheetActionRow(VesselI18n.tr("ep_menu.mark_up_to_here", "Mark watched up to this episode")) {
+                    scope.launch {
+                        val upTo = sheetDetail.episodes.filter {
+                            it.season < sheetEp.season || (it.season == sheetEp.season && it.episode <= sheetEp.episode)
+                        }
+                        if (upTo.isNotEmpty()) {
+                            runCatching {
+                                repo.batchMarkEpisodesWatched(
+                                    dev.falsis.vessel.data.BatchMarkEpisodesPayload(
+                                        pluginId = pluginId,
+                                        nativeId = nativeId,
+                                        title = sheetDetail.title,
+                                        posterUrl = sheetDetail.poster,
+                                        backdropUrl = sheetDetail.backdrop,
+                                        episodes = upTo.map {
+                                            dev.falsis.vessel.data.EpisodeProgressBatchItem(
+                                                streamId = it.streamId,
+                                                season = it.season,
+                                                episode = it.episode,
+                                                absoluteEpisode = it.absoluteEpisode,
+                                                episodeTitle = it.title,
+                                            )
+                                        },
+                                        completed = true,
+                                    ),
+                                )
+                                progressList = repo.listMediaWatchProgress(pluginId, nativeId)
+                            }.onFailure { repo.notifyError(it, "Failed to mark episodes") }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

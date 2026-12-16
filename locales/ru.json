@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "Округлый",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Скругление рамки",
+    "box_padding_x": "Горизонтальный отступ",
+    "box_padding_y": "Вертикальный отступ",
+    "outline_size": "Толщина обводки",
+    "shadow_blur": "Размытие тени",
+    "shadow_opacity": "Интенсивность тени",
+    "bg_color": "Цвет фона",
+    "outline_color": "Цвет обводки/тени",
+    "letter_spacing": "Межбуквенный интервал"
   },
   "player": {
     "audio": "Аудио",
@@ -455,7 +464,13 @@
     "ui_custom": "Пользовательский",
     "ui_system": "Системный плеер",
     "ui_style_desc": "Переключение между пользовательским интерфейсом и встроенным системным плеером.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Аудио и субтитры",
+    "use_device_brightness": "Яркость устройства",
+    "discovering_streams": "Поиск потоков… (найдено {found} · {checked}/{total})",
+    "discovering_more_sources": "Загрузка источников… (найдено {found})",
+    "skip_loading": "Пропустить загрузку",
+    "no_streams_found": "Потоки не найдены"
   },
   "overlay": {
     "domain_title": "Запрос доступа к домену",
@@ -711,5 +726,25 @@
     "cat_movies": "Фильмы и сериалы",
     "cat_anime": "Аниме",
     "cat_subtitles": "Субтитры"
+  },
+  "notifications": {
+    "channel_name": "Новые серии",
+    "new_episode_bell": "Уведомления о новых сериях",
+    "subscribed": "Уведомления включены",
+    "unsubscribed": "Уведомления отключены",
+    "new_episodes_body": "Новых серий: {count} (последняя S{season}:E{episode})",
+    "new_episode_single_body": "Доступна новая серия: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Воспроизвести здесь",
+    "auto_download": "Автозагрузка",
+    "download_from": "Скачать из источника",
+    "download_subs": "Скачать субтитры",
+    "reload_links": "Обновить ссылки",
+    "play_browser": "Открыть в браузере",
+    "copy_link": "Копировать ссылку",
+    "play_external": "Открыть во внешнем плеере",
+    "play_from": "Выбрать источник",
+    "mark_up_to_here": "Отметить просмотренным до этой серии"
   }
 }

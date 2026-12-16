@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "Arrotondato",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Raggio angoli box",
+    "box_padding_x": "Padding orizzontale",
+    "box_padding_y": "Padding verticale",
+    "outline_size": "Spessore contorno",
+    "shadow_blur": "Sfocatura ombra",
+    "shadow_opacity": "Intensità ombra",
+    "bg_color": "Colore sfondo",
+    "outline_color": "Colore contorno/ombra",
+    "letter_spacing": "Spaziatura lettere"
   },
   "player": {
     "audio": "Audio",
@@ -455,7 +464,13 @@
     "ui_custom": "Controlli personalizzati",
     "ui_system": "Player nativo di sistema",
     "ui_style_desc": "Passa dai controlli personalizzati al lettore video nativo del sistema.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Audio e sottotitoli",
+    "use_device_brightness": "Usa luminosità dispositivo",
+    "discovering_streams": "Ricerca flussi… ({found} trovati · {checked}/{total})",
+    "discovering_more_sources": "Caricamento altre fonti… ({found} trovati)",
+    "skip_loading": "Salta caricamento",
+    "no_streams_found": "Nessun flusso trovato"
   },
   "overlay": {
     "domain_title": "Richiesta permesso dominio",
@@ -711,5 +726,25 @@
     "cat_movies": "Film e Serie",
     "cat_anime": "Anime",
     "cat_subtitles": "Sottotitoli"
+  },
+  "notifications": {
+    "channel_name": "Nuovi episodi",
+    "new_episode_bell": "Notifiche nuovi episodi",
+    "subscribed": "Notifiche attivate",
+    "unsubscribed": "Notifiche disattivate",
+    "new_episodes_body": "{count} nuovi episodi (ultimo S{season}:E{episode})",
+    "new_episode_single_body": "Nuovo episodio disponibile: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Riproduci qui",
+    "auto_download": "Download automatico",
+    "download_from": "Scarica da fonte",
+    "download_subs": "Scarica sottotitoli",
+    "reload_links": "Ricarica collegamenti",
+    "play_browser": "Riproduci nel browser",
+    "copy_link": "Copia collegamento",
+    "play_external": "Riproduci in lettore esterno",
+    "play_from": "Riproduci da fonte",
+    "mark_up_to_here": "Segna come visto fino a qui"
   }
 }

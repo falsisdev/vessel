@@ -1276,3 +1276,29 @@ export interface CompanionShareOffer {
   pin: string
   expiresSecs: number
 }
+
+export interface EpisodeSubscription {
+  pluginId: string
+  nativeId: string
+  title: string
+  posterUrl?: string
+  knownEpisodeCount: number
+  lastSeason: number
+  lastEpisode: number
+  lastCheckedEpochMs: number
+  enabled: boolean
+}
+
+export interface NewEpisodeAlert {
+  pluginId: string
+  nativeId: string
+  title: string
+  posterUrl?: string
+  previousEpisodeCount: number
+  currentEpisodeCount: number
+  newEpisodeCount: number
+  latestSeason: number
+  latestEpisode: number
+  latestEpisodeTitle?: string
+  detectedAtEpochMs: number
+}

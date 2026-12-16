@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "Redondeada",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Radio de esquinas",
+    "box_padding_x": "Relleno horizontal",
+    "box_padding_y": "Relleno vertical",
+    "outline_size": "Tamaño del contorno",
+    "shadow_blur": "Suavidad de sombra",
+    "shadow_opacity": "Intensidad de sombra",
+    "bg_color": "Color de fondo",
+    "outline_color": "Color de contorno/sombra",
+    "letter_spacing": "Espaciado entre letras"
   },
   "player": {
     "audio": "Audio",
@@ -455,7 +464,13 @@
     "ui_custom": "Controles personalizados",
     "ui_system": "Reproductor nativo del sistema",
     "ui_style_desc": "Alterna entre los controles personalizados y el reproductor nativo del sistema.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Audio y subtítulos",
+    "use_device_brightness": "Usar brillo del dispositivo",
+    "discovering_streams": "Buscando fuentes… ({found} encontradas · {checked}/{total})",
+    "discovering_more_sources": "Cargando más fuentes… ({found} encontradas)",
+    "skip_loading": "Omitir carga",
+    "no_streams_found": "No se encontraron fuentes"
   },
   "overlay": {
     "domain_title": "Solicitud de permiso de dominio",
@@ -711,5 +726,25 @@
     "cat_movies": "Películas y Series",
     "cat_anime": "Anime",
     "cat_subtitles": "Subtítulos"
+  },
+  "notifications": {
+    "channel_name": "Nuevos episodios",
+    "new_episode_bell": "Notificaciones de nuevos episodios",
+    "subscribed": "Alertas de nuevos episodios activadas",
+    "unsubscribed": "Alertas de nuevos episodios desactivadas",
+    "new_episodes_body": "{count} nuevos episodios (último T{season}:E{episode})",
+    "new_episode_single_body": "Nuevo episodio disponible: T{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Reproducir aquí",
+    "auto_download": "Descarga automática",
+    "download_from": "Descargar desde fuente",
+    "download_subs": "Descargar subtítulos",
+    "reload_links": "Recargar enlaces",
+    "play_browser": "Reproducir en navegador",
+    "copy_link": "Copiar enlace",
+    "play_external": "Reproducir en reproductor externo",
+    "play_from": "Reproducir desde fuente",
+    "mark_up_to_here": "Marcar como visto hasta aquí"
   }
 }

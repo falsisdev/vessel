@@ -416,7 +416,16 @@
     "font_sans": "ゴシック",
     "font_rounded": "丸ゴシック",
     "font_serif": "明朝",
-    "font_mono": "等幅"
+    "font_mono": "等幅",
+    "box_corner_radius": "枠の角丸",
+    "box_padding_x": "左右の余白",
+    "box_padding_y": "上下の余白",
+    "outline_size": "輪郭のサイズ",
+    "shadow_blur": "影のぼかし",
+    "shadow_opacity": "影の強さ",
+    "bg_color": "背景色",
+    "outline_color": "輪郭・影の色",
+    "letter_spacing": "文字間隔"
   },
   "player": {
     "audio": "音声",
@@ -455,7 +464,13 @@
     "ui_custom": "カスタムUI",
     "ui_system": "システム標準プレーヤー",
     "ui_style_desc": "カスタム操作画面とOS標準ビデオプレーヤーを切り替えます。",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "音声と字幕",
+    "use_device_brightness": "端末の明るさを使用",
+    "discovering_streams": "ストリームを検索中… ({found}件 · {checked}/{total})",
+    "discovering_more_sources": "他のソースを読み込み中… ({found}件)",
+    "skip_loading": "読み込みをスキップ",
+    "no_streams_found": "ストリームが見つかりません"
   },
   "overlay": {
     "domain_title": "ドメイン許可リクエスト",
@@ -711,5 +726,25 @@
     "cat_movies": "映画・ドラマ",
     "cat_anime": "アニメ",
     "cat_subtitles": "字幕"
+  },
+  "notifications": {
+    "channel_name": "新着エピソード",
+    "new_episode_bell": "新着エピソード通知",
+    "subscribed": "通知をオンにしました",
+    "unsubscribed": "通知をオフにしました",
+    "new_episodes_body": "{count}件の新着エピソード (最新 S{season}:E{episode})",
+    "new_episode_single_body": "新着エピソード: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "ここで再生",
+    "auto_download": "自動ダウンロード",
+    "download_from": "ソースを選んでダウンロード",
+    "download_subs": "字幕をダウンロード",
+    "reload_links": "リンクを再読み込み",
+    "play_browser": "ブラウザで再生",
+    "copy_link": "リンクをコピー",
+    "play_external": "外部プレイヤーで再生",
+    "play_from": "ソースを選んで再生",
+    "mark_up_to_here": "この話まで視聴済みにする"
   }
 }

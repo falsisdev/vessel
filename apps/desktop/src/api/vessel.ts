@@ -424,6 +424,12 @@ export const vesselApi = {
   getStudioState: () => call<import('@/types/vessel').StudioState>('get_studio_state'),
   saveStudioState: (studio: import('@/types/vessel').StudioState) =>
     call<import('@/types/vessel').StudioState>('save_studio_state', { studio }),
+  listEpisodeSubscriptions: () =>
+    call<import('@/types/vessel').EpisodeSubscription[]>('list_episode_subscriptions'),
+  toggleEpisodeSubscription: (subscription: import('@/types/vessel').EpisodeSubscription) =>
+    call<boolean>('toggle_episode_subscription', { subscription }),
+  checkNewEpisodes: () =>
+    call<import('@/types/vessel').NewEpisodeAlert[]>('check_new_episodes'),
   activateWorkspaceProfile: (profileId: string) =>
     call<import('@/types/vessel').StudioState>('activate_workspace_profile', { profileId }),
   exportStudioPreset: (profileId: string, theme?: ThemeSpec | null) =>

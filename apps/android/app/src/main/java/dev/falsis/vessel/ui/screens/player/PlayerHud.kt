@@ -1,6 +1,7 @@
 package dev.falsis.vessel.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -17,14 +18,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.BrightnessLow
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,23 +71,15 @@ internal val PlayerHudBorderColor = Color(0x24FFFFFF)
 
 @Composable
 internal fun TopActionPillsRow(
-    pluginId: String,
     isLive: Boolean,
     isTv: Boolean,
     episodesCount: Int,
-    streamsCount: Int,
-    audioCount: Int,
     activeDrawer: PlayerDrawer?,
-    showStatsHud: Boolean,
-    isLandscape: Boolean,
     sourcesPillFocus: SafeFocusRequester,
     backBtnFocus: SafeFocusRequester,
     centerFocus: SafeFocusRequester,
-    onGoToDetails: () -> Unit,
     onLock: () -> Unit,
-    onToggleStats: () -> Unit,
     onToggleDrawer: (PlayerDrawer) -> Unit,
-    onToggleOrientation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pillNavModifier = Modifier.focusProperties {
@@ -92,82 +88,107 @@ internal fun TopActionPillsRow(
     }
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!isLive) {
-            PlayerHudPill(
-                icon = { Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                label = VesselI18n.tr("player.go_to_details"),
-                active = false,
-                modifier = pillNavModifier,
-                onClick = onGoToDetails,
-            )
-        }
         if (!isTv) {
-            PlayerHudPill(
-                icon = { Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                label = VesselI18n.tr("player.lock", "Kilitle"),
-                active = false,
-                modifier = pillNavModifier,
+            HudCircleIconButton(
                 onClick = onLock,
-            )
+                size = 34.dp,
+                modifier = pillNavModifier,
+            ) {
+                Icon(
+                    Icons.Default.LockOpen,
+                    contentDescription = VesselI18n.tr("player.lock", "Kilitle"),
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
         }
         if (!isLive || episodesCount > 1) {
-            PlayerHudPill(
-                icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                label = if (isLive) "${VesselI18n.tr("iptv.channels", "Kanallar")} ($episodesCount)" else "${VesselI18n.tr("details.episodes", "Bölümler")} ($episodesCount)",
-                active = activeDrawer == PlayerDrawer.EPISODES,
-                modifier = pillNavModifier,
+            HudCircleIconButton(
                 onClick = { onToggleDrawer(PlayerDrawer.EPISODES) },
-            )
+                size = 34.dp,
+                active = activeDrawer == PlayerDrawer.EPISODES,
+                modifier = pillNavModifier.safeFocusRequester(sourcesPillFocus),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.List,
+                    contentDescription = if (isLive) VesselI18n.tr("iptv.channels", "Kanallar") else VesselI18n.tr("details.episodes", "Bölümler"),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        PlayerHudPill(
-            icon = { Icon(Icons.Default.Layers, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-            label = "${VesselI18n.tr("details.sources", "Kaynaklar")} ($streamsCount)",
-            active = activeDrawer == PlayerDrawer.SOURCES,
-            modifier = pillNavModifier.safeFocusRequester(sourcesPillFocus),
-            onClick = { onToggleDrawer(PlayerDrawer.SOURCES) },
-        )
-        if (!isLive) {
-            PlayerHudPill(
-                icon = { Icon(Icons.Default.Audiotrack, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                label = if (audioCount > 1) "${VesselI18n.tr("player.audio", "Ses")} ($audioCount)" else VesselI18n.tr("player.audio", "Ses"),
-                active = activeDrawer == PlayerDrawer.AUDIO,
-                modifier = pillNavModifier,
-                onClick = { onToggleDrawer(PlayerDrawer.AUDIO) },
-            )
-        }
-        if (!isLive) {
-            PlayerHudPill(
-                icon = { Icon(Icons.Default.ClosedCaption, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                label = VesselI18n.tr("settings.tab_subtitles", "Altyazı"),
-                active = activeDrawer == PlayerDrawer.SUBTITLES,
-                modifier = pillNavModifier,
-                onClick = { onToggleDrawer(PlayerDrawer.SUBTITLES) },
-            )
-        }
-        PlayerHudPill(
-            icon = { Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-            label = VesselI18n.tr("nav.settings", "Ayarlar"),
-            active = activeDrawer == PlayerDrawer.SETTINGS,
-            modifier = pillNavModifier,
+        HudCircleIconButton(
             onClick = { onToggleDrawer(PlayerDrawer.SETTINGS) },
-        )
-        PlayerHudPill(
-            icon = null,
-            label = VesselI18n.tr("stats.title", "Stats"),
-            active = showStatsHud,
-            modifier = pillNavModifier,
-            onClick = onToggleStats,
-        )
-        if (!isTv) {
-            PlayerHudPill(
-                icon = { Icon(Icons.Default.ScreenRotation, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp)) },
-                label = if (isLandscape) VesselI18n.tr("common.portrait") else VesselI18n.tr("common.landscape"),
-                active = isLandscape,
-                modifier = pillNavModifier,
-                onClick = onToggleOrientation,
+            size = 34.dp,
+            active = activeDrawer == PlayerDrawer.SETTINGS || activeDrawer == PlayerDrawer.AUDIO || activeDrawer == PlayerDrawer.SUBTITLES,
+            modifier = if (isLive && episodesCount <= 1) pillNavModifier.safeFocusRequester(sourcesPillFocus) else pillNavModifier,
+        ) {
+            Icon(
+                Icons.Default.Settings,
+                contentDescription = VesselI18n.tr("nav.settings", "Ayarlar"),
+                tint = Color.White,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CloudStreamVerticalBar(
+    fraction: Float,
+    percentText: String,
+    isBrightness: Boolean,
+    isExtraDim: Boolean = false,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xDE0E0F18),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = when {
+                    isBrightness && isExtraDim -> Icons.Default.DarkMode
+                    isBrightness && fraction < 0.5f -> Icons.Default.BrightnessLow
+                    isBrightness -> Icons.Default.BrightnessHigh
+                    fraction <= 0.01f -> Icons.AutoMirrored.Filled.VolumeOff
+                    else -> Icons.AutoMirrored.Filled.VolumeUp
+                },
+                contentDescription = null,
+                tint = if (isExtraDim) Color(0xFFF9E2AF) else Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .width(6.dp)
+                    .height(124.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(fraction.coerceIn(0f, 1f))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isExtraDim) Color(0xFFF9E2AF) else accentColor),
+                )
+            }
+            Text(
+                text = percentText,
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -340,14 +361,19 @@ internal fun DesktopScrubberBar(
 internal fun HudCircleIconButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
+    active: Boolean = false,
     size: Dp = 34.dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val palette = LocalVesselPalette.current
     Surface(
         shape = CircleShape,
-        color = PlayerHudControlBg,
-        border = BorderStroke(1.dp, PlayerHudBorderColor),
+        color = if (active) palette.accent.copy(alpha = 0.28f) else PlayerHudControlBg,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (active) palette.accent.copy(alpha = 0.7f) else PlayerHudBorderColor,
+        ),
         modifier = modifier
             .size(size)
             .clip(CircleShape)

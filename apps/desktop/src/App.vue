@@ -28,7 +28,7 @@ import { usePlayerSession } from '@/composables/usePlayerSession'
 import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { defaultUiPreferences, useUiPreferences } from '@/composables/useUiPreferences'
-import { useVesselEvents } from '@/composables/useVesselEvents'
+import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import type { NavLayout, NavModule, NavPosition, NavSystemModule, NavSystemPlacement, StudioScreenKind } from '@/types/vessel'
 
 const route = useRoute()
@@ -263,6 +263,22 @@ onMounted(async () => {
     updateCheckTimer = window.setTimeout(() => {
       void checkForUpdates(true)
     }, 2500)
+  }
+  if (isTauriRuntime()) {
+    window.setTimeout(async () => {
+      try {
+        const alerts = await vesselApi.checkNewEpisodes()
+        for (const alert of alerts) {
+          const msg = `${alert.title} — S${alert.latestSeason}:E${alert.latestEpisode}`
+          pushToast('info', msg)
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification(alert.title, { body: msg })
+          }
+        }
+      } catch {
+        // Silent background check
+      }
+    }, 6500)
   }
 })
 

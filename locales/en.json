@@ -498,7 +498,16 @@
     "font_sans": "Sans",
     "font_rounded": "Rounded",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Box corner radius",
+    "box_padding_x": "Box horizontal padding",
+    "box_padding_y": "Box vertical padding",
+    "outline_size": "Outline / edge size",
+    "shadow_blur": "Shadow softness",
+    "shadow_opacity": "Shadow strength",
+    "bg_color": "Background color",
+    "outline_color": "Outline / shadow color",
+    "letter_spacing": "Letter spacing"
   },
   "player": {
     "audio": "Audio",
@@ -553,7 +562,13 @@
     "ui_custom": "Custom HUD",
     "ui_system": "Native System Player",
     "ui_style_desc": "Switch between Vessel's custom cinema controls and the built-in system video player.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "Audio & Subtitles",
+    "use_device_brightness": "Use device brightness",
+    "discovering_streams": "Searching streams… ({found} found · {checked}/{total})",
+    "discovering_more_sources": "Loading more sources… ({found} found)",
+    "skip_loading": "Skip Loading",
+    "no_streams_found": "No streams found"
   },
   "overlay": {
     "domain_title": "Plugin Domain Permission Request",
@@ -853,5 +868,25 @@
     "cat_movies": "Movies & Series",
     "cat_anime": "Anime",
     "cat_subtitles": "Subtitles"
+  },
+  "notifications": {
+    "channel_name": "New Episodes",
+    "new_episode_bell": "New episode notifications",
+    "subscribed": "New episode alerts enabled",
+    "unsubscribed": "New episode alerts disabled",
+    "new_episodes_body": "{count} new episodes (latest S{season}:E{episode})",
+    "new_episode_single_body": "New episode available: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Play here",
+    "auto_download": "Auto download",
+    "download_from": "Download from source",
+    "download_subs": "Download subtitles",
+    "reload_links": "Reload links",
+    "play_browser": "Play in browser",
+    "copy_link": "Copy to clipboard",
+    "play_external": "Play in external player",
+    "play_from": "Play from source",
+    "mark_up_to_here": "Mark watched up to this episode"
   }
 }

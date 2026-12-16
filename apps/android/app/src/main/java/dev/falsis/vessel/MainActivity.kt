@@ -166,9 +166,9 @@ sealed interface OverlayRoute {
         val nativeId: String,
         val detail: MediaDetail,
         val episode: Episode,
-        val streamResult: StreamResult,
-        val streamIndex: Int,
-        val positionMs: Long,
+        val streamResult: StreamResult? = null,
+        val streamIndex: Int = 0,
+        val positionMs: Long = 0L,
         val channelStreams: Map<String, List<StreamCandidate>> = emptyMap(),
     ) : OverlayRoute
 }
@@ -640,6 +640,7 @@ fun VesselAndroidApp(
                                                         )
                                                     },
                                                     onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
+                                                    onOpenSearch = { selectedTab = TopTab.SEARCH.ordinal },
                                                 )
                                                 TopTab.SEARCH -> SearchScreen(
                                                     repo = repo,

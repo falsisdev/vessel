@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "مستدير",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "انحناء حواف الصندوق",
+    "box_padding_x": "الحشو الأفقي",
+    "box_padding_y": "الحشو العمودي",
+    "outline_size": "سمك الحد",
+    "shadow_blur": "نعومة الظل",
+    "shadow_opacity": "قوة الظل",
+    "bg_color": "لون الخلفية",
+    "outline_color": "لون الحد / الظل",
+    "letter_spacing": "تباعد الأحرف"
   },
   "player": {
     "audio": "الصوت",
@@ -455,7 +464,13 @@
     "ui_custom": "واجهة مخصصة",
     "ui_system": "مشغّل النظام الأصلي",
     "ui_style_desc": "التبديل بين عناصر التحكم المخصصة ومشغّل الفيديو المدمج في النظام.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "الصوت والترجمة",
+    "use_device_brightness": "استخدام سطوع الجهاز",
+    "discovering_streams": "جاري البحث عن المصادر… ({found} · {checked}/{total})",
+    "discovering_more_sources": "جاري تحميل المزيد من المصادر… ({found})",
+    "skip_loading": "تخطي التحميل",
+    "no_streams_found": "لم يتم العثور على مصادر"
   },
   "overlay": {
     "domain_title": "طلب إذن نطاق للإضافة",
@@ -711,5 +726,25 @@
     "cat_movies": "أفلام ومسلسلات",
     "cat_anime": "أنمي",
     "cat_subtitles": "الترجمة"
+  },
+  "notifications": {
+    "channel_name": "الحلقات الجديدة",
+    "new_episode_bell": "إشعارات الحلقات الجديدة",
+    "subscribed": "تم تفعيل إشعارات الحلقات الجديدة",
+    "unsubscribed": "تم إيقاف إشعارات الحلقات الجديدة",
+    "new_episodes_body": "{count} حلقات جديدة (الأحدث S{season}:E{episode})",
+    "new_episode_single_body": "حلقة جديدة متاحة: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "تشغيل هنا",
+    "auto_download": "تنزيل تلقائي",
+    "download_from": "تنزيل من مصدر",
+    "download_subs": "تنزيل الترجمة",
+    "reload_links": "تحديث الروابط",
+    "play_browser": "تشغيل في المتصفح",
+    "copy_link": "نسخ الرابط",
+    "play_external": "تشغيل في مشغل خارجي",
+    "play_from": "تشغيل من مصدر",
+    "mark_up_to_here": "تحديد كمشاهَد حتى هذه الحلقة"
   }
 }

@@ -5,6 +5,7 @@ mod debrid_ops;
 mod download_ops;
 pub mod drive_sync;
 mod iptv_ops;
+pub mod notifications;
 mod plugins_ops;
 pub mod pool;
 pub mod studio_ops;

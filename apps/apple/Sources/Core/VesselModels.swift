@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Core Engine Info & Preferences
 
 struct EngineInfo: Codable, Equatable {
-    var version: String = "0.7.1"
+    var version: String = "0.7.2"
     var proxyBaseUrl: String = "http://127.0.0.1:0"
     var alwaysProxy: Bool = false
     var metadataEnabled: Bool = true
@@ -58,10 +58,50 @@ struct SubtitleStylePreferences: Codable, Equatable {
     var fontSizePx: Double = 24
     var fontFamily: String = "system"     // system, serif, monospace, rounded
     var textColor: String = "#ffffff"
+    var backgroundColor: String = "#080a10"
     var backgroundOpacity: Double = 70    // 0...100
+    var boxCornerRadiusPx: Double = 8     // 0...24
+    var boxPaddingXPx: Double = 12        // 0...32
+    var boxPaddingYPx: Double = 6         // 0...20
     var outlineStyle: String = "outline"  // outline, shadow, box, none
+    var outlineSizePx: Double = 2         // 0...8
+    var outlineColor: String = "#000000"
+    var shadowBlurPx: Double = 4          // 0...16
+    var shadowOpacity: Double = 80        // 0...100
+    var letterSpacingPct: Double = 0      // -5...20
+    var lineHeightPct: Double = 125       // 100...180
     var bottomOffsetPx: Double = 42       // 12...120
     var bold: Bool = true
+}
+
+struct EpisodeSubscription: Codable, Equatable, Identifiable {
+    var pluginId: String
+    var nativeId: String
+    var title: String
+    var posterUrl: String?
+    var knownEpisodeCount: Int = 0
+    var lastSeason: Int = 0
+    var lastEpisode: Int = 0
+    var lastCheckedEpochMs: Int64 = 0
+    var enabled: Bool = true
+
+    var id: String { "\(pluginId)::\(nativeId)" }
+}
+
+struct NewEpisodeAlert: Codable, Equatable, Identifiable {
+    var pluginId: String
+    var nativeId: String
+    var title: String
+    var posterUrl: String?
+    var previousEpisodeCount: Int = 0
+    var currentEpisodeCount: Int = 0
+    var newEpisodeCount: Int = 1
+    var latestSeason: Int = 0
+    var latestEpisode: Int = 0
+    var latestEpisodeTitle: String?
+    var detectedAtEpochMs: Int64 = 0
+
+    var id: String { "\(pluginId)::\(nativeId)::\(latestSeason):\(latestEpisode)" }
 }
 
 /// Full macOS/iPadOS touchpad & right-click gesture customization preferences.

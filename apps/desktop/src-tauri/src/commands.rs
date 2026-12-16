@@ -2029,6 +2029,28 @@ pub async fn save_studio_state(
 }
 
 #[tauri::command]
+pub async fn list_episode_subscriptions(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_domain::EpisodeSubscription>, String> {
+    map_err(state.engine.list_episode_subscriptions().await)
+}
+
+#[tauri::command]
+pub async fn toggle_episode_subscription(
+    state: State<'_, AppState>,
+    subscription: vessel_domain::EpisodeSubscription,
+) -> Result<bool, String> {
+    map_err(state.engine.toggle_episode_subscription(subscription).await)
+}
+
+#[tauri::command]
+pub async fn check_new_episodes(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_domain::NewEpisodeAlert>, String> {
+    map_err(state.engine.check_new_episodes().await)
+}
+
+#[tauri::command]
 pub async fn activate_workspace_profile(
     state: State<'_, AppState>,
     profile_id: String,

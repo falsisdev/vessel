@@ -38,6 +38,7 @@ class VesselApp : Application(), SingletonImageLoader.Factory {
         appScope.launch {
             repo.initialize()
         }
+        dev.falsis.vessel.service.NewEpisodeCheckWorker.schedule(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

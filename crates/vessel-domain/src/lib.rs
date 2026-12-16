@@ -7,6 +7,7 @@ pub mod event;
 pub mod ids;
 pub mod magnet;
 pub mod media;
+pub mod notifications;
 #[cfg(feature = "http-client")]
 pub mod net;
 pub mod net_guard;
@@ -42,6 +43,7 @@ pub use media::{
     MediaDetail, MediaRelation, MediaSummary, MediaType, PlaybackProgress, RelationKind,
     SeasonSummary,
 };
+pub use notifications::{EpisodeSubscription, NewEpisodeAlert};
 #[cfg(feature = "http-client")]
 pub use net::http_client_builder;
 pub use net_guard::{is_forbidden_hostname, is_forbidden_ip};

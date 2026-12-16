@@ -329,32 +329,68 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private fun syncAppSettingToSqliteAsync(key: String, encodedJson: String) {
         scope.launch {
-            appSettingMutex.withLock {
-                runCatching { core?.setAppSettingJson(key, encodedJson) }
+            withContext(NonCancellable + Dispatchers.IO) {
+                appSettingMutex.withLock {
+                    runCatching { core?.setAppSettingJson(key, encodedJson) }
+                }
             }
         }
     }
 
-    suspend fun refreshCoreState() = withContext(Dispatchers.IO) {
+    private fun readSqlLongSetting(c: VesselMobileCore, key: String): Long {
+        return runCatching {
+            c.getAppSettingJson(key)?.let { json.decodeFromString<Long>(it) }
+        }.getOrNull() ?: 0L
+    }
+
+    suspend fun refreshCoreState(forceFromSql: Boolean = false) = withContext(NonCancellable + Dispatchers.IO) {
         val c = core ?: return@withContext
+        val nowMs = System.currentTimeMillis()
+        val needsMigrationV2 = prefsStore.getInt("prefs_migration_version", 0) < 2
+
+        // 1. Locale reconciliation (timestamped: local SharedPreferences wins unless SQLite is strictly newer or forceFromSql)
+        val localLocale = prefsStore.getString("locale", null)?.takeIf { it.isNotBlank() }
+        val localLocaleTs = prefsStore.getLong("locale_updated_at", 0L)
         val sqlLocale = runCatching {
             c.getAppSettingJson("app_setting:locale")?.let { json.decodeFromString<String>(it) }
         }.getOrNull()?.takeIf { it.isNotBlank() }
-        if (sqlLocale != null) {
-            _locale.value = sqlLocale
-            prefsStore.edit().putString("locale", sqlLocale).apply()
-        } else if (prefsStore.contains("locale")) {
-            runCatching { c.setAppSettingJson("app_setting:locale", json.encodeToString(_locale.value)) }
+        val sqlLocaleTs = readSqlLongSetting(c, "app_setting:locale_updated_at")
+        val chosenLocale = when {
+            forceFromSql && sqlLocale != null -> sqlLocale
+            localLocale != null && (localLocaleTs >= sqlLocaleTs || sqlLocale == null) -> localLocale
+            sqlLocale != null -> sqlLocale
+            else -> _locale.value
+        }
+        val chosenLocaleTs = maxOf(localLocaleTs, sqlLocaleTs, if (needsMigrationV2) nowMs else 0L)
+        _locale.value = chosenLocale
+        prefsStore.edit()
+            .putString("locale", chosenLocale)
+            .putLong("locale_updated_at", chosenLocaleTs)
+            .commit()
+        if (sqlLocale != chosenLocale || sqlLocaleTs < chosenLocaleTs) {
+            runCatching {
+                c.setAppSettingJson("app_setting:locale", json.encodeToString(chosenLocale))
+                c.setAppSettingJson("app_setting:locale_updated_at", json.encodeToString(chosenLocaleTs))
+            }
         }
 
+        // 2. Auto-check updates reconciliation
+        val hasLocalAuto = prefsStore.contains("auto_check_updates")
+        val localAuto = prefsStore.getBoolean("auto_check_updates", true)
         val sqlAutoUpdate = runCatching {
             c.getAppSettingJson("app_setting:auto_check_updates")?.let { json.decodeFromString<Boolean>(it) }
         }.getOrNull()
-        if (sqlAutoUpdate != null) {
-            _autoCheckUpdates.value = sqlAutoUpdate
-            prefsStore.edit().putBoolean("auto_check_updates", sqlAutoUpdate).apply()
-        } else if (prefsStore.contains("auto_check_updates")) {
-            runCatching { c.setAppSettingJson("app_setting:auto_check_updates", json.encodeToString(_autoCheckUpdates.value)) }
+        val chosenAuto = if (forceFromSql && sqlAutoUpdate != null) {
+            sqlAutoUpdate
+        } else if (hasLocalAuto) {
+            localAuto
+        } else {
+            sqlAutoUpdate ?: true
+        }
+        _autoCheckUpdates.value = chosenAuto
+        prefsStore.edit().putBoolean("auto_check_updates", chosenAuto).apply()
+        if (sqlAutoUpdate != chosenAuto) {
+            runCatching { c.setAppSettingJson("app_setting:auto_check_updates", json.encodeToString(chosenAuto)) }
         }
 
         val sqlSkipped = runCatching {
@@ -367,13 +403,13 @@ class VesselRepository private constructor(private val appContext: Context) {
             runCatching { c.setAppSettingJson("app_setting:skipped_update_version", json.encodeToString(_skippedUpdateVersion.value)) }
         }
 
+        val localLastTab = prefsStore.getString("last_visited_tab", null)?.takeIf { it.isNotBlank() }
         val sqlLastTab = runCatching {
             c.getAppSettingJson("app_setting:last_visited_tab")?.let { json.decodeFromString<String>(it) }
         }.getOrNull()?.takeIf { it.isNotBlank() }
-        if (sqlLastTab != null) {
-            _lastVisitedTab.value = sqlLastTab
-            prefsStore.edit().putString("last_visited_tab", sqlLastTab).apply()
-        }
+        val chosenLastTab = if (forceFromSql && sqlLastTab != null) sqlLastTab else (localLastTab ?: sqlLastTab ?: "home")
+        _lastVisitedTab.value = chosenLastTab
+        prefsStore.edit().putString("last_visited_tab", chosenLastTab).apply()
 
         runCatching {
             c.getAppSettingJson("live_channel_preferred_streams")?.let { raw ->
@@ -397,6 +433,8 @@ class VesselRepository private constructor(private val appContext: Context) {
             _engineInfo.value = info
             VesselI18n.init(appContext, _locale.value, info.localesDir)
         }
+
+        // 3. Theme reconciliation (timestamped: local SharedPreferences wins unless SQLite is strictly newer or forceFromSql)
         runCatching {
             val rawList = json.decodeFromString<List<ThemeSpec>>(c.listThemesJson())
             val list = buildList {
@@ -404,84 +442,114 @@ class VesselRepository private constructor(private val appContext: Context) {
                 rawList.filterNotTo(this) { it.id == DYNAMIC_MATERIAL_THEME_ID }
             }
             _themes.value = list
+            val localThemeId = prefsStore.getString("theme_id", null)?.takeIf { it.isNotBlank() }
+            val localThemeTs = prefsStore.getLong("theme_id_updated_at", 0L)
             val sqlThemeId = runCatching {
                 c.getAppSettingJson("app_setting:theme_id")?.let { json.decodeFromString<String>(it) }
             }.getOrNull()?.takeIf { it.isNotBlank() }
-            val savedThemeId = sqlThemeId ?: prefsStore.getString("theme_id", "catppuccin-mocha")
-            if (sqlThemeId != null) {
-                prefsStore.edit().putString("theme_id", sqlThemeId).apply()
-            } else if (savedThemeId != null && prefsStore.contains("theme_id")) {
-                runCatching { c.setAppSettingJson("app_setting:theme_id", json.encodeToString(savedThemeId)) }
+            val sqlThemeTs = readSqlLongSetting(c, "app_setting:theme_id_updated_at")
+            val savedThemeId = when {
+                forceFromSql && sqlThemeId != null -> sqlThemeId
+                localThemeId != null && (localThemeTs >= sqlThemeTs || sqlThemeId == null) -> localThemeId
+                sqlThemeId != null -> sqlThemeId
+                else -> "catppuccin-mocha"
+            }
+            val chosenThemeTs = maxOf(localThemeTs, sqlThemeTs, if (needsMigrationV2) nowMs else 0L)
+            prefsStore.edit()
+                .putString("theme_id", savedThemeId)
+                .putLong("theme_id_updated_at", chosenThemeTs)
+                .commit()
+            if (sqlThemeId != savedThemeId || sqlThemeTs < chosenThemeTs) {
+                runCatching {
+                    c.setAppSettingJson("app_setting:theme_id", json.encodeToString(savedThemeId))
+                    c.setAppSettingJson("app_setting:theme_id_updated_at", json.encodeToString(chosenThemeTs))
+                }
             }
             _activeTheme.value = list.firstOrNull { it.id == savedThemeId } ?: list.firstOrNull() ?: ThemeSpec()
         }
+
+        // 4. UiPreferences reconciliation (timestamped: local SharedPreferences is authoritative against stale SQLite/WAL)
         uiPrefsMutex.withLock {
             val localUiRaw = prefsStore.getString("ui_preferences_json", null)
-            val localUiDirty = prefsStore.getBoolean("ui_preferences_dirty", false)
-            if (localUiDirty && !localUiRaw.isNullOrBlank()) {
-                runCatching {
-                    c.setUiPreferencesJson(localUiRaw)
-                    prefsStore.edit().putBoolean("ui_preferences_dirty", false).apply()
-                }
-                uiPrefsLoaded = true
-            } else {
-                runCatching {
-                    val fromSql = json.decodeFromString<UiPreferences>(c.getUiPreferencesJson())
-                    val localDecoded = localUiRaw?.let { runCatching { json.decodeFromString<UiPreferences>(it) }.getOrNull() }
-                    val chosen = if (localDecoded != null && fromSql == UiPreferences() && localDecoded != UiPreferences()) {
-                        runCatching { c.setUiPreferencesJson(json.encodeToString(localDecoded)) }
-                        localDecoded
+            val localUiDecoded = localUiRaw?.let { runCatching { json.decodeFromString<UiPreferences>(it) }.getOrNull() }
+            val localUiTs = prefsStore.getLong("ui_preferences_updated_at", 0L)
+            val sqlUiDecoded = runCatching { json.decodeFromString<UiPreferences>(c.getUiPreferencesJson()) }.getOrNull()
+            val sqlUiTs = readSqlLongSetting(c, "app_setting:ui_preferences_updated_at")
+
+            val chosenUi = when {
+                forceFromSql && sqlUiDecoded != null -> sqlUiDecoded
+                localUiDecoded != null && (localUiTs >= sqlUiTs || sqlUiDecoded == null) -> {
+                    // During v2 upgrade migration: if local was never saved with a timestamp (ts==0) and equals default while SQLite has non-default, adopt SQLite
+                    if (needsMigrationV2 && localUiTs == 0L && localUiDecoded == UiPreferences() && sqlUiDecoded != null && sqlUiDecoded != UiPreferences()) {
+                        sqlUiDecoded
                     } else {
-                        fromSql
+                        localUiDecoded
                     }
-                    _uiPreferences.value = chosen
-                    prefsStore.edit()
-                        .putString("ui_preferences_json", json.encodeToString(chosen))
-                        .putBoolean("ui_preferences_dirty", false)
-                        .apply()
-                    uiPrefsLoaded = true
-                }.onFailure { err ->
-                    if (!uiPrefsLoaded) {
-                        notifyError(err, "Failed to read saved UI preferences")
-                    }
+                }
+                sqlUiDecoded != null -> sqlUiDecoded
+                else -> _uiPreferences.value
+            }
+            val chosenUiTs = maxOf(localUiTs, sqlUiTs, if (needsMigrationV2) nowMs else 0L)
+            val encodedUi = json.encodeToString(chosenUi)
+            _uiPreferences.value = chosenUi
+            uiPrefsLoaded = true
+            prefsStore.edit()
+                .putString("ui_preferences_json", encodedUi)
+                .putLong("ui_preferences_updated_at", chosenUiTs)
+                .putBoolean("ui_preferences_dirty", false)
+                .commit()
+            if (sqlUiDecoded != chosenUi || sqlUiTs < chosenUiTs) {
+                runCatching {
+                    c.setUiPreferencesJson(encodedUi)
+                    c.setAppSettingJson("app_setting:ui_preferences_updated_at", json.encodeToString(chosenUiTs))
                 }
             }
         }
+
         runCatching {
             _plugins.value = json.decodeFromString<List<PluginListEntry>>(c.listPluginsJson())
         }
+
+        // 5. StudioState reconciliation (timestamped: local SharedPreferences is authoritative against stale SQLite/WAL)
         studioStateMutex.withLock {
             val localStudioRaw = prefsStore.getString("studio_state_json", null)
-            val localStudioDirty = prefsStore.getBoolean("studio_state_dirty", false)
-            if (localStudioDirty && !localStudioRaw.isNullOrBlank()) {
-                runCatching {
-                    val saved = json.decodeFromString<StudioState>(c.saveStudioStateJson(localStudioRaw))
-                    _studioState.value = saved
-                    prefsStore.edit()
-                        .putString("studio_state_json", json.encodeToString(saved))
-                        .putBoolean("studio_state_dirty", false)
-                        .apply()
-                }
-                studioStateLoaded = true
-            } else {
-                runCatching {
-                    val fromSql = json.decodeFromString<StudioState>(c.getStudioStateJson())
-                    val localDecoded = localStudioRaw?.let { runCatching { json.decodeFromString<StudioState>(it) }.getOrNull() }
-                    val defaultStudio = StudioState()
-                    val chosen = if (localDecoded != null && fromSql == defaultStudio && localDecoded != defaultStudio) {
-                        runCatching { c.saveStudioStateJson(json.encodeToString(localDecoded)) }
-                        localDecoded
+            val localStudioDecoded = localStudioRaw?.let { runCatching { json.decodeFromString<StudioState>(it) }.getOrNull() }
+            val localStudioTs = prefsStore.getLong("studio_state_updated_at", 0L)
+            val sqlStudioDecoded = runCatching { json.decodeFromString<StudioState>(c.getStudioStateJson()) }.getOrNull()
+            val sqlStudioTs = readSqlLongSetting(c, "app_setting:studio_state_updated_at")
+            val defaultStudio = StudioState()
+
+            val chosenStudio = when {
+                forceFromSql && sqlStudioDecoded != null -> sqlStudioDecoded
+                localStudioDecoded != null && (localStudioTs >= sqlStudioTs || sqlStudioDecoded == null) -> {
+                    if (needsMigrationV2 && localStudioTs == 0L && localStudioDecoded == defaultStudio && sqlStudioDecoded != null && sqlStudioDecoded != defaultStudio) {
+                        sqlStudioDecoded
                     } else {
-                        fromSql
+                        localStudioDecoded
                     }
-                    _studioState.value = chosen
-                    prefsStore.edit()
-                        .putString("studio_state_json", json.encodeToString(chosen))
-                        .putBoolean("studio_state_dirty", false)
-                        .apply()
-                    studioStateLoaded = true
+                }
+                sqlStudioDecoded != null -> sqlStudioDecoded
+                else -> _studioState.value
+            }
+            val chosenStudioTs = maxOf(localStudioTs, sqlStudioTs, if (needsMigrationV2) nowMs else 0L)
+            val encodedStudio = json.encodeToString(chosenStudio)
+            _studioState.value = chosenStudio
+            studioStateLoaded = true
+            prefsStore.edit()
+                .putString("studio_state_json", encodedStudio)
+                .putLong("studio_state_updated_at", chosenStudioTs)
+                .putBoolean("studio_state_dirty", false)
+                .commit()
+            if (sqlStudioDecoded != chosenStudio || sqlStudioTs < chosenStudioTs) {
+                runCatching {
+                    c.saveStudioStateJson(encodedStudio)
+                    c.setAppSettingJson("app_setting:studio_state_updated_at", json.encodeToString(chosenStudioTs))
                 }
             }
+        }
+
+        if (needsMigrationV2) {
+            prefsStore.edit().putInt("prefs_migration_version", 2).commit()
         }
         runCatching {
             _widgetCatalog.value = json.decodeFromString<List<WidgetCatalogEntry>>(c.listWidgetCatalogJson())
@@ -500,15 +568,25 @@ class VesselRepository private constructor(private val appContext: Context) {
     }
 
     fun setLocale(code: String) {
+        val now = System.currentTimeMillis()
         _locale.value = code
-        prefsStore.edit().putString("locale", code).apply()
+        prefsStore.edit()
+            .putString("locale", code)
+            .putLong("locale_updated_at", now)
+            .commit()
         syncAppSettingToSqliteAsync("app_setting:locale", json.encodeToString(code))
+        syncAppSettingToSqliteAsync("app_setting:locale_updated_at", json.encodeToString(now))
         VesselI18n.init(appContext, code, _engineInfo.value?.localesDir)
     }
 
     fun selectTheme(themeId: String) {
-        prefsStore.edit().putString("theme_id", themeId).apply()
+        val now = System.currentTimeMillis()
+        prefsStore.edit()
+            .putString("theme_id", themeId)
+            .putLong("theme_id_updated_at", now)
+            .commit()
         syncAppSettingToSqliteAsync("app_setting:theme_id", json.encodeToString(themeId))
+        syncAppSettingToSqliteAsync("app_setting:theme_id_updated_at", json.encodeToString(now))
         _activeTheme.value = _themes.value.firstOrNull { it.id == themeId } ?: ThemeSpec()
     }
 
@@ -1362,14 +1440,18 @@ class VesselRepository private constructor(private val appContext: Context) {
             ),
         )
         val encoded = json.encodeToString(cleanPrefs)
+        val now = System.currentTimeMillis()
         _uiPreferences.value = cleanPrefs
         uiPrefsLoaded = true
         prefsStore.edit()
             .putString("ui_preferences_json", encoded)
+            .putLong("ui_preferences_updated_at", now)
             .putBoolean("ui_preferences_dirty", true)
             .commit()
         runCatching {
-            requireCore().setUiPreferencesJson(encoded)
+            val c = requireCore()
+            c.setUiPreferencesJson(encoded)
+            c.setAppSettingJson("app_setting:ui_preferences_updated_at", json.encodeToString(now))
             prefsStore.edit().putBoolean("ui_preferences_dirty", false).apply()
         }.onFailure { err ->
             android.util.Log.w("VesselRepository", "SQLite setUiPreferencesJson failed (kept in SharedPreferences): ${err.message}")
@@ -1613,7 +1695,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun importBackupJson(rawJson: String, overwrite: Boolean) = withContext(Dispatchers.IO) {
         requireCore().importBackupJson(rawJson, if (overwrite) "reset_and_import" else "smart_merge")
-        refreshCoreState()
+        refreshCoreState(forceFromSql = true)
     }
 
     suspend fun saveOAuthClientConfig(
@@ -1676,7 +1758,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun syncGoogleDriveNow(): CloudSyncResult = withContext(Dispatchers.IO) {
         val res = json.decodeFromString<CloudSyncResult>(requireCore().syncGoogleDriveNowJson())
-        refreshCoreState()
+        refreshCoreState(forceFromSql = true)
         res
     }
 
@@ -1696,7 +1778,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun vesselCloudConnectKey(recoveryKey: String): CloudSyncResult = withContext(Dispatchers.IO) {
         val res = json.decodeFromString<CloudSyncResult>(requireCore().vesselCloudConnectKeyJson(recoveryKey))
-        refreshCoreState()
+        refreshCoreState(forceFromSql = true)
         res
     }
 
@@ -1717,7 +1799,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun vesselCloudSyncNow(): CloudSyncResult = withContext(Dispatchers.IO) {
         val res = json.decodeFromString<CloudSyncResult>(requireCore().vesselCloudSyncNowJson())
-        refreshCoreState()
+        refreshCoreState(forceFromSql = true)
         res
     }
 
@@ -1739,19 +1821,24 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private fun saveStudioStateLocked(next: StudioState): StudioState {
         val encoded = json.encodeToString(next)
+        val now = System.currentTimeMillis()
         _studioState.value = next
         studioStateLoaded = true
         prefsStore.edit()
             .putString("studio_state_json", encoded)
+            .putLong("studio_state_updated_at", now)
             .putBoolean("studio_state_dirty", true)
             .commit()
         return runCatching {
+            val c = requireCore()
             val saved = json.decodeFromString<StudioState>(
-                requireCore().saveStudioStateJson(encoded),
+                c.saveStudioStateJson(encoded),
             )
+            c.setAppSettingJson("app_setting:studio_state_updated_at", json.encodeToString(now))
             _studioState.value = saved
             prefsStore.edit()
                 .putString("studio_state_json", json.encodeToString(saved))
+                .putLong("studio_state_updated_at", now)
                 .putBoolean("studio_state_dirty", false)
                 .apply()
             saved
@@ -2018,6 +2105,98 @@ class VesselRepository private constructor(private val appContext: Context) {
             saveStudioState(cur.copy(activeProfileId = imported.id, profiles = filtered + imported))
             imported
         }
+
+    // -------------------------------------------------------------------------
+    // New Episode Subscriptions & Alerts (shared SQLite key + SharedPreferences cache)
+    // -------------------------------------------------------------------------
+    private val _episodeSubscriptions = MutableStateFlow<List<EpisodeSubscription>>(emptyList())
+    val episodeSubscriptions: StateFlow<List<EpisodeSubscription>> = _episodeSubscriptions.asStateFlow()
+
+    suspend fun listEpisodeSubscriptions(): List<EpisodeSubscription> = withContext(Dispatchers.IO) {
+        val fromSql = runCatching {
+            core?.getAppSettingJson("episode_subscriptions_v1")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { json.decodeFromString<List<EpisodeSubscription>>(it) }
+        }.getOrNull()
+        val fromPrefs = prefsStore.getString("episode_subscriptions_v1", null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.decodeFromString<List<EpisodeSubscription>>(it) }.getOrNull() }
+        val resolved = fromSql ?: fromPrefs ?: emptyList()
+        _episodeSubscriptions.value = resolved
+        resolved
+    }
+
+    suspend fun toggleEpisodeSubscription(sub: EpisodeSubscription): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+        val current = listEpisodeSubscriptions().toMutableList()
+        val idx = current.indexOfFirst { it.key() == sub.key() }
+        val subscribed = if (idx >= 0) {
+            current.removeAt(idx)
+            false
+        } else {
+            current.add(sub.copy(enabled = true, lastCheckedEpochMs = System.currentTimeMillis()))
+            true
+        }
+        val encoded = json.encodeToString(current)
+        _episodeSubscriptions.value = current
+        prefsStore.edit().putString("episode_subscriptions_v1", encoded).commit()
+        runCatching { core?.setAppSettingJson("episode_subscriptions_v1", encoded) }
+        subscribed
+    }
+
+    suspend fun checkNewEpisodes(): List<NewEpisodeAlert> = withContext(Dispatchers.IO) {
+        val list = listEpisodeSubscriptions().toMutableList()
+        if (list.isEmpty()) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        val alerts = mutableListOf<NewEpisodeAlert>()
+        var changed = false
+        for (i in list.indices) {
+            val sub = list[i]
+            if (!sub.enabled || sub.pluginId.isBlank() || sub.nativeId.isBlank()) continue
+            val detail = runCatching { getDetails(sub.pluginId, sub.nativeId) }.getOrNull() ?: continue
+            val currentCount = detail.episodes.size
+            val latestEp = detail.episodes.maxWithOrNull(compareBy<Episode>({ it.season }, { it.episode }))
+            val latestSeason = latestEp?.season ?: sub.lastSeason
+            val latestEpisode = latestEp?.episode ?: sub.lastEpisode
+            val hasMore = sub.knownEpisodeCount > 0 && (
+                currentCount > sub.knownEpisodeCount ||
+                    latestSeason > sub.lastSeason ||
+                    (latestSeason == sub.lastSeason && latestEpisode > sub.lastEpisode)
+            )
+            if (hasMore) {
+                alerts.add(
+                    NewEpisodeAlert(
+                        pluginId = sub.pluginId,
+                        nativeId = sub.nativeId,
+                        title = detail.title.ifBlank { sub.title },
+                        posterUrl = detail.poster ?: sub.posterUrl,
+                        previousEpisodeCount = sub.knownEpisodeCount,
+                        currentEpisodeCount = currentCount,
+                        newEpisodeCount = (currentCount - sub.knownEpisodeCount).coerceAtLeast(1),
+                        latestSeason = latestSeason,
+                        latestEpisode = latestEpisode,
+                        latestEpisodeTitle = latestEp?.title,
+                        detectedAtEpochMs = now,
+                    ),
+                )
+            }
+            if (currentCount != sub.knownEpisodeCount || latestSeason != sub.lastSeason || latestEpisode != sub.lastEpisode) {
+                list[i] = sub.copy(
+                    knownEpisodeCount = currentCount,
+                    lastSeason = latestSeason,
+                    lastEpisode = latestEpisode,
+                    lastCheckedEpochMs = now,
+                )
+                changed = true
+            }
+        }
+        if (changed) {
+            val encoded = json.encodeToString(list)
+            _episodeSubscriptions.value = list
+            prefsStore.edit().putString("episode_subscriptions_v1", encoded).apply()
+            runCatching { core?.setAppSettingJson("episode_subscriptions_v1", encoded) }
+        }
+        alerts
+    }
 
     companion object {
         @Volatile

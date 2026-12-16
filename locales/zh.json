@@ -416,7 +416,16 @@
     "font_sans": "无衬线",
     "font_rounded": "圆体",
     "font_serif": "衬线",
-    "font_mono": "等宽"
+    "font_mono": "等宽",
+    "box_corner_radius": "背景圆角",
+    "box_padding_x": "水平内边距",
+    "box_padding_y": "垂直内边距",
+    "outline_size": "描边粗细",
+    "shadow_blur": "阴影模糊",
+    "shadow_opacity": "阴影强度",
+    "bg_color": "背景颜色",
+    "outline_color": "描边/阴影颜色",
+    "letter_spacing": "字间距"
   },
   "player": {
     "audio": "音轨",
@@ -455,7 +464,13 @@
     "ui_custom": "自定义界面",
     "ui_system": "系统原生播放器",
     "ui_style_desc": "在自定义影院控件与系统内置视频播放器之间切换。",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "音轨与字幕",
+    "use_device_brightness": "使用设备亮度",
+    "discovering_streams": "正在搜索播放源… (已找到 {found} 个 · {checked}/{total})",
+    "discovering_more_sources": "正在加载更多来源… (已找到 {found} 个)",
+    "skip_loading": "跳过加载",
+    "no_streams_found": "未找到播放源"
   },
   "overlay": {
     "domain_title": "插件域名权限请求",
@@ -711,5 +726,25 @@
     "cat_movies": "电影与剧集",
     "cat_anime": "动漫",
     "cat_subtitles": "字幕"
+  },
+  "notifications": {
+    "channel_name": "新剧集通知",
+    "new_episode_bell": "新剧集提醒",
+    "subscribed": "已开启新剧集提醒",
+    "unsubscribed": "已关闭新剧集提醒",
+    "new_episodes_body": "{count} 集更新 (最新 S{season}:E{episode})",
+    "new_episode_single_body": "新剧集已更新：S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "在此播放",
+    "auto_download": "自动下载",
+    "download_from": "选择源下载",
+    "download_subs": "下载字幕",
+    "reload_links": "刷新链接",
+    "play_browser": "在浏览器中播放",
+    "copy_link": "复制链接",
+    "play_external": "在外部播放器中打开",
+    "play_from": "选择源播放",
+    "mark_up_to_here": "标记至此集已看"
   }
 }

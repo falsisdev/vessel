@@ -416,7 +416,16 @@
     "font_sans": "Sans",
     "font_rounded": "گرد",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "گردی گوشه‌های کادر",
+    "box_padding_x": "فاصله افقی کادر",
+    "box_padding_y": "فاصله عمودی کادر",
+    "outline_size": "ضخامت حاشیه",
+    "shadow_blur": "نرمی سایه",
+    "shadow_opacity": "شدت سایه",
+    "bg_color": "رنگ پس‌زمینه",
+    "outline_color": "رنگ حاشیه / سایه",
+    "letter_spacing": "فاصله حروف"
   },
   "player": {
     "audio": "صدا",
@@ -455,7 +464,13 @@
     "ui_custom": "کنترل‌های سفارشی",
     "ui_system": "پخش‌کننده بومی سیستم",
     "ui_style_desc": "تغییر بین کنترل‌های سفارشی و پخش‌کننده ویدیوی داخلی سیستم.",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "audio_subtitles": "صدا و زیرنویس",
+    "use_device_brightness": "استفاده از روشنایی دستگاه",
+    "discovering_streams": "در حال جستجوی منابع… ({found} مورد · {checked}/{total})",
+    "discovering_more_sources": "در حال بارگذاری منابع بیشتر… ({found} مورد)",
+    "skip_loading": "رد کردن بارگذاری",
+    "no_streams_found": "منبعی یافت نشد"
   },
   "overlay": {
     "domain_title": "درخواست مجوز دامنه افزونه",
@@ -711,5 +726,25 @@
     "cat_movies": "فیلم و سریال",
     "cat_anime": "انیمه",
     "cat_subtitles": "زیرنویس"
+  },
+  "notifications": {
+    "channel_name": "قسمت‌های جدید",
+    "new_episode_bell": "اعلان قسمت‌های جدید",
+    "subscribed": "اعلان قسمت‌های جدید فعال شد",
+    "unsubscribed": "اعلان قسمت‌های جدید غیرفعال شد",
+    "new_episodes_body": "{count} قسمت جدید (آخرین S{season}:E{episode})",
+    "new_episode_single_body": "قسمت جدید منتشر شد: S{season}:E{episode}"
+  },
+  "ep_menu": {
+    "play_here": "پخش در اینجا",
+    "auto_download": "دانلود خودکار",
+    "download_from": "دانلود از منبع",
+    "download_subs": "دانلود زیرنویس‌ها",
+    "reload_links": "بارگذاری مجدد لینک‌ها",
+    "play_browser": "پخش در مرورگر",
+    "copy_link": "کپی لینک",
+    "play_external": "پخش در پخش‌کننده خارجی",
+    "play_from": "پخش از منبع",
+    "mark_up_to_here": "علامت‌گذاری تماشاشده تا این قسمت"
   }
 }

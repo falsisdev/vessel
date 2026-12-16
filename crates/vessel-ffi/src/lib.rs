@@ -1849,6 +1849,27 @@ impl VesselMobileCore {
         to_json(&profile)
     }
 
+    pub fn list_episode_subscriptions_json(&self) -> Result<String, FfiError> {
+        let list = self
+            .runtime
+            .block_on(self.engine.list_episode_subscriptions())?;
+        to_json(&list)
+    }
+
+    pub fn toggle_episode_subscription_json(&self, sub_json: String) -> Result<bool, FfiError> {
+        let sub: vessel_domain::EpisodeSubscription =
+            from_json(&sub_json, "episode subscription")?;
+        let subscribed = self
+            .runtime
+            .block_on(self.engine.toggle_episode_subscription(sub))?;
+        Ok(subscribed)
+    }
+
+    pub fn check_new_episodes_json(&self) -> Result<String, FfiError> {
+        let alerts = self.runtime.block_on(self.engine.check_new_episodes())?;
+        to_json(&alerts)
+    }
+
     pub fn shutdown(&self) {
         self.runtime.block_on(self.engine.shutdown());
     }

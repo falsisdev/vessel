@@ -784,9 +784,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.shell.androidDeviceMode == modeKey,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(shell = prefs.shell.copy(androidDeviceMode = modeKey)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(androidDeviceMode = modeKey))
+                                                    }
                                                 }
                                             },
                                             label = VesselI18n.tr("settings.device_mode_$modeKey"),
@@ -825,9 +825,9 @@ fun SettingsSubPageScreen(
                                                     onClick = {
                                                         showNavLayoutMenu = false
                                                         scope.launch {
-                                                            repo.saveUiPreferences(
-                                                                prefs.copy(shell = prefs.shell.copy(tvNavLayout = layoutKey)),
-                                                            )
+                                                            repo.updateUiPreferences { cur ->
+                                                                cur.copy(shell = cur.shell.copy(tvNavLayout = layoutKey))
+                                                            }
                                                         }
                                                     },
                                                 )
@@ -852,9 +852,9 @@ fun SettingsSubPageScreen(
                                                     onClick = {
                                                         showNavLayoutMenu = false
                                                         scope.launch {
-                                                            repo.saveUiPreferences(
-                                                                prefs.copy(shell = prefs.shell.copy(mobileNavLayout = layoutKey)),
-                                                            )
+                                                            repo.updateUiPreferences { cur ->
+                                                                cur.copy(shell = cur.shell.copy(mobileNavLayout = layoutKey))
+                                                            }
                                                         }
                                                     },
                                                 )
@@ -890,9 +890,9 @@ fun SettingsSubPageScreen(
                                                 onClick = {
                                                     showStartTabMenu = false
                                                     scope.launch {
-                                                        repo.saveUiPreferences(
-                                                            prefs.copy(shell = prefs.shell.copy(startTab = tabKey)),
-                                                        )
+                                                        repo.updateUiPreferences { cur ->
+                                                            cur.copy(shell = cur.shell.copy(startTab = tabKey))
+                                                        }
                                                     }
                                                 },
                                             )
@@ -912,9 +912,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.shell.density == densityKey,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(shell = prefs.shell.copy(density = densityKey)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(density = densityKey))
+                                                    }
                                                 }
                                             },
                                             label = VesselI18n.tr("settings.density_$densityKey"),
@@ -941,9 +941,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.continueWatchingStyle.layout == key,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(layout = key)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(layout = key))
+                                                    }
                                                 }
                                             },
                                             label = label,
@@ -956,9 +956,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.continueWatchingStyle.cardSize == key,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(cardSize = key)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(cardSize = key))
+                                                    }
                                                 }
                                             },
                                             label = label,
@@ -975,9 +975,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.continueWatchingStyle.progressStyle == key,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(continueWatchingStyle = prefs.continueWatchingStyle.copy(progressStyle = key)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(progressStyle = key))
+                                                    }
                                                 }
                                             },
                                             label = label,
@@ -1000,9 +1000,9 @@ fun SettingsSubPageScreen(
                                         VesselTextButton(
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(shell = prefs.shell.copy(fontScalePercent = 100)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(fontScalePercent = 100))
+                                                    }
                                                 }
                                             },
                                         ) {
@@ -1016,9 +1016,9 @@ fun SettingsSubPageScreen(
                                         val snapped = ((raw / 5f).toInt() * 5).coerceIn(85, 130)
                                         if (snapped != prefs.shell.fontScalePercent) {
                                             scope.launch {
-                                                repo.saveUiPreferences(
-                                                    prefs.copy(shell = prefs.shell.copy(fontScalePercent = snapped)),
-                                                )
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(fontScalePercent = snapped))
+                                                }
                                             }
                                         }
                                     },
@@ -1039,9 +1039,9 @@ fun SettingsSubPageScreen(
                                             selected = prefs.shell.cornerStyle == cKey,
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(shell = prefs.shell.copy(cornerStyle = cKey)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(cornerStyle = cKey))
+                                                    }
                                                 }
                                             },
                                             label = VesselI18n.tr("settings.corner_$cKey"),
@@ -1075,7 +1075,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(label) },
                                                 onClick = {
                                                     showHeroModeMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(home = prefs.home.copy(heroBanner = mode))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(heroBanner = mode)) } }
                                                 },
                                             )
                                         }
@@ -1087,7 +1087,7 @@ fun SettingsSubPageScreen(
                                 title = VesselI18n.tr("settings.hero_trailer", "Play trailer in Hero spotlight"),
                                 checked = prefs.home.heroAutoPlayTrailer,
                                 onCheckedChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(home = prefs.home.copy(heroAutoPlayTrailer = v))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(heroAutoPlayTrailer = v)) } }
                                 },
                             )
 
@@ -1095,7 +1095,7 @@ fun SettingsSubPageScreen(
                                 title = VesselI18n.tr("settings.details_trailer", "Play background trailer on Details"),
                                 checked = prefs.details.autoPlayTrailer,
                                 onCheckedChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(details = prefs.details.copy(autoPlayTrailer = v))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(details = cur.details.copy(autoPlayTrailer = v)) } }
                                 },
                             )
 
@@ -1146,7 +1146,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(txt) },
                                                 onClick = {
                                                     showSectionViewMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(home = prefs.home.copy(sectionViewMode = key))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(sectionViewMode = key)) } }
                                                 },
                                             )
                                         }
@@ -1177,7 +1177,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(txt) },
                                                 onClick = {
                                                     showEpisodeLayoutMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(details = prefs.details.copy(episodeLayout = key))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(details = cur.details.copy(episodeLayout = key)) } }
                                                 },
                                             )
                                         }
@@ -1209,7 +1209,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(txt) },
                                                 onClick = {
                                                     showPlayClickMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(playback = prefs.playback.copy(clickBehavior = key))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(clickBehavior = key)) } }
                                                 },
                                             )
                                         }
@@ -1242,7 +1242,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(txt) },
                                                 onClick = {
                                                     showPlayerEngineMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(playback = prefs.playback.copy(androidPlayerEngine = key))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(androidPlayerEngine = key)) } }
                                                 },
                                             )
                                         }
@@ -1254,7 +1254,7 @@ fun SettingsSubPageScreen(
                                 title = VesselI18n.tr("home.continue_watching"),
                                 checked = prefs.home.showContinueWatching,
                                 onCheckedChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(home = prefs.home.copy(showContinueWatching = v))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(showContinueWatching = v)) } }
                                 },
                             )
 
@@ -1262,7 +1262,7 @@ fun SettingsSubPageScreen(
                                 title = VesselI18n.tr("settings.show_rating_chip"),
                                 checked = prefs.cards.showRating,
                                 onCheckedChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(cards = prefs.cards.copy(showRating = v))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(showRating = v)) } }
                                 },
                             )
 
@@ -1271,9 +1271,9 @@ fun SettingsSubPageScreen(
                                 checked = prefs.details.hideEpisodeOverviews,
                                 onCheckedChange = { v ->
                                     scope.launch {
-                                        repo.saveUiPreferences(
-                                            prefs.copy(details = prefs.details.copy(hideEpisodeOverviews = v, hideEpisodeThumbnails = v)),
-                                        )
+                                        repo.updateUiPreferences { cur ->
+                                            cur.copy(details = cur.details.copy(hideEpisodeOverviews = v, hideEpisodeThumbnails = v))
+                                        }
                                     }
                                 },
                             )
@@ -1310,7 +1310,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(txt) },
                                                 onClick = {
                                                     showAspectMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(cards = prefs.cards.copy(aspectRatio = key))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(aspectRatio = key)) } }
                                                 },
                                             )
                                         }
@@ -1332,9 +1332,9 @@ fun SettingsSubPageScreen(
                                         VesselTextButton(
                                             onClick = {
                                                 scope.launch {
-                                                    repo.saveUiPreferences(
-                                                        prefs.copy(cards = prefs.cards.copy(scalePercent = 100)),
-                                                    )
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(cards = cur.cards.copy(scalePercent = 100))
+                                                    }
                                                 }
                                             },
                                         ) {
@@ -1348,9 +1348,9 @@ fun SettingsSubPageScreen(
                                         val snapped = ((raw / 5f).toInt() * 5).coerceIn(70, 150)
                                         if (snapped != prefs.cards.scalePercent) {
                                             scope.launch {
-                                                repo.saveUiPreferences(
-                                                    prefs.copy(cards = prefs.cards.copy(scalePercent = snapped)),
-                                                )
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(cards = cur.cards.copy(scalePercent = snapped))
+                                                }
                                             }
                                         }
                                     },
@@ -1366,12 +1366,20 @@ fun SettingsSubPageScreen(
                             Text(VesselI18n.tr("settings.subtitles_title"), fontWeight = FontWeight.Bold)
                             val sub = prefs.subtitles
                             val previewColor = parseHexColor(sub.textColor, Color.White)
+                            val previewBgBase = parseHexColor(sub.backgroundColor, Color(0xFF080A10))
                             val previewBgAlpha = (sub.backgroundOpacity.coerceIn(0, 100) / 100f)
-                            val previewBg = if (sub.outlineStyle == "none") Color.Transparent else Color(0xFF080A10).copy(alpha = previewBgAlpha)
+                            val previewBg = if (sub.outlineStyle == "none" || previewBgAlpha <= 0.01f) Color.Transparent else previewBgBase.copy(alpha = previewBgAlpha)
+                            val previewOutlineColor = parseHexColor(sub.outlineColor, Color.Black)
+                            val previewShadowAlpha = (sub.shadowOpacity.coerceIn(0, 100) / 100f)
+                            val previewShadow = if (sub.outlineStyle == "none") null else androidx.compose.ui.graphics.Shadow(
+                                color = previewOutlineColor.copy(alpha = previewShadowAlpha),
+                                offset = androidx.compose.ui.geometry.Offset(sub.outlineSizePx.coerceIn(0, 8).toFloat(), sub.outlineSizePx.coerceIn(0, 8).toFloat()),
+                                blurRadius = sub.shadowBlurPx.coerceIn(0, 16).toFloat().coerceAtLeast(1f),
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(84.dp)
+                                    .height(92.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFF10121A))
                                     .padding(bottom = (sub.bottomOffsetPx / 12).coerceIn(4, 24).dp),
@@ -1379,20 +1387,27 @@ fun SettingsSubPageScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(sub.boxCornerRadiusPx.coerceIn(0, 24).dp))
                                         .background(previewBg)
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        .padding(
+                                            horizontal = sub.boxPaddingXPx.coerceIn(0, 32).dp,
+                                            vertical = sub.boxPaddingYPx.coerceIn(0, 20).dp,
+                                        ),
                                 ) {
                                     Text(
                                         text = VesselI18n.tr("subtitles.preview_sample", "Sample Subtitle Line"),
-                                        color = previewColor,
-                                        fontSize = (sub.fontSizePx * 0.58f).coerceIn(12f, 24f).sp,
-                                        fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.Medium,
-                                        fontFamily = when (sub.fontFamily) {
-                                            "serif" -> FontFamily.Serif
-                                            "monospace" -> FontFamily.Monospace
-                                            else -> FontFamily.SansSerif
-                                        },
+                                        style = androidx.compose.ui.text.TextStyle(
+                                            color = previewColor,
+                                            fontSize = (sub.fontSizePx * 0.58f).coerceIn(12f, 24f).sp,
+                                            letterSpacing = (sub.letterSpacingPct.coerceIn(-5, 20) * 0.08f).sp,
+                                            fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.Medium,
+                                            fontFamily = when (sub.fontFamily) {
+                                                "serif" -> FontFamily.Serif
+                                                "monospace" -> FontFamily.Monospace
+                                                else -> FontFamily.SansSerif
+                                            },
+                                            shadow = previewShadow,
+                                        ),
                                     )
                                 }
                             }
@@ -1401,7 +1416,7 @@ fun SettingsSubPageScreen(
                             VesselSlider(
                                 value = sub.fontSizePx.toFloat(),
                                 onValueChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(fontSizePx = v.toInt()))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(fontSizePx = v.toInt())) } }
                                 },
                                 valueRange = 16f..52f,
                                 keyStep = 2f,
@@ -1411,7 +1426,7 @@ fun SettingsSubPageScreen(
                             VesselSlider(
                                 value = sub.backgroundOpacity.toFloat(),
                                 onValueChange = { v ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(backgroundOpacity = v.toInt()))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(backgroundOpacity = v.toInt())) } }
                                 },
                                 valueRange = 0f..100f,
                                 keyStep = 5f,
@@ -1444,7 +1459,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(styleText) },
                                                 onClick = {
                                                     showSubOutlineMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(outlineStyle = styleKey))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(outlineStyle = styleKey)) } }
                                                 },
                                             )
                                         }
@@ -1479,7 +1494,7 @@ fun SettingsSubPageScreen(
                                                 text = { Text(famLabel) },
                                                 onClick = {
                                                     showSubFontMenu = false
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(fontFamily = famKey))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(fontFamily = famKey)) } }
                                                 },
                                             )
                                         }
@@ -1508,7 +1523,7 @@ fun SettingsSubPageScreen(
                                                 )
                                                 .vesselFocusBorder(CircleShape)
                                                 .clickable {
-                                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(textColor = hex))) }
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(textColor = hex)) } }
                                                 },
                                         )
                                     }
@@ -1519,8 +1534,134 @@ fun SettingsSubPageScreen(
                                 title = VesselI18n.tr("subtitles.bold"),
                                 checked = sub.bold,
                                 onCheckedChange = { b ->
-                                    scope.launch { repo.saveUiPreferences(prefs.copy(subtitles = sub.copy(bold = b))) }
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(bold = b)) } }
                                 },
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.box_corner_radius", "Box corner radius")}: ${sub.boxCornerRadiusPx}px", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.boxCornerRadiusPx.coerceIn(0, 24).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(boxCornerRadiusPx = v.toInt())) } }
+                                },
+                                valueRange = 0f..24f,
+                                keyStep = 2f,
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.box_padding_x", "Box horizontal padding")}: ${sub.boxPaddingXPx}px", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.boxPaddingXPx.coerceIn(0, 32).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(boxPaddingXPx = v.toInt())) } }
+                                },
+                                valueRange = 0f..32f,
+                                keyStep = 2f,
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.box_padding_y", "Box vertical padding")}: ${sub.boxPaddingYPx}px", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.boxPaddingYPx.coerceIn(0, 20).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(boxPaddingYPx = v.toInt())) } }
+                                },
+                                valueRange = 0f..20f,
+                                keyStep = 2f,
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.outline_size", "Outline / edge size")}: ${sub.outlineSizePx}px", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.outlineSizePx.coerceIn(0, 8).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(outlineSizePx = v.toInt())) } }
+                                },
+                                valueRange = 0f..8f,
+                                keyStep = 1f,
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.shadow_blur", "Shadow softness")}: ${sub.shadowBlurPx}px", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.shadowBlurPx.coerceIn(0, 16).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(shadowBlurPx = v.toInt())) } }
+                                },
+                                valueRange = 0f..16f,
+                                keyStep = 2f,
+                            )
+
+                            Text("${VesselI18n.tr("subtitles.shadow_opacity", "Shadow strength")}: ${sub.shadowOpacity}%", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.shadowOpacity.coerceIn(0, 100).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(shadowOpacity = v.toInt())) } }
+                                },
+                                valueRange = 0f..100f,
+                                keyStep = 10f,
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("subtitles.bg_color", "Background color"))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("#080a10", "#000000", "#1e1e2e", "#1a1625", "#0f172a").forEach { hex ->
+                                        val selected = sub.backgroundColor.equals(hex, ignoreCase = true)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(parseHexColor(hex, Color.Black))
+                                                .border(
+                                                    width = if (selected) 2.dp else 1.dp,
+                                                    color = if (selected) palette.accent else palette.border,
+                                                    shape = CircleShape,
+                                                )
+                                                .vesselFocusBorder(CircleShape)
+                                                .clickable {
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(backgroundColor = hex)) } }
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("subtitles.outline_color", "Outline / shadow color"))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("#000000", "#1e1e2e", "#ffffff", "#fde047").forEach { hex ->
+                                        val selected = sub.outlineColor.equals(hex, ignoreCase = true)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(parseHexColor(hex, Color.Black))
+                                                .border(
+                                                    width = if (selected) 2.dp else 1.dp,
+                                                    color = if (selected) palette.accent else palette.border,
+                                                    shape = CircleShape,
+                                                )
+                                                .vesselFocusBorder(CircleShape)
+                                                .clickable {
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(outlineColor = hex)) } }
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text("${VesselI18n.tr("subtitles.letter_spacing", "Letter spacing")}: ${sub.letterSpacingPct}", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.letterSpacingPct.coerceIn(-5, 20).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(letterSpacingPct = v.toInt())) } }
+                                },
+                                valueRange = -5f..20f,
+                                keyStep = 1f,
                             )
                         }
                     }

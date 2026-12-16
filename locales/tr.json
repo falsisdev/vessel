@@ -498,7 +498,16 @@
     "font_sans": "Sans",
     "font_rounded": "Yuvarlak",
     "font_serif": "Serif",
-    "font_mono": "Mono"
+    "font_mono": "Mono",
+    "box_corner_radius": "Kutu köşe yuvarlaklığı",
+    "box_padding_x": "Kutu yatay dolgu",
+    "box_padding_y": "Kutu dikey dolgu",
+    "outline_size": "Kontür / kenarlık boyutu",
+    "shadow_blur": "Gölge yumuşaklığı",
+    "shadow_opacity": "Gölge şiddeti",
+    "bg_color": "Kutu arka plan rengi",
+    "outline_color": "Kontür / gölge rengi",
+    "letter_spacing": "Harf aralığı"
   },
   "player": {
     "audio": "Ses",
@@ -553,7 +562,13 @@
     "ui_custom": "Özel Arayüz",
     "ui_system": "Dahili Sistem Oynatıcısı",
     "ui_style_desc": "Vessel'ın özel sinema kontrolleri ile işletim sisteminin dahili video oynatıcısı arasında geçiş yapın.",
-    "unlock": "Kilidi Aç"
+    "unlock": "Kilidi Aç",
+    "audio_subtitles": "Ses & Altyazılar",
+    "use_device_brightness": "Cihaz parlaklığını kullan",
+    "discovering_streams": "Yayınlar aranıyor… ({found} bulundu · {checked}/{total})",
+    "discovering_more_sources": "Diğer kaynaklar yükleniyor… ({found} bulundu)",
+    "skip_loading": "Yüklemeyi Atla",
+    "no_streams_found": "Yayın bulunamadı"
   },
   "overlay": {
     "domain_title": "Eklenti Alan Adı İzin İsteği",
@@ -853,5 +868,25 @@
     "cat_movies": "Film & Dizi",
     "cat_anime": "Anime",
     "cat_subtitles": "Altyazı"
+  },
+  "notifications": {
+    "channel_name": "Yeni Bölümler",
+    "new_episode_bell": "Yeni bölüm bildirimleri",
+    "subscribed": "Yeni bölüm bildirimleri açıldı",
+    "unsubscribed": "Yeni bölüm bildirimleri kapatıldı",
+    "new_episodes_body": "{count} yeni bölüm (son S{season}:B{episode})",
+    "new_episode_single_body": "Yeni bölüm yayınlandı: S{season}:B{episode}"
+  },
+  "ep_menu": {
+    "play_here": "Burada oynat",
+    "auto_download": "Otomatik indir",
+    "download_from": "Şu kaynaktan indir",
+    "download_subs": "Altyazıları indir",
+    "reload_links": "Bağlantıları yenile",
+    "play_browser": "Tarayıcı üzerinden oynat",
+    "copy_link": "Bağlantıyı kopyala",
+    "play_external": "Harici oynatıcı ile oynat",
+    "play_from": "Şu kaynaktan oynat",
+    "mark_up_to_here": "Bu bölüme kadar izlenmiş olarak işaretle"
   }
 }
