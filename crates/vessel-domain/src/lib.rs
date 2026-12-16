@@ -66,11 +66,12 @@ pub use stream::{
 };
 pub use studio::{
     AppearanceTokens, AutomationRule, BackgroundMediaMode, ConditionLogic, DesktopTabSession,
-    NavItemEntry, NavItemKind, NavItemSection, PlatformBlueprint, RuleAction, RuleCondition,
-    RuleTrigger, ScreenWidgetPlacement, SplitLayoutMode, StudioPlatformKind, StudioPresetBundle,
-    StudioScreenKind, StudioState, TabBarPosition, TabEntry, TabGroup, ToolbarAppearanceConfig,
-    TopBarConfig, WidgetCatalogEntry, WidgetSizePreset, WorkspaceProfile,
-    builtin_core_widget_catalog, builtin_studio_profiles, evaluate_rule_conditions,
+    NavItemEntry, NavItemKind, NavItemSection, PlatformBlueprint, PlayerProfile,
+    PlayerProfileSettings, RuleAction, RuleCondition, RuleTrigger, ScreenWidgetPlacement,
+    SplitLayoutMode, StudioPlatformKind, StudioPresetBundle, StudioScreenKind, StudioState,
+    TabBarPosition, TabEntry, TabGroup, ToolbarAppearanceConfig, TopBarConfig, WidgetCatalogEntry,
+    WidgetSizePreset, WorkspaceProfile, builtin_core_widget_catalog, builtin_studio_profiles,
+    evaluate_rule_conditions,
 };
 pub use ui::{
     AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,

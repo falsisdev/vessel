@@ -91,6 +91,15 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _automationRules = MutableStateFlow<List<AutomationRule>>(emptyList())
     val automationRules: StateFlow<List<AutomationRule>> = _automationRules.asStateFlow()
 
+    private val _playerProfiles = MutableStateFlow<List<PlayerProfile>>(emptyList())
+    val playerProfiles: StateFlow<List<PlayerProfile>> = _playerProfiles.asStateFlow()
+
+    private val _activePlayerSessionProfile = MutableStateFlow<PlayerProfile?>(null)
+    val activePlayerSessionProfile: StateFlow<PlayerProfile?> = _activePlayerSessionProfile.asStateFlow()
+
+    private val _sessionPlayerOverrides = MutableStateFlow<PlayerProfileSettings?>(null)
+    val sessionPlayerOverrides: StateFlow<PlayerProfileSettings?> = _sessionPlayerOverrides.asStateFlow()
+
     private val _homeFeedShelves = MutableStateFlow<List<HomeShelfResult>>(emptyList())
     val homeFeedShelves: StateFlow<List<HomeShelfResult>> = _homeFeedShelves.asStateFlow()
 
@@ -163,6 +172,7 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val uiPrefsMutex = Mutex()
     private val studioStateMutex = Mutex()
     private val automationRulesMutex = Mutex()
+    private val playerProfilesMutex = Mutex()
     private val appSettingMutex = Mutex()
     private var uiPrefsLoaded = false
     private var studioStateLoaded = false
@@ -199,6 +209,11 @@ class VesselRepository private constructor(private val appContext: Context) {
         prefsStore.getString("automation_rules_json", null)?.let { raw ->
             runCatching {
                 _automationRules.value = json.decodeFromString<List<AutomationRule>>(raw)
+            }
+        }
+        prefsStore.getString("player_profiles_json", null)?.let { raw ->
+            runCatching {
+                _playerProfiles.value = json.decodeFromString<List<PlayerProfile>>(raw)
             }
         }
         _locale.value = savedLocale
@@ -591,6 +606,36 @@ class VesselRepository private constructor(private val appContext: Context) {
                 runCatching {
                     c.setAppSettingJson("studio_automation_rules", encodedRules)
                     c.setAppSettingJson("app_setting:studio_automation_rules_updated_at", json.encodeToString(chosenRulesTs))
+                }
+            }
+        }
+        // 7. PlayerProfiles reconciliation (timestamped: local SharedPreferences is authoritative)
+        playerProfilesMutex.withLock {
+            val localRaw = prefsStore.getString("player_profiles_json", null)
+            val localDecoded = localRaw?.let { runCatching { json.decodeFromString<List<PlayerProfile>>(it) }.getOrNull() }
+            val localTs = prefsStore.getLong("player_profiles_updated_at", 0L)
+            val sqlRaw = runCatching { c.getAppSettingJson("studio_player_profiles") }.getOrNull()
+            val sqlDecoded = sqlRaw?.takeIf { it.isNotBlank() }?.let {
+                runCatching { json.decodeFromString<List<PlayerProfile>>(it) }.getOrNull()
+            }
+            val sqlTs = readSqlLongSetting(c, "app_setting:studio_player_profiles_updated_at")
+            val chosen = when {
+                forceFromSql && sqlDecoded != null -> sqlDecoded
+                localDecoded != null && (localTs >= sqlTs || sqlDecoded == null) -> localDecoded
+                sqlDecoded != null -> sqlDecoded
+                else -> _playerProfiles.value
+            }
+            val chosenTs = maxOf(localTs, sqlTs)
+            val encoded = json.encodeToString(chosen)
+            _playerProfiles.value = chosen
+            prefsStore.edit()
+                .putString("player_profiles_json", encoded)
+                .putLong("player_profiles_updated_at", chosenTs)
+                .commit()
+            if (sqlDecoded != chosen || sqlTs < chosenTs) {
+                runCatching {
+                    c.setAppSettingJson("studio_player_profiles", encoded)
+                    c.setAppSettingJson("app_setting:studio_player_profiles_updated_at", json.encodeToString(chosenTs))
                 }
             }
         }
@@ -2018,11 +2063,95 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
     }
 
-    private fun checkAutomationCondition(cond: JsonObject): Boolean {
+    fun pluginDisplayName(pluginId: String): String {
+        return _plugins.value.firstOrNull { it.manifest.id == pluginId }?.manifest?.name
+            ?.takeIf { it.isNotBlank() }
+            ?: pluginId
+    }
+
+    suspend fun savePlayerProfiles(profiles: List<PlayerProfile>): List<PlayerProfile> = withContext(NonCancellable + Dispatchers.IO) {
+        playerProfilesMutex.withLock {
+            val now = System.currentTimeMillis()
+            val encoded = json.encodeToString(profiles)
+            _playerProfiles.value = profiles
+            prefsStore.edit()
+                .putString("player_profiles_json", encoded)
+                .putLong("player_profiles_updated_at", now)
+                .commit()
+            runCatching {
+                val c = requireCore()
+                c.setAppSettingJson("studio_player_profiles", encoded)
+                c.setAppSettingJson("app_setting:studio_player_profiles_updated_at", json.encodeToString(now))
+            }.onFailure { err ->
+                android.util.Log.w("VesselRepository", "SQLite savePlayerProfiles failed (kept in SharedPreferences): ${err.message}")
+            }
+            profiles
+        }
+    }
+
+    fun resolveMatchingPlayerProfile(ctx: AutomationEvalContext): PlayerProfile? {
+        for (prof in _playerProfiles.value) {
+            if (!prof.enabled) continue
+            if (prof.conditions.isEmpty()) return prof
+            val results = prof.conditions.mapNotNull { it as? JsonObject }.map { checkAutomationCondition(it, ctx) }
+            val passed = if (prof.conditionLogic == "any") results.any { it } else results.all { it }
+            if (passed) return prof
+        }
+        return null
+    }
+
+    fun applySessionPlayerProfile(profile: PlayerProfile?) {
+        _activePlayerSessionProfile.value = profile
+        _sessionPlayerOverrides.value = profile?.settings
+    }
+
+    fun clearPlayerSessionOverrides() {
+        _activePlayerSessionProfile.value = null
+        _sessionPlayerOverrides.value = null
+    }
+
+    private fun mergeSessionOverrides(patch: (PlayerProfileSettings) -> PlayerProfileSettings) {
+        val current = _sessionPlayerOverrides.value ?: PlayerProfileSettings()
+        _sessionPlayerOverrides.value = patch(current)
+    }
+
+    private fun checkAutomationCondition(cond: JsonObject, ctx: AutomationEvalContext = AutomationEvalContext()): Boolean {
         return when (cond["type"]?.jsonPrimitive?.content) {
+            "media_type_is" -> {
+                val expected = (cond["mediaType"] ?: cond["media_type"])?.jsonPrimitive?.content?.lowercase() ?: return true
+                if (expected == "anime") {
+                    ctx.isAnime || ctx.mediaType.equals("anime", ignoreCase = true)
+                } else {
+                    ctx.mediaType.equals(expected, ignoreCase = true)
+                }
+            }
+            "plugin_is" -> {
+                val expected = (cond["pluginId"] ?: cond["plugin_id"])?.jsonPrimitive?.content ?: return true
+                ctx.pluginId.equals(expected, ignoreCase = true)
+            }
+            "subtitles_enabled" -> {
+                val expected = cond["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                val actual = ctx.subtitlesEnabled ?: true
+                actual == expected
+            }
+            "content_language" -> {
+                val expected = cond["language"]?.jsonPrimitive?.content?.lowercase() ?: return true
+                val actual = ctx.contentLanguage?.lowercase() ?: return false
+                actual == expected || actual.startsWith("$expected-") || actual.startsWith("${expected}_")
+            }
+            "audio_language" -> {
+                val expected = cond["language"]?.jsonPrimitive?.content?.lowercase() ?: return true
+                val actual = ctx.audioLanguage?.lowercase() ?: return false
+                actual == expected || actual.startsWith("$expected-") || actual.startsWith("${expected}_")
+            }
+            "subtitle_language" -> {
+                val expected = cond["language"]?.jsonPrimitive?.content?.lowercase() ?: return true
+                val actual = ctx.subtitleLanguage?.lowercase() ?: return false
+                actual == expected || actual.startsWith("$expected-") || actual.startsWith("${expected}_")
+            }
             "time_range" -> {
-                val startH = cond["startHour"]?.jsonPrimitive?.content?.toIntOrNull() ?: 22
-                val endH = cond["endHour"]?.jsonPrimitive?.content?.toIntOrNull() ?: 7
+                val startH = (cond["startHour"] ?: cond["start_hour"])?.jsonPrimitive?.content?.toIntOrNull() ?: 22
+                val endH = (cond["endHour"] ?: cond["end_hour"])?.jsonPrimitive?.content?.toIntOrNull() ?: 7
                 val cal = java.util.Calendar.getInstance()
                 val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
                 if (startH <= endH) {
@@ -2053,6 +2182,24 @@ class VesselRepository private constructor(private val appContext: Context) {
                 }
                 actual == expected
             }
+            "is_charging" -> {
+                val expected = cond["charging"]?.jsonPrimitive?.booleanOrNull ?: true
+                val bm = appContext.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                val charging = bm?.isCharging ?: false
+                charging == expected
+            }
+            "battery_below" -> {
+                val threshold = cond["percent"]?.jsonPrimitive?.content?.toIntOrNull() ?: 20
+                val bm = appContext.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                val level = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+                level in 0..threshold
+            }
+            "orientation" -> {
+                val expected = cond["mode"]?.jsonPrimitive?.content ?: "landscape"
+                val orient = appContext.resources.configuration.orientation
+                val actual = if (orient == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
+                actual == expected
+            }
             else -> true
         }
     }
@@ -2062,26 +2209,56 @@ class VesselRepository private constructor(private val appContext: Context) {
             val act = actEl as? JsonObject ?: continue
             when (act["type"]?.jsonPrimitive?.content) {
                 "switch_workspace_profile" -> {
-                    val pid = act["profileId"]?.jsonPrimitive?.content
+                    val pid = (act["profileId"] ?: act["profile_id"])?.jsonPrimitive?.content
                     if (!pid.isNullOrBlank() && pid != _studioState.value.activeProfileId) {
                         runCatching { activateWorkspaceProfile(pid) }
                     }
                 }
                 "apply_theme" -> {
-                    val tid = act["themeId"]?.jsonPrimitive?.content
+                    val tid = (act["themeId"] ?: act["theme_id"])?.jsonPrimitive?.content
                     if (!tid.isNullOrBlank() && tid != _activeTheme.value.id) {
                         withContext(Dispatchers.Main) { selectTheme(tid) }
                     }
                 }
+                "set_brightness" -> {
+                    val pct = act["percent"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(-100, 100) ?: 50
+                    mergeSessionOverrides { it.copy(brightnessPercent = pct, useDeviceBrightness = false) }
+                }
                 "set_device_brightness" -> {
                     val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                    mergeSessionOverrides { it.copy(useDeviceBrightness = enabled) }
                     updateUiPreferences { cur ->
                         cur.copy(playback = cur.playback.copy(useDeviceBrightness = enabled))
                     }
                 }
+                "set_volume" -> {
+                    val pct = act["percent"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(0, 100) ?: 70
+                    mergeSessionOverrides { it.copy(volumePercent = pct) }
+                    runCatching {
+                        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                        if (am != null) {
+                            val maxVol = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                            val target = ((pct / 100f) * maxVol).toInt().coerceIn(0, maxVol)
+                            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0)
+                        }
+                    }
+                }
+                "set_playback_speed" -> {
+                    val spd = act["speed"]?.jsonPrimitive?.content?.toFloatOrNull()?.coerceIn(0.25f, 3.0f) ?: 1.0f
+                    mergeSessionOverrides { it.copy(playbackSpeed = spd) }
+                }
+                "set_aspect_mode" -> {
+                    val mode = act["mode"]?.jsonPrimitive?.content ?: "fit"
+                    mergeSessionOverrides { it.copy(aspectMode = mode) }
+                }
+                "set_subtitles_enabled" -> {
+                    val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                    mergeSessionOverrides { it.copy(subtitlesEnabled = enabled) }
+                }
                 "set_subtitle_size" -> {
-                    val px = act["fontSizePx"]?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(16, 52) ?: 32
+                    val px = (act["fontSizePx"] ?: act["font_size_px"])?.jsonPrimitive?.content?.toIntOrNull()?.coerceIn(16, 52) ?: 32
                     val bold = act["bold"]?.jsonPrimitive?.booleanOrNull
+                    mergeSessionOverrides { it.copy(subtitleFontSizePx = px, subtitleBold = bold ?: it.subtitleBold) }
                     updateUiPreferences { cur ->
                         cur.copy(
                             subtitles = cur.subtitles.copy(
@@ -2091,6 +2268,14 @@ class VesselRepository private constructor(private val appContext: Context) {
                         )
                     }
                 }
+                "set_subtitle_language" -> {
+                    val lang = act["language"]?.jsonPrimitive?.content ?: "tr"
+                    mergeSessionOverrides { it.copy(preferredSubtitleLanguage = lang) }
+                }
+                "set_audio_language" -> {
+                    val lang = act["language"]?.jsonPrimitive?.content ?: "orig"
+                    mergeSessionOverrides { it.copy(preferredAudioLanguage = lang) }
+                }
                 "set_play_behavior" -> {
                     val behavior = act["behavior"]?.jsonPrimitive?.content ?: "always_ask_source"
                     updateUiPreferences { cur ->
@@ -2099,7 +2284,19 @@ class VesselRepository private constructor(private val appContext: Context) {
                 }
                 "set_always_proxy" -> {
                     val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: false
+                    mergeSessionOverrides { it.copy(alwaysProxy = enabled) }
                     runCatching { setAlwaysProxy(enabled) }
+                }
+                "set_auto_play_next" -> {
+                    val enabled = act["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                    mergeSessionOverrides { it.copy(autoPlayNext = enabled) }
+                }
+                "apply_player_profile" -> {
+                    val pid = (act["profileId"] ?: act["profile_id"])?.jsonPrimitive?.content
+                    val found = _playerProfiles.value.firstOrNull { it.id == pid }
+                    if (found != null) {
+                        applySessionPlayerProfile(found)
+                    }
                 }
                 "clear_cache" -> {
                     runCatching { clearRuntimeCaches() }
@@ -2130,6 +2327,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         screen: String? = null,
         mediaType: String? = null,
         pluginId: String? = null,
+        ctx: AutomationEvalContext = AutomationEvalContext(mediaType = mediaType, pluginId = pluginId),
     ) {
         val rules = _automationRules.value.filter { it.enabled }
         if (rules.isEmpty()) return
@@ -2144,11 +2342,18 @@ class VesselRepository private constructor(private val appContext: Context) {
             if (triggerType == "playback_start") {
                 val expectedMt = trig["mediaType"]?.jsonPrimitive?.content
                 val expectedPid = trig["pluginId"]?.jsonPrimitive?.content
-                if (!expectedMt.isNullOrBlank() && !expectedMt.equals(mediaType, ignoreCase = true)) continue
-                if (!expectedPid.isNullOrBlank() && expectedPid != pluginId) continue
+                if (!expectedMt.isNullOrBlank()) {
+                    val mtMatch = if (expectedMt.equals("anime", ignoreCase = true)) {
+                        ctx.isAnime || (mediaType ?: ctx.mediaType).equals("anime", ignoreCase = true)
+                    } else {
+                        (mediaType ?: ctx.mediaType).equals(expectedMt, ignoreCase = true)
+                    }
+                    if (!mtMatch) continue
+                }
+                if (!expectedPid.isNullOrBlank() && expectedPid != (pluginId ?: ctx.pluginId)) continue
             }
             if (rule.conditions.isNotEmpty()) {
-                val results = rule.conditions.mapNotNull { it as? JsonObject }.map { checkAutomationCondition(it) }
+                val results = rule.conditions.mapNotNull { it as? JsonObject }.map { checkAutomationCondition(it, ctx) }
                 val passed = if (rule.conditionLogic == "any") results.any { it } else results.all { it }
                 if (!passed) continue
             }

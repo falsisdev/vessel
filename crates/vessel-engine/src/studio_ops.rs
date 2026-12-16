@@ -8,7 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use vessel_domain::{
-    AutomationRule, PluginId, PluginUiModuleSurface, StudioPresetBundle, StudioScreenKind,
+    AutomationRule, PlayerProfile, PluginId, PluginUiModuleSurface, StudioPresetBundle,
+    StudioScreenKind,
     StudioState, ThemeSpec, UiDslDocument, VesselError, VesselResult, WidgetCatalogEntry,
     WorkspaceProfile, builtin_core_widget_catalog,
 };
@@ -17,6 +18,7 @@ use crate::VesselEngine;
 
 const STUDIO_STATE_KEY: &str = "studio_state";
 const STUDIO_RULES_KEY: &str = "studio_automation_rules";
+const STUDIO_PLAYER_PROFILES_KEY: &str = "studio_player_profiles";
 const STUDIO_USER_THEMES_KEY: &str = "studio_user_themes";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -244,6 +246,20 @@ impl VesselEngine {
     pub async fn save_automation_rules(&self, rules: Vec<AutomationRule>) -> VesselResult<()> {
         self.storage
             .set_json_setting(STUDIO_RULES_KEY, &rules)
+            .await
+    }
+
+    pub async fn list_player_profiles(&self) -> VesselResult<Vec<PlayerProfile>> {
+        Ok(self
+            .storage
+            .get_json_setting::<Vec<PlayerProfile>>(STUDIO_PLAYER_PROFILES_KEY)
+            .await?
+            .unwrap_or_default())
+    }
+
+    pub async fn save_player_profiles(&self, profiles: Vec<PlayerProfile>) -> VesselResult<()> {
+        self.storage
+            .set_json_setting(STUDIO_PLAYER_PROFILES_KEY, &profiles)
             .await
     }
 

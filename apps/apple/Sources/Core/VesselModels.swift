@@ -568,3 +568,56 @@ struct DomainPermissionRequest: Identifiable, Equatable {
     var domain: String
     var message: String
 }
+
+// MARK: - Shortcuts, Automations & Player Profiles
+
+struct AppleAutomationCondition: Identifiable, Codable, Equatable {
+    var id: String = UUID().uuidString
+    var type: String // media_type_is, plugin_is, subtitles_enabled, content_language, audio_language, subtitle_language, time_range, network_type
+    var stringValue: String = ""
+    var boolValue: Bool = true
+    var intValue: Int = 22
+    var intEndValue: Int = 7
+}
+
+struct AppleAutomationAction: Identifiable, Codable, Equatable {
+    var id: String = UUID().uuidString
+    var type: String // set_brightness, set_device_brightness, set_volume, set_playback_speed, set_aspect_mode, set_subtitles_enabled, set_subtitle_language, set_audio_language, apply_player_profile, show_notification
+    var intValue: Int = 50
+    var floatValue: Double = 1.0
+    var boolValue: Bool = true
+    var stringValue: String = ""
+}
+
+struct AppleAutomationRule: Identifiable, Codable, Equatable {
+    var id: String = UUID().uuidString
+    var name: String
+    var enabled: Bool = true
+    var triggerType: String = "playback_start"
+    var conditionLogic: String = "all"
+    var conditions: [AppleAutomationCondition] = []
+    var actions: [AppleAutomationAction] = []
+}
+
+struct ApplePlayerProfileSettings: Codable, Equatable {
+    var brightnessPercent: Int? = nil // -100...100
+    var useDeviceBrightness: Bool? = nil
+    var volumePercent: Int? = nil // 0...100
+    var playbackSpeed: Double? = nil
+    var aspectMode: String? = nil
+    var subtitlesEnabled: Bool? = nil
+    var preferredSubtitleLanguage: String? = nil
+    var preferredAudioLanguage: String? = nil
+    var subtitleFontSizePx: Int? = nil
+    var subtitleBold: Bool? = nil
+    var autoPlayNext: Bool? = nil
+}
+
+struct ApplePlayerProfile: Identifiable, Codable, Equatable {
+    var id: String = UUID().uuidString
+    var name: String
+    var enabled: Bool = true
+    var conditionLogic: String = "all"
+    var conditions: [AppleAutomationCondition] = []
+    var settings: ApplePlayerProfileSettings = ApplePlayerProfileSettings()
+}

@@ -151,6 +151,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import dev.falsis.vessel.data.AutomationEvalContext
 import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.GetSkipSegmentsPayload
 import dev.falsis.vessel.data.MediaDetail
@@ -262,8 +263,13 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(prefs.playback.useDeviceBrightness, activity) {
-        if (prefs.playback.useDeviceBrightness) {
+    val playerProfiles by repo.playerProfiles.collectAsState()
+    val activeSessionProfile by repo.activePlayerSessionProfile.collectAsState()
+    val sessionOverrides by repo.sessionPlayerOverrides.collectAsState()
+    val effectiveUseDeviceBrightness = sessionOverrides?.useDeviceBrightness ?: prefs.playback.useDeviceBrightness
+
+    LaunchedEffect(effectiveUseDeviceBrightness, activity) {
+        if (effectiveUseDeviceBrightness) {
             extraDimAlpha = 0f
             activity?.window?.let { win ->
                 val lp = win.attributes
@@ -582,6 +588,86 @@ fun PlayerScreen(
     fun showHud(label: String) {
         gestureHudLabel = label
         gestureHudNonce++
+    }
+
+    // Session-scoped Player Profile matching & playback_start automations (cleared on dispose)
+    LaunchedEffect(pluginId, activeDetail.type, activeDetail.isAnime, isLive) {
+        val ctx = AutomationEvalContext(
+            mediaType = if (isLive) "live" else activeDetail.type,
+            isAnime = activeDetail.isAnime,
+            pluginId = pluginId,
+            subtitlesEnabled = !embeddedSubsDisabled,
+        )
+        val matched = repo.resolveMatchingPlayerProfile(ctx)
+        repo.applySessionPlayerProfile(matched)
+        if (matched != null) {
+            showHud("${VesselI18n.tr("profiles.applied", "Profile")}: ${matched.name}")
+        }
+        repo.evaluateStudioAutomations(
+            triggerType = "playback_start",
+            mediaType = ctx.mediaType,
+            pluginId = pluginId,
+            ctx = ctx,
+        )
+    }
+
+    LaunchedEffect(sessionOverrides, activity, controller) {
+        val ov = sessionOverrides ?: return@LaunchedEffect
+        ov.brightnessPercent?.let { pct ->
+            val clamped = pct.coerceIn(-100, 100)
+            if (clamped < 0) {
+                extraDimAlpha = ((-clamped) / 100f * 0.85f).coerceIn(0f, 0.85f)
+                activity?.window?.let { win ->
+                    val lp = win.attributes
+                    lp.screenBrightness = 0.01f
+                    win.attributes = lp
+                }
+            } else {
+                extraDimAlpha = 0f
+                activity?.window?.let { win ->
+                    val lp = win.attributes
+                    lp.screenBrightness = (clamped / 100f).coerceIn(0.01f, 1.0f)
+                    win.attributes = lp
+                }
+            }
+        }
+        ov.volumePercent?.let { pct ->
+            runCatching {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    val target = ((pct.coerceIn(0, 100) / 100f) * maxVol).toInt().coerceIn(0, maxVol)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                }
+            }
+        }
+        ov.playbackSpeed?.let { spd ->
+            if (!isLive) {
+                playbackSpeed = spd.coerceIn(0.25f, 3.0f)
+                controller.setSpeed(playbackSpeed)
+            }
+        }
+        ov.aspectMode?.let { mode ->
+            resizeMode = when (mode.lowercase()) {
+                "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+        }
+        ov.subtitlesEnabled?.let { enabled ->
+            if (!enabled) {
+                embeddedSubsDisabled = true
+                activeExternalSubIndex = -1
+            } else {
+                embeddedSubsDisabled = false
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            repo.clearPlayerSessionOverrides()
+        }
     }
 
     LaunchedEffect(gestureHudNonce) {
@@ -1541,7 +1627,7 @@ fun PlayerScreen(
                         },
                     )
                 }
-                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode, totalDurMs, prefs.playback.useDeviceBrightness) {
+                .pointerInput(isLocked, isLive, activeDrawer, prevEpisode, nextEpisode, totalDurMs, effectiveUseDeviceBrightness) {
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val firstDown = awaitFirstDown(requireUnconsumed = false)
@@ -1635,7 +1721,7 @@ fun PlayerScreen(
                                 val height = size.height.toFloat().coerceAtLeast(1f)
                                 val deltaRatio = (-delta.y / height) * 1.45f
                                 if (startX < width / 2f) {
-                                    if (!prefs.playback.useDeviceBrightness) {
+                                    if (!effectiveUseDeviceBrightness) {
                                         val win = activity?.window
                                         if (win != null) {
                                             val next = (virtualBrightness + deltaRatio).coerceIn(-0.72f, 1.0f)
@@ -1697,7 +1783,7 @@ fun PlayerScreen(
         )
 
         // Extra-Dim Black Overlay (below HUD, makes brightness genuinely dimmer than device hardware minimum)
-        if (!prefs.playback.useDeviceBrightness && extraDimAlpha > 0.005f) {
+        if (!effectiveUseDeviceBrightness && extraDimAlpha > 0.005f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -4040,6 +4126,37 @@ fun PlayerScreen(
                                                         bumpControls()
                                                     },
                                                 )
+                                            }
+                                        }
+                                    }
+
+                                    if (playerProfiles.isNotEmpty()) {
+                                        DrawerSettingBlock(title = VesselI18n.tr("profiles.title", "Player Profiles")) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                            ) {
+                                                DrawerChipButton(
+                                                    label = VesselI18n.tr("common.default", "Default"),
+                                                    active = activeSessionProfile == null,
+                                                    accentColor = palette.accent,
+                                                    onClick = {
+                                                        repo.applySessionPlayerProfile(null)
+                                                        bumpControls()
+                                                    },
+                                                )
+                                                playerProfiles.forEach { prof ->
+                                                    DrawerChipButton(
+                                                        label = prof.name,
+                                                        active = activeSessionProfile?.id == prof.id,
+                                                        accentColor = palette.accent,
+                                                        onClick = {
+                                                            repo.applySessionPlayerProfile(prof)
+                                                            showHud("${VesselI18n.tr("profiles.applied", "Profile")}: ${prof.name}")
+                                                            bumpControls()
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }

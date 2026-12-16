@@ -1050,6 +1050,44 @@ data class AutomationRule(
 )
 
 @Serializable
+data class PlayerProfileSettings(
+    val brightnessPercent: Int? = null,
+    val useDeviceBrightness: Boolean? = null,
+    val volumePercent: Int? = null,
+    val playbackSpeed: Float? = null,
+    val aspectMode: String? = null,
+    val subtitlesEnabled: Boolean? = null,
+    val preferredSubtitleLanguage: String? = null,
+    val preferredAudioLanguage: String? = null,
+    val subtitleFontSizePx: Int? = null,
+    val subtitleBold: Boolean? = null,
+    val subtitleEdgeType: String? = null,
+    val autoPlayNext: Boolean? = null,
+    val skipIntro: Boolean? = null,
+    val alwaysProxy: Boolean? = null,
+)
+
+@Serializable
+data class PlayerProfile(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val conditionLogic: String = "all",
+    val conditions: List<JsonElement> = emptyList(),
+    val settings: PlayerProfileSettings = PlayerProfileSettings(),
+)
+
+data class AutomationEvalContext(
+    val mediaType: String? = null,
+    val isAnime: Boolean = false,
+    val pluginId: String? = null,
+    val subtitlesEnabled: Boolean? = null,
+    val contentLanguage: String? = null,
+    val audioLanguage: String? = null,
+    val subtitleLanguage: String? = null,
+)
+
+@Serializable
 data class TabEntry(
     val id: String,
     val title: String,

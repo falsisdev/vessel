@@ -20,7 +20,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -61,10 +64,21 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
@@ -995,16 +1009,65 @@ fun VesselAndroidApp(
                                         }
                                         }
                                     } else if (prefs.shell.mobileNavLayout == "floating_bottom") {
-                                        CompositionLocalProvider(LocalVesselFloatingNavInset provides 74.dp) {
+                                        CompositionLocalProvider(LocalVesselFloatingNavInset provides 78.dp) {
                                             MobileTopBarHost { hostMod ->
                                                 Box(modifier = hostMod) {
                                                     tabBody(Modifier.fillMaxSize())
+                                                    // Liquid Glass sliding-lens floating dock (icon-only, tap & horizontal drag scrubbing)
+                                                    val tabCount = bottomBarTabs.size.coerceAtLeast(1)
+                                                    val selectedSlotIdx = bottomBarTabs.indexOfFirst { it.ordinal == selectedTab }.coerceAtLeast(0)
+                                                    var isDraggingDock by remember { mutableStateOf(false) }
+                                                    var dragSlotPos by remember { mutableFloatStateOf(selectedSlotIdx.toFloat()) }
+                                                    var dockBouncePulse by remember { mutableStateOf(false) }
+
+                                                    LaunchedEffect(selectedSlotIdx) {
+                                                        if (!isDraggingDock) {
+                                                            dragSlotPos = selectedSlotIdx.toFloat()
+                                                            dockBouncePulse = true
+                                                            kotlinx.coroutines.delay(170L)
+                                                            dockBouncePulse = false
+                                                        }
+                                                    }
+
+                                                    val activeSlotFloat by animateFloatAsState(
+                                                        targetValue = if (isDraggingDock) dragSlotPos else selectedSlotIdx.toFloat(),
+                                                        animationSpec = if (isDraggingDock) {
+                                                            spring(dampingRatio = 0.85f, stiffness = 900f)
+                                                        } else {
+                                                            spring(dampingRatio = 0.68f, stiffness = 420f)
+                                                        },
+                                                        label = "dock_lens_pos",
+                                                    )
+                                                    val lensScale by animateFloatAsState(
+                                                        targetValue = when {
+                                                            isDraggingDock -> 1.18f
+                                                            dockBouncePulse -> 1.11f
+                                                            else -> 1.0f
+                                                        },
+                                                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+                                                        label = "dock_lens_scale",
+                                                    )
+                                                    val lensGlowAlpha by animateFloatAsState(
+                                                        targetValue = if (isDraggingDock || dockBouncePulse) 0.34f else 0.18f,
+                                                        animationSpec = tween(180),
+                                                        label = "dock_lens_glow",
+                                                    )
+
                                                     Surface(
                                                         shape = RoundedCornerShape(999.dp),
-                                                        color = palette.bgSurface.copy(alpha = 0.88f),
-                                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.72f)),
-                                                        shadowElevation = 20.dp,
-                                                        tonalElevation = 8.dp,
+                                                        color = palette.bgSurface.copy(alpha = 0.84f),
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            Brush.verticalGradient(
+                                                                listOf(
+                                                                    Color.White.copy(alpha = 0.24f),
+                                                                    palette.border.copy(alpha = 0.45f),
+                                                                    Color.White.copy(alpha = 0.08f),
+                                                                ),
+                                                            ),
+                                                        ),
+                                                        shadowElevation = 22.dp,
+                                                        tonalElevation = 10.dp,
                                                         modifier = Modifier
                                                             .align(Alignment.BottomCenter)
                                                             .navigationBarsPadding()
@@ -1012,41 +1075,122 @@ fun VesselAndroidApp(
                                                             .widthIn(max = 360.dp)
                                                             .fillMaxWidth(),
                                                     ) {
-                                                        Row(
+                                                        BoxWithConstraints(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
-                                                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                                                            horizontalArrangement = Arrangement.SpaceEvenly,
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                        ) {
-                                                            bottomBarTabs.forEach { tab ->
-                                                                val isSelected = selectedTab == tab.ordinal
-                                                                val pillColor by animateColorAsState(
-                                                                    targetValue = if (isSelected) palette.accent.copy(alpha = 0.22f) else palette.bgSurface.copy(alpha = 0f),
-                                                                    animationSpec = tween(200),
-                                                                    label = "float_nav_bg",
-                                                                )
-                                                                val contentTint by animateColorAsState(
-                                                                    targetValue = if (isSelected) palette.accent else palette.textMuted,
-                                                                    animationSpec = tween(200),
-                                                                    label = "float_nav_tint",
-                                                                )
-                                                                Box(
-                                                                    contentAlignment = Alignment.Center,
-                                                                    modifier = Modifier
-                                                                        .weight(1f)
-                                                                        .clip(RoundedCornerShape(999.dp))
-                                                                        .background(pillColor)
-                                                                        .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                                                        .clickable { selectedTab = tab.ordinal }
-                                                                        .padding(vertical = 10.dp),
-                                                                ) {
-                                                                    Icon(
-                                                                        imageVector = tab.icon,
-                                                                        contentDescription = VesselI18n.tr(tab.key),
-                                                                        tint = contentTint,
-                                                                        modifier = Modifier.size(22.dp),
+                                                                .padding(horizontal = 6.dp, vertical = 5.dp)
+                                                                .pointerInput(bottomBarTabs) {
+                                                                    detectHorizontalDragGestures(
+                                                                        onDragStart = { offset ->
+                                                                            if (size.width > 0) {
+                                                                                isDraggingDock = true
+                                                                                val slotW = size.width.toFloat() / tabCount
+                                                                                dragSlotPos = ((offset.x / slotW) - 0.5f).coerceIn(0f, (tabCount - 1).toFloat())
+                                                                            }
+                                                                        },
+                                                                        onHorizontalDrag = { change, _ ->
+                                                                            if (size.width > 0) {
+                                                                                val slotW = size.width.toFloat() / tabCount
+                                                                                dragSlotPos = ((change.position.x / slotW) - 0.5f).coerceIn(0f, (tabCount - 1).toFloat())
+                                                                                val hoveredIdx = dragSlotPos.roundToInt().coerceIn(0, tabCount - 1)
+                                                                                val targetTab = bottomBarTabs[hoveredIdx]
+                                                                                if (selectedTab != targetTab.ordinal) {
+                                                                                    selectedTab = targetTab.ordinal
+                                                                                }
+                                                                            }
+                                                                        },
+                                                                        onDragEnd = {
+                                                                            val finalIdx = dragSlotPos.roundToInt().coerceIn(0, tabCount - 1)
+                                                                            selectedTab = bottomBarTabs[finalIdx].ordinal
+                                                                            isDraggingDock = false
+                                                                        },
+                                                                        onDragCancel = {
+                                                                            isDraggingDock = false
+                                                                        },
                                                                     )
+                                                                },
+                                                        ) {
+                                                            val slotWidth = maxWidth / tabCount
+                                                            val lensOffset = slotWidth * activeSlotFloat
+
+                                                            // Sliding Liquid Glass Lens Pill
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .offset(x = lensOffset)
+                                                                    .width(slotWidth)
+                                                                    .height(44.dp)
+                                                                    .graphicsLayer {
+                                                                        scaleX = lensScale
+                                                                        scaleY = if (isDraggingDock) 1.14f else lensScale
+                                                                    }
+                                                                    .clip(RoundedCornerShape(999.dp))
+                                                                    .background(
+                                                                        Brush.verticalGradient(
+                                                                            listOf(
+                                                                                Color.White.copy(alpha = lensGlowAlpha),
+                                                                                palette.accent.copy(alpha = 0.24f),
+                                                                                Color.White.copy(alpha = 0.08f),
+                                                                            ),
+                                                                        ),
+                                                                    )
+                                                                    .border(
+                                                                        width = 1.dp,
+                                                                        brush = Brush.verticalGradient(
+                                                                            listOf(
+                                                                                Color.White.copy(alpha = if (isDraggingDock) 0.55f else 0.32f),
+                                                                                palette.accent.copy(alpha = 0.35f),
+                                                                                Color.White.copy(alpha = 0.12f),
+                                                                            ),
+                                                                        ),
+                                                                        shape = RoundedCornerShape(999.dp),
+                                                                    ),
+                                                            )
+
+                                                            // Icon-Only Tab Buttons
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                            ) {
+                                                                bottomBarTabs.forEachIndexed { idx, tab ->
+                                                                    val dist = kotlin.math.abs(activeSlotFloat - idx)
+                                                                    val proximity = (1f - dist).coerceIn(0f, 1f)
+                                                                    val isSelected = selectedTab == tab.ordinal
+                                                                    val contentTint by animateColorAsState(
+                                                                        targetValue = if (isSelected || proximity > 0.5f) palette.accent else palette.textMuted,
+                                                                        animationSpec = tween(160),
+                                                                        label = "float_nav_tint",
+                                                                    )
+                                                                    val iconScale by animateFloatAsState(
+                                                                        targetValue = 1f + (proximity * if (isDraggingDock) 0.22f else 0.12f),
+                                                                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+                                                                        label = "float_nav_icon_scale",
+                                                                    )
+                                                                    val interactionSource = remember { MutableInteractionSource() }
+                                                                    Box(
+                                                                        contentAlignment = Alignment.Center,
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .fillMaxHeight()
+                                                                            .clip(RoundedCornerShape(999.dp))
+                                                                            .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                                                            .clickable(
+                                                                                interactionSource = interactionSource,
+                                                                                indication = null,
+                                                                            ) { selectedTab = tab.ordinal },
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = tab.icon,
+                                                                            contentDescription = VesselI18n.tr(tab.key),
+                                                                            tint = contentTint,
+                                                                            modifier = Modifier
+                                                                                .size(22.dp)
+                                                                                .graphicsLayer {
+                                                                                    scaleX = iconScale
+                                                                                    scaleY = iconScale
+                                                                                },
+                                                                        )
+                                                                    }
                                                                 }
                                                             }
                                                         }

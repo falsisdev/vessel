@@ -103,6 +103,16 @@ struct SettingsView: View {
                         }
 
                         settingsTile(
+                            id: "automation",
+                            icon: "sparkles",
+                            color: palette.accent,
+                            title: i18n.t("shortcuts.title", fallback: "Shortcuts & Automation"),
+                            subtitle: "\(appState.automationRules.count) \(i18n.t("shortcuts.tab_rules", fallback: "Shortcuts")) · \(appState.playerProfiles.count) \(i18n.t("shortcuts.tab_profiles", fallback: "Player Profiles"))"
+                        ) {
+                            AutomationSettingsView(palette: palette, i18n: i18n)
+                        }
+
+                        settingsTile(
                             id: "backup",
                             icon: "externaldrive.fill.badge.timemachine",
                             color: palette.warning,

@@ -7,6 +7,7 @@ import type {
   AppearanceTokens,
   AutomationRule,
   BackgroundMediaMode,
+  PlayerProfile,
   RuleCondition,
   ScreenWidgetPlacement,
   SplitLayoutMode,
@@ -21,6 +22,7 @@ import type {
 
 const LOCAL_STUDIO_KEY = 'vessel_studio_state_v1'
 const LOCAL_RULES_KEY = 'vessel_automation_rules_v1'
+const LOCAL_PLAYER_PROFILES_KEY = 'vessel_player_profiles_v1'
 
 export function defaultAppearanceTokens(): AppearanceTokens {
   return {
@@ -163,6 +165,16 @@ export function fallbackStudioState(): StudioState {
 const studioState = ref<StudioState>(fallbackStudioState())
 const widgetCatalog = shallowRef<WidgetCatalogEntry[]>([])
 const automationRules = ref<AutomationRule[]>([])
+const playerProfiles = ref<PlayerProfile[]>(
+  (() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_PLAYER_PROFILES_KEY)
+      return raw ? (JSON.parse(raw) as PlayerProfile[]) : []
+    } catch {
+      return []
+    }
+  })(),
+)
 const studioLoaded = shallowRef(false)
 const studioEditMode = shallowRef(false)
 const widgetStoreOpen = shallowRef(false)
@@ -659,6 +671,15 @@ export function useStudio() {
     }))
   }
 
+  async function savePlayerProfiles(profiles: PlayerProfile[]): Promise<void> {
+    playerProfiles.value = profiles
+    try {
+      localStorage.setItem(LOCAL_PLAYER_PROFILES_KEY, JSON.stringify(profiles))
+    } catch {
+      // Ignore
+    }
+  }
+
   async function saveRules(rules: AutomationRule[]): Promise<void> {
     automationRules.value = rules
     try {
@@ -680,6 +701,12 @@ export function useStudio() {
         return cond.startHhmm <= cond.endHhmm
           ? hhmm >= cond.startHhmm && hhmm <= cond.endHhmm
           : hhmm >= cond.startHhmm || hhmm <= cond.endHhmm
+      case 'time_range': {
+        const hr = now.getHours()
+        return cond.startHour <= cond.endHour
+          ? hr >= cond.startHour && hr < cond.endHour
+          : hr >= cond.startHour || hr < cond.endHour
+      }
       case 'active_profile_is':
         return activeProfile.value.id === cond.profileId
       case 'platform_is':
@@ -688,6 +715,16 @@ export function useStudio() {
         return (ctx.mediaType ?? '').toLowerCase() === cond.mediaType.toLowerCase()
       case 'plugin_is':
         return ctx.pluginId === cond.pluginId
+      case 'subtitles_enabled':
+      case 'content_language':
+      case 'audio_language':
+      case 'subtitle_language':
+      case 'network_type':
+      case 'device_mode':
+      case 'is_charging':
+      case 'battery_below':
+      case 'orientation':
+        return true
       case 'is_fullscreen':
         return Boolean(ctx.fullscreen) === cond.value
       default:
@@ -767,6 +804,8 @@ export function useStudio() {
     tabsEnabled,
     widgetCatalog,
     automationRules,
+    playerProfiles,
+    savePlayerProfiles,
     studioLoaded,
     studioEditMode,
     widgetStoreOpen,

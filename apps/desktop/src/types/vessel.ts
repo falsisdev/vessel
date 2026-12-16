@@ -1201,11 +1201,21 @@ export type RuleTrigger =
 
 export type RuleCondition =
   | { type: 'time_between'; startHhmm: string; endHhmm: string }
+  | { type: 'time_range'; startHour: number; endHour: number }
   | { type: 'active_profile_is'; profileId: string }
   | { type: 'platform_is'; platform: StudioPlatformKind }
   | { type: 'media_type_is'; mediaType: string }
   | { type: 'plugin_is'; pluginId: string }
   | { type: 'is_fullscreen'; value: boolean }
+  | { type: 'subtitles_enabled'; enabled: boolean }
+  | { type: 'content_language'; language: string }
+  | { type: 'audio_language'; language: string }
+  | { type: 'subtitle_language'; language: string }
+  | { type: 'network_type'; network: string }
+  | { type: 'device_mode'; mode: string }
+  | { type: 'is_charging'; charging: boolean }
+  | { type: 'battery_below'; percent: number }
+  | { type: 'orientation'; mode: string }
 
 export type RuleAction =
   | { type: 'switch_workspace_profile'; profileId: string }
@@ -1215,6 +1225,42 @@ export type RuleAction =
   | { type: 'navigate_screen'; screen: StudioScreenKind }
   | { type: 'open_plugin_module'; pluginId: string; moduleId: string }
   | { type: 'show_notification'; title: string; message: string }
+  | { type: 'set_brightness'; percent: number }
+  | { type: 'set_device_brightness'; enabled: boolean }
+  | { type: 'set_volume'; percent: number }
+  | { type: 'set_playback_speed'; speed: number }
+  | { type: 'set_aspect_mode'; mode: string }
+  | { type: 'set_subtitles_enabled'; enabled: boolean }
+  | { type: 'set_subtitle_size'; fontSizePx: number; bold?: boolean }
+  | { type: 'set_subtitle_language'; language: string }
+  | { type: 'set_audio_language'; language: string }
+  | { type: 'set_auto_play_next'; enabled: boolean }
+  | { type: 'apply_player_profile'; profileId: string }
+  | { type: 'clear_cache' }
+  | { type: 'check_new_episodes' }
+
+export interface PlayerProfileSettings {
+  brightnessPercent?: number | null
+  useDeviceBrightness?: boolean | null
+  volumePercent?: number | null
+  playbackSpeed?: number | null
+  aspectMode?: string | null
+  subtitlesEnabled?: boolean | null
+  preferredSubtitleLanguage?: string | null
+  preferredAudioLanguage?: string | null
+  subtitleFontSizePx?: number | null
+  subtitleBold?: boolean | null
+  autoPlayNext?: boolean | null
+}
+
+export interface PlayerProfile {
+  id: string
+  name: string
+  enabled: boolean
+  conditionLogic: 'all' | 'any'
+  conditions: RuleCondition[]
+  settings: PlayerProfileSettings
+}
 
 export interface AutomationRule {
   id: string

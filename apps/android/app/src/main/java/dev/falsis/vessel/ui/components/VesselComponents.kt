@@ -1189,6 +1189,7 @@ fun ContinueWatchingCard(
     onRemove: () -> Unit,
     cardScalePercent: Int = 100,
     cwStyle: dev.falsis.vessel.data.ContinueWatchingStyle = dev.falsis.vessel.data.ContinueWatchingStyle(),
+    pluginDisplayName: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalVesselPalette.current
@@ -1283,7 +1284,7 @@ fun ContinueWatchingCard(
                             .padding(if (isTv) 5.dp else 6.dp),
                     ) {
                         Text(
-                            text = p.media.pluginId,
+                            text = pluginDisplayName?.takeIf { it.isNotBlank() } ?: p.media.pluginId,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.5.sp,
                             color = Color.White,

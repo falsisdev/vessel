@@ -24,6 +24,40 @@ final class VesselAppState: ObservableObject {
     @Published var iptvProfiles: [IptvProfileModel] = []
     @Published var installProgress: InstallProgressState?
     @Published var enrichedDetails: [String: MediaDetails] = [:]
+    @Published var automationRules: [AppleAutomationRule] = []
+    @Published var playerProfiles: [ApplePlayerProfile] = []
+
+    func pluginDisplayName(for pluginId: String) -> String {
+        if let name = plugins.first(where: { $0.id == pluginId })?.name, !name.isEmpty {
+            return name
+        }
+        return pluginId
+    }
+
+    func saveAutomationRules(_ rules: [AppleAutomationRule]) {
+        automationRules = rules
+        if let data = try? JSONEncoder().encode(rules) {
+            UserDefaults.standard.set(data, forKey: "vessel_apple_automation_rules_v1")
+        }
+    }
+
+    func savePlayerProfiles(_ profiles: [ApplePlayerProfile]) {
+        playerProfiles = profiles
+        if let data = try? JSONEncoder().encode(profiles) {
+            UserDefaults.standard.set(data, forKey: "vessel_apple_player_profiles_v1")
+        }
+    }
+
+    private func loadLocalAutomations() {
+        if let raw = UserDefaults.standard.data(forKey: "vessel_apple_automation_rules_v1"),
+           let decoded = try? JSONDecoder().decode([AppleAutomationRule].self, from: raw) {
+            automationRules = decoded
+        }
+        if let raw = UserDefaults.standard.data(forKey: "vessel_apple_player_profiles_v1"),
+           let decoded = try? JSONDecoder().decode([ApplePlayerProfile].self, from: raw) {
+            playerProfiles = decoded
+        }
+    }
 
     func isLiveTvPlugin(_ pluginId: String) -> Bool {
         let lower = pluginId.lowercased()
@@ -52,6 +86,7 @@ final class VesselAppState: ObservableObject {
 
     func bootstrap() {
         guard !isEngineReady else { return }
+        loadLocalAutomations()
         do {
             try bridge.open { [weak self] eventJson in
                 Task { @MainActor [weak self] in

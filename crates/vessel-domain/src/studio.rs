@@ -552,34 +552,74 @@ pub enum ConditionLogic {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuleCondition {
     TimeBetween {
+        #[serde(alias = "startHhmm")]
         start_hhmm: String,
+        #[serde(alias = "endHhmm")]
         end_hhmm: String,
     },
+    TimeRange {
+        #[serde(alias = "startHour")]
+        start_hour: u8,
+        #[serde(alias = "endHour")]
+        end_hour: u8,
+    },
     ActiveProfileIs {
+        #[serde(alias = "profileId")]
         profile_id: String,
     },
     PlatformIs {
         platform: StudioPlatformKind,
     },
     MediaTypeIs {
+        #[serde(alias = "mediaType")]
         media_type: String,
     },
     PluginIs {
+        #[serde(alias = "pluginId")]
         plugin_id: String,
     },
     IsFullscreen {
         value: bool,
     },
+    SubtitlesEnabled {
+        enabled: bool,
+    },
+    ContentLanguage {
+        language: String,
+    },
+    AudioLanguage {
+        language: String,
+    },
+    SubtitleLanguage {
+        language: String,
+    },
+    NetworkType {
+        network: String,
+    },
+    DeviceMode {
+        mode: String,
+    },
+    IsCharging {
+        charging: bool,
+    },
+    BatteryBelow {
+        percent: u8,
+    },
+    Orientation {
+        mode: String,
+    },
 }
 
 /// Chained shortcut action executed in sequence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuleAction {
     SwitchWorkspaceProfile {
+        #[serde(alias = "profileId")]
         profile_id: String,
     },
     ApplyTheme {
+        #[serde(alias = "themeId")]
         theme_id: String,
     },
     SetNavLayout {
@@ -593,17 +633,117 @@ pub enum RuleAction {
         screen: StudioScreenKind,
     },
     OpenPluginModule {
+        #[serde(alias = "pluginId")]
         plugin_id: String,
+        #[serde(alias = "moduleId")]
         module_id: String,
     },
     ShowNotification {
+        #[serde(default)]
         title: String,
         message: String,
     },
+    SetBrightness {
+        /// -100..=100 (negative values enable extra-dim overlay)
+        percent: i32,
+    },
+    SetDeviceBrightness {
+        enabled: bool,
+    },
+    SetVolume {
+        /// 0..=100
+        percent: i32,
+    },
+    SetPlaybackSpeed {
+        speed: f32,
+    },
+    SetAspectMode {
+        mode: String,
+    },
+    SetSubtitlesEnabled {
+        enabled: bool,
+    },
+    SetSubtitleSize {
+        #[serde(alias = "fontSizePx")]
+        font_size_px: i32,
+        #[serde(default)]
+        bold: Option<bool>,
+    },
+    SetSubtitleLanguage {
+        language: String,
+    },
+    SetAudioLanguage {
+        language: String,
+    },
+    SetPlayBehavior {
+        behavior: String,
+    },
+    SetAlwaysProxy {
+        enabled: bool,
+    },
+    SetAutoPlayNext {
+        enabled: bool,
+    },
+    ApplyPlayerProfile {
+        #[serde(alias = "profileId")]
+        profile_id: String,
+    },
+    ClearCache,
+    CheckNewEpisodes,
+}
+
+/// Session-scoped player configuration overrides applied when a PlayerProfile matches.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerProfileSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brightness_percent: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_device_brightness: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_percent: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_speed: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_subtitle_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_audio_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_font_size_px: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_bold: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_edge_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_play_next: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_intro: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_proxy: Option<bool>,
+}
+
+/// Priority-ordered, condition-matched session player profile (e.g. "Anime Profile", "Night Cinema").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerProfile {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub condition_logic: ConditionLogic,
+    #[serde(default)]
+    pub conditions: Vec<RuleCondition>,
+    #[serde(default)]
+    pub settings: PlayerProfileSettings,
 }
 
 /// Complete Apple Shortcuts-style user automation rule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationRule {
     pub id: String,
@@ -829,6 +969,31 @@ pub fn evaluate_rule_conditions(
                 plugin_id: expected,
             } => plugin_id.map(|p| p == expected).unwrap_or(false),
             RuleCondition::IsFullscreen { value } => *value == is_fullscreen,
+            RuleCondition::TimeRange {
+                start_hour,
+                end_hour,
+            } => {
+                let cur_hour = now_hhmm
+                    .split(':')
+                    .next()
+                    .and_then(|h| h.parse::<u8>().ok())
+                    .unwrap_or(0);
+                if start_hour <= end_hour {
+                    cur_hour >= *start_hour && cur_hour < *end_hour
+                } else {
+                    cur_hour >= *start_hour || cur_hour < *end_hour
+                }
+            }
+            // Runtime-specific conditions evaluated by client apps (Android/Desktop/Apple)
+            RuleCondition::SubtitlesEnabled { .. }
+            | RuleCondition::ContentLanguage { .. }
+            | RuleCondition::AudioLanguage { .. }
+            | RuleCondition::SubtitleLanguage { .. }
+            | RuleCondition::NetworkType { .. }
+            | RuleCondition::DeviceMode { .. }
+            | RuleCondition::IsCharging { .. }
+            | RuleCondition::BatteryBelow { .. }
+            | RuleCondition::Orientation { .. } => true,
         }
     };
     match logic {
