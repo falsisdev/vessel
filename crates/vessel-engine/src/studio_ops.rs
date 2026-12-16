@@ -9,9 +9,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use vessel_domain::{
     AutomationRule, PlayerProfile, PluginId, PluginUiModuleSurface, StudioPresetBundle,
-    StudioScreenKind,
-    StudioState, ThemeSpec, UiDslDocument, VesselError, VesselResult, WidgetCatalogEntry,
-    WorkspaceProfile, builtin_core_widget_catalog,
+    StudioScreenKind, StudioState, ThemeSpec, UiDslDocument, VesselError, VesselResult,
+    WidgetCatalogEntry, WorkspaceProfile, builtin_core_widget_catalog,
 };
 
 use crate::VesselEngine;

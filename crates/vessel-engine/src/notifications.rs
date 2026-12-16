@@ -101,9 +101,7 @@ impl VesselEngine {
                     || (latest_season, latest_episode) > (sub.last_season, sub.last_episode));
 
             if has_more_episodes {
-                let diff = current_count
-                    .saturating_sub(sub.known_episode_count)
-                    .max(1);
+                let diff = current_count.saturating_sub(sub.known_episode_count).max(1);
                 alerts.push(NewEpisodeAlert {
                     plugin_id: sub.plugin_id.clone(),
                     native_id: sub.native_id.clone(),

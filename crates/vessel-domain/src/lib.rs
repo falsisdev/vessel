@@ -7,10 +7,10 @@ pub mod event;
 pub mod ids;
 pub mod magnet;
 pub mod media;
-pub mod notifications;
 #[cfg(feature = "http-client")]
 pub mod net;
 pub mod net_guard;
+pub mod notifications;
 pub mod paths;
 pub mod plugin;
 pub mod ports;
@@ -43,10 +43,10 @@ pub use media::{
     MediaDetail, MediaRelation, MediaSummary, MediaType, PlaybackProgress, RelationKind,
     SeasonSummary,
 };
-pub use notifications::{EpisodeSubscription, NewEpisodeAlert};
 #[cfg(feature = "http-client")]
 pub use net::http_client_builder;
 pub use net_guard::{is_forbidden_hostname, is_forbidden_ip};
+pub use notifications::{EpisodeSubscription, NewEpisodeAlert};
 pub use paths::VesselPaths;
 pub use plugin::{
     ContentCategory, CrossSourceMatch, PluginCapability, PluginManifest, PluginSettingField,

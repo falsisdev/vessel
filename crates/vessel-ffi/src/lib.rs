@@ -1857,8 +1857,7 @@ impl VesselMobileCore {
     }
 
     pub fn toggle_episode_subscription_json(&self, sub_json: String) -> Result<bool, FfiError> {
-        let sub: vessel_domain::EpisodeSubscription =
-            from_json(&sub_json, "episode subscription")?;
+        let sub: vessel_domain::EpisodeSubscription = from_json(&sub_json, "episode subscription")?;
         let subscribed = self
             .runtime
             .block_on(self.engine.toggle_episode_subscription(sub))?;
