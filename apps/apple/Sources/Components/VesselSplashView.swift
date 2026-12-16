@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Native 120fps SwiftUI port of Vessel Desktop's signature `SplashOverlay.vue`:
-/// Phase 1: Ship sails smoothly to center on animated ocean waves.
-/// Phase 2: 3D bow turn into the iconic Vessel geometric V-hull mark.
-/// Phase 3: Centered glow hold with wordmark reveal.
-/// Phase 4: Smooth fade-out into the main app shell.
+/// Native 120fps SwiftUI port of Vessel's "Load & Depart" splash animation:
+/// Phase 1: Full-scale canonical V-bow floats on calm water as 3 containers lower by crane with buoyancy dips & ripples.
+/// Phase 2: Once loaded, a 3-layer V-wake parts symmetrically as the loaded Vessel glides forward toward the user.
+/// Phase 3: Clean VESSEL wordmark reveal and smooth fade-out into the main app shell.
 struct VesselSplashView: View {
     let palette: VesselPalette
     let onFinished: () -> Void
@@ -12,12 +11,13 @@ struct VesselSplashView: View {
     @State private var startDate = Date()
     @State private var didFinish = false
 
-    private let totalDuration: TimeInterval = 2.4
+    private let totalDuration: TimeInterval = 2.8
 
     var body: some View {
         TimelineView(.animation) { timeline in
             let elapsed = timeline.date.timeIntervalSince(startDate)
             let p = max(0.0, min(1.0, elapsed / totalDuration))
+            let exitP = easeInOutCubic(clamp01((p - 0.88) / 0.12))
             let fadeOut = p > 0.88 ? 1.0 - ((p - 0.88) / 0.12) : 1.0
 
             ZStack {
@@ -25,34 +25,27 @@ struct VesselSplashView: View {
                 palette.bgBase
                     .ignoresSafeArea()
 
-                // Deep ambient radial background
                 RadialGradient(
-                    colors: [palette.accent.opacity(0.16), .clear],
+                    colors: [palette.accent.opacity(0.14), .clear],
                     center: .center,
                     startRadius: 20,
-                    endRadius: 440
+                    endRadius: 420
                 )
                 .ignoresSafeArea()
 
-                VStack(spacing: 18) {
+                VStack(spacing: 4) {
                     Canvas { ctx, size in
-                        drawStage(ctx: &ctx, size: size, p: p)
+                        drawStage(ctx: &ctx, size: size, p: p, exitP: exitP)
                     }
                     .frame(width: 340, height: 210)
 
-                    let titleOpacity = clamp01((p - 0.48) / 0.18)
-                    VStack(spacing: 4) {
-                        Text("VESSEL")
-                            .font(.system(size: 22, weight: .heavy, design: .rounded))
-                            .tracking(6)
-                            .foregroundStyle(palette.textPrimary)
-                        Text("LOCAL-FIRST STREAMING ENGINE")
-                            .font(.system(size: 10, weight: .semibold))
-                            .tracking(2.2)
-                            .foregroundStyle(palette.textMuted)
-                    }
-                    .opacity(titleOpacity)
-                    .offset(y: (1 - titleOpacity) * 8)
+                    let wordAlpha = easeOutCubic(clamp01((p - 0.66) / 0.16)) * (1.0 - exitP)
+                    let wordTracking = lerp(7.5, 3.8, clamp01((p - 0.66) / 0.18))
+                    Text("VESSEL")
+                        .font(.system(size: 13, weight: .semibold))
+                        .tracking(wordTracking)
+                        .foregroundStyle(palette.textPrimary)
+                        .opacity(wordAlpha)
                 }
             }
             .opacity(fadeOut)
@@ -72,106 +65,133 @@ struct VesselSplashView: View {
         t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
     }
 
-    private func drawStage(ctx: inout GraphicsContext, size: CGSize, p: Double) {
+    private func drawStage(ctx: inout GraphicsContext, size: CGSize, p: Double, exitP: Double) {
+        let unit = min(size.width / 360.0, size.height / 230.0)
         let cx = size.width / 2
-        let cy = size.height / 2
+        let cy = size.height / 2 - 4 * unit
+        let s = 3.5 * unit
 
-        let sailP = easeOutCubic(clamp01(p / 0.34))
-        let turnP = easeInOutCubic(clamp01((p - 0.31) / 0.19))
-        let settleP = easeOutCubic(clamp01((p - 0.44) / 0.14))
-        let revealP = easeInOutCubic(clamp01((p - 0.78) / 0.22))
+        let hullIn = easeOutCubic(clamp01(p / 0.14))
+        let drop1 = easeOutCubic(clamp01((p - 0.10) / 0.15))
+        let drop2 = easeOutCubic(clamp01((p - 0.23) / 0.15))
+        let drop3 = easeOutCubic(clamp01((p - 0.36) / 0.15))
+        let sailP = easeOutCubic(clamp01((p - 0.54) / 0.32))
 
-        // Glow behind bow
-        let glowAlpha = clamp01((p - 0.42) / 0.18) * 0.32
-        if glowAlpha > 0.005 {
-            let glowRect = CGRect(x: cx - 76, y: cy - 76, width: 152, height: 152)
-            ctx.fill(
-                Path(ellipseIn: glowRect),
-                with: .radialGradient(
-                    Gradient(colors: [palette.accent.opacity(glowAlpha), .clear]),
-                    center: CGPoint(x: cx, y: cy),
-                    startRadius: 4,
-                    endRadius: 76
+        func dip(_ t0: Double) -> Double {
+            let dt = p - t0
+            guard dt >= 0 && dt <= 0.15 else { return 0 }
+            return sin((dt / 0.15) * .pi) * exp(-dt * 14.0) * 3.4 * unit
+        }
+        let bobY = dip(0.24) + dip(0.37) + dip(0.50) + sin(p * .pi * 8.0) * 1.1 * unit * (1.0 - exitP)
+
+        let shipScale = lerp(0.92, 1.06, sailP) * lerp(1.0, 1.08, exitP)
+        let keelY = cy + bobY + 8.8 * s * shipScale
+
+        // Calm waterline during loading -> 3-layer V-wake on departure
+        let waterFade = hullIn * (1.0 - clamp01((p - 0.80) / 0.16))
+        if waterFade > 0.01 {
+            let calmA = waterFade * (1.0 - sailP * 0.7)
+            if calmA > 0.01 {
+                let halfW = 95.0 * unit
+                var line = Path()
+                line.move(to: CGPoint(x: cx - halfW, y: keelY))
+                line.addLine(to: CGPoint(x: cx + halfW, y: keelY))
+                ctx.stroke(
+                    line,
+                    with: .linearGradient(
+                        Gradient(colors: [.clear, palette.accentSecondary.opacity(0.45 * calmA), .clear]),
+                        startPoint: CGPoint(x: cx - halfW, y: keelY),
+                        endPoint: CGPoint(x: cx + halfW, y: keelY)
+                    ),
+                    style: StrokeStyle(lineWidth: 1.4 * unit, lineCap: .round)
                 )
-            )
+            }
+
+            for t0 in [0.24, 0.37, 0.50] {
+                let rt = (p - t0) / 0.20
+                if rt > 0 && rt < 1 {
+                    let rx = lerp(10.0, 62.0, easeOutCubic(rt)) * unit
+                    let ry = lerp(2.0, 4.5, rt) * unit
+                    let rect = CGRect(x: cx - rx, y: keelY - ry, width: rx * 2, height: ry * 2)
+                    ctx.stroke(
+                        Path(ellipseIn: rect),
+                        with: .color(palette.accent.opacity((1.0 - rt) * 0.38)),
+                        style: StrokeStyle(lineWidth: 1.2 * unit)
+                    )
+                }
+            }
+
+            if sailP > 0.01 {
+                for i in 0..<3 {
+                    let rawCycle = (p - 0.54) * 3.0 + Double(i) * 0.33
+                    let cycle = rawCycle - floor(rawCycle)
+                    let spread = lerp(16.0, 132.0, cycle) * unit
+                    let backY = lerp(keelY, keelY + 24.0 * unit, cycle)
+                    let wa = (1.0 - cycle) * sailP * waterFade * 0.58
+                    let col = i % 2 == 0 ? palette.accentSecondary : palette.accent
+
+                    var wake = Path()
+                    wake.move(to: CGPoint(x: cx - spread, y: backY))
+                    wake.addQuadCurve(to: CGPoint(x: cx, y: keelY), control: CGPoint(x: cx - spread * 0.45, y: keelY + 2.0 * unit))
+                    wake.addQuadCurve(to: CGPoint(x: cx + spread, y: backY), control: CGPoint(x: cx + spread * 0.45, y: keelY + 2.0 * unit))
+                    ctx.stroke(
+                        wake,
+                        with: .color(col.opacity(wa)),
+                        style: StrokeStyle(lineWidth: lerp(2.0, 0.9, cycle) * unit, lineCap: .round)
+                    )
+                }
+            }
         }
 
-        // Animated waves
-        let waveOpacity = clamp01(1 - clamp01((p - 0.35) / 0.22))
-        if waveOpacity > 0.01 {
-            let waveShift = -26.0 * p
-            let waveY = sin(p * .pi * 3.5) * 1.6
-            var wCtx = ctx
-            wCtx.opacity = waveOpacity
-            wCtx.translateBy(x: cx + waveShift, y: cy + waveY)
+        // Canonical Vessel V-hull + crane-lowered containers
+        let shipAlpha = hullIn * (1.0 - exitP * 0.3)
+        var bCtx = ctx
+        bCtx.translateBy(x: cx, y: cy + bobY)
+        bCtx.scaleBy(x: shipScale, y: shipScale)
+        bCtx.translateBy(x: -12.0 * s, y: -12.0 * s)
 
-            var wave1 = Path()
-            wave1.move(to: CGPoint(x: -125, y: 22))
-            wave1.addQuadCurve(to: CGPoint(x: -55, y: 22), control: CGPoint(x: -90, y: 15))
-            wave1.addQuadCurve(to: CGPoint(x: 15, y: 22), control: CGPoint(x: -20, y: 29))
-            wave1.addQuadCurve(to: CGPoint(x: 85, y: 22), control: CGPoint(x: 50, y: 15))
-            wave1.addQuadCurve(to: CGPoint(x: 155, y: 22), control: CGPoint(x: 120, y: 29))
-            wCtx.stroke(wave1, with: .color(palette.accentSecondary.opacity(0.6)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        var hull = Path()
+        hull.move(to: CGPoint(x: 3.5 * s, y: 12.0 * s))
+        hull.addLine(to: CGPoint(x: 12.0 * s, y: 20.8 * s))
+        hull.addLine(to: CGPoint(x: 20.5 * s, y: 12.0 * s))
+        hull.addLine(to: CGPoint(x: 16.2 * s, y: 12.0 * s))
+        hull.addLine(to: CGPoint(x: 12.0 * s, y: 16.4 * s))
+        hull.addLine(to: CGPoint(x: 7.8 * s, y: 12.0 * s))
+        hull.closeSubpath()
+        bCtx.fill(hull, with: .color(palette.textPrimary.opacity(shipAlpha)))
 
-            var wave2 = Path()
-            wave2.move(to: CGPoint(x: -110, y: 31))
-            wave2.addQuadCurve(to: CGPoint(x: -40, y: 31), control: CGPoint(x: -75, y: 25))
-            wave2.addQuadCurve(to: CGPoint(x: 30, y: 31), control: CGPoint(x: -5, y: 37))
-            wave2.addQuadCurve(to: CGPoint(x: 100, y: 31), control: CGPoint(x: 65, y: 25))
-            wave2.addQuadCurve(to: CGPoint(x: 170, y: 31), control: CGPoint(x: 135, y: 37))
-            wCtx.stroke(wave2, with: .color(palette.accent.opacity(0.4)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        func drawLowered(
+            dropP: Double,
+            tStart: Double,
+            xCenter: Double,
+            x: Double,
+            y: Double,
+            cw: Double,
+            ch: Double,
+            color: Color
+        ) {
+            guard p >= tStart else { return }
+            let yOff = lerp(-24.0 * s, 0.0, dropP)
+            if dropP < 0.99 {
+                let ca = (1.0 - clamp01((dropP - 0.86) / 0.14)) * 0.55
+                var cable = Path()
+                cable.move(to: CGPoint(x: xCenter * s, y: -36.0 * s))
+                cable.addLine(to: CGPoint(x: xCenter * s, y: y * s + yOff))
+                bCtx.stroke(cable, with: .color(palette.textMuted.opacity(ca)), style: StrokeStyle(lineWidth: 1.1 * unit))
+
+                let dotR = 1.8 * unit
+                let dotRect = CGRect(x: xCenter * s - dotR, y: y * s + yOff - dotR, width: dotR * 2, height: dotR * 2)
+                bCtx.fill(Path(ellipseIn: dotRect), with: .color(palette.accent.opacity(clamp01(ca * 1.4))))
+            }
+            let cAlpha = clamp01(dropP * 3.0) * shipAlpha
+            if cAlpha > 0.01 {
+                let rect = CGRect(x: x * s, y: y * s + yOff, width: cw * s, height: ch * s)
+                bCtx.fill(RoundedRectangle(cornerRadius: 0.9 * s).path(in: rect), with: .color(color.opacity(cAlpha)))
+            }
         }
 
-        // Side ship sailing in
-        let sideOpacity = p < 0.08 ? p / 0.08 : clamp01(1 - clamp01((turnP - 0.3) / 0.4))
-        if sideOpacity > 0.01 {
-            let sideX = lerp(-92, 0, sailP)
-            let sideY = sin(p * .pi * 5.5) * 1.8 * (1 - turnP)
-            let sideScaleX = max(0.04, 1 - turnP)
-
-            var sCtx = ctx
-            sCtx.opacity = sideOpacity
-            sCtx.translateBy(x: cx + sideX, y: cy + sideY)
-            sCtx.scaleBy(x: sideScaleX, y: 1)
-
-            sCtx.fill(RoundedRectangle(cornerRadius: 2).path(in: CGRect(x: -28, y: -18, width: 22, height: 10)), with: .color(palette.accent))
-            sCtx.fill(RoundedRectangle(cornerRadius: 2).path(in: CGRect(x: -3, y: -18, width: 18, height: 10)), with: .color(palette.accentSecondary))
-            sCtx.fill(RoundedRectangle(cornerRadius: 2).path(in: CGRect(x: 18, y: -24, width: 11, height: 16)), with: .color(palette.textPrimary))
-
-            var sideHull = Path()
-            sideHull.move(to: CGPoint(x: -42, y: -5))
-            sideHull.addLine(to: CGPoint(x: 40, y: -5))
-            sideHull.addLine(to: CGPoint(x: 31, y: 12))
-            sideHull.addLine(to: CGPoint(x: -33, y: 12))
-            sideHull.closeSubpath()
-            sCtx.fill(sideHull, with: .color(palette.textPrimary))
-        }
-
-        // Bow logo turning to front
-        let bowScaleX = clamp01((turnP - 0.32) / 0.68)
-        if bowScaleX > 0.01 {
-            let settleScale = lerp(0.92, 1.0, settleP)
-            let revealZoom = lerp(1.0, 1.06, revealP)
-
-            var bCtx = ctx
-            bCtx.opacity = bowScaleX
-            bCtx.translateBy(x: cx, y: cy)
-            bCtx.scaleBy(x: bowScaleX * settleScale * revealZoom * 3.4, y: settleScale * revealZoom * 3.4)
-            bCtx.translateBy(x: -12, y: -12)
-
-            bCtx.fill(RoundedRectangle(cornerRadius: 0.9).path(in: CGRect(x: 8.5, y: 3.5, width: 7.0, height: 3.0)), with: .color(palette.accent))
-            bCtx.fill(RoundedRectangle(cornerRadius: 0.9).path(in: CGRect(x: 6.0, y: 7.5, width: 5.5, height: 3.2)), with: .color(palette.accentSecondary))
-            bCtx.fill(RoundedRectangle(cornerRadius: 0.9).path(in: CGRect(x: 12.5, y: 7.5, width: 5.5, height: 3.2)), with: .color(palette.textPrimary.opacity(0.92)))
-
-            var hull = Path()
-            hull.move(to: CGPoint(x: 3.5, y: 12.0))
-            hull.addLine(to: CGPoint(x: 12.0, y: 20.8))
-            hull.addLine(to: CGPoint(x: 20.5, y: 12.0))
-            hull.addLine(to: CGPoint(x: 16.2, y: 12.0))
-            hull.addLine(to: CGPoint(x: 12.0, y: 16.4))
-            hull.addLine(to: CGPoint(x: 7.8, y: 12.0))
-            hull.closeSubpath()
-            bCtx.fill(hull, with: .color(palette.textPrimary))
-        }
+        drawLowered(dropP: drop1, tStart: 0.10, xCenter: 8.75, x: 6.0, y: 7.5, cw: 5.5, ch: 3.2, color: palette.accentSecondary)
+        drawLowered(dropP: drop2, tStart: 0.23, xCenter: 15.25, x: 12.5, y: 7.5, cw: 5.5, ch: 3.2, color: palette.textPrimary.opacity(0.92))
+        drawLowered(dropP: drop3, tStart: 0.36, xCenter: 12.0, x: 8.5, y: 3.5, cw: 7.0, ch: 3.0, color: palette.accent)
     }
 }

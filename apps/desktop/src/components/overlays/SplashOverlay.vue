@@ -6,10 +6,7 @@ const emit = defineEmits<{
 }>()
 
 const overlayRef = ref<HTMLElement | null>(null)
-const wavesRef = ref<SVGGElement | null>(null)
-const sideRef = ref<SVGGElement | null>(null)
-const bowRef = ref<SVGGElement | null>(null)
-const glowRef = ref<SVGCircleElement | null>(null)
+const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 let rafId = 0
 
@@ -19,89 +16,233 @@ const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3)
 const easeInOutCubic = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 
+function readCssColor(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return val || fallback
+}
+
+function withAlpha(color: string, alpha: number): string {
+  const a = clamp01(alpha)
+  if (color.startsWith('#')) {
+    const hex = color.slice(1)
+    const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex
+    const n = parseInt(full.slice(0, 6), 16)
+    if (Number.isFinite(n)) {
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
+    }
+  }
+  return color
+}
+
 onMounted(() => {
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-  const duration = prefersReduced ? 550 : 2850
+  const canvas = canvasRef.value
+  const ctx = canvas?.getContext('2d')
+  if (!canvas || !ctx) {
+    emit('done')
+    return
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const cssW = 420
+  const cssH = 260
+  canvas.width = Math.round(cssW * dpr)
+  canvas.height = Math.round(cssH * dpr)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+  const accent = readCssColor('--vessel-accent', '#cba6f7')
+  const secondary = readCssColor('--vessel-accent-secondary', '#89b4fa')
+  const primary = readCssColor('--vessel-text-primary', '#eef1fa')
+  const muted = readCssColor('--vessel-text-muted', '#6c7086')
+
+  const duration = prefersReduced ? 550 : 2800
   const start = performance.now()
+
+  const traceExactV = (s: number) => {
+    ctx.beginPath()
+    ctx.moveTo(3.5 * s, 12.0 * s)
+    ctx.lineTo(12.0 * s, 20.8 * s)
+    ctx.lineTo(20.5 * s, 12.0 * s)
+    ctx.lineTo(16.2 * s, 12.0 * s)
+    ctx.lineTo(12.0 * s, 16.4 * s)
+    ctx.lineTo(7.8 * s, 12.0 * s)
+    ctx.closePath()
+  }
+
+  const drawContainer = (s: number, x: number, y: number, cw: number, ch: number, col: string, a: number, dy = 0) => {
+    if (a <= 0.01) return
+    ctx.save()
+    ctx.globalAlpha = clamp01(a)
+    ctx.fillStyle = col
+    ctx.beginPath()
+    ctx.roundRect(x * s, y * s + dy, cw * s, ch * s, 0.9 * s)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  const drawWordmark = (cx: number, cy: number, a: number, tracking: number, unit: number) => {
+    if (a <= 0.01) return
+    ctx.save()
+    ctx.globalAlpha = clamp01(a)
+    ctx.fillStyle = primary
+    ctx.font = `600 ${Math.round(11.5 * unit)}px ui-sans-serif, system-ui, -apple-system, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const letters = 'VESSEL'.split('')
+    const step = (10 + tracking * 7) * unit
+    const startX = cx - ((letters.length - 1) * step) / 2
+    letters.forEach((ch, i) => ctx.fillText(ch, startX + i * step, cy))
+    ctx.restore()
+  }
 
   const frame = (now: number) => {
     const p = clamp01((now - start) / duration)
+    ctx.clearRect(0, 0, cssW, cssH)
 
-    const overlay = overlayRef.value
-    const waves = wavesRef.value
-    const side = sideRef.value
-    const bow = bowRef.value
-    const glow = glowRef.value
+    const cx = cssW / 2
+    const cy = cssH / 2 - 6
+    const unit = Math.min(cssW / 360, cssH / 230)
+    const s = 3.5 * unit
 
     if (prefersReduced) {
-      if (waves) waves.setAttribute('opacity', '0')
-      if (side) side.setAttribute('opacity', '0')
-      if (bow) {
-        const s = lerp(0.95, 1.06, easeOutCubic(p))
-        bow.setAttribute('transform', `scale(${s.toFixed(3)})`)
-        bow.setAttribute('opacity', '1')
-      }
-      if (glow) glow.setAttribute('opacity', '0.7')
-      if (overlay) {
-        overlay.style.opacity = '1'
-      }
-      if (p < 1) {
-        rafId = requestAnimationFrame(frame)
-      } else {
-        emit('done')
-      }
-      return
-    }
+      const sc = lerp(0.95, 1.06, easeOutCubic(p))
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.scale(sc, sc)
+      ctx.translate(-12 * s, -12 * s)
+      traceExactV(s)
+      ctx.fillStyle = primary
+      ctx.fill()
+      drawContainer(s, 6.0, 7.5, 5.5, 3.2, secondary, 1)
+      drawContainer(s, 12.5, 7.5, 5.5, 3.2, primary, 0.92)
+      drawContainer(s, 8.5, 3.5, 7.0, 3.0, accent, 1)
+      ctx.restore()
+      drawWordmark(cx, cy + 58 * unit, 1, 0.25, unit)
+    } else {
+      const hullIn = easeOutCubic(clamp01(p / 0.14))
+      const drop1 = easeOutCubic(clamp01((p - 0.10) / 0.15))
+      const drop2 = easeOutCubic(clamp01((p - 0.23) / 0.15))
+      const drop3 = easeOutCubic(clamp01((p - 0.36) / 0.15))
+      const sailP = easeOutCubic(clamp01((p - 0.54) / 0.32))
+      const exitP = easeInOutCubic(clamp01((p - 0.88) / 0.12))
 
-    // Phase 1 (0.00 -> 0.34): ship sails smoothly to center on waves
-    const sailP = easeOutCubic(clamp01(p / 0.34))
-    // Phase 2 (0.31 -> 0.49): bow 3D turn
-    const turnP = easeInOutCubic(clamp01((p - 0.31) / 0.18))
-    // Phase 3 (0.49 -> 0.80): settled centered hold (~0.9s) so the Vessel logo is clearly visible
-    const settleP = easeOutCubic(clamp01((p - 0.43) / 0.13))
-    // Phase 4 (0.80 -> 1.00): keep overlay 100% opaque while logo gives a subtle settle pulse before closing
-    const revealP = easeInOutCubic(clamp01((p - 0.80) / 0.20))
+      const dip = (t0: number): number => {
+        const dt = p - t0
+        if (dt < 0 || dt > 0.15) return 0
+        return Math.sin((dt / 0.15) * Math.PI) * Math.exp(-dt * 14) * 3.4 * unit
+      }
+      const bobY = dip(0.24) + dip(0.37) + dip(0.50) + Math.sin(p * Math.PI * 8) * 1.1 * unit * (1 - exitP)
 
-    if (waves) {
-      const waveShift = -26 * p
-      const waveY = Math.sin(p * Math.PI * 3.5) * 1.4
-      const waveOpacity = clamp01(1 - clamp01((p - 0.35) / 0.22))
-      waves.setAttribute('transform', `translate(${waveShift.toFixed(2)}, ${waveY.toFixed(2)})`)
-      waves.setAttribute('opacity', waveOpacity.toFixed(3))
-    }
+      const shipScale = lerp(0.92, 1.06, sailP) * lerp(1, 1.08, exitP)
+      const keelY = cy + bobY + 8.8 * s * shipScale
 
-    if (side) {
-      const sideX = lerp(-92, 0, sailP)
-      const sideY = Math.sin(p * Math.PI * 5.5) * 1.7 * (1 - turnP)
-      const sideScaleX = Math.max(0.04, 1 - turnP)
-      const sideOpacity = p < 0.08 ? p / 0.08 : clamp01(1 - clamp01((turnP - 0.3) / 0.4))
-      side.setAttribute(
-        'transform',
-        `translate(${sideX.toFixed(2)}, ${sideY.toFixed(2)}) scale(${sideScaleX.toFixed(3)}, 1)`,
+      const waterFade = hullIn * (1 - clamp01((p - 0.80) / 0.16))
+      if (waterFade > 0.01) {
+        const calmA = waterFade * (1 - sailP * 0.7)
+        if (calmA > 0.01) {
+          const wg = ctx.createLinearGradient(cx - 95 * unit, keelY, cx + 95 * unit, keelY)
+          wg.addColorStop(0, 'transparent')
+          wg.addColorStop(0.5, withAlpha(secondary, 0.45 * calmA))
+          wg.addColorStop(1, 'transparent')
+          ctx.strokeStyle = wg
+          ctx.lineWidth = 1.4 * unit
+          ctx.beginPath()
+          ctx.moveTo(cx - 95 * unit, keelY)
+          ctx.lineTo(cx + 95 * unit, keelY)
+          ctx.stroke()
+        }
+
+        for (const t0 of [0.24, 0.37, 0.50]) {
+          const rt = (p - t0) / 0.20
+          if (rt > 0 && rt < 1) {
+            ctx.beginPath()
+            ctx.ellipse(cx, keelY, lerp(10, 62, easeOutCubic(rt)) * unit, lerp(2, 4.5, rt) * unit, 0, 0, Math.PI * 2)
+            ctx.strokeStyle = withAlpha(accent, (1 - rt) * 0.38)
+            ctx.lineWidth = 1.2 * unit
+            ctx.stroke()
+          }
+        }
+
+        if (sailP > 0.01) {
+          for (let i = 0; i < 3; i += 1) {
+            const cycle = ((p - 0.54) * 3.0 + i * 0.33) % 1
+            const spread = lerp(16, 132, cycle) * unit
+            const backY = lerp(keelY, keelY + 24 * unit, cycle)
+            const wa = (1 - cycle) * sailP * waterFade * 0.58
+            ctx.strokeStyle = withAlpha(i % 2 === 0 ? secondary : accent, wa)
+            ctx.lineWidth = lerp(2.0, 0.9, cycle) * unit
+            ctx.lineCap = 'round'
+            ctx.beginPath()
+            ctx.moveTo(cx - spread, backY)
+            ctx.quadraticCurveTo(cx - spread * 0.45, keelY + 2 * unit, cx, keelY)
+            ctx.quadraticCurveTo(cx + spread * 0.45, keelY + 2 * unit, cx + spread, backY)
+            ctx.stroke()
+          }
+        }
+      }
+
+      ctx.save()
+      ctx.translate(cx, cy + bobY)
+      ctx.scale(shipScale, shipScale)
+      ctx.translate(-12 * s, -12 * s)
+
+      const alpha = hullIn * (1 - exitP * 0.3)
+      ctx.save()
+      ctx.globalAlpha = clamp01(alpha)
+      traceExactV(s)
+      ctx.fillStyle = primary
+      ctx.fill()
+      ctx.restore()
+
+      const drawLowered = (
+        dropP: number,
+        tStart: number,
+        xC: number,
+        x: number,
+        y: number,
+        cw: number,
+        ch: number,
+        col: string,
+        colAlpha = 1,
+      ) => {
+        if (p < tStart) return
+        const yOff = lerp(-24 * s, 0, dropP)
+        if (dropP < 0.99) {
+          const ca = (1 - clamp01((dropP - 0.86) / 0.14)) * 0.55
+          ctx.strokeStyle = withAlpha(muted, ca)
+          ctx.lineWidth = 1.1 * unit
+          ctx.beginPath()
+          ctx.moveTo(xC * s, -36 * s)
+          ctx.lineTo(xC * s, y * s + yOff)
+          ctx.stroke()
+          ctx.fillStyle = withAlpha(accent, clamp01(ca * 1.4))
+          ctx.beginPath()
+          ctx.arc(xC * s, y * s + yOff, 1.8 * unit, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        drawContainer(s, x, y, cw, ch, col, clamp01(dropP * 3) * alpha * colAlpha, yOff)
+      }
+
+      drawLowered(drop1, 0.10, 8.75, 6.0, 7.5, 5.5, 3.2, secondary, 1)
+      drawLowered(drop2, 0.23, 15.25, 12.5, 7.5, 5.5, 3.2, primary, 0.92)
+      drawLowered(drop3, 0.36, 12.0, 8.5, 3.5, 7.0, 3.0, accent, 1)
+      ctx.restore()
+
+      drawWordmark(
+        cx,
+        cy + 58 * unit,
+        easeOutCubic(clamp01((p - 0.66) / 0.16)) * (1 - exitP),
+        lerp(0.8, 0.25, clamp01((p - 0.66) / 0.18)),
+        unit,
       )
-      side.setAttribute('opacity', sideOpacity.toFixed(3))
     }
 
-    if (bow) {
-      const bowScaleX = clamp01((turnP - 0.32) / 0.68)
-      const settleScale = lerp(0.92, 1.0, settleP)
-      const revealZoom = lerp(1.0, 1.06, revealP)
-      const finalScaleX = bowScaleX * settleScale * revealZoom
-      const finalScaleY = settleScale * revealZoom
-      bow.setAttribute('transform', `scale(${finalScaleX.toFixed(3)}, ${finalScaleY.toFixed(3)})`)
-      bow.setAttribute('opacity', bowScaleX.toFixed(3))
-    }
-
-    if (glow) {
-      const glowIn = clamp01((p - 0.44) / 0.18)
-      glow.setAttribute('opacity', (glowIn * 0.95).toFixed(3))
-    }
-
-    if (overlay) {
-      overlay.style.opacity = '1'
+    if (overlayRef.value) {
+      overlayRef.value.style.opacity = '1'
     }
 
     if (p < 1) {
@@ -121,57 +262,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="overlayRef" class="vessel-splash-overlay" aria-hidden="true">
-    <svg class="splash-stage-svg" viewBox="0 0 360 220" fill="none">
-      <defs>
-        <radialGradient id="vesselSplashGlow">
-          <stop offset="0%" stop-color="var(--vessel-accent, #cba6f7)" stop-opacity="0.24" />
-          <stop offset="100%" stop-color="var(--vessel-accent, #cba6f7)" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-      <g transform="translate(180, 110)">
-        <circle ref="glowRef" cx="0" cy="0" r="64" fill="url(#vesselSplashGlow)" opacity="0" />
-        <g ref="wavesRef">
-          <path
-            d="M-125 22 Q -90 15 -55 22 T 15 22 T 85 22 T 155 22"
-            stroke="var(--vessel-accent-secondary, #89b4fa)"
-            stroke-width="2"
-            stroke-linecap="round"
-            opacity="0.58"
-          />
-          <path
-            d="M-110 31 Q -75 25 -40 31 T 30 31 T 100 31 T 170 31"
-            stroke="var(--vessel-accent, #cba6f7)"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            opacity="0.38"
-          />
-        </g>
-
-        <g ref="sideRef">
-          <rect x="-28" y="-18" width="22" height="10" rx="2" fill="var(--vessel-accent, #cba6f7)" />
-          <rect x="-3" y="-18" width="18" height="10" rx="2" fill="var(--vessel-accent-secondary, #89b4fa)" />
-          <rect x="18" y="-24" width="11" height="16" rx="2" fill="var(--vessel-text-primary, #eef1fa)" />
-          <path d="M-42 -5 H40 L31 12 H-33 Z" fill="var(--vessel-text-primary, #eef1fa)" />
-        </g>
-
-        <g ref="bowRef" opacity="0">
-          <g transform="scale(3.2) translate(-12, -12)">
-            <rect x="8.5" y="3.5" width="7" height="3" rx="0.9" fill="var(--vessel-accent, #cba6f7)" />
-            <rect x="6" y="7.5" width="5.5" height="3.2" rx="0.9" fill="var(--vessel-accent-secondary, #89b4fa)" />
-            <rect
-              x="12.5"
-              y="7.5"
-              width="5.5"
-              height="3.2"
-              rx="0.9"
-              fill="var(--vessel-text-primary, #eef1fa)"
-              opacity="0.92"
-            />
-            <path d="M3.5 12L12 20.8L20.5 12H16.2L12 16.4L7.8 12H3.5Z" fill="var(--vessel-text-primary, #eef1fa)" />
-          </g>
-        </g>
-      </g>
-    </svg>
+    <canvas ref="canvasRef" class="splash-stage-canvas" />
   </div>
 </template>
 
@@ -189,9 +280,9 @@ onUnmounted(() => {
   will-change: opacity;
 }
 
-.splash-stage-svg {
-  width: min(56vw, 440px);
+.splash-stage-canvas {
+  width: min(72vw, 420px);
   height: auto;
-  overflow: visible;
+  aspect-ratio: 420 / 260;
 }
 </style>
