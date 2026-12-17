@@ -152,10 +152,61 @@ fn is_newer_version(current: &str, candidate: &str) -> bool {
     compare_semver(&cand, &cur) == std::cmp::Ordering::Greater
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinuxPackageKind {
+    AppImage,
+    Flatpak,
+    Deb,
+    Rpm,
+    Unknown,
+}
+
+fn detect_linux_package_kind() -> LinuxPackageKind {
+    if std::env::var_os("APPIMAGE").is_some() {
+        return LinuxPackageKind::AppImage;
+    }
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return LinuxPackageKind::Flatpak;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if std::process::Command::new("dpkg-query")
+            .args(["-W", "-f=${Status}", "vessel"])
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            return LinuxPackageKind::Deb;
+        }
+        if std::process::Command::new("rpm")
+            .args(["-q", "vessel"])
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            return LinuxPackageKind::Rpm;
+        }
+        if let Ok(os_release) = std::fs::read_to_string("/etc/os-release") {
+            let lower = os_release.to_ascii_lowercase();
+            if lower.contains("debian") || lower.contains("ubuntu") || lower.contains("mint") {
+                return LinuxPackageKind::Deb;
+            }
+            if lower.contains("fedora")
+                || lower.contains("rhel")
+                || lower.contains("centos")
+                || lower.contains("suse")
+            {
+                return LinuxPackageKind::Rpm;
+            }
+        }
+    }
+    LinuxPackageKind::Unknown
+}
+
 fn select_best_asset<'a>(
     assets: &'a [GithubAsset],
     target_os: &str,
     target_arch: &str,
+    linux_pkg: LinuxPackageKind,
 ) -> Option<&'a GithubAsset> {
     let by_score = |asset: &GithubAsset| -> i32 {
         let lower = asset.name.to_ascii_lowercase();
@@ -164,41 +215,86 @@ fn select_best_asset<'a>(
                 if !lower.ends_with(".dmg") {
                     return -1;
                 }
-                let matches_arch = (target_arch == "aarch64"
-                    && (lower.contains("aarch64") || lower.contains("arm64")))
-                    || (target_arch == "x86_64"
-                        && (lower.contains("x64") || lower.contains("x86_64")));
-                if matches_arch {
-                    100
-                } else if lower.contains("universal") {
-                    80
-                } else {
-                    40
+                // Never download the SwiftUI Apple Native DMG from the Tauri desktop app.
+                if lower.contains("native") {
+                    return -1;
+                }
+                let is_arm = lower.contains("aarch64") || lower.contains("arm64");
+                let is_x64 = lower.contains("x64") || lower.contains("x86_64") || lower.contains("intel");
+                let is_universal = lower.contains("universal");
+                match target_arch {
+                    "aarch64" => {
+                        if is_arm {
+                            100
+                        } else if is_universal {
+                            80
+                        } else if is_x64 {
+                            -1
+                        } else {
+                            30
+                        }
+                    }
+                    "x86_64" => {
+                        if is_x64 {
+                            100
+                        } else if is_universal {
+                            80
+                        } else if is_arm {
+                            -1
+                        } else {
+                            30
+                        }
+                    }
+                    _ => -1,
                 }
             }
             "windows" => {
-                let is_arm64 = lower.contains("arm64") || lower.contains("aarch64");
-                if target_arch == "aarch64" && !is_arm64 {
-                    // Prefer arm64 on Windows ARM, fall back to x64 emulation if unavailable
-                    if lower.ends_with("-setup.exe") {
-                        55
-                    } else if lower.ends_with(".exe") {
-                        45
-                    } else if lower.ends_with(".msi") {
-                        35
-                    } else {
-                        -1
-                    }
-                } else if target_arch == "x86_64" && is_arm64 {
-                    -1
-                } else if lower.ends_with("-setup.exe") {
+                let format_score = if lower.ends_with("-setup.exe") {
                     100
                 } else if lower.ends_with(".exe") {
                     90
                 } else if lower.ends_with(".msi") {
                     70
                 } else {
-                    -1
+                    return -1;
+                };
+                let is_arm64 = lower.contains("arm64") || lower.contains("aarch64");
+                let is_x64 = lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64");
+                let is_x86 = (lower.contains("x86") && !lower.contains("x86_64"))
+                    || lower.contains("i686")
+                    || lower.contains("win32");
+                match target_arch {
+                    "aarch64" => {
+                        if is_x86 {
+                            -1
+                        } else if is_arm64 {
+                            format_score + 40
+                        } else if is_x64 {
+                            // Prefer native ARM64; fall back to x64 emulation only if ARM64 is missing.
+                            format_score - 30
+                        } else {
+                            format_score - 40
+                        }
+                    }
+                    "x86_64" => {
+                        if is_arm64 || is_x86 {
+                            -1
+                        } else if is_x64 {
+                            format_score + 20
+                        } else {
+                            format_score
+                        }
+                    }
+                    "x86" => {
+                        if is_arm64 || is_x64 {
+                            -1
+                        } else if is_x86 {
+                            format_score + 20
+                        } else {
+                            format_score - 20
+                        }
+                    }
+                    _ => -1,
                 }
             }
             "linux" => {
@@ -211,16 +307,45 @@ fn select_best_asset<'a>(
                 if target_arch == "aarch64" && mentions_x64 && !mentions_arm {
                     return -1;
                 }
-                let base = if lower.ends_with(".appimage") {
-                    100
-                } else if lower.ends_with(".deb") {
-                    80
-                } else if lower.ends_with(".rpm") {
-                    60
-                } else if lower.ends_with(".flatpak") {
-                    40
-                } else {
-                    return -1;
+                let base = match linux_pkg {
+                    LinuxPackageKind::Flatpak => {
+                        if lower.ends_with(".flatpak") {
+                            100
+                        } else {
+                            return -1;
+                        }
+                    }
+                    LinuxPackageKind::Deb => {
+                        if lower.ends_with(".deb") {
+                            100
+                        } else if lower.ends_with(".appimage") {
+                            50
+                        } else {
+                            return -1;
+                        }
+                    }
+                    LinuxPackageKind::Rpm => {
+                        if lower.ends_with(".rpm") {
+                            100
+                        } else if lower.ends_with(".appimage") {
+                            50
+                        } else {
+                            return -1;
+                        }
+                    }
+                    LinuxPackageKind::AppImage | LinuxPackageKind::Unknown => {
+                        if lower.ends_with(".appimage") {
+                            100
+                        } else if lower.ends_with(".deb") {
+                            40
+                        } else if lower.ends_with(".rpm") {
+                            30
+                        } else if lower.ends_with(".flatpak") {
+                            20
+                        } else {
+                            return -1;
+                        }
+                    }
                 };
                 let arch_bonus = if (target_arch == "x86_64" && mentions_x64)
                     || (target_arch == "aarch64" && mentions_arm)
@@ -444,12 +569,13 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
 
     let latest_version = normalize_version(&rel.tag_name).to_owned();
     let update_available = is_newer_version(&current_version, &latest_version);
-    let in_flatpak = std::env::var_os("FLATPAK_ID").is_some();
-    let best_asset = if in_flatpak {
-        None
-    } else {
-        select_best_asset(&rel.assets, std::env::consts::OS, std::env::consts::ARCH)
-    };
+    let linux_pkg = detect_linux_package_kind();
+    let best_asset = select_best_asset(
+        &rel.assets,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        linux_pkg,
+    );
 
     Ok(AppUpdateInfoDto {
         current_version,
@@ -613,7 +739,8 @@ fn open_installer_path(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        GithubAsset, is_allowed_github_download_host, is_newer_version, select_best_asset,
+        GithubAsset, LinuxPackageKind, is_allowed_github_download_host, is_newer_version,
+        select_best_asset,
     };
 
     #[test]
@@ -643,9 +770,24 @@ mod tests {
                 browser_download_url: "https://github.com/a/b/aarch64.dmg".into(),
             },
             GithubAsset {
+                name: "Vessel_0.2.0_macos_native_arm64.dmg".into(),
+                size: 100,
+                browser_download_url: "https://github.com/a/b/macos_native_arm64.dmg".into(),
+            },
+            GithubAsset {
                 name: "Vessel_0.2.0_x64-setup.exe".into(),
                 size: 100,
                 browser_download_url: "https://github.com/a/b/setup.exe".into(),
+            },
+            GithubAsset {
+                name: "Vessel_0.2.0_x86-setup.exe".into(),
+                size: 100,
+                browser_download_url: "https://github.com/a/b/x86-setup.exe".into(),
+            },
+            GithubAsset {
+                name: "Vessel_0.2.0_arm64-setup.exe".into(),
+                size: 100,
+                browser_download_url: "https://github.com/a/b/arm64-setup.exe".into(),
             },
             GithubAsset {
                 name: "Vessel_0.2.0_amd64.AppImage".into(),
@@ -658,6 +800,11 @@ mod tests {
                 browser_download_url: "https://github.com/a/b/amd64.deb".into(),
             },
             GithubAsset {
+                name: "Vessel_0.2.0_amd64.rpm".into(),
+                size: 100,
+                browser_download_url: "https://github.com/a/b/amd64.rpm".into(),
+            },
+            GithubAsset {
                 name: "Vessel_0.2.0_amd64.flatpak".into(),
                 size: 100,
                 browser_download_url: "https://github.com/a/b/amd64.flatpak".into(),
@@ -665,20 +812,49 @@ mod tests {
         ];
 
         assert_eq!(
-            select_best_asset(&assets, "macos", "aarch64").map(|a| a.name.as_str()),
+            select_best_asset(&assets, "macos", "aarch64", LinuxPackageKind::Unknown)
+                .map(|a| a.name.as_str()),
             Some("Vessel_0.2.0_aarch64.dmg")
         );
         assert_eq!(
-            select_best_asset(&assets, "macos", "x86_64").map(|a| a.name.as_str()),
+            select_best_asset(&assets, "macos", "x86_64", LinuxPackageKind::Unknown)
+                .map(|a| a.name.as_str()),
             Some("Vessel_0.2.0_x64.dmg")
         );
         assert_eq!(
-            select_best_asset(&assets, "windows", "x86_64").map(|a| a.name.as_str()),
+            select_best_asset(&assets, "windows", "x86_64", LinuxPackageKind::Unknown)
+                .map(|a| a.name.as_str()),
             Some("Vessel_0.2.0_x64-setup.exe")
         );
         assert_eq!(
-            select_best_asset(&assets, "linux", "x86_64").map(|a| a.name.as_str()),
+            select_best_asset(&assets, "windows", "x86", LinuxPackageKind::Unknown)
+                .map(|a| a.name.as_str()),
+            Some("Vessel_0.2.0_x86-setup.exe")
+        );
+        assert_eq!(
+            select_best_asset(&assets, "windows", "aarch64", LinuxPackageKind::Unknown)
+                .map(|a| a.name.as_str()),
+            Some("Vessel_0.2.0_arm64-setup.exe")
+        );
+        assert_eq!(
+            select_best_asset(&assets, "linux", "x86_64", LinuxPackageKind::AppImage)
+                .map(|a| a.name.as_str()),
             Some("Vessel_0.2.0_amd64.AppImage")
+        );
+        assert_eq!(
+            select_best_asset(&assets, "linux", "x86_64", LinuxPackageKind::Deb)
+                .map(|a| a.name.as_str()),
+            Some("Vessel_0.2.0_amd64.deb")
+        );
+        assert_eq!(
+            select_best_asset(&assets, "linux", "x86_64", LinuxPackageKind::Rpm)
+                .map(|a| a.name.as_str()),
+            Some("Vessel_0.2.0_amd64.rpm")
+        );
+        assert_eq!(
+            select_best_asset(&assets, "linux", "x86_64", LinuxPackageKind::Flatpak)
+                .map(|a| a.name.as_str()),
+            Some("Vessel_0.2.0_amd64.flatpak")
         );
     }
 

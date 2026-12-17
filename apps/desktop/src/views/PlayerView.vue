@@ -164,7 +164,17 @@ const router = useRouter()
 const { t, currentLang } = useI18n()
 const { pushToast } = useVesselEvents()
 const { uiPreferences, savePreferences } = useUiPreferences()
-const { getScreenWidgets, setScreenWidgets, backgroundPlaybackTab, setBackgroundMediaMode, tabSession, activeProfile } = useStudio()
+const {
+  getScreenWidgets,
+  setScreenWidgets,
+  backgroundPlaybackTab,
+  setBackgroundMediaMode,
+  tabSession,
+  activeProfile,
+  evaluateAutomationTrigger,
+  sessionPlayerOverrides,
+  clearSessionPlayerOverrides,
+} = useStudio()
 const {
   activeSession,
   activePlayableUrl,
@@ -1052,6 +1062,81 @@ async function runExternalSubtitleSearch(): Promise<void> {
     extSubSearching.value = false
   }
 }
+
+const autoSubSearching = ref(false)
+let lastAutoSubRunKey = ''
+
+watch(
+  [() => activeStream.value?.url, () => currentEpisode.value?.streamId, () => detail.value?.nativeId, isLive],
+  async ([url, streamId]) => {
+    if (isLive.value || !url || !detail.value) return
+    const runKey = `${streamId ?? ''}|${url}`
+    if (lastAutoSubRunKey === runKey) return
+    lastAutoSubRunKey = runKey
+
+    clearSessionPlayerOverrides()
+    const mediaType = detail.value.isAnime ? 'anime' : detail.value.type
+    await evaluateAutomationTrigger('playback_start', {
+      mediaType,
+      pluginId: detail.value.pluginId,
+    })
+
+    const ov = sessionPlayerOverrides.value
+    if (!ov) return
+    if (ov.subtitlesEnabled === false) {
+      selectEmbeddedSubtitle(null)
+      activeSubtitleIndex.value = -1
+      return
+    }
+    const reqLang = ov.preferredSubtitleLanguage?.trim()
+    const effectiveLang = reqLang && reqLang.toLowerCase() !== 'orig' ? reqLang.toLowerCase() : null
+    const reqSource = ov.preferredSubtitleSource?.trim() || null
+    const shouldAutoSearch = ov.subtitlesEnabled === true || !!reqSource || !!effectiveLang
+    if (!shouldAutoSearch) return
+
+    autoSubSearching.value = true
+    try {
+      const res = await vesselApi.searchSubtitles({
+        title: detail.value.originalTitle || detail.value.title,
+        originalTitle: detail.value.originalTitle,
+        year: detail.value.year,
+        mediaType: detail.value.type,
+        season: detail.value.type === 'series' ? currentEpisode.value?.season : undefined,
+        episode: detail.value.type === 'series' ? currentEpisode.value?.episode : undefined,
+        externalIds: detail.value.externalIds,
+        preferredLanguages: effectiveLang ? [effectiveLang] : buildExtSubLanguages(),
+      })
+      if (res.hits.length) {
+        extSubHits.value = res.hits
+        extSubSearchedOnce.value = true
+      }
+      const langFiltered = effectiveLang
+        ? res.hits.filter((h) => {
+            const hl = h.candidate.lang.trim().toLowerCase()
+            return hl === effectiveLang || hl.startsWith(`${effectiveLang}-`) || hl.startsWith(`${effectiveLang}_`)
+          })
+        : res.hits
+
+      const chosen = reqSource
+        ? langFiltered.find((h) => {
+            const src = (h.candidate.sourceName || h.pluginName).trim().toLowerCase()
+            return src === reqSource.toLowerCase() || src.includes(reqSource.toLowerCase())
+          }) ?? langFiltered[0]
+        : langFiltered[0]
+
+      if (chosen) {
+        await selectExternalSubtitleHit(chosen)
+      } else if (effectiveLang) {
+        selectEmbeddedSubtitle(null)
+        activeSubtitleIndex.value = -1
+      }
+    } catch {
+      // ignore automatic subtitle search failures
+    } finally {
+      autoSubSearching.value = false
+    }
+  },
+)
 
 function toggleExternalSubtitleSearch(): void {
   extSubOpen.value = !extSubOpen.value
@@ -2982,10 +3067,11 @@ onUnmounted(() => {
               v-if="!isLive && isHudPillVisible('subtitles')"
               type="button"
               class="cs-pill-btn"
-              :class="{ active: activeDrawer === 'subtitles' }"
+              :class="{ active: activeDrawer === 'subtitles' || autoSubSearching || extSubSearching }"
               @click="toggleDrawer('subtitles')"
             >
-              <Captions :size="15" aria-hidden="true" />
+              <Loader2 v-if="autoSubSearching || extSubSearching" :size="15" class="spin" aria-hidden="true" />
+              <Captions v-else :size="15" aria-hidden="true" />
               <span>Subtitles</span>
             </button>
             <button

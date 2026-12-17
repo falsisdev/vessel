@@ -1233,6 +1233,7 @@ export type RuleAction =
   | { type: 'set_subtitles_enabled'; enabled: boolean }
   | { type: 'set_subtitle_size'; fontSizePx: number; bold?: boolean }
   | { type: 'set_subtitle_language'; language: string }
+  | { type: 'set_subtitle_source'; source: string }
   | { type: 'set_audio_language'; language: string }
   | { type: 'set_auto_play_next'; enabled: boolean }
   | { type: 'apply_player_profile'; profileId: string }
@@ -1247,6 +1248,7 @@ export interface PlayerProfileSettings {
   aspectMode?: string | null
   subtitlesEnabled?: boolean | null
   preferredSubtitleLanguage?: string | null
+  preferredSubtitleSource?: string | null
   preferredAudioLanguage?: string | null
   subtitleFontSizePx?: number | null
   subtitleBold?: boolean | null

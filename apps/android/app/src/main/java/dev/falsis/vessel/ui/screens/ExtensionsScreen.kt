@@ -1,6 +1,14 @@
 package dev.falsis.vessel.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -56,7 +64,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +93,8 @@ import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.VesselSearchField
 import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.components.VesselTextButton
+import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
@@ -514,11 +530,36 @@ fun ExtensionsScreen(
         }
     }
 
+    val currentStoreEntry = if (showShortcodeStore) activeStoreEntry else null
+    val selectedSinglePlugin = activePluginId?.let { pid -> plugins.firstOrNull { it.manifest.id == pid } }
+    val selectedGroup = activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
+
+    val activeViewKey: Pair<Int, String> = when {
+        currentStoreEntry != null -> 2 to "store_detail:${currentStoreEntry.primaryShortcode}"
+        showShortcodeStore -> 1 to "store_home"
+        selectedSinglePlugin != null -> 2 to "plugin_detail:${selectedSinglePlugin.manifest.id}"
+        selectedGroup != null -> 1 to "repo_detail:${selectedGroup.name}"
+        else -> 0 to "home"
+    }
+
+    AnimatedContent(
+        targetState = activeViewKey,
+        transitionSpec = {
+            val forward = targetState.first >= initialState.first
+            val enter = slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { w ->
+                if (forward) w / 4 else -w / 4
+            } + fadeIn(tween(210, easing = FastOutSlowInEasing))
+            val exit = slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { w ->
+                if (forward) -w / 6 else w / 6
+            } + fadeOut(tween(160))
+            enter togetherWith exit
+        },
+        label = "extensions-subpage-transition",
+    ) { (_, viewKey) ->
     // -------------------------------------------------------------------------
     // VIEW 5: SHORTCODE STORE REPO DETAIL PAGE (Full App Store Detail Screen)
     // -------------------------------------------------------------------------
-    val currentStoreEntry = if (showShortcodeStore) activeStoreEntry else null
-    if (currentStoreEntry != null) {
+    if (viewKey.startsWith("store_detail:") && currentStoreEntry != null) {
         val storeLogo = resolveStoreEntryIcon(currentStoreEntry)
             ?: storeDetailResolved?.repo?.iconUrl
             ?: storeDetailResolved?.manifest?.icon
@@ -879,13 +920,10 @@ fun ExtensionsScreen(
                 }
             }
         }
-        return
-    }
-
-    // -------------------------------------------------------------------------
-    // VIEW 4: SHORTCODE STORE HOME PAGE (Full-Page Settings-Style App Store)
-    // -------------------------------------------------------------------------
-    if (showShortcodeStore) {
+    } else if (viewKey == "store_home") {
+        // -------------------------------------------------------------------------
+        // VIEW 4: SHORTCODE STORE HOME PAGE (Full-Page Settings-Style App Store)
+        // -------------------------------------------------------------------------
         val storeCategories = remember {
             listOf(
                 "all" to VesselI18n.tr("common.all", "All"),
@@ -1091,14 +1129,10 @@ fun ExtensionsScreen(
                 }
             }
         }
-        return
-    }
-
-    // -------------------------------------------------------------------------
-    // VIEW 3: DEDICATED SINGLE PLUGIN DETAIL & SETTINGS PAGE
-    // -------------------------------------------------------------------------
-    val selectedSinglePlugin = activePluginId?.let { pid -> plugins.firstOrNull { it.manifest.id == pid } }
-    if (selectedSinglePlugin != null) {
+    } else if (viewKey.startsWith("plugin_detail:") && selectedSinglePlugin != null) {
+        // -------------------------------------------------------------------------
+        // VIEW 3: DEDICATED SINGLE PLUGIN DETAIL & SETTINGS PAGE
+        // -------------------------------------------------------------------------
         val isBuiltin = selectedSinglePlugin.sourceType == "builtin"
         val upd = updateMap[selectedSinglePlugin.manifest.id]
         val hasUpdate = upd?.updateAvailable == true
@@ -1424,14 +1458,10 @@ fun ExtensionsScreen(
                 }
             }
         }
-        return
-    }
-
-    // -------------------------------------------------------------------------
-    // VIEW 2: INSTALLED REPO DETAIL PAGE (Compact Actions + Settings-Style Plugin Rows)
-    // -------------------------------------------------------------------------
-    val selectedGroup = activeGroupName?.let { name -> groupedPlugins.firstOrNull { it.name == name } }
-    if (selectedGroup != null) {
+    } else if (viewKey.startsWith("repo_detail:") && selectedGroup != null) {
+        // -------------------------------------------------------------------------
+        // VIEW 2: INSTALLED REPO DETAIL PAGE (Compact Actions + Settings-Style Plugin Rows)
+        // -------------------------------------------------------------------------
         val isBuiltinGroup = selectedGroup.items.any { it.sourceType == "builtin" }
         val hasHomeEligible = selectedGroup.items.any { !isNonCatalogPlugin(it) }
         val groupUpdatesCount = selectedGroup.items.count { updateMap[it.manifest.id]?.updateAvailable == true }
@@ -1646,9 +1676,7 @@ fun ExtensionsScreen(
                 }
             }
         }
-        return
-    }
-
+    } else {
     // -------------------------------------------------------------------------
     // VIEW 1: EXTENSIONS HOME (Source Input + Store Entry + Settings-Style Repo List)
     // -------------------------------------------------------------------------
@@ -1699,6 +1727,7 @@ fun ExtensionsScreen(
 
         // Manual Source URL / Shortcode Input
         item {
+            val inspectBtnFocus = rememberSafeFocusRequester()
             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     VesselOutlinedTextField(
@@ -1708,13 +1737,30 @@ fun ExtensionsScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusProperties { down = inspectBtnFocus.orDefault() }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                                    if (inspectBtnFocus.isAttached) {
+                                        runCatching { inspectBtnFocus.requester.requestFocus() }
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                             .vesselDpadInputEscape(isTextEmpty = sourceInput.isEmpty(), onSubmit = { inspectSource() }),
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        VesselButton(onClick = { inspectSource() }, enabled = !resolving && !batchInstalling) {
+                        VesselButton(
+                            onClick = { inspectSource() },
+                            enabled = !resolving && !batchInstalling,
+                            modifier = Modifier
+                                .safeFocusRequester(inspectBtnFocus)
+                                .vesselFocusBorder(RoundedCornerShape(10.dp)),
+                        ) {
                             Text(VesselI18n.tr("extensions.resolve"))
                         }
                         if (resolving) {
@@ -1934,9 +1980,10 @@ fun ExtensionsScreen(
             }
         }
 
-        // Installed Plugins Toolbar (Search + Check/Update All)
+        // Installed Plugins Toolbar (Search + Check Updates Icon + Home Counter)
         if (plugins.isNotEmpty()) {
             item {
+                val checkUpdatesFocus = rememberSafeFocusRequester()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1948,8 +1995,34 @@ fun ExtensionsScreen(
                             onValueChange = { installedFilter = it },
                             placeholder = VesselI18n.tr("extensions.filter_installed"),
                             imeAction = ImeAction.Done,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusProperties { right = checkUpdatesFocus.orDefault() },
                         )
+                        VesselCompactIconButton(
+                            onClick = {
+                                if (!checkingUpdates && !updatingAll) {
+                                    runCheckUpdates(silent = false)
+                                }
+                            },
+                            size = 38.dp,
+                            containerColor = palette.bgSurface,
+                            borderColor = palette.border.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .safeFocusRequester(checkUpdatesFocus)
+                                .vesselFocusBorder(RoundedCornerShape(10.dp)),
+                        ) {
+                            if (checkingUpdates) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = VesselI18n.tr("extensions.check_updates"),
+                                    tint = palette.textPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                         Surface(
                             color = palette.accent.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(10.dp),
@@ -1970,34 +2043,12 @@ fun ExtensionsScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        VesselOutlinedButton(
-                            onClick = { runCheckUpdates(silent = false) },
-                            enabled = !checkingUpdates && !updatingAll,
-                            height = 32.dp,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    if (availableUpdateCount > 0) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (checkingUpdates) {
-                                CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                            }
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (checkingUpdates) {
-                                    VesselI18n.tr("extensions.checking_updates")
-                                } else {
-                                    VesselI18n.tr("extensions.check_updates")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-
-                        if (availableUpdateCount > 0) {
                             VesselButton(
                                 onClick = {
                                     if (!updatingAll) {
@@ -2120,6 +2171,8 @@ fun ExtensionsScreen(
                 }
             }
         }
+    }
+    }
     }
 }
 

@@ -5,6 +5,7 @@ import AppKit
 
 struct GitHubReleaseAsset: Decodable {
     let name: String
+    let size: Int64?
     let browser_download_url: String
 }
 
@@ -12,13 +13,15 @@ struct GitHubLatestRelease: Decodable {
     let tag_name: String
     let html_url: String
     let body: String?
+    let draft: Bool?
+    let prerelease: Bool?
     let assets: [GitHubReleaseAsset]
 }
 
 struct AppleUpdateInfo: Identifiable, Equatable {
     var id: String { version }
     let version: String
-    let releaseNotes: String
+    let assetName: String?
     let downloadURL: URL?
     let htmlURL: URL
 }
@@ -34,7 +37,7 @@ final class AppUpdater: ObservableObject {
     @Published var statusMessage: String?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.21"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.24"
     }
 
     func checkForUpdates(silent: Bool = true) async {
@@ -42,24 +45,31 @@ final class AppUpdater: ObservableObject {
         isChecking = true
         defer { isChecking = false }
 
-        guard let url = URL(string: "https://api.github.com/repos/falsisdev/vessel/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/falsisdev/vessel/releases?per_page=20") else { return }
         var req = URLRequest(url: url)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("Vessel-Apple/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
-            let rel = try JSONDecoder().decode(GitHubLatestRelease.self, from: data)
+            let releases = try JSONDecoder().decode([GitHubLatestRelease].self, from: data)
+                .filter { !($0.draft ?? false) }
+            let stable = releases.filter { !($0.prerelease ?? false) }
+            let pool = stable.isEmpty ? releases : stable
+            guard let rel = pool.max(by: { a, b in
+                let va = a.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+                let vb = b.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+                return Self.isNewerVersion(vb, than: va)
+            }) else { return }
+
             let remote = rel.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
             if Self.isNewerVersion(remote, than: currentVersion) {
-                let preferredAsset = rel.assets.first(where: { asset in
-                    let n = asset.name.lowercased()
-                    return (n.contains("native") || n.contains("macos") || n.contains("darwin")) && (n.hasSuffix(".dmg") || n.hasSuffix(".zip"))
-                }) ?? rel.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
+                let preferredAsset = Self.selectBestAppleAsset(from: rel.assets)
                 availableUpdate = AppleUpdateInfo(
                     version: remote,
-                    releaseNotes: rel.body ?? "",
+                    assetName: preferredAsset?.name,
                     downloadURL: preferredAsset.flatMap { URL(string: $0.browser_download_url) },
                     htmlURL: URL(string: rel.html_url) ?? url
                 )
@@ -71,6 +81,46 @@ final class AppUpdater: ObservableObject {
                 statusMessage = error.localizedDescription
             }
         }
+    }
+
+    static func selectBestAppleAsset(from assets: [GitHubReleaseAsset]) -> GitHubReleaseAsset? {
+        #if os(macOS)
+        #if arch(arm64)
+        let isArm64 = true
+        #else
+        let isArm64 = false
+        #endif
+        var best: GitHubReleaseAsset?
+        var bestScore = Int.min
+        for asset in assets {
+            let n = asset.name.lowercased()
+            guard n.hasSuffix(".dmg") else { continue }
+            // Vessel Apple Native app must ONLY download the native SwiftUI DMG, never Tauri DMG.
+            guard n.contains("native") else { continue }
+            let mentionsArm = n.contains("arm64") || n.contains("aarch64")
+            let mentionsX64 = n.contains("x64") || n.contains("x86_64") || n.contains("intel")
+            let mentionsUniversal = n.contains("universal")
+            let score: Int
+            if isArm64 {
+                if mentionsArm { score = 100 }
+                else if mentionsUniversal { score = 80 }
+                else if mentionsX64 { continue }
+                else { score = 40 }
+            } else {
+                if mentionsX64 { score = 100 }
+                else if mentionsUniversal { score = 80 }
+                else if mentionsArm { continue }
+                else { score = 40 }
+            }
+            if score > bestScore {
+                bestScore = score
+                best = asset
+            }
+        }
+        return best
+        #else
+        return assets.first(where: { $0.name.lowercased().hasSuffix(".ipa") })
+        #endif
     }
 
     func downloadAndOpenUpdate() async {

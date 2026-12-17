@@ -870,6 +870,7 @@
   "shortcuts.act_aspect": "Aspect Ratio",
   "shortcuts.act_subs_toggle": "Subtitles On/Off",
   "shortcuts.act_sub_lang": "Subtitle Language",
+  "shortcuts.act_sub_source": "Select Subtitle From Source",
   "shortcuts.act_audio_lang": "Audio Language",
   "shortcuts.act_autoplay_next": "Auto-Play Next",
   "shortcuts.act_apply_profile": "Apply Player Profile",

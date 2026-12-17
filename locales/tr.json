@@ -335,6 +335,8 @@
     "layout_floating": "Üstüne Gelince Açılan Menü",
     "layout_pinned": "Her Zaman Açık Sabit Kenar Çubuğu",
     "layout_floating_bottom": "Yüzen Alt Dock Çubuğu",
+    "top_bar_layout": "Üst Çubuk Düzeni",
+    "layout_floating_top": "Yüzen Üst Çubuk",
     "layout_compact": "Sadece Simge Çubuğu",
     "layout_top": "Üst Menü Çubuğu",
     "layout_hidden": "Gizli",
@@ -509,6 +511,8 @@
     "bg_color": "Kutu arka plan rengi",
     "outline_color": "Kontür / gölge rengi",
     "letter_spacing": "Harf aralığı",
+    "line_height": "Satır aralığı",
+    "preview_sample_2": "İkinci satır önizlemesi",
     "toggle_preview_bg": "Önizleme arka planını değiştir"
   },
   "player": {
@@ -967,6 +971,7 @@
   "shortcuts.act_aspect": "En-Boy Oranı",
   "shortcuts.act_subs_toggle": "Altyazı Aç/Kapa",
   "shortcuts.act_sub_lang": "Altyazı Dili",
+  "shortcuts.act_sub_source": "Şu Kaynaktan Altyazı Seç",
   "shortcuts.act_audio_lang": "Ses Dili",
   "shortcuts.act_autoplay_next": "Sonraki Bölümü Otomatik Oynat",
   "shortcuts.act_apply_profile": "Oynatıcı Profili Uygula",

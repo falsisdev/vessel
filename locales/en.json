@@ -335,6 +335,8 @@
     "layout_floating": "Floating Expand Rail",
     "layout_pinned": "Pinned Always-Open Sidebar",
     "layout_floating_bottom": "Floating Bottom Dock",
+    "top_bar_layout": "Top Bar Layout",
+    "layout_floating_top": "Floating Top Bar",
     "layout_compact": "Compact Icon Rail",
     "layout_top": "Top Navbar",
     "layout_hidden": "Hidden",
@@ -509,6 +511,8 @@
     "bg_color": "Background color",
     "outline_color": "Outline / shadow color",
     "letter_spacing": "Letter spacing",
+    "line_height": "Line spacing",
+    "preview_sample_2": "Second line preview",
     "toggle_preview_bg": "Toggle preview background"
   },
   "player": {
@@ -967,6 +971,7 @@
   "shortcuts.act_aspect": "Aspect Ratio",
   "shortcuts.act_subs_toggle": "Subtitles On/Off",
   "shortcuts.act_sub_lang": "Subtitle Language",
+  "shortcuts.act_sub_source": "Select Subtitle From Source",
   "shortcuts.act_audio_lang": "Audio Language",
   "shortcuts.act_autoplay_next": "Auto-Play Next",
   "shortcuts.act_apply_profile": "Apply Player Profile",

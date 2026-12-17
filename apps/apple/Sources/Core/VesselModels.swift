@@ -607,6 +607,7 @@ struct ApplePlayerProfileSettings: Codable, Equatable {
     var aspectMode: String? = nil
     var subtitlesEnabled: Bool? = nil
     var preferredSubtitleLanguage: String? = nil
+    var preferredSubtitleSource: String? = nil
     var preferredAudioLanguage: String? = nil
     var subtitleFontSizePx: Int? = nil
     var subtitleBold: Bool? = nil

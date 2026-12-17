@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { onMounted, ref, shallowRef } from 'vue'
 import { Download, Play, Plus, QrCode, Trash2, Upload, X, Zap } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { useStudio } from '@/composables/useStudio'
@@ -122,8 +122,30 @@ const actVolume = ref(60)
 const actSpeed = ref(1.25)
 const actAspect = ref('fit')
 const actSubsOn = ref(true)
+const SUBTITLE_SOURCES = [
+  'OpenSubtitles',
+  'SubDL',
+  'SubSource',
+  'TurkceAltyazi',
+  'YIFY',
+  'Addic7ed',
+  'TVSubtitles',
+  'Kitsunekko',
+] as const
+
+const subtitlesContainerEnabled = ref(false)
+onMounted(async () => {
+  try {
+    const plugins = await vesselApi.listPlugins()
+    subtitlesContainerEnabled.value = plugins.some((p) => p.manifest.id === 'subtitles-container' && p.enabled)
+  } catch {
+    subtitlesContainerEnabled.value = false
+  }
+})
+
 const actSubSize = ref(34)
 const actLang = ref('tr')
+const actSubSource = ref<string>('OpenSubtitles')
 const actPlayerProfileId = ref('')
 
 // Player Profiles editor state
@@ -136,6 +158,7 @@ const profSpeed = ref<number | null>(null)
 const profAspect = ref<string>('')
 const profAudioLang = ref<string>('ja')
 const profSubLang = ref<string>('tr')
+const profSubSource = ref<string>('')
 
 function saveNewPlayerProfile(): void {
   const settings: PlayerProfileSettings = {}
@@ -145,6 +168,7 @@ function saveNewPlayerProfile(): void {
   if (profAspect.value) settings.aspectMode = profAspect.value
   if (profAudioLang.value) settings.preferredAudioLanguage = profAudioLang.value
   if (profSubLang.value) settings.preferredSubtitleLanguage = profSubLang.value
+  if (subtitlesContainerEnabled.value && profSubSource.value) settings.preferredSubtitleSource = profSubSource.value
   const prof: PlayerProfile = {
     id: `prof-${Date.now()}`,
     name: profName.value.trim() || 'Oynatıcı Profili',
@@ -230,6 +254,9 @@ function appendDraftAction(): void {
     case 'set_subtitle_language':
       built = { type: 'set_subtitle_language', language: actLang.value }
       break
+    case 'set_subtitle_source':
+      built = { type: 'set_subtitle_source', source: actSubSource.value }
+      break
     case 'set_audio_language':
       built = { type: 'set_audio_language', language: actLang.value }
       break
@@ -281,6 +308,8 @@ function describeAction(act: RuleAction): string {
       return `Altyazı Boyutu: ${act.fontSizePx}px`
     case 'set_subtitle_language':
       return `Altyazı Dili: ${act.language}`
+    case 'set_subtitle_source':
+      return `Altyazı Kaynağı: ${act.source}`
     case 'set_audio_language':
       return `Ses Dili: ${act.language}`
     case 'apply_player_profile':
@@ -542,6 +571,10 @@ async function startCompanionTvShare(): Promise<void> {
                   <option value="tr">Altyazı: Türkçe</option>
                   <option value="en">Altyazı: English</option>
                 </select>
+                <select v-if="subtitlesContainerEnabled" v-model="profSubSource" class="v-select">
+                  <option value="">Altyazı Kaynağı: Tümü</option>
+                  <option v-for="src in SUBTITLE_SOURCES" :key="src" :value="src">Kaynak: {{ src }}</option>
+                </select>
                 <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="saveNewPlayerProfile">
                   <Plus :size="13" /> Profil Ekle
                 </button>
@@ -556,6 +589,7 @@ async function startCompanionTvShare(): Promise<void> {
                   <span v-if="p.settings.volumePercent != null" class="v-badge">Ses {{ p.settings.volumePercent }}%</span>
                   <span v-if="p.settings.preferredAudioLanguage" class="v-badge">Ses: {{ p.settings.preferredAudioLanguage }}</span>
                   <span v-if="p.settings.preferredSubtitleLanguage" class="v-badge">Altyazı: {{ p.settings.preferredSubtitleLanguage }}</span>
+                  <span v-if="p.settings.preferredSubtitleSource" class="v-badge">Kaynak: {{ p.settings.preferredSubtitleSource }}</span>
                 </label>
                 <div class="rule-actions">
                   <button v-if="idx > 0" type="button" class="v-btn v-btn-sm" @click="movePlayerProfile(idx, -1)">↑</button>
@@ -672,6 +706,7 @@ async function startCompanionTvShare(): Promise<void> {
                     <option value="set_subtitles_enabled">Altyazı Aç/Kapa</option>
                     <option value="set_subtitle_size">Altyazı Boyutu</option>
                     <option value="set_subtitle_language">Altyazı Dili</option>
+                    <option v-if="subtitlesContainerEnabled" value="set_subtitle_source">Şu Kaynaktan Altyazı Seç</option>
                     <option value="set_audio_language">Ses Dili</option>
                     <option value="apply_player_profile">Oynatıcı Profili Uygula</option>
                     <option value="apply_theme">Tema Değiştir</option>
@@ -711,6 +746,9 @@ async function startCompanionTvShare(): Promise<void> {
                     <option value="en">English</option>
                     <option value="ja">日本語</option>
                     <option value="orig">Orijinal</option>
+                  </select>
+                  <select v-if="nextActionType === 'set_subtitle_source'" v-model="actSubSource" class="v-select">
+                    <option v-for="src in SUBTITLE_SOURCES" :key="src" :value="src">{{ src }}</option>
                   </select>
                   <select v-if="nextActionType === 'apply_player_profile'" v-model="actPlayerProfileId" class="v-select">
                     <option v-for="prof in playerProfiles" :key="prof.id" :value="prof.id">{{ prof.name }}</option>

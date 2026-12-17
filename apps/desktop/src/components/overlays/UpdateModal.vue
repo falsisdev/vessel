@@ -8,7 +8,6 @@ const { t } = useI18n()
 
 const {
   updateInfo,
-  parsedNotes,
   downloadingUpdate,
   downloadProgress,
   installedPath,
@@ -57,19 +56,9 @@ const {
             </button>
           </div>
 
-          <div class="notes-panel">
-            <div class="notes-label">{{ t('overlay.patch_notes') }}</div>
-            <div class="notes-scroll">
-              <template v-for="(line, idx) in parsedNotes" :key="idx">
-                <h4 v-if="line.kind === 'heading'" class="note-heading">{{ line.text }}</h4>
-                <div v-else-if="line.kind === 'bullet'" class="note-bullet">
-                  <span class="note-dot" aria-hidden="true" />
-                  <span>{{ line.text }}</span>
-                </div>
-                <p v-else class="note-text">{{ line.text }}</p>
-              </template>
-            </div>
-          </div>
+          <p v-if="updateInfo.assetName" class="v-muted saved-note">
+            <code>{{ updateInfo.assetName }}</code>
+          </p>
 
           <div v-if="downloadingUpdate && downloadProgress" class="progress-box">
             <div class="progress-labels">

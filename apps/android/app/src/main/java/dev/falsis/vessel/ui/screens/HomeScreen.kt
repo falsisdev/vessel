@@ -1087,7 +1087,7 @@ fun HomeScreen(
                                         .onFocusChanged { heroNavHasFocus = it.isFocused || it.hasFocus }
                                         .focusProperties {
                                             left = heroPrevFocus.orDefault()
-                                            right = floatingFeedsFocus.orDefault()
+                                            right = (if (isTv || isTvLayout) refreshBtnFocus else floatingFeedsFocus).orDefault()
                                             down = heroWatchFocus.orDefault()
                                         },
                                 ) {
@@ -1097,6 +1097,38 @@ fun HomeScreen(
                                         tint = Color.White,
                                         modifier = Modifier.size(20.dp),
                                     )
+                                }
+                            }
+                            // TV-only Hero Refresh button (touch devices use pull-to-refresh)
+                            if (isTv || isTvLayout) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    VesselCompactIconButton(
+                                        onClick = { scope.launch { loadHome(forceRefresh = true) } },
+                                        size = heroTopTokens.smallIconButtonSize,
+                                        containerColor = Color.Black.copy(alpha = 0.52f),
+                                        borderColor = Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier
+                                            .safeFocusRequester(refreshBtnFocus)
+                                            .onFocusChanged { heroNavHasFocus = it.isFocused || it.hasFocus }
+                                            .focusProperties {
+                                                left = heroNextFocus.orDefault()
+                                                down = heroInfoFocus.orDefault()
+                                            },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = VesselI18n.tr("common.refresh", "Refresh"),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

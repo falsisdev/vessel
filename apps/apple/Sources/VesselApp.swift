@@ -68,7 +68,7 @@ struct VesselAppleApp: App {
             .alert(item: $updater.availableUpdate) { info in
                 Alert(
                     title: Text("Vessel v\(info.version)"),
-                    message: Text(info.releaseNotes.isEmpty ? "A new version of Vessel Native is available." : String(info.releaseNotes.prefix(280))),
+                    message: Text(info.assetName.map { "Vessel v\(info.version) (\($0)) is ready to install." } ?? "A new version of Vessel Native is available."),
                     primaryButton: .default(Text("Download & Install")) {
                         Task { await updater.downloadAndOpenUpdate() }
                     },

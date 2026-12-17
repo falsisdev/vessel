@@ -672,6 +672,9 @@ pub enum RuleAction {
     SetSubtitleLanguage {
         language: String,
     },
+    SetSubtitleSource {
+        source: String,
+    },
     SetAudioLanguage {
         language: String,
     },
@@ -710,6 +713,8 @@ pub struct PlayerProfileSettings {
     pub subtitles_enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_subtitle_language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_subtitle_source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_audio_language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -757,92 +758,110 @@ fun VesselAndroidApp(
                                             }
                                         } else {
                                             val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
+                                            val floatingTopBar = prefs.shell.mobileTopBarLayout == "floating"
                                             Scaffold(
                                                 containerColor = MaterialTheme.colorScheme.background,
                                                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                                 topBar = {
-                                                    TopAppBar(
-                                                        windowInsets = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout),
-                                                        scrollBehavior = topBarScrollBehavior,
-                                                        colors = TopAppBarDefaults.topAppBarColors(
-                                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                                                        ),
-                                                        title = {
-                                                            if (pinnedTopTabs.isNotEmpty()) {
-                                                                Row(
-                                                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                ) {
-                                                                    pinnedTopTabs.forEach { pt ->
-                                                                        val active = curTab == pt
-                                                                        FilterChip(
-                                                                            selected = active,
-                                                                            onClick = { selectedTab = pt.ordinal },
-                                                                            leadingIcon = {
-                                                                                Icon(pt.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                                            },
-                                                                            label = {
-                                                                                Text(VesselI18n.tr(pt.key), maxLines = 1, softWrap = false)
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                }
-                                                            } else {
-                                                                Row(
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                                ) {
-                                                                    Text(
-                                                                        text = VesselI18n.tr(curTab.key),
-                                                                        style = MaterialTheme.typography.titleMedium,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                    )
-                                                                    // Profile pill removed (Workspace Profiles removed across all platforms)
-                                                                }
-                                                            }
+                                                    Box(
+                                                        modifier = if (floatingTopBar) {
+                                                            Modifier
+                                                                .fillMaxWidth()
+                                                                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                                                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                        } else {
+                                                            Modifier.fillMaxWidth()
                                                         },
-                                                        actions = {
-                                                            if (topBarCfg.actions.contains("search")) {
-                                                                IconButton(onClick = { selectedTab = TopTab.SEARCH.ordinal }) {
-                                                                    Icon(Icons.Default.Search, contentDescription = VesselI18n.tr("nav.search"))
-                                                                }
-                                                            }
-                                                            if (topBarCfg.actions.contains("feeds")) {
-                                                                IconButton(onClick = {
-                                                                    selectedTab = TopTab.HOME.ordinal
-                                                                    pendingOpenFeedsModal = true
-                                                                }) {
-                                                                    Icon(Icons.Default.RssFeed, contentDescription = VesselI18n.tr("topbar.action_feeds", "Feeds"))
-                                                                }
-                                                            }
-                                                            if (topBarCfg.actions.contains("downloads")) {
-                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Downloads) }) {
-                                                                    Icon(Icons.Default.Download, contentDescription = VesselI18n.tr("downloads.title"))
-                                                                }
-                                                            }
-                                                            if (topBarCfg.actions.contains("extensions")) {
-                                                                IconButton(onClick = { pushOverlay(OverlayRoute.Extensions(null)) }) {
-                                                                    Icon(Icons.Default.Extension, contentDescription = VesselI18n.tr("extensions.title"))
-                                                                }
-                                                            }
-                                                            if (topBarCfg.actions.contains("refresh")) {
-                                                                IconButton(onClick = {
-                                                                    scope.launch {
-                                                                        val ids = repo.plugins.value.filter { it.enabled }.map { it.manifest.id }
-                                                                        repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
+                                                    ) {
+                                                        Surface(
+                                                            shape = if (floatingTopBar) RoundedCornerShape(22.dp) else RoundedCornerShape(0.dp),
+                                                            color = if (floatingTopBar) palette.bgSurface.copy(alpha = 0.94f) else Color.Transparent,
+                                                            border = if (floatingTopBar) BorderStroke(1.dp, palette.border.copy(alpha = 0.72f)) else null,
+                                                            shadowElevation = if (floatingTopBar) 10.dp else 0.dp,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                        ) {
+                                                            TopAppBar(
+                                                                windowInsets = if (floatingTopBar) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout),
+                                                                scrollBehavior = topBarScrollBehavior,
+                                                                colors = TopAppBarDefaults.topAppBarColors(
+                                                                    containerColor = if (floatingTopBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+                                                                    scrolledContainerColor = if (floatingTopBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                                                                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                                                ),
+                                                                title = {
+                                                                    if (pinnedTopTabs.isNotEmpty()) {
+                                                                        Row(
+                                                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                        ) {
+                                                                            pinnedTopTabs.forEach { pt ->
+                                                                                val active = curTab == pt
+                                                                                FilterChip(
+                                                                                    selected = active,
+                                                                                    onClick = { selectedTab = pt.ordinal },
+                                                                                    leadingIcon = {
+                                                                                        Icon(pt.icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                                                    },
+                                                                                    label = {
+                                                                                        Text(VesselI18n.tr(pt.key), maxLines = 1, softWrap = false)
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    } else {
+                                                                        Row(
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                        ) {
+                                                                            Text(
+                                                                                text = VesselI18n.tr(curTab.key),
+                                                                                style = MaterialTheme.typography.titleMedium,
+                                                                                fontWeight = FontWeight.Bold,
+                                                                                maxLines = 1,
+                                                                                overflow = TextOverflow.Ellipsis,
+                                                                            )
+                                                                        }
                                                                     }
-                                                                }) {
-                                                                    Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh", "Refresh"))
-                                                                }
-                                                            }
-                                                            // Vessel Studio button removed on Android
-                                                        },
-                                                    )
+                                                                },
+                                                                actions = {
+                                                                    if (topBarCfg.actions.contains("search")) {
+                                                                        IconButton(onClick = { selectedTab = TopTab.SEARCH.ordinal }) {
+                                                                            Icon(Icons.Default.Search, contentDescription = VesselI18n.tr("nav.search"))
+                                                                        }
+                                                                    }
+                                                                    if (topBarCfg.actions.contains("feeds")) {
+                                                                        IconButton(onClick = {
+                                                                            selectedTab = TopTab.HOME.ordinal
+                                                                            pendingOpenFeedsModal = true
+                                                                        }) {
+                                                                            Icon(Icons.Default.RssFeed, contentDescription = VesselI18n.tr("topbar.action_feeds", "Feeds"))
+                                                                        }
+                                                                    }
+                                                                    if (topBarCfg.actions.contains("downloads")) {
+                                                                        IconButton(onClick = { pushOverlay(OverlayRoute.Downloads) }) {
+                                                                            Icon(Icons.Default.Download, contentDescription = VesselI18n.tr("downloads.title"))
+                                                                        }
+                                                                    }
+                                                                    if (topBarCfg.actions.contains("extensions")) {
+                                                                        IconButton(onClick = { pushOverlay(OverlayRoute.Extensions(null)) }) {
+                                                                            Icon(Icons.Default.Extension, contentDescription = VesselI18n.tr("extensions.title"))
+                                                                        }
+                                                                    }
+                                                                    if (topBarCfg.actions.contains("refresh")) {
+                                                                        IconButton(onClick = {
+                                                                            scope.launch {
+                                                                                val ids = repo.plugins.value.filter { it.enabled }.map { it.manifest.id }
+                                                                                repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
+                                                                            }
+                                                                        }) {
+                                                                            Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh", "Refresh"))
+                                                                        }
+                                                                    }
+                                                                },
+                                                            )
+                                                        }
+                                                    }
                                                 },
                                             ) { topInner ->
                                                 CompositionLocalProvider(
@@ -1352,23 +1371,12 @@ fun VesselAndroidApp(
                                 color = palette.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.bgSurface,
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 210.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(10.dp),
-                                ) {
-                                    Text(
-                                        text = pendingUpdate.releaseNotes,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textMuted,
-                                    )
-                                }
+                            pendingUpdate.assetName?.let { asset ->
+                                Text(
+                                    text = asset,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
+                                )
                             }
                             if (downloadingUpdate) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

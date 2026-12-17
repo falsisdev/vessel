@@ -288,6 +288,9 @@ struct PlayerView: View {
             scheduleAutoHide()
             installTouchpadMonitor()
         }
+        .task(id: player.currentCandidate?.url) {
+            await runAutomationSubtitleSelection()
+        }
         .onDisappear {
             hideTask?.cancel()
             gestureFeedbackTask?.cancel()
@@ -393,9 +396,21 @@ struct PlayerView: View {
                         toggleDrawer(.sources)
                     }
                     if !player.isLive {
-                        hudPill(icon: "captions.bubble", label: i18n.t("settings.tab_subtitles", fallback: "Subtitles"), active: activeDrawer == .subtitles) {
-                            toggleDrawer(.subtitles)
+                        Button { toggleDrawer(.subtitles) } label: {
+                            HStack(spacing: 5) {
+                                if isSearchingSubs {
+                                    ProgressView().controlSize(.small).tint(.white)
+                                } else {
+                                    Image(systemName: "captions.bubble").font(.system(size: 12, weight: .semibold))
+                                }
+                                Text(i18n.t("settings.tab_subtitles", fallback: "Subtitles")).font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle((activeDrawer == .subtitles || isSearchingSubs) ? .black : .white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background((activeDrawer == .subtitles || isSearchingSubs) ? palette.accent : Color.white.opacity(0.14), in: Capsule())
                         }
+                        .buttonStyle(.plain)
                     }
                     hudPill(icon: "slider.horizontal.3", label: i18n.t("nav.settings", fallback: "Settings"), active: activeDrawer == .settings) {
                         toggleDrawer(.settings)
@@ -827,6 +842,79 @@ struct PlayerView: View {
             activeDrawer = (activeDrawer == tab) ? nil : tab
         }
         if activeDrawer == nil { scheduleAutoHide() } else { hideTask?.cancel() }
+    }
+
+    private func runAutomationSubtitleSelection() async {
+        guard !player.isLive, player.currentCandidate != nil else { return }
+        var subsEnabled: Bool? = nil
+        var reqLang: String? = nil
+        var reqSource: String? = nil
+
+        // Match first enabled player profile
+        for prof in appState.playerProfiles where prof.enabled {
+            let matches = prof.conditions.isEmpty || prof.conditions.allSatisfy { cond in
+                switch cond.type {
+                case "media_type_is":
+                    return cond.stringValue.lowercased() == (player.isLive ? "live" : "movie") || cond.stringValue.lowercased() == "series" || cond.stringValue.lowercased() == "anime"
+                default:
+                    return true
+                }
+            }
+            if matches {
+                subsEnabled = prof.settings.subtitlesEnabled
+                reqLang = prof.settings.preferredSubtitleLanguage
+                reqSource = prof.settings.preferredSubtitleSource
+                break
+            }
+        }
+        // Apply matching playback_start automation rules
+        for rule in appState.automationRules where rule.enabled && rule.triggerType == "playback_start" {
+            for act in rule.actions {
+                switch act.type {
+                case "set_subtitles_enabled": subsEnabled = act.boolValue
+                case "set_subtitle_language": reqLang = act.stringValue
+                case "set_subtitle_source": reqSource = act.stringValue
+                default: break
+                }
+            }
+        }
+
+        if subsEnabled == false {
+            await player.selectPrimarySubtitle(nil)
+            return
+        }
+        let cleanLang = reqLang?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveLang = (cleanLang != nil && !cleanLang!.isEmpty && cleanLang!.lowercased() != "orig") ? cleanLang!.lowercased() : nil
+        let cleanSrc = reqSource?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveSrc = (cleanSrc != nil && !cleanSrc!.isEmpty) ? cleanSrc! : nil
+        guard subsEnabled == true || effectiveLang != nil || effectiveSrc != nil else { return }
+
+        isSearchingSubs = true
+        defer { isSearchingSubs = false }
+        let results = (try? await appState.bridge.searchSubtitles(query: player.title, imdbId: nil, language: effectiveLang)) ?? []
+        if !results.isEmpty {
+            externalSubs = results
+        }
+        let langFiltered: [StreamSubtitle]
+        if let lang = effectiveLang {
+            langFiltered = results.filter { sub in
+                let sl = sub.language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return sl == lang || sl.hasPrefix("\(lang)-") || sl.hasPrefix("\(lang)_")
+            }
+        } else {
+            langFiltered = results
+        }
+        let chosen: StreamSubtitle?
+        if let src = effectiveSrc {
+            chosen = langFiltered.first(where: { $0.label.localizedCaseInsensitiveContains(src) }) ?? langFiltered.first
+        } else {
+            chosen = langFiltered.first
+        }
+        if let hit = chosen {
+            await player.selectPrimarySubtitle(hit)
+        } else if effectiveLang != nil {
+            await player.selectPrimarySubtitle(nil)
+        }
     }
 
     private func scheduleAutoHide() {

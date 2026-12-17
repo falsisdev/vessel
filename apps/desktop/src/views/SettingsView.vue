@@ -1180,15 +1180,9 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
           </span>
         </div>
 
-        <div class="release-notes-list">
-          <template v-for="(line, idx) in parsedNotes" :key="idx">
-            <h4 v-if="line.kind === 'heading'" class="release-note-h">{{ line.text }}</h4>
-            <div v-else-if="line.kind === 'bullet'" class="release-note-li">
-              • {{ line.text }}
-            </div>
-            <p v-else class="release-note-p">{{ line.text }}</p>
-          </template>
-        </div>
+        <p v-if="updateInfo.assetName" class="v-muted update-pending-note">
+          <code>{{ updateInfo.assetName }}</code>
+        </p>
 
         <div v-if="downloadingUpdate && downloadProgress" class="update-progress-wrap">
           <div class="inline-row">

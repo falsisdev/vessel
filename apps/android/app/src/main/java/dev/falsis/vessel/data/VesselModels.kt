@@ -483,7 +483,7 @@ data class SubtitlePreferences(
     val shadowBlurPx: Int = 4,
     val shadowOpacity: Int = 80,
     val letterSpacingPct: Int = 0,
-    val lineHeightPct: Int = 125,
+    val lineHeightPct: Int = 112,
     val bottomOffsetPx: Int = 56,
     val bold: Boolean = false,
 )
@@ -552,6 +552,7 @@ data class LiveTvPreferences(
 data class ShellPreferences(
     val layout: String = "expanded_sidebar",
     val mobileNavLayout: String = "floating_bottom",
+    val mobileTopBarLayout: String = "standard",
     val tvNavLayout: String = "collapsed_rail",
     val startTab: String = "home",
     val androidDeviceMode: String = "auto",
@@ -1058,6 +1059,7 @@ data class PlayerProfileSettings(
     val aspectMode: String? = null,
     val subtitlesEnabled: Boolean? = null,
     val preferredSubtitleLanguage: String? = null,
+    val preferredSubtitleSource: String? = null,
     val preferredAudioLanguage: String? = null,
     val subtitleFontSizePx: Int? = null,
     val subtitleBold: Boolean? = null,

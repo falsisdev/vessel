@@ -75,6 +75,17 @@ private val COMMON_LANGS = listOf(
     "orig" to "Original",
 )
 
+private val SUBTITLE_CONTAINER_SOURCES = listOf(
+    "OpenSubtitles",
+    "SubDL",
+    "SubSource",
+    "TurkceAltyazi",
+    "YIFY",
+    "Addic7ed",
+    "TVSubtitles",
+    "Kitsunekko",
+)
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AutomationBuilderSection(repo: VesselRepository) {
@@ -494,6 +505,7 @@ private fun ShortcutsRulesPane(
         ActionPickerSheet(
             themeIds = themeIds,
             profiles = profiles,
+            subtitlesContainerEnabled = repo.plugins.value.any { it.manifest.id == "subtitles-container" && it.enabled },
             onDismiss = { showActionPicker = false },
             onSelect = { act ->
                 draftActions.add(act)
@@ -809,6 +821,7 @@ private fun PlayerProfilesPane(
     if (showSettingPicker) {
         ProfileSettingPickerSheet(
             current = draftSettings,
+            subtitlesContainerEnabled = repo.plugins.value.any { it.manifest.id == "subtitles-container" && it.enabled },
             onDismiss = { showSettingPicker = false },
             onSelect = { next ->
                 draftSettings = next
@@ -1279,6 +1292,16 @@ private fun ActionCompactCard(
                         }
                     }
                 }
+                "set_subtitle_source" -> {
+                    val cur = act["source"]?.jsonPrimitive?.content ?: "OpenSubtitles"
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SUBTITLE_CONTAINER_SOURCES.forEach { src ->
+                            VesselChip(label = src, selected = cur.equals(src, ignoreCase = true), onClick = {
+                                onUpdate(buildJsonObject { put("type", "set_subtitle_source"); put("source", src) })
+                            })
+                        }
+                    }
+                }
                 "apply_theme" -> {
                     val cur = (act["themeId"] ?: act["theme_id"])?.jsonPrimitive?.content.orEmpty()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1328,6 +1351,7 @@ private fun ActionCompactCard(
 private fun ActionPickerSheet(
     themeIds: List<Pair<String, String>>,
     profiles: List<PlayerProfile>,
+    subtitlesContainerEnabled: Boolean,
     onDismiss: () -> Unit,
     onSelect: (JsonObject) -> Unit,
 ) {
@@ -1362,14 +1386,18 @@ private fun ActionPickerSheet(
                 )
             }
             item {
+                val subAudioItems = buildList {
+                    add(actionTitle("set_subtitles_enabled") to buildJsonObject { put("type", "set_subtitles_enabled"); put("enabled", true) })
+                    add(actionTitle("set_subtitle_size") to buildJsonObject { put("type", "set_subtitle_size"); put("fontSizePx", 34); put("bold", true) })
+                    add(actionTitle("set_subtitle_language") to buildJsonObject { put("type", "set_subtitle_language"); put("language", "tr") })
+                    if (subtitlesContainerEnabled) {
+                        add(actionTitle("set_subtitle_source") to buildJsonObject { put("type", "set_subtitle_source"); put("source", "OpenSubtitles") })
+                    }
+                    add(actionTitle("set_audio_language") to buildJsonObject { put("type", "set_audio_language"); put("language", "ja") })
+                }
                 PickerCategoryGroup(
                     title = VesselI18n.tr("shortcuts.cat_subs_audio", "Subtitles & Audio"),
-                    items = listOf(
-                        actionTitle("set_subtitles_enabled") to buildJsonObject { put("type", "set_subtitles_enabled"); put("enabled", true) },
-                        actionTitle("set_subtitle_size") to buildJsonObject { put("type", "set_subtitle_size"); put("fontSizePx", 34); put("bold", true) },
-                        actionTitle("set_subtitle_language") to buildJsonObject { put("type", "set_subtitle_language"); put("language", "tr") },
-                        actionTitle("set_audio_language") to buildJsonObject { put("type", "set_audio_language"); put("language", "ja") },
-                    ),
+                    items = subAudioItems,
                     onSelect = onSelect,
                 )
             }
@@ -1530,6 +1558,18 @@ private fun ProfileSettingsSection(
                 }
             }
         }
+        settings.preferredSubtitleSource?.let { src ->
+            SettingCard(
+                title = actionTitle("set_subtitle_source"),
+                onRemove = { onChange(settings.copy(preferredSubtitleSource = null)) },
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SUBTITLE_CONTAINER_SOURCES.forEach { item ->
+                        VesselChip(label = item, selected = src.equals(item, ignoreCase = true), onClick = { onChange(settings.copy(preferredSubtitleSource = item)) })
+                    }
+                }
+            }
+        }
         settings.preferredAudioLanguage?.let { lang ->
             SettingCard(
                 title = actionTitle("set_audio_language"),
@@ -1615,6 +1655,7 @@ private fun SettingCard(
 @Composable
 private fun ProfileSettingPickerSheet(
     current: PlayerProfileSettings,
+    subtitlesContainerEnabled: Boolean,
     onDismiss: () -> Unit,
     onSelect: (PlayerProfileSettings) -> Unit,
 ) {
@@ -1633,18 +1674,21 @@ private fun ProfileSettingPickerSheet(
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val options = listOf(
-                        actionTitle("set_brightness") to { current.copy(brightnessPercent = current.brightnessPercent ?: 40, useDeviceBrightness = false) },
-                        actionTitle("set_device_brightness") to { current.copy(useDeviceBrightness = current.useDeviceBrightness ?: false) },
-                        actionTitle("set_volume") to { current.copy(volumePercent = current.volumePercent ?: 60) },
-                        actionTitle("set_playback_speed") to { current.copy(playbackSpeed = current.playbackSpeed ?: 1.0f) },
-                        actionTitle("set_aspect_mode") to { current.copy(aspectMode = current.aspectMode ?: "fit") },
-                        actionTitle("set_subtitles_enabled") to { current.copy(subtitlesEnabled = current.subtitlesEnabled ?: true) },
-                        actionTitle("set_subtitle_language") to { current.copy(preferredSubtitleLanguage = current.preferredSubtitleLanguage ?: "tr") },
-                        actionTitle("set_audio_language") to { current.copy(preferredAudioLanguage = current.preferredAudioLanguage ?: "ja") },
-                        actionTitle("set_subtitle_size") to { current.copy(subtitleFontSizePx = current.subtitleFontSizePx ?: 32) },
-                        actionTitle("set_auto_play_next") to { current.copy(autoPlayNext = current.autoPlayNext ?: true) },
-                    )
+                    val options = buildList {
+                        add(actionTitle("set_brightness") to { current.copy(brightnessPercent = current.brightnessPercent ?: 40, useDeviceBrightness = false) })
+                        add(actionTitle("set_device_brightness") to { current.copy(useDeviceBrightness = current.useDeviceBrightness ?: false) })
+                        add(actionTitle("set_volume") to { current.copy(volumePercent = current.volumePercent ?: 60) })
+                        add(actionTitle("set_playback_speed") to { current.copy(playbackSpeed = current.playbackSpeed ?: 1.0f) })
+                        add(actionTitle("set_aspect_mode") to { current.copy(aspectMode = current.aspectMode ?: "fit") })
+                        add(actionTitle("set_subtitles_enabled") to { current.copy(subtitlesEnabled = current.subtitlesEnabled ?: true) })
+                        add(actionTitle("set_subtitle_language") to { current.copy(preferredSubtitleLanguage = current.preferredSubtitleLanguage ?: "tr") })
+                        if (subtitlesContainerEnabled) {
+                            add(actionTitle("set_subtitle_source") to { current.copy(preferredSubtitleSource = current.preferredSubtitleSource ?: "OpenSubtitles") })
+                        }
+                        add(actionTitle("set_audio_language") to { current.copy(preferredAudioLanguage = current.preferredAudioLanguage ?: "ja") })
+                        add(actionTitle("set_subtitle_size") to { current.copy(subtitleFontSizePx = current.subtitleFontSizePx ?: 32) })
+                        add(actionTitle("set_auto_play_next") to { current.copy(autoPlayNext = current.autoPlayNext ?: true) })
+                    }
                     options.forEach { (label, mutator) ->
                         VesselOutlinedButton(
                             height = 34.dp,
@@ -1730,6 +1774,7 @@ private fun actionTitle(type: String): String = when (type) {
     "set_subtitles_enabled" -> VesselI18n.tr("shortcuts.act_subs_toggle", "Subtitles On/Off")
     "set_subtitle_size" -> VesselI18n.tr("subtitles.font_size", "Subtitle Size")
     "set_subtitle_language" -> VesselI18n.tr("shortcuts.act_sub_lang", "Subtitle Language")
+    "set_subtitle_source" -> VesselI18n.tr("shortcuts.act_sub_source", "Select Subtitle From Source")
     "set_audio_language" -> VesselI18n.tr("shortcuts.act_audio_lang", "Audio Language")
     "set_auto_play_next" -> VesselI18n.tr("shortcuts.act_autoplay_next", "Auto-Play Next")
     "apply_player_profile" -> VesselI18n.tr("shortcuts.act_apply_profile", "Apply Player Profile")
@@ -1751,6 +1796,7 @@ private fun profileSummary(p: PlayerProfile): String {
     p.settings.aspectMode?.let { parts.add(it.uppercase()) }
     p.settings.preferredAudioLanguage?.let { parts.add("A:$it") }
     p.settings.preferredSubtitleLanguage?.let { parts.add("S:$it") }
+    p.settings.preferredSubtitleSource?.let { parts.add("Src:$it") }
     p.settings.subtitleFontSizePx?.let { parts.add("${it}px") }
     return if (parts.isEmpty()) VesselI18n.tr("profiles.no_overrides", "No overrides") else parts.joinToString(" · ")
 }

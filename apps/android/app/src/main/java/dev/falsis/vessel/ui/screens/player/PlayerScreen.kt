@@ -665,6 +665,109 @@ fun PlayerScreen(
         }
     }
 
+    var isAutoSearchingSubtitles by remember { mutableStateOf(false) }
+    var lastAutoSubKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeCandidate?.url, currentEpisode.streamId, sessionOverrides, isLive) {
+        if (isLive) return@LaunchedEffect
+        val cand = activeCandidate ?: return@LaunchedEffect
+        val ov = sessionOverrides ?: return@LaunchedEffect
+        // If subtitles are explicitly disabled by automation/profile, never search.
+        if (ov.subtitlesEnabled == false) {
+            embeddedSubsDisabled = true
+            activeExternalSubIndex = -1
+            return@LaunchedEffect
+        }
+        val reqLang = ov.preferredSubtitleLanguage?.trim()?.takeIf { it.isNotEmpty() && !it.equals("orig", ignoreCase = true) }
+        val reqSource = ov.preferredSubtitleSource?.trim()?.takeIf { it.isNotEmpty() }
+        // Only run automatic external subtitle search when subtitles are enabled OR source/language is explicitly configured.
+        val shouldAutoSearch = ov.subtitlesEnabled == true || reqSource != null || reqLang != null
+        if (!shouldAutoSearch) return@LaunchedEffect
+
+        val autoKey = "${currentEpisode.streamId}|${cand.url}|${ov.subtitlesEnabled}|$reqLang|$reqSource"
+        if (lastAutoSubKey == autoKey) return@LaunchedEffect
+        lastAutoSubKey = autoKey
+
+        isAutoSearchingSubtitles = true
+        try {
+            val queryLangs = if (reqLang != null) listOf(reqLang) else defaultPreferredSubLangs
+            val outcome = runCatching {
+                repo.searchSubtitles(
+                    SubtitleQueryPayload(
+                        title = activeDetail.originalTitle?.takeIf { it.isNotBlank() } ?: activeDetail.title,
+                        originalTitle = activeDetail.originalTitle,
+                        year = activeDetail.year,
+                        mediaType = activeDetail.type,
+                        season = if (activeDetail.type == "series") currentEpisode.season else null,
+                        episode = if (activeDetail.type == "series") currentEpisode.episode else null,
+                        externalIds = activeDetail.externalIds,
+                        preferredLanguages = queryLangs,
+                    ),
+                )
+            }.getOrNull()
+
+            val allHits = outcome?.hits.orEmpty()
+            if (allHits.isNotEmpty()) {
+                extSubHits = allHits
+                extSubSearchedOnce = true
+            }
+            val langFiltered = if (reqLang != null) {
+                allHits.filter { hit ->
+                    val hl = hit.candidate.lang.trim().lowercase(Locale.US)
+                    val rl = reqLang.lowercase(Locale.US)
+                    hl == rl || hl.startsWith("$rl-") || hl.startsWith("${rl}_")
+                }
+            } else {
+                allHits
+            }
+
+            val chosenHit = if (reqSource != null) {
+                val fromPreferredSource = langFiltered.firstOrNull { hit ->
+                    val src = (hit.candidate.sourceName ?: hit.pluginName).trim()
+                    src.equals(reqSource, ignoreCase = true) || src.contains(reqSource, ignoreCase = true)
+                }
+                // If not found in preferred source, fall back to all other sources (still respecting reqLang).
+                fromPreferredSource ?: langFiltered.firstOrNull()
+            } else {
+                langFiltered.firstOrNull()
+            }
+
+            if (chosenHit != null) {
+                val srcTag = chosenHit.candidate.sourceName?.takeIf { it.isNotBlank() } ?: chosenHit.pluginName
+                val finalLabel = if (srcTag in chosenHit.candidate.label) {
+                    chosenHit.candidate.label
+                } else {
+                    "[$srcTag] ${chosenHit.candidate.label}"
+                }
+                runCatching {
+                    repo.resolveSubtitle(
+                        chosenHit.pluginId,
+                        chosenHit.candidate.id,
+                        chosenHit.candidate.lang,
+                        finalLabel,
+                    )
+                }.onSuccess { track ->
+                    val updated = extraFetchedSubs.toMutableList()
+                    val idxExisting = updated.indexOfFirst { it.id == track.id }
+                    if (idxExisting >= 0) updated[idxExisting] = track else updated.add(track)
+                    extraFetchedSubs = updated
+                    val fullList = (activeCandidate?.subtitles ?: emptyList()) + activeStreamResult.subtitles + updated
+                    val targetIdx = fullList.indexOfFirst { it.id == track.id }
+                    if (targetIdx >= 0) {
+                        embeddedSubsDisabled = true
+                        activeExternalSubIndex = targetIdx
+                    }
+                }
+            } else if (reqLang != null) {
+                // Language was requested but no subtitle matched -> disable subtitles.
+                embeddedSubsDisabled = true
+                activeExternalSubIndex = -1
+            }
+        } finally {
+            isAutoSearchingSubtitles = false
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             repo.clearPlayerSessionOverrides()
@@ -1951,36 +2054,32 @@ fun PlayerScreen(
                 else -> Shadow(color = outlineColor.copy(alpha = shadowAlpha), offset = Offset(outlineSize.coerceAtLeast(1f), outlineSize.coerceAtLeast(1f)), blurRadius = shadowBlur.coerceAtLeast(1f))
             }
             val fontSizeSp = (sub.fontSizePx.coerceIn(14, 52) * 0.68f)
-            Column(
+            val lineHeightFactor = (sub.lineHeightPct.coerceIn(95, 160) / 100f)
+            val combinedText = activeExternalLines.joinToString("\n")
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 24.dp)
-                    .padding(bottom = raisedBottomDp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(bottom = raisedBottomDp)
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .background(lineBg)
+                    .padding(horizontal = padX, vertical = padY),
+                contentAlignment = Alignment.Center,
             ) {
-                activeExternalLines.forEach { line ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(cornerRadius))
-                            .background(lineBg)
-                            .padding(horizontal = padX, vertical = padY),
-                    ) {
-                        Text(
-                            text = line,
-                            textAlign = TextAlign.Center,
-                            style = TextStyle(
-                                color = parseHexColor(sub.textColor, Color.White),
-                                fontSize = fontSizeSp.sp,
-                                lineHeight = (fontSizeSp * (sub.lineHeightPct.coerceIn(100, 180) / 100f)).sp,
-                                letterSpacing = (sub.letterSpacingPct.coerceIn(-5, 20) * 0.08f).sp,
-                                fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.SemiBold,
-                                fontFamily = fontFamily,
-                                shadow = textShadow,
-                            ),
-                        )
-                    }
-                }
+                Text(
+                    text = combinedText,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        color = parseHexColor(sub.textColor, Color.White),
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * lineHeightFactor).sp,
+                        letterSpacing = (sub.letterSpacingPct.coerceIn(-5, 20) * 0.08f).sp,
+                        fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.SemiBold,
+                        fontFamily = fontFamily,
+                        shadow = textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    ),
+                )
             }
         }
 
@@ -2830,15 +2929,23 @@ fun PlayerScreen(
                                         bumpControls()
                                     },
                                     size = 36.dp,
-                                    active = activeDrawer == PlayerDrawer.SUBTITLES || activeExternalSubIndex >= 0 || !embeddedSubsDisabled,
+                                    active = activeDrawer == PlayerDrawer.SUBTITLES || activeExternalSubIndex >= 0 || !embeddedSubsDisabled || isAutoSearchingSubtitles || extSubSearching,
                                     modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                 ) {
-                                    Icon(
-                                        Icons.Default.ClosedCaption,
-                                        contentDescription = VesselI18n.tr("settings.tab_subtitles", "Altyazı"),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    if (isAutoSearchingSubtitles || extSubSearching) {
+                                        CircularProgressIndicator(
+                                            color = palette.accent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.ClosedCaption,
+                                            contentDescription = VesselI18n.tr("settings.tab_subtitles", "Altyazı"),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

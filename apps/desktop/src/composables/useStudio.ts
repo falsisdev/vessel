@@ -8,6 +8,7 @@ import type {
   AutomationRule,
   BackgroundMediaMode,
   PlayerProfile,
+  PlayerProfileSettings,
   RuleCondition,
   ScreenWidgetPlacement,
   SplitLayoutMode,
@@ -732,10 +733,44 @@ export function useStudio() {
     }
   }
 
+  const sessionPlayerOverrides = ref<PlayerProfileSettings | null>(null)
+
+  function resolveMatchingPlayerProfile(
+    ctx: { screen?: StudioScreenKind; mediaType?: string; pluginId?: string; fullscreen?: boolean } = {},
+  ): PlayerProfile | null {
+    for (const prof of playerProfiles.value) {
+      if (!prof.enabled) continue
+      const pass =
+        prof.conditions.length === 0 ||
+        (prof.conditionLogic === 'all'
+          ? prof.conditions.every((c) => matchCondition(c, ctx))
+          : prof.conditions.some((c) => matchCondition(c, ctx)))
+      if (pass) return prof
+    }
+    return null
+  }
+
+  function mergeSessionPlayerOverrides(patch: Partial<PlayerProfileSettings>): void {
+    sessionPlayerOverrides.value = {
+      ...(sessionPlayerOverrides.value ?? {}),
+      ...patch,
+    }
+  }
+
+  function clearSessionPlayerOverrides(): void {
+    sessionPlayerOverrides.value = null
+  }
+
   async function evaluateAutomationTrigger(
     triggerType: AutomationRule['trigger']['type'],
     ctx: { screen?: StudioScreenKind; mediaType?: string; pluginId?: string; fullscreen?: boolean } = {},
   ): Promise<void> {
+    if (triggerType === 'playback_start') {
+      const matchedProfile = resolveMatchingPlayerProfile(ctx)
+      if (matchedProfile) {
+        mergeSessionPlayerOverrides(matchedProfile.settings)
+      }
+    }
     const enabled = automationRules.value.filter((r) => r.enabled && r.trigger.type === triggerType)
     if (enabled.length === 0) return
 
@@ -769,6 +804,21 @@ export function useStudio() {
           pendingNavigateScreen.value = act.screen
         } else if (act.type === 'show_notification') {
           pushToast('info', `${act.title}: ${act.message}`)
+        } else if (act.type === 'set_subtitles_enabled') {
+          mergeSessionPlayerOverrides({ subtitlesEnabled: act.enabled })
+        } else if (act.type === 'set_subtitle_language') {
+          mergeSessionPlayerOverrides({ preferredSubtitleLanguage: act.language })
+        } else if (act.type === 'set_subtitle_source') {
+          mergeSessionPlayerOverrides({ preferredSubtitleSource: act.source })
+        } else if (act.type === 'set_audio_language') {
+          mergeSessionPlayerOverrides({ preferredAudioLanguage: act.language })
+        } else if (act.type === 'set_playback_speed') {
+          mergeSessionPlayerOverrides({ playbackSpeed: act.speed })
+        } else if (act.type === 'set_aspect_mode') {
+          mergeSessionPlayerOverrides({ aspectMode: act.mode })
+        } else if (act.type === 'apply_player_profile') {
+          const found = playerProfiles.value.find((p) => p.id === act.profileId)
+          if (found) mergeSessionPlayerOverrides(found.settings)
         }
       }
     }
@@ -840,6 +890,8 @@ export function useStudio() {
     updateCurrentTabRoute,
     saveRules,
     evaluateAutomationTrigger,
+    sessionPlayerOverrides,
+    clearSessionPlayerOverrides,
     extractAdaptiveAccentFromUrl,
   }
 }

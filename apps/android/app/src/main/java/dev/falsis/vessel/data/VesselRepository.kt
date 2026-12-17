@@ -1736,20 +1736,43 @@ class VesselRepository private constructor(private val appContext: Context) {
     private fun pickBestApkAsset(assets: List<JsonObject>): JsonObject? {
         val apks = assets.filter {
             val name = it["name"]?.jsonPrimitive?.content?.lowercase().orEmpty()
-            name.endsWith(".apk")
+            name.endsWith(".apk") && !name.contains("debug")
         }
         if (apks.isEmpty()) return null
         val supportedAbis = Build.SUPPORTED_ABIS.map { it.lowercase() }
-        return apks.maxByOrNull { asset ->
+        val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+        var bestAsset: JsonObject? = null
+        var bestScore = Int.MIN_VALUE
+
+        for (asset in apks) {
             val n = asset["name"]?.jsonPrimitive?.content?.lowercase().orEmpty()
-            var score = 10
-            supportedAbis.forEachIndexed { idx, abi ->
-                if (n.contains(abi)) score += (100 - idx * 10)
+            val assetAbis = knownAbis.filter { abi ->
+                if (abi == "x86") {
+                    n.contains("x86") && !n.contains("x86_64")
+                } else {
+                    n.contains(abi)
+                }
             }
-            if (n.contains("universal") || n.contains("release")) score += 20
-            if (n.contains("debug")) score -= 30
-            score
+            val score = if (assetAbis.isNotEmpty()) {
+                // Strictly require the APK's ABI to be supported by this device.
+                val bestAbiIndex = assetAbis
+                    .map { supportedAbis.indexOf(it) }
+                    .filter { it >= 0 }
+                    .minOrNull() ?: continue
+                1000 - bestAbiIndex * 100
+            } else if (n.contains("universal")) {
+                100
+            } else {
+                // Unknown ABI APK (legacy/generic): only use if neither exact ABI nor universal exists.
+                20
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestAsset = asset
+            }
         }
+        return bestAsset
     }
 
     private fun compareSemver(a: String, b: String): Int {
@@ -2271,6 +2294,10 @@ class VesselRepository private constructor(private val appContext: Context) {
                 "set_subtitle_language" -> {
                     val lang = act["language"]?.jsonPrimitive?.content ?: "tr"
                     mergeSessionOverrides { it.copy(preferredSubtitleLanguage = lang) }
+                }
+                "set_subtitle_source" -> {
+                    val src = act["source"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "OpenSubtitles"
+                    mergeSessionOverrides { it.copy(preferredSubtitleSource = src) }
                 }
                 "set_audio_language" -> {
                     val lang = act["language"]?.jsonPrimitive?.content ?: "orig"

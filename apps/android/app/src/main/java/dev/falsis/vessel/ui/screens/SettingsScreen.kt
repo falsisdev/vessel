@@ -625,11 +625,13 @@ fun SettingsScreen(
                                     }
                                 }
 
-                                Text(
-                                    text = info.releaseNotes,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textMuted,
-                                )
+                                info.assetName?.let { asset ->
+                                    Text(
+                                        text = asset,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                    )
+                                }
 
                                 if (downloadingUpdate) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1408,10 +1410,12 @@ fun SettingsSubPageScreen(
                                 offset = androidx.compose.ui.geometry.Offset(sub.outlineSizePx.coerceIn(0, 8).toFloat(), sub.outlineSizePx.coerceIn(0, 8).toFloat()),
                                 blurRadius = sub.shadowBlurPx.coerceIn(0, 16).toFloat().coerceAtLeast(1f),
                             )
+                            val previewFontSp = (sub.fontSizePx.coerceIn(14, 52) * 0.58f).coerceIn(12f, 24f)
+                            val previewLineHeightFactor = (sub.lineHeightPct.coerceIn(95, 160) / 100f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(96.dp)
+                                    .height(104.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (subPreviewLight) Color(0xFFE8ECF5) else Color(0xFF10121A))
                                     .padding(horizontal = 12.dp)
@@ -1429,13 +1433,14 @@ fun SettingsSubPageScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = VesselI18n.tr("subtitles.preview_sample", "Sample Subtitle Line"),
+                                        text = "${VesselI18n.tr("subtitles.preview_sample", "Sample Subtitle Line")}\n${VesselI18n.tr("subtitles.preview_sample_2", "Second line preview")}",
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         style = androidx.compose.ui.text.TextStyle(
                                             color = previewColor,
-                                            fontSize = (sub.fontSizePx * 0.58f).coerceIn(12f, 24f).sp,
+                                            fontSize = previewFontSp.sp,
+                                            lineHeight = (previewFontSp * previewLineHeightFactor).sp,
                                             letterSpacing = (sub.letterSpacingPct.coerceIn(-5, 20) * 0.08f).sp,
-                                            fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = if (sub.bold) FontWeight.Bold else FontWeight.SemiBold,
                                             fontFamily = when (sub.fontFamily) {
                                                 "serif" -> FontFamily.Serif
                                                 "monospace" -> FontFamily.Monospace
@@ -1443,6 +1448,7 @@ fun SettingsSubPageScreen(
                                             },
                                             shadow = previewShadow,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                                         ),
                                     )
                                 }
@@ -1699,6 +1705,16 @@ fun SettingsSubPageScreen(
                                 valueRange = -5f..20f,
                                 keyStep = 1f,
                             )
+
+                            Text("${VesselI18n.tr("subtitles.line_height", "Line spacing")}: ${sub.lineHeightPct}%", style = MaterialTheme.typography.labelMedium)
+                            VesselSlider(
+                                value = sub.lineHeightPct.coerceIn(95, 160).toFloat(),
+                                onValueChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(subtitles = cur.subtitles.copy(lineHeightPct = v.toInt())) } }
+                                },
+                                valueRange = 95f..160f,
+                                keyStep = 5f,
+                            )
                         }
                     }
                 }
@@ -1865,6 +1881,34 @@ fun SettingsSubPageScreen(
                                         },
                                         label = label,
                                     )
+                                }
+                            }
+                            if (!LocalIsTvDevice.current && !LocalIsTvLayout.current) {
+                                Text(
+                                    VesselI18n.tr("settings.top_bar_layout", "Top Bar Layout"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(
+                                        "standard" to VesselI18n.tr("settings.nav_standard", "Standard"),
+                                        "floating" to VesselI18n.tr("settings.layout_floating_top", "Floating Top Bar"),
+                                    ).forEach { (key, label) ->
+                                        VesselFilterChip(
+                                            selected = prefs.shell.mobileTopBarLayout == key,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(mobileTopBarLayout = key))
+                                                    }
+                                                }
+                                            },
+                                            label = label,
+                                        )
+                                    }
                                 }
                             }
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))

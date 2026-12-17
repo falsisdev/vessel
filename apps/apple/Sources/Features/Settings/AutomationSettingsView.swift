@@ -20,6 +20,13 @@ struct AutomationSettingsView: View {
     @State private var profUseVolume: Bool = false
     @State private var profAudioLang: String = "ja"
     @State private var profSubLang: String = "tr"
+    @State private var profSubSource: String = ""
+
+    private let subtitleContainerSources = ["OpenSubtitles", "SubDL", "SubSource", "TurkceAltyazi", "YIFY", "Addic7ed", "TVSubtitles", "Kitsunekko"]
+
+    private var subtitlesContainerEnabled: Bool {
+        appState.plugins.contains { $0.id == "subtitles-container" && $0.enabled }
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -158,6 +165,11 @@ struct AutomationSettingsView: View {
                             Button(i18n.t("shortcuts.act_sub_lang", fallback: "Subtitle Language")) {
                                 draftActions.append(AppleAutomationAction(type: "set_subtitle_language", stringValue: "tr"))
                             }
+                            if subtitlesContainerEnabled {
+                                Button(i18n.t("shortcuts.act_sub_source", fallback: "Select Subtitle From Source")) {
+                                    draftActions.append(AppleAutomationAction(type: "set_subtitle_source", stringValue: "OpenSubtitles"))
+                                }
+                            }
                         }
                     }
 
@@ -194,6 +206,13 @@ struct AutomationSettingsView: View {
                                     ),
                                     in: 0...100
                                 )
+                            } else if act.type == "set_subtitle_source" {
+                                Picker(i18n.t("shortcuts.act_sub_source", fallback: "Subtitle Source"), selection: $act.stringValue) {
+                                    ForEach(subtitleContainerSources, id: \.self) { src in
+                                        Text(src).tag(src)
+                                    }
+                                }
+                                .pickerStyle(.menu)
                             }
                         }
                         .padding(8)
@@ -326,9 +345,19 @@ struct AutomationSettingsView: View {
                         Slider(value: $profVolume, in: 0...100)
                     }
 
+                    if subtitlesContainerEnabled {
+                        Picker(i18n.t("shortcuts.act_sub_source", fallback: "Subtitle Source"), selection: $profSubSource) {
+                            Text(i18n.t("common.all", fallback: "All")).tag("")
+                            ForEach(subtitleContainerSources, id: \.self) { src in
+                                Text(src).tag(src)
+                            }
+                        }
+                    }
+
                     Button {
                         var s = ApplePlayerProfileSettings(
                             preferredSubtitleLanguage: profSubLang,
+                            preferredSubtitleSource: (subtitlesContainerEnabled && !profSubSource.isEmpty) ? profSubSource : nil,
                             preferredAudioLanguage: profAudioLang
                         )
                         if profUseBrightness { s.brightnessPercent = Int(profBrightness.rounded()) }

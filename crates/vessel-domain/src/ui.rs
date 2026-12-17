@@ -428,6 +428,10 @@ pub enum AndroidDeviceMode {
     Tv,
 }
 
+fn default_mobile_top_bar_layout() -> String {
+    "standard".into()
+}
+
 /// Shell chrome, sidebar module visibility, and density preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -438,6 +442,8 @@ pub struct ShellPreferences {
     pub nav_position: NavPosition,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub mobile_nav_layout: MobileNavLayout,
+    #[serde(default = "default_mobile_top_bar_layout")]
+    pub mobile_top_bar_layout: String,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub tv_nav_layout: TvNavLayout,
     #[serde(deserialize_with = "deserialize_or_default")]
@@ -468,6 +474,7 @@ impl Default for ShellPreferences {
             layout: NavLayout::default(),
             nav_position: NavPosition::default(),
             mobile_nav_layout: MobileNavLayout::default(),
+            mobile_top_bar_layout: default_mobile_top_bar_layout(),
             tv_nav_layout: TvNavLayout::default(),
             android_device_mode: AndroidDeviceMode::default(),
             start_tab: StartupTab::default(),
