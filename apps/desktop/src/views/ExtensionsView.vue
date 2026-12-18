@@ -100,6 +100,7 @@ const checkingUpdates = shallowRef(false)
 const updatingId = shallowRef('')
 const updatingAll = shallowRef(false)
 const disabledStreamAddons = ref<string[]>([])
+let hasBackfilledRepoIcons = false
 
 const availableUpdates = computed(() =>
   Object.values(updateMap.value).filter((item) => item.updateAvailable),
@@ -155,27 +156,11 @@ interface PluginGroup {
 }
 
 function resolveGroupIcon(items: PluginListEntry[]): string | undefined {
-  const brandMatch = items.find((item) => {
-    const icon = item.manifest.icon?.trim()
-    return icon && (icon.includes('logo_1_transparent') || item.manifest.id === 'community.anthology.plus')
-  })
-  if (brandMatch?.manifest.icon) return brandMatch.manifest.icon.trim()
-
-  const counts = new Map<string, number>()
   for (const item of items) {
-    const icon = item.manifest.icon?.trim()
-    if (!icon) continue
-    counts.set(icon, (counts.get(icon) ?? 0) + 1)
+    const repoIcon = item.repoIconUrl?.trim()
+    if (repoIcon) return repoIcon
   }
-  let bestUrl: string | undefined
-  let bestCount = 0
-  for (const [url, count] of counts.entries()) {
-    if (count > bestCount) {
-      bestUrl = url
-      bestCount = count
-    }
-  }
-  return bestUrl
+  return undefined
 }
 
 const groupedPlugins = computed<PluginGroup[]>(() => {
@@ -310,6 +295,19 @@ async function refreshPlugins(): Promise<void> {
     plugins.value = list
     if (debridOv) {
       disabledStreamAddons.value = debridOv.disabledStreamAddons
+    }
+    if (
+      !hasBackfilledRepoIcons &&
+      list.some((p) => p.sourceType !== 'builtin' && p.repoId?.trim() && !p.repoIconUrl?.trim())
+    ) {
+      hasBackfilledRepoIcons = true
+      void vesselApi
+        .listShortcodeStore()
+        .then(() => vesselApi.listPlugins())
+        .then((refreshed) => {
+          plugins.value = refreshed
+        })
+        .catch(() => {})
     }
   } catch (err) {
     pushToast('error', String(err))

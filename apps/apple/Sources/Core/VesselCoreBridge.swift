@@ -1119,6 +1119,7 @@ final class VesselCoreBridge: @unchecked Sendable {
                 let enabled = entry["enabled"] as? Bool ?? true
                 let sourceType = entry["sourceType"] as? String ?? entry["source_type"] as? String
                 let repoId = entry["repoId"] as? String ?? entry["repo_id"] as? String
+                let repoIconUrl = entry["repoIconUrl"] as? String ?? entry["repo_icon_url"] as? String
                 let sourceUrl = entry["sourceUrl"] as? String ?? entry["source_url"] as? String
                 let allowedDomains = (entry["allowedDomains"] as? [String]) ?? (manifest["domains"] as? [String])
 
@@ -1159,6 +1160,7 @@ final class VesselCoreBridge: @unchecked Sendable {
                     enabled: enabled,
                     isBuiltin: sourceType == "builtin" || id.hasPrefix("vessel.builtin.") || id == "titles-container" || id == "subtitles-container",
                     repoId: repoId,
+                    repoIconUrl: repoIconUrl,
                     repoUrl: sourceUrl,
                     settingsSchema: schema.isEmpty ? nil : schema
                 )

@@ -48,6 +48,8 @@ const MIGRATION_004_PLUGIN_SOURCE_URL: &str =
 const MIGRATION_005_SYNC_AND_TRACKERS: &str =
     include_str!("../migrations/005_sync_and_trackers.sql");
 const MIGRATION_006_HOME_FEED_CACHE: &str = include_str!("../migrations/006_home_feed_cache.sql");
+const MIGRATION_007_REPOSITORY_ICON_URL: &str =
+    include_str!("../migrations/007_repository_icon_url.sql");
 
 /// Versioned SQL migrations embedded at compile time.
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -57,6 +59,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (4, MIGRATION_004_PLUGIN_SOURCE_URL),
     (5, MIGRATION_005_SYNC_AND_TRACKERS),
     (6, MIGRATION_006_HOME_FEED_CACHE),
+    (7, MIGRATION_007_REPOSITORY_ICON_URL),
 ];
 
 /// Converts a SQLite driver error into a domain `VesselError::Storage`.

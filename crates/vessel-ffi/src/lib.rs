@@ -216,6 +216,7 @@ struct EngineInfoDto {
 struct PluginListEntryDto {
     manifest: PluginManifest,
     repo_id: Option<String>,
+    repo_icon_url: Option<String>,
     source_type: String,
     source_url: Option<String>,
     local_path: String,
@@ -692,6 +693,7 @@ impl VesselMobileCore {
                 entries.push(PluginListEntryDto {
                     manifest: item.manifest,
                     repo_id: item.repo_id,
+                    repo_icon_url: item.repo_icon_url,
                     source_type: item.source_type,
                     source_url: item.source_url,
                     local_path: item.local_path,

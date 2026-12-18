@@ -320,6 +320,7 @@ data class PluginManifest(
 data class PluginListEntry(
     val manifest: PluginManifest,
     val repoId: String? = null,
+    val repoIconUrl: String? = null,
     val sourceType: String = "local",
     val sourceUrl: String? = null,
     val localPath: String = "",

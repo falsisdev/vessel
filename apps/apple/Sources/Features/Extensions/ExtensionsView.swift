@@ -4,6 +4,7 @@ struct PluginPackageGroup: Identifiable {
     let id: String
     let title: String
     let isBuiltin: Bool
+    let iconUrl: String?
     let plugins: [InstalledPlugin]
 }
 
@@ -58,7 +59,10 @@ struct ExtensionsView: View {
             } else {
                 title = key
             }
-            return PluginPackageGroup(id: key, title: title, isBuiltin: key == "__builtin__", plugins: sorted)
+            let repoIconUrl = sorted
+                .compactMap { $0.repoIconUrl?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            return PluginPackageGroup(id: key, title: title, isBuiltin: key == "__builtin__", iconUrl: repoIconUrl, plugins: sorted)
         }
         .sorted { a, b in
             if a.isBuiltin != b.isBuiltin { return !a.isBuiltin }
@@ -159,9 +163,26 @@ struct ExtensionsView: View {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .fill(group.isBuiltin ? palette.accentSecondary.opacity(0.18) : palette.accent.opacity(0.18))
                                         .frame(width: 46, height: 46)
-                                    Image(systemName: group.isBuiltin ? "cube.box.fill" : "shippingbox.fill")
-                                        .font(.title3)
-                                        .foregroundStyle(group.isBuiltin ? palette.accentSecondary : palette.accent)
+                                    if let iconStr = group.iconUrl, let url = URL(string: iconStr) {
+                                        AsyncImage(url: url) { phase in
+                                            if let img = phase.image {
+                                                img
+                                                    .resizable()
+                                                    .scaledToFit()
+                                                    .padding(6)
+                                            } else {
+                                                Image(systemName: group.isBuiltin ? "cube.box.fill" : "shippingbox.fill")
+                                                    .font(.title3)
+                                                    .foregroundStyle(group.isBuiltin ? palette.accentSecondary : palette.accent)
+                                            }
+                                        }
+                                        .frame(width: 46, height: 46)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    } else {
+                                        Image(systemName: group.isBuiltin ? "cube.box.fill" : "shippingbox.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(group.isBuiltin ? palette.accentSecondary : palette.accent)
+                                    }
                                 }
 
                                 VStack(alignment: .leading, spacing: 4) {

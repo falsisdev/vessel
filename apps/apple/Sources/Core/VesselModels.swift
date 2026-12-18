@@ -499,6 +499,7 @@ struct InstalledPlugin: Codable, Identifiable, Equatable {
     var enabled: Bool
     var isBuiltin: Bool?
     var repoId: String?
+    var repoIconUrl: String?
     var repoUrl: String?
     var settingsSchema: [PluginSettingField]?
 }

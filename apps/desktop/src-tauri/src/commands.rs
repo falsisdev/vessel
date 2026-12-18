@@ -63,6 +63,7 @@ pub struct EngineInfoDto {
 pub struct PluginListEntryDto {
     pub manifest: PluginManifest,
     pub repo_id: Option<String>,
+    pub repo_icon_url: Option<String>,
     pub source_type: String,
     pub source_url: Option<String>,
     pub local_path: String,
@@ -476,6 +477,7 @@ pub async fn list_plugins(state: State<'_, AppState>) -> Result<Vec<PluginListEn
         out.push(PluginListEntryDto {
             manifest: item.manifest,
             repo_id: item.repo_id,
+            repo_icon_url: item.repo_icon_url,
             source_type: item.source_type,
             source_url: item.source_url,
             local_path: item.local_path,

@@ -141,14 +141,7 @@ private fun resolveGroupName(entry: PluginListEntry): String {
 }
 
 private fun resolveGroupIcon(items: List<PluginListEntry>): String? {
-    val counts = LinkedHashMap<String, Int>()
-    for (item in items) {
-        val icon = item.manifest.icon?.trim()
-        if (!icon.isNullOrEmpty()) {
-            counts[icon] = (counts[icon] ?: 0) + 1
-        }
-    }
-    return counts.maxByOrNull { it.value }?.key
+    return items.firstNotNullOfOrNull { it.repoIconUrl?.trim()?.takeIf { url -> url.isNotEmpty() } }
 }
 
 private fun resolveStoreEntryIcon(entry: ShortcodeStoreEntry): String? {
@@ -468,9 +461,27 @@ fun ExtensionsScreen(
         storeLoading = true
         scope.launch {
             runCatching { repo.listShortcodeStore() }
-                .onSuccess { storeEntries = it }
+                .onSuccess {
+                    storeEntries = it
+                    runCatching { repo.refreshPlugins() }
+                }
                 .onFailure { repo.notifyError(it, VesselI18n.tr("store.load_failed", "Failed to load store")) }
             storeLoading = false
+        }
+    }
+
+    var backfilledRepoIcons by remember { mutableStateOf(false) }
+    LaunchedEffect(plugins) {
+        if (
+            !backfilledRepoIcons &&
+            plugins.any { it.sourceType != "builtin" && !it.repoId.isNullOrBlank() && it.repoIconUrl.isNullOrBlank() }
+        ) {
+            backfilledRepoIcons = true
+            runCatching { repo.listShortcodeStore() }
+                .onSuccess {
+                    storeEntries = it
+                    runCatching { repo.refreshPlugins() }
+                }
         }
     }
 

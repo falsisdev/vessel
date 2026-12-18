@@ -406,8 +406,7 @@ pub fn parse_external_manifest(
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .or_else(|| plugins.iter().find_map(|p| p.icon_url.clone()));
+            .map(str::to_owned);
 
         return Ok(Some(ExternalManifestKind::NuvioRepo(Box::new(RepoIndex {
             schema_version: 1,

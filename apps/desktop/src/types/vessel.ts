@@ -450,6 +450,7 @@ export interface PluginManifest {
 export interface PluginListEntry {
   manifest: PluginManifest
   repoId?: string
+  repoIconUrl?: string
   sourceType: string
   sourceUrl?: string
   localPath: string

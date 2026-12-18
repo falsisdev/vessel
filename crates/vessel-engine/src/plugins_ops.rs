@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use vessel_domain::{
     CrossSourceMatch, DomainGrantSource, EngineEvent, LogLevel, MediaType, PluginCapability,
-    PluginId, RepoPluginEntry, ShortcodeStoreEntry, ShortcodeStorePluginPreview, VesselError,
-    VesselResult,
+    PluginId, RepoIndex, RepoPluginEntry, ShortcodeStoreEntry, ShortcodeStorePluginPreview,
+    VesselError, VesselResult,
 };
 use vessel_plugin_rt::{
     LoadedPackage, ResolvedSource, SourceTrustBadge, load_plugin_dir, load_plugin_package,
@@ -21,8 +21,56 @@ use crate::{
 };
 
 impl VesselEngine {
+    async fn persist_repository_icon_keys(
+        &self,
+        repo_id: Option<&str>,
+        repo_name: &str,
+        resolved_url: &str,
+        icon_url: &str,
+    ) {
+        let trimmed_icon = icon_url.trim();
+        if trimmed_icon.is_empty() {
+            return;
+        }
+        let mut keys = Vec::new();
+        let name = repo_name.trim();
+        if !name.is_empty() {
+            keys.push(name.to_owned());
+        }
+        if let Some(id) = repo_id.map(str::trim).filter(|s| !s.is_empty())
+            && !keys.iter().any(|k| k == id)
+        {
+            keys.push(id.to_owned());
+        }
+        if let Some(inferred) = infer_repo_group(resolved_url)
+            && !keys.iter().any(|k| k == &inferred)
+        {
+            keys.push(inferred);
+        }
+        let _ = self
+            .storage
+            .upsert_repository_icon(keys, Some(resolved_url.to_owned()), trimmed_icon)
+            .await;
+    }
+
+    async fn persist_repository_icon(&self, repo: &RepoIndex, resolved_url: &str) {
+        if let Some(ref icon_url) = repo.icon_url {
+            self.persist_repository_icon_keys(Some(&repo.id), &repo.name, resolved_url, icon_url)
+                .await;
+        }
+    }
+
     pub async fn resolve_source(&self, raw_input: &str) -> VesselResult<ResolvedSource> {
-        self.source_resolver.resolve(raw_input).await
+        let resolved = self.source_resolver.resolve(raw_input).await?;
+        if let ResolvedSource::Repository {
+            ref resolved_url,
+            ref repo,
+            ..
+        } = resolved
+        {
+            self.persist_repository_icon(repo, resolved_url).await;
+        }
+        Ok(resolved)
     }
 
     /// Probes all enabled catalog plugins concurrently (`get_home_feed(None)`) and measures latency + status.
@@ -120,6 +168,7 @@ impl VesselEngine {
         let stored = StoredPlugin {
             manifest: package.manifest.clone(),
             repo_id: repo_id.or_else(|| existing.and_then(|p| p.repo_id)),
+            repo_icon_url: None,
             source_type: source_type.to_owned(),
             source_url,
             local_path: local_path.to_owned(),
@@ -878,26 +927,29 @@ impl VesselEngine {
                                 installed: is_inst,
                             });
                         }
-                        ShortcodeStoreEntry {
-                            target_source,
-                            resolved_url,
-                            shortcodes,
-                            primary_shortcode,
-                            target_kind: "repository".into(),
-                            name: repo.name,
-                            description: repo.description,
-                            author: repo.author,
-                            icon_url: repo.icon_url,
-                            trust_badge: match badge {
-                                SourceTrustBadge::Official => "official".into(),
-                                SourceTrustBadge::Community => "community".into(),
+                        (
+                            Some(repo.id),
+                            ShortcodeStoreEntry {
+                                target_source,
+                                resolved_url,
+                                shortcodes,
+                                primary_shortcode,
+                                target_kind: "repository".into(),
+                                name: repo.name,
+                                description: repo.description,
+                                author: repo.author,
+                                icon_url: repo.icon_url,
+                                trust_badge: match badge {
+                                    SourceTrustBadge::Official => "official".into(),
+                                    SourceTrustBadge::Community => "community".into(),
+                                },
+                                plugin_count: repo.plugins.len(),
+                                installed_count,
+                                content_types: content_types.into_iter().collect(),
+                                plugins_preview: previews,
+                                reachable: true,
                             },
-                            plugin_count: repo.plugins.len(),
-                            installed_count,
-                            content_types: content_types.into_iter().collect(),
-                            plugins_preview: previews,
-                            reachable: true,
-                        }
+                        )
                     }
                     Ok(Ok(ResolvedSource::Package {
                         resolved_url,
@@ -919,51 +971,69 @@ impl VesselEngine {
                             content_types: cts.clone(),
                             installed: is_inst,
                         };
-                        ShortcodeStoreEntry {
-                            target_source,
-                            resolved_url,
-                            shortcodes,
-                            primary_shortcode,
-                            target_kind: "plugin".into(),
-                            name: m.name,
-                            description: m.description,
-                            author: m.author,
-                            icon_url: m.icon,
-                            trust_badge: match badge {
-                                SourceTrustBadge::Official => "official".into(),
-                                SourceTrustBadge::Community => "community".into(),
+                        (
+                            None,
+                            ShortcodeStoreEntry {
+                                target_source,
+                                resolved_url,
+                                shortcodes,
+                                primary_shortcode,
+                                target_kind: "plugin".into(),
+                                name: m.name,
+                                description: m.description,
+                                author: m.author,
+                                icon_url: m.icon,
+                                trust_badge: match badge {
+                                    SourceTrustBadge::Official => "official".into(),
+                                    SourceTrustBadge::Community => "community".into(),
+                                },
+                                plugin_count: 1,
+                                installed_count: usize::from(is_inst),
+                                content_types: cts,
+                                plugins_preview: vec![preview],
+                                reachable: true,
                             },
-                            plugin_count: 1,
-                            installed_count: usize::from(is_inst),
-                            content_types: cts,
-                            plugins_preview: vec![preview],
-                            reachable: true,
-                        }
+                        )
                     }
-                    _ => ShortcodeStoreEntry {
-                        target_source: target_source.clone(),
-                        resolved_url: target_source,
-                        shortcodes,
-                        primary_shortcode: primary_shortcode.clone(),
-                        target_kind: "repository".into(),
-                        name: primary_shortcode,
-                        description: None,
-                        author: None,
-                        icon_url: None,
-                        trust_badge: "community".into(),
-                        plugin_count: 0,
-                        installed_count: 0,
-                        content_types: Vec::new(),
-                        plugins_preview: Vec::new(),
-                        reachable: false,
-                    },
+                    _ => (
+                        None,
+                        ShortcodeStoreEntry {
+                            target_source: target_source.clone(),
+                            resolved_url: target_source,
+                            shortcodes,
+                            primary_shortcode: primary_shortcode.clone(),
+                            target_kind: "repository".into(),
+                            name: primary_shortcode,
+                            description: None,
+                            author: None,
+                            icon_url: None,
+                            trust_badge: "community".into(),
+                            plugin_count: 0,
+                            installed_count: 0,
+                            content_types: Vec::new(),
+                            plugins_preview: Vec::new(),
+                            reachable: false,
+                        },
+                    ),
                 }
             });
         }
 
         let mut entries = Vec::new();
         while let Some(joined) = set.join_next().await {
-            if let Ok(entry) = joined {
+            if let Ok((repo_id_opt, entry)) = joined {
+                if entry.target_kind == "repository"
+                    && entry.reachable
+                    && let Some(ref icon_url) = entry.icon_url
+                {
+                    self.persist_repository_icon_keys(
+                        repo_id_opt.as_deref(),
+                        &entry.name,
+                        &entry.resolved_url,
+                        icon_url,
+                    )
+                    .await;
+                }
                 entries.push(entry);
             }
         }

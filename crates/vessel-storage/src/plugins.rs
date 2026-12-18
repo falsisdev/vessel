@@ -10,6 +10,7 @@ use crate::{SqliteStorage, map_sql_err};
 pub struct StoredPlugin {
     pub manifest: PluginManifest,
     pub repo_id: Option<String>,
+    pub repo_icon_url: Option<String>,
     pub source_type: String,
     pub source_url: Option<String>,
     pub local_path: String,
@@ -29,6 +30,7 @@ fn grant_source_as_str(source: DomainGrantSource) -> &'static str {
 
 struct RawPluginRow {
     repo_id: Option<String>,
+    repo_icon_url: Option<String>,
     source_type: String,
     source_url: Option<String>,
     local_path: String,
@@ -44,15 +46,16 @@ impl RawPluginRow {
     fn from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             repo_id: row.get(0)?,
-            source_type: row.get(1)?,
-            source_url: row.get(2)?,
-            local_path: row.get(3)?,
-            sha256: row.get(4)?,
-            enabled: row.get(5)?,
-            allow_dynamic_domains: row.get(6)?,
-            manifest_json: row.get(7)?,
-            installed_at: row.get(8)?,
-            updated_at: row.get(9)?,
+            repo_icon_url: row.get(1)?,
+            source_type: row.get(2)?,
+            source_url: row.get(3)?,
+            local_path: row.get(4)?,
+            sha256: row.get(5)?,
+            enabled: row.get(6)?,
+            allow_dynamic_domains: row.get(7)?,
+            manifest_json: row.get(8)?,
+            installed_at: row.get(9)?,
+            updated_at: row.get(10)?,
         })
     }
 
@@ -62,6 +65,7 @@ impl RawPluginRow {
         Ok(StoredPlugin {
             manifest,
             repo_id: self.repo_id,
+            repo_icon_url: self.repo_icon_url,
             source_type: self.source_type,
             source_url: self.source_url,
             local_path: self.local_path,
@@ -94,14 +98,30 @@ impl SqliteStorage {
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned);
 
+                let normalized_repo_icon_url = plugin
+                    .repo_icon_url
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+
                 if let Some(ref rid) = normalized_repo_id {
                     let placeholder_src = format!("repo:{rid}");
                     db.conn()
                         .execute(
-                            "INSERT OR IGNORE INTO repositories (
-                                 id, source_input, resolved_url, name, is_official, updated_at
-                             ) VALUES (?1, ?2, ?3, ?1, 0, ?4)",
-                            (rid, &placeholder_src, &placeholder_src, &plugin.updated_at),
+                            "INSERT INTO repositories (
+                                 id, source_input, resolved_url, name, icon_url, is_official, updated_at
+                             ) VALUES (?1, ?2, ?3, ?1, ?4, 0, ?5)
+                             ON CONFLICT(id) DO UPDATE SET
+                                 icon_url = COALESCE(excluded.icon_url, repositories.icon_url),
+                                 updated_at = excluded.updated_at",
+                            (
+                                rid,
+                                &placeholder_src,
+                                &placeholder_src,
+                                &normalized_repo_icon_url,
+                                &plugin.updated_at,
+                            ),
                         )
                         .map_err(map_sql_err)?;
                 }
@@ -158,6 +178,67 @@ impl SqliteStorage {
             .await
     }
 
+    /// Persists a resolved repository's icon URL for one or more repository group keys (`name` / `id`).
+    pub async fn upsert_repository_icon(
+        &self,
+        repo_keys: Vec<String>,
+        resolved_url: Option<String>,
+        icon_url: &str,
+    ) -> VesselResult<()> {
+        let clean_icon = icon_url.trim().to_owned();
+        if clean_icon.is_empty() {
+            return Ok(());
+        }
+        let clean_keys: Vec<String> = repo_keys
+            .into_iter()
+            .map(|k| k.trim().to_owned())
+            .filter(|k| !k.is_empty())
+            .collect();
+        let clean_url = resolved_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        if clean_keys.is_empty() && clean_url.is_none() {
+            return Ok(());
+        }
+
+        self.actor()
+            .execute(move |db| {
+                for key in &clean_keys {
+                    let placeholder_src = format!("repo:{key}");
+                    let url_val = clean_url.as_deref().unwrap_or(&placeholder_src);
+                    db.conn()
+                        .execute(
+                            "INSERT INTO repositories (
+                                 id, source_input, resolved_url, name, icon_url, is_official, updated_at
+                             ) VALUES (?1, ?2, ?3, ?1, ?4, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                             ON CONFLICT(id) DO UPDATE SET
+                                 icon_url = excluded.icon_url,
+                                 resolved_url = CASE
+                                     WHEN repositories.resolved_url LIKE 'repo:%' THEN excluded.resolved_url
+                                     ELSE repositories.resolved_url
+                                 END,
+                                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+                            (key, &placeholder_src, url_val, &clean_icon),
+                        )
+                        .map_err(map_sql_err)?;
+                }
+                if let Some(ref url) = clean_url {
+                    db.conn()
+                        .execute(
+                            "UPDATE repositories
+                             SET icon_url = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                             WHERE resolved_url = ?2",
+                            (&clean_icon, url),
+                        )
+                        .map_err(map_sql_err)?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
     /// Loads a single installed plugin by ID.
     pub async fn get_plugin(&self, plugin_id: &PluginId) -> VesselResult<Option<StoredPlugin>> {
         let id = plugin_id.as_str().to_owned();
@@ -166,9 +247,11 @@ impl SqliteStorage {
                 let row = db
                     .conn()
                     .query_row(
-                        "SELECT repo_id, source_type, source_url, local_path, sha256, enabled,
-                                allow_dynamic_domains, manifest_json, installed_at, updated_at
-                         FROM plugins WHERE id = ?1",
+                        "SELECT p.repo_id, r.icon_url, p.source_type, p.source_url, p.local_path, p.sha256,
+                                p.enabled, p.allow_dynamic_domains, p.manifest_json, p.installed_at, p.updated_at
+                         FROM plugins p
+                         LEFT JOIN repositories r ON r.id = p.repo_id
+                         WHERE p.id = ?1",
                         [&id],
                         RawPluginRow::from_sql,
                     )
@@ -187,9 +270,11 @@ impl SqliteStorage {
                 let mut stmt = db
                     .conn()
                     .prepare(
-                        "SELECT id, repo_id, source_type, source_url, local_path, sha256, enabled,
-                                allow_dynamic_domains, manifest_json, installed_at, updated_at
-                         FROM plugins ORDER BY name ASC",
+                        "SELECT p.id, p.repo_id, r.icon_url, p.source_type, p.source_url, p.local_path, p.sha256,
+                                p.enabled, p.allow_dynamic_domains, p.manifest_json, p.installed_at, p.updated_at
+                         FROM plugins p
+                         LEFT JOIN repositories r ON r.id = p.repo_id
+                         ORDER BY p.name ASC",
                     )
                     .map_err(map_sql_err)?;
                 let rows = stmt
@@ -197,15 +282,16 @@ impl SqliteStorage {
                         let id: String = row.get(0)?;
                         let raw = RawPluginRow {
                             repo_id: row.get(1)?,
-                            source_type: row.get(2)?,
-                            source_url: row.get(3)?,
-                            local_path: row.get(4)?,
-                            sha256: row.get(5)?,
-                            enabled: row.get(6)?,
-                            allow_dynamic_domains: row.get(7)?,
-                            manifest_json: row.get(8)?,
-                            installed_at: row.get(9)?,
-                            updated_at: row.get(10)?,
+                            repo_icon_url: row.get(2)?,
+                            source_type: row.get(3)?,
+                            source_url: row.get(4)?,
+                            local_path: row.get(5)?,
+                            sha256: row.get(6)?,
+                            enabled: row.get(7)?,
+                            allow_dynamic_domains: row.get(8)?,
+                            manifest_json: row.get(9)?,
+                            installed_at: row.get(10)?,
+                            updated_at: row.get(11)?,
                         };
                         Ok((id, raw))
                     })
@@ -474,6 +560,7 @@ mod tests {
                 configure_url: None,
             },
             repo_id: None,
+            repo_icon_url: None,
             source_type: "local_dev".into(),
             source_url: None,
             local_path: "/tmp/anthology".into(),
@@ -561,5 +648,43 @@ mod tests {
             .await
             .expect("count plugin_kv");
         assert_eq!(kv_rows, 0);
+    }
+
+    #[tokio::test]
+    async fn persists_repository_icon_and_joins_on_list_plugins() {
+        let actor = StorageActor::open_in_memory().await.expect("open actor");
+        let storage = SqliteStorage::new(actor);
+
+        let mut plugin = sample_plugin("anthology-tv");
+        plugin.repo_id = Some("Anthology (Vessel)".into());
+        plugin.manifest.icon = Some("https://cdn.example/first-plugin-icon.png".into());
+        storage.upsert_plugin(plugin).await.expect("upsert");
+
+        storage
+            .upsert_repository_icon(
+                vec!["Anthology (Vessel)".into(), "anthology-vessel".into()],
+                Some("https://raw.githubusercontent.com/falsisdev/anthology-vessel/main/repo.json".into()),
+                "https://cdn.example/repo-logo.png",
+            )
+            .await
+            .expect("upsert repo icon");
+
+        let listed = storage.list_plugins().await.expect("list plugins");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            listed[0].repo_icon_url.as_deref(),
+            Some("https://cdn.example/repo-logo.png")
+        );
+
+        // Re-upserting the plugin without a repo_icon_url must preserve the stored repository icon.
+        let mut updated = sample_plugin("anthology-tv");
+        updated.repo_id = Some("Anthology (Vessel)".into());
+        storage.upsert_plugin(updated).await.expect("re-upsert");
+
+        let listed_after = storage.list_plugins().await.expect("list after");
+        assert_eq!(
+            listed_after[0].repo_icon_url.as_deref(),
+            Some("https://cdn.example/repo-logo.png")
+        );
     }
 }
