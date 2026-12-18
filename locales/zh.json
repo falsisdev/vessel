@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "自动删除已观看的离线下载",
     "auto_delete_watched_downloads_desc": "剧集标记为已观看后自动删除本地离线下载文件。",
     "show_search_trends": "显示热门搜索",
-    "show_search_trends_desc": "在搜索页面为空时显示热门搜索标签。"
+    "show_search_trends_desc": "在搜索页面为空时显示热门搜索标签。",
+    "play_protect_hint": "提示：如果 Google Play 保护机制在扫描新版本时首次提示“未安装应用”，只需再次点击“安装”即可。"
   },
   "subtitles": {
     "preview_title": "字幕预览",

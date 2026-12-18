@@ -1648,10 +1648,15 @@ class VesselRepository private constructor(private val appContext: Context) {
                                     ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
                                 } else null
                             }
+                            output.flush()
+                            runCatching { output.fd.sync() }
                         }
                     }
                     if (destFile.exists()) destFile.delete()
-                    tempFile.renameTo(destFile)
+                    if (!tempFile.renameTo(destFile)) {
+                        tempFile.copyTo(destFile, overwrite = true)
+                        tempFile.delete()
+                    }
                 } finally {
                     conn.disconnect()
                     if (tempFile.exists()) tempFile.delete()
@@ -1660,18 +1665,67 @@ class VesselRepository private constructor(private val appContext: Context) {
                 _updateDownloadPercent.value = 100
             }
 
-            val apkUri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", destFile)
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            appContext.startActivity(installIntent)
+            installApkFile(destFile)
         } catch (err: Throwable) {
             val msg = err.message ?: "[VesselNetworkError]: Failed to download update APK"
             _updateError.value = msg
             notify(msg)
         } finally {
             _downloadingUpdate.value = false
+        }
+    }
+
+    private fun installApkFile(apkFile: File) {
+        val installedViaSession = runCatching {
+            val installer = appContext.packageManager.packageInstaller
+            val params = android.content.pm.PackageInstaller.SessionParams(
+                android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL,
+            ).apply {
+                setAppPackageName(appContext.packageName)
+                setSize(apkFile.length())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+            val sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                apkFile.inputStream().use { input ->
+                    session.openWrite("vessel_update.apk", 0L, apkFile.length()).use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                        }
+                        session.fsync(output)
+                    }
+                }
+                val callbackIntent = Intent(appContext, UpdateInstallReceiver::class.java).apply {
+                    action = UpdateInstallReceiver.ACTION_INSTALL_RESULT
+                }
+                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
+                } else {
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val pendingIntent = android.app.PendingIntent.getBroadcast(
+                    appContext,
+                    sessionId,
+                    callbackIntent,
+                    flags,
+                )
+                session.commit(pendingIntent.intentSender)
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!installedViaSession) {
+            val apkUri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(installIntent)
         }
     }
 

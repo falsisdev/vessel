@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "İzlenen indirmeleri otomatik sil",
     "auto_delete_watched_downloads_desc": "Tamamlandı işaretlenen çevrimdışı indirmeleri otomatik olarak kaldırır.",
     "show_search_trends": "Popüler aramaları göster",
-    "show_search_trends_desc": "Arama ekranı boşken hızlı trend çiplerini gösterir."
+    "show_search_trends_desc": "Arama ekranı boşken hızlı trend çiplerini gösterir.",
+    "play_protect_hint": "İpucu: Google Play Protect yeni sürümü ilk kez tararken ilk denemede \"Uygulama yüklenemedi\" hatası verirse Yükle'ye ikinci kez dokunmanız yeterlidir."
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",

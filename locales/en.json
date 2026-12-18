@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "Auto-delete watched downloads",
     "auto_delete_watched_downloads_desc": "Automatically delete offline download files once marked completed.",
     "show_search_trends": "Show popular searches",
-    "show_search_trends_desc": "Show quick trending chips when the search screen is empty."
+    "show_search_trends_desc": "Show quick trending chips when the search screen is empty.",
+    "play_protect_hint": "Tip: If Android Play Protect scans a new release and says \"App not installed\" on the first try, simply tap Install a second time."
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",

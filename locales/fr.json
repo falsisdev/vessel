@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "Supprimer automatiquement les téléchargements vus",
     "auto_delete_watched_downloads_desc": "Supprimer automatiquement les fichiers téléchargés hors ligne une fois marqués comme terminés.",
     "show_search_trends": "Afficher les recherches populaires",
-    "show_search_trends_desc": "Afficher des suggestions tendances lorsque l'écran de recherche est vide."
+    "show_search_trends_desc": "Afficher des suggestions tendances lorsque l'écran de recherche est vide.",
+    "play_protect_hint": "Astuce : si Google Play Protect analyse une nouvelle version et affiche « Application non installée » au premier essai, appuyez simplement une seconde fois sur Installer."
   },
   "subtitles": {
     "preview_title": "Aperçu des sous-titres",

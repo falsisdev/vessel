@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "Gesehene Downloads automatisch löschen",
     "auto_delete_watched_downloads_desc": "Löscht heruntergeladene Offline-Dateien automatisch, sobald sie als abgeschlossen markiert sind.",
     "show_search_trends": "Beliebte Suchen anzeigen",
-    "show_search_trends_desc": "Zeigt schnelle Trend-Chips an, wenn der Suchbildschirm leer ist."
+    "show_search_trends_desc": "Zeigt schnelle Trend-Chips an, wenn der Suchbildschirm leer ist.",
+    "play_protect_hint": "Tipp: Falls Google Play Protect ein neues Release scannt und beim ersten Versuch „App nicht installiert“ meldet, tippe einfach ein zweites Mal auf Installieren."
   },
   "subtitles": {
     "preview_title": "Untertitel-Vorschau",

@@ -1421,6 +1421,12 @@ fun VesselAndroidApp(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted,
                                 )
+                            } else {
+                                Text(
+                                    text = VesselI18n.tr("settings.play_protect_hint"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                )
                             }
                         }
                     },

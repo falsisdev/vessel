@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "視聴済みダウンロードを自動削除",
     "auto_delete_watched_downloads_desc": "視聴完了としてマークされたオフラインダウンロードファイルを自動削除します。",
     "show_search_trends": "人気の検索を表示",
-    "show_search_trends_desc": "検索画面が空のときにトレンド候補チップを表示します。"
+    "show_search_trends_desc": "検索画面が空のときにトレンド候補チップを表示します。",
+    "play_protect_hint": "ヒント：Google Play プロテクトが新しいリリースをスキャンして初回に「アプリはインストールされていません」と表示された場合、もう一度「インストール」をタップしてください。"
   },
   "subtitles": {
     "preview_title": "字幕プレビュー",

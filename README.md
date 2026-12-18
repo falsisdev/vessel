@@ -130,6 +130,9 @@ All official prebuilt installers are published on the [**GitHub Releases**](http
 
 > **Note:** Intel Macs (`x86_64`) are no longer supported. Release assets are uploaded incrementally as each platform build finishes.
 
+### Android Note (Google Play Protect)
+- Because release APKs are distributed outside Google Play, Google Play Protect may scan a newly released APK on the first install/update attempt and briefly show *"App not installed"*. If this happens, simply tap **Install** a second time — it succeeds immediately once the scan completes.
+
 ### Linux Note (`.AppImage` & `.flatpak`)
 - **AppImage:** Make executable with `chmod +x Vessel_*.AppImage` and launch directly.
 - **Flatpak:** Install the downloaded bundle locally via `flatpak install --user Vessel_*.flatpak` and run `flatpak run dev.falsis.vessel`.

@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "Eliminar descargas vistas automáticamente",
     "auto_delete_watched_downloads_desc": "Elimina automáticamente los archivos descargados sin conexión al marcarse como completados.",
     "show_search_trends": "Mostrar búsquedas populares",
-    "show_search_trends_desc": "Muestra chips rápidos de tendencias cuando la pantalla de búsqueda está vacía."
+    "show_search_trends_desc": "Muestra chips rápidos de tendencias cuando la pantalla de búsqueda está vacía.",
+    "play_protect_hint": "Consejo: Si Google Play Protect analiza una nueva versión y muestra «No se instaló la app» en el primer intento, pulsa Instalar una segunda vez."
   },
   "subtitles": {
     "preview_title": "Vista previa de subtítulos",

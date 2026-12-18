@@ -519,7 +519,8 @@
     "auto_delete_watched_downloads": "Excluir downloads assistidos automaticamente",
     "auto_delete_watched_downloads_desc": "Exclui automaticamente os arquivos baixados offline após serem marcados como concluídos.",
     "show_search_trends": "Mostrar buscas populares",
-    "show_search_trends_desc": "Exibe sugestões rápidas em alta quando a tela de busca está vazia."
+    "show_search_trends_desc": "Exibe sugestões rápidas em alta quando a tela de busca está vazia.",
+    "play_protect_hint": "Dica: se o Google Play Protect verificar uma nova versão e exibir «App não instalado» na primeira tentativa, basta tocar em Instalar uma segunda vez."
   },
   "subtitles": {
     "preview_title": "Pré-visualização da legenda",
