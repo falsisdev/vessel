@@ -296,15 +296,22 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
 </script>
 
 <template>
-  <section class="settings-view v-page-container">
-    <header class="v-page-header">
-      <h1 class="v-page-title">{{ t('settings.title') }}</h1>
-      <div style="display: flex; align-items: center; gap: 0.45rem">
-        <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
-          <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
-        </button>
+  <div class="settings-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Preferences &amp; Engine</p>
+          <h1 class="v-page-title">{{ t('settings.title') }}</h1>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.45rem">
+          <button type="button" class="v-btn v-btn-sm" @click="resetAllPreferences">
+            <RotateCcw :size="14" aria-hidden="true" /> {{ t('settings.reset_ui') }}
+          </button>
+        </div>
       </div>
-    </header>
+    </section>
+
+    <section class="settings-view v-page-container">
 
     <div class="v-card section-card">
       <button
@@ -1228,10 +1235,12 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
   </section>
+  </div>
 </template>
 
 <style scoped>
 .settings-view {
+  max-width: 1020px;
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);

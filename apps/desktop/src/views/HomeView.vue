@@ -1730,24 +1730,31 @@ onUnmounted(() => {
 
 <style scoped>
 .nuvio-home {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 1.25rem 2rem 2.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1.75rem;
 }
 
 .nuvio-hero {
   position: relative;
-  min-height: clamp(480px, 60vh, 640px);
+  min-height: clamp(360px, 46vh, 470px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: 0;
+  border-radius: 20px;
+  border: 1px solid var(--vessel-border-strong);
+  background: var(--vessel-bg-surface);
   overflow: clip;
   flex-shrink: 0;
 }
 
 .nuvio-hero.is-compact {
-  min-height: 320px;
+  min-height: 270px;
 }
 
 .hero-stage-stack {
@@ -1763,13 +1770,13 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 2.25rem 2rem 4.25rem;
-  min-height: clamp(480px, 60vh, 640px);
+  padding: 2rem 2rem 3.5rem;
+  min-height: clamp(360px, 46vh, 470px);
 }
 
 .nuvio-hero.is-compact .hero-stage {
-  min-height: 320px;
-  padding: 1.5rem 2rem 3.75rem;
+  min-height: 270px;
+  padding: 1.5rem 2rem 3.25rem;
 }
 
 .hero-art {
@@ -1847,7 +1854,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 1rem 2rem 0;
+  padding: 0;
 }
 
 .hero-vignette {
@@ -2039,7 +2046,7 @@ onUnmounted(() => {
 }
 
 .home-rails-body {
-  padding: 0 2rem 2.25rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1.65rem;

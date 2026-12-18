@@ -6,8 +6,8 @@ import type { UiPreferences } from '@/types/vessel'
 export function defaultUiPreferences(): UiPreferences {
   return {
     shell: {
-      layout: 'expanded_sidebar',
-      navPosition: 'left',
+      layout: 'top_navbar',
+      navPosition: 'top',
       mobileNavLayout: 'standard',
       tvNavLayout: 'collapsed_rail',
       startTab: 'home',
@@ -17,7 +17,7 @@ export function defaultUiPreferences(): UiPreferences {
       density: 'comfortable',
       fontScalePercent: 100,
       cornerStyle: 'rounded',
-      uiStyle: 'material3',
+      uiStyle: 'classic',
       reducedMotion: false,
     },
     home: {

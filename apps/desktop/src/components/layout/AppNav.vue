@@ -661,12 +661,18 @@ function handleBarContextMenu(): void {
 
 .nuvio-nav.is-horizontal {
   width: 100%;
+  min-height: 60px;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   border-right: none;
   border-left: none;
   border-bottom: 1px solid var(--vessel-border);
-  padding: 0.55rem 1.5rem;
+  background: color-mix(in srgb, var(--vessel-bg-base) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 0 2rem;
+  gap: 1.25rem;
 }
 
 .nuvio-nav.is-horizontal.pos-bottom {
@@ -736,6 +742,9 @@ function handleBarContextMenu(): void {
 
 .nuvio-nav.is-horizontal .nav-list {
   flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
   flex: 1;
   overflow-x: auto;
 }
@@ -774,10 +783,18 @@ function handleBarContextMenu(): void {
   white-space: nowrap;
 }
 
-.nuvio-nav.is-expanded .nav-pill,
-.nuvio-nav.is-horizontal .nav-pill {
+.nuvio-nav.is-expanded .nav-pill {
   justify-content: flex-start;
   padding: 0 0.8rem;
+}
+
+.nuvio-nav.is-horizontal .nav-pill {
+  justify-content: flex-start;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 0.75rem;
+  font-size: 0.84rem;
+  border-radius: 8px;
 }
 
 .nuvio-nav.is-floating .nav-pill {

@@ -2068,7 +2068,17 @@ onActivated(() => {
 </template>
 
 <style scoped>
-.nuvio-details,
+.nuvio-details {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 1.25rem 2rem 2.5rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
 .details-loaded-shell {
   position: relative;
   display: flex;
@@ -2081,16 +2091,16 @@ onActivated(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: min(82vh, 720px);
-  overflow: hidden;
+  height: 440px;
+  border-radius: 20px;
+  border: 1px solid var(--vessel-border-strong);
+  overflow: clip;
   pointer-events: none;
   z-index: 0;
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.78) 54%, transparent 100%);
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.78) 54%, transparent 100%);
 }
 
 .hero-skeleton-wrap {
-  padding: 1.5rem 2rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
@@ -2195,8 +2205,8 @@ onActivated(() => {
 .detail-hero {
   position: relative;
   z-index: 1;
-  min-height: 410px;
-  padding: 1.5rem 2rem 1.5rem;
+  min-height: 400px;
+  padding: 1.5rem 1.75rem 1.75rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2439,7 +2449,7 @@ onActivated(() => {
 }
 
 .episodes-stage {
-  padding: 0 2rem 2.5rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;

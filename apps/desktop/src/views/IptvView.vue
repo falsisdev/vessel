@@ -809,43 +809,50 @@ onActivated(() => {
 </script>
 
 <template>
-  <section class="iptv-view v-page-container">
-    <header class="v-page-header">
-      <h1 class="v-page-title">{{ t('iptv.title') }}</h1>
-      <div class="iptv-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'plugins'"
-          class="v-btn"
-          :class="{ 'v-btn-primary': activeTab === 'plugins' }"
-          @click="switchIptvTab('plugins')"
-        >
-          <Radio :size="15" aria-hidden="true" />
-          <span>{{ t('iptv.tab_plugins') }}</span>
-          <span v-if="livePlugins.length" class="v-badge">{{ livePlugins.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'playlists'"
-          class="v-btn"
-          :class="{ 'v-btn-primary': activeTab === 'playlists' }"
-          @click="switchIptvTab('playlists')"
-        >
-          <Tv :size="15" aria-hidden="true" />
-          <span>{{ t('iptv.tab_playlists') }}</span>
-        </button>
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': liveCustomizerOpen }"
-          @click="liveCustomizerOpen = !liveCustomizerOpen"
-        >
-          Görünüm
-        </button>
+  <div class="iptv-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Broadcast &amp; EPG</p>
+          <h1 class="v-page-title">{{ t('iptv.title') }}</h1>
+        </div>
+        <div class="iptv-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'plugins'"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-primary': activeTab === 'plugins' }"
+            @click="switchIptvTab('plugins')"
+          >
+            <Radio :size="15" aria-hidden="true" />
+            <span>{{ t('iptv.tab_plugins') }}</span>
+            <span v-if="livePlugins.length" class="v-badge">{{ livePlugins.length }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'playlists'"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-primary': activeTab === 'playlists' }"
+            @click="switchIptvTab('playlists')"
+          >
+            <Tv :size="15" aria-hidden="true" />
+            <span>{{ t('iptv.tab_playlists') }}</span>
+          </button>
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': liveCustomizerOpen }"
+            @click="liveCustomizerOpen = !liveCustomizerOpen"
+          >
+            Görünüm
+          </button>
+        </div>
       </div>
-    </header>
+    </section>
+
+    <section class="iptv-view v-page-container">
 
     <section v-if="livePrefs.showFavoritesBar || liveCustomizerOpen" class="v-card live-favorites-box">
       <div v-if="livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: space-between;">
@@ -1642,6 +1649,7 @@ onActivated(() => {
       </template>
     </template>
   </section>
+  </div>
 </template>
 
 <style scoped>

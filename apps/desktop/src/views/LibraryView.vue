@@ -99,31 +99,37 @@ onActivated(() => {
 </script>
 
 <template>
-  <section class="library-view v-page-container">
-    <header class="v-page-header">
-      <h1 class="v-page-title">{{ t('library.title') }}</h1>
-      <div class="tab-row">
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': studioEditMode }"
-          @click="studioEditMode = !studioEditMode"
-        >
-          {{ t('studio.short_label') }}
-        </button>
-        <button
-          v-for="tab in FILTERS"
-          :key="tab.value"
-          class="v-btn"
-          :class="{ 'v-btn-primary': activeFilter === tab.value }"
-          @click="loadLibrary(tab.value)"
-        >
-          {{ t(tab.key) }}
-        </button>
+  <div class="library-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Personal Collection</p>
+          <h1 class="v-page-title">{{ t('library.title') }}</h1>
+        </div>
+        <div class="tab-row">
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': studioEditMode }"
+            @click="studioEditMode = !studioEditMode"
+          >
+            {{ t('studio.short_label') }}
+          </button>
+          <button
+            v-for="tab in FILTERS"
+            :key="tab.value"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-primary': activeFilter === tab.value }"
+            @click="loadLibrary(tab.value)"
+          >
+            {{ t(tab.key) }}
+          </button>
+        </div>
       </div>
-    </header>
+    </section>
 
-    <BentoGridHost screen="library" style="margin-bottom: 1rem" />
+    <section class="library-view v-page-container">
+    <BentoGridHost screen="library" />
 
     <div v-if="libraryStats" class="v-card lib-stats-strip">
       <div class="lib-stat-pill">
@@ -185,6 +191,7 @@ onActivated(() => {
       </div>
     </div>
   </section>
+  </div>
 </template>
 
 <style scoped>

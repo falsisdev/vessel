@@ -314,28 +314,34 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
 </script>
 
 <template>
-  <section class="search-view v-page-container">
-    <header class="v-page-header">
-      <h1 class="v-page-title">{{ t('search.title') }}</h1>
-      <div style="display: flex; align-items: center; gap: 0.5rem">
-        <span v-if="isSearching" class="v-badge v-badge-accent searching-pill">
-          <Loader2 :size="13" class="spin" aria-hidden="true" />
-          <span>{{ t('search.searching') }}</span>
-        </span>
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-accent': studioEditMode }"
-          @click="studioEditMode = !studioEditMode"
-        >
-          {{ t('studio.short_label') }}
-        </button>
+  <div class="search-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Cross-Source Discovery</p>
+          <h1 class="v-page-title">{{ t('search.title') }}</h1>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.5rem">
+          <span v-if="isSearching" class="v-badge v-badge-accent searching-pill">
+            <Loader2 :size="13" class="spin" aria-hidden="true" />
+            <span>{{ t('search.searching') }}</span>
+          </span>
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': studioEditMode }"
+            @click="studioEditMode = !studioEditMode"
+          >
+            {{ t('studio.short_label') }}
+          </button>
+        </div>
       </div>
-    </header>
+    </section>
 
-    <BentoGridHost screen="search" style="margin-bottom: 1rem" />
+    <section class="search-view v-page-container">
+    <BentoGridHost screen="search" />
 
-    <form class="search-bar" @submit.prevent="runSearch">
+    <form class="v-card search-bar" @submit.prevent="runSearch">
       <button
         v-if="hasActiveSearch"
         type="button"
@@ -481,6 +487,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
       </div>
     </div>
   </section>
+  </div>
 </template>
 
 <style scoped>

@@ -657,20 +657,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="downloads-view v-page-container">
-    <header class="v-page-header">
-      <div>
-        <h1 class="v-page-title">{{ t('downloads.title') }}</h1>
-        <p v-if="downloadDir" class="v-muted dl-dir-line">
-          {{ t('settings.download_dir') }}: <code>{{ downloadDir }}</code>
-        </p>
+  <div class="downloads-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Offline Manager</p>
+          <h1 class="v-page-title">{{ t('downloads.title') }}</h1>
+          <p v-if="downloadDir" class="vessel-hero-sub dl-dir-line">
+            {{ t('settings.download_dir') }}: <code>{{ downloadDir }}</code>
+          </p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.45rem">
+          <button type="button" class="v-btn" @click="refresh">
+            <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
+          </button>
+        </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 0.45rem">
-        <button type="button" class="v-btn" @click="refresh">
-          <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
-        </button>
-      </div>
-    </header>
+    </section>
+
+    <section class="downloads-view v-page-container">
 
     <!-- Offline Continue Watching -->
     <section v-if="continueWatchingDownloads.length" class="dl-section">
@@ -1144,6 +1149,7 @@ onMounted(() => {
       </div>
     </div>
   </section>
+  </div>
 </template>
 
 <style scoped>

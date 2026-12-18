@@ -519,50 +519,58 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="extensions-view v-page-container">
-    <header class="v-page-header">
-      <div>
-        <h1 class="v-page-title">{{ t('extensions.title') }}</h1>
-        <p class="v-muted header-sub">
-          Installed repositories and plugins. Click a plugin bundle to expand or manage individual providers.
-        </p>
+  <div class="extensions-shell">
+    <section class="vessel-page-hero">
+      <div class="vessel-page-hero-inner">
+        <div>
+          <p class="vessel-eyebrow">Community &amp; Official Directory</p>
+          <h1 class="v-page-title">{{ t('extensions.title') }}</h1>
+          <p class="vessel-hero-sub">
+            Install Vessel repositories, Stremio v3 addons, or type a Shortcode directly. Click any repository to manage its plugins.
+          </p>
+        </div>
+        <div class="header-actions">
+          <div class="vessel-stat-chip">
+            <span>Installed:</span>
+            <strong>{{ plugins.length }}</strong>
+          </div>
+          <button
+            v-if="availableUpdates.length > 0"
+            class="v-btn v-btn-primary"
+            :disabled="updatingAll || checkingUpdates"
+            @click="updateAllOutdated"
+          >
+            <Loader2 v-if="updatingAll" :size="15" class="spin" />
+            <Download v-else :size="15" />
+            {{ t('extensions.update_all', { count: availableUpdates.length }) }}
+          </button>
+          <button
+            class="v-btn"
+            :disabled="checkingUpdates || !plugins.length"
+            @click="checkUpdates(false)"
+          >
+            <Loader2 v-if="checkingUpdates" :size="15" class="spin" />
+            <RefreshCw v-else :size="15" />
+            {{ checkingUpdates ? t('extensions.checking_updates') : t('extensions.check_updates') }}
+          </button>
+          <button type="button" class="v-btn v-btn-primary" @click="showShortcodeStore = true">
+            <Sparkles :size="15" /> {{ t('v066.shortcode_store') }}
+          </button>
+          <button class="v-btn" @click="refreshPlugins">
+            <RefreshCw :size="15" /> {{ t('common.refresh') }}
+          </button>
+        </div>
       </div>
-      <div class="header-actions">
-        <button
-          v-if="availableUpdates.length > 0"
-          class="v-btn v-btn-primary"
-          :disabled="updatingAll || checkingUpdates"
-          @click="updateAllOutdated"
-        >
-          <Loader2 v-if="updatingAll" :size="15" class="spin" />
-          <Download v-else :size="15" />
-          {{ t('extensions.update_all', { count: availableUpdates.length }) }}
-        </button>
-        <button
-          class="v-btn"
-          :disabled="checkingUpdates || !plugins.length"
-          @click="checkUpdates(false)"
-        >
-          <Loader2 v-if="checkingUpdates" :size="15" class="spin" />
-          <RefreshCw v-else :size="15" />
-          {{ checkingUpdates ? t('extensions.checking_updates') : t('extensions.check_updates') }}
-        </button>
-        <button type="button" class="v-btn v-btn-primary" @click="showShortcodeStore = true">
-          <Sparkles :size="15" /> {{ t('v066.shortcode_store') }}
-        </button>
-        <button class="v-btn" @click="refreshPlugins">
-          <RefreshCw :size="15" /> {{ t('common.refresh') }}
-        </button>
-      </div>
-    </header>
+    </section>
 
+    <section class="extensions-view v-page-container">
     <ShortcodeStoreModal
       v-if="showShortcodeStore"
       @close="showShortcodeStore = false"
       @open-source="openStoreSource"
     />
 
-    <form class="source-bar" @submit.prevent="inspectSource">
+    <form class="v-card source-bar" @submit.prevent="inspectSource">
       <input
         v-model="sourceInput"
         name="pluginSource"
@@ -1007,6 +1015,7 @@ onMounted(() => {
       </div>
     </template>
   </section>
+  </div>
 </template>
 
 <style scoped>
