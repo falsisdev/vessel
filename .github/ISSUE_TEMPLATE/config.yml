@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation Wiki
+    url: https://github.com/falsisdev/vessel/wiki
+    about: Check installation guides, Stremio/Torrent setup, shortcuts, and Plugin SDK docs.
+  - name: Plugin & Shortcode Store Registry (Live Gist)
+    url: https://gist.github.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0
+    about: View the official live shortcode registry used by the Shortcode Store.

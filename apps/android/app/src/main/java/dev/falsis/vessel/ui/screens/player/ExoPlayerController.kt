@@ -62,7 +62,7 @@ class ExoPlayerController(context: Context) : VesselPlayerController {
     private val httpFactory = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
-        .setReadTimeoutMs(25_000)
+        .setReadTimeoutMs(60_000)
         .setUserAgent(EXO_DEFAULT_USER_AGENT)
 
     val player: ExoPlayer = run {

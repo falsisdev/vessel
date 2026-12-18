@@ -1,0 +1,41 @@
+name: Feature Request
+description: Suggest a new feature, UX improvement, or platform enhancement for Vessel.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Target Platform(s)
+      multiple: true
+      options:
+        - All Platforms
+        - Desktop (macOS / Windows / Linux)
+        - Android / Android TV
+        - iOS / iPadOS
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What problem does this feature solve or what workflow would it improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Additional Context or Examples
+      description: Any screenshots, mockups, or references from other apps (optional).
+    validations:
+      required: false

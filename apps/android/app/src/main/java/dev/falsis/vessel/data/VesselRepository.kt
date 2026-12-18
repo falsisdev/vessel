@@ -1068,123 +1068,12 @@ class VesselRepository private constructor(private val appContext: Context) {
     }
 
     /**
-     * Builds the grouped Shortcode Store catalog:
-     * each shortcode maps to at most one target, while one target/plugin may own multiple shortcodes.
+     * Fetches the live grouped Shortcode Store catalog directly from Rust core (`VesselEngine`),
+     * which reads the official GitHub Gist registry with cache-busting (no stale local cache).
      */
     suspend fun listShortcodeStore(): List<ShortcodeStoreEntry> = withContext(Dispatchers.IO) {
-        val codeToTarget = linkedMapOf(
-            "anthology" to "gh:falsisdev/anthology-vessel",
-            "tr" to "gh:falsisdev/anthology-vessel",
-            "nuvio" to "gh:falsisdev/anthology",
-            "cinemata" to "https://v3-cinemeta.strem.io/manifest.json",
-            "hexion" to "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json",
-        )
-        runCatching {
-            val conn = java.net.URL("https://raw.githubusercontent.com/falsisdev/vessel/main/registry.json")
-                .openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            if (conn.responseCode in 200..299) {
-                val raw = conn.inputStream.bufferedReader().use { it.readText() }
-                val root = json.parseToJsonElement(raw).jsonObject
-                root["codes"]?.jsonObject?.forEach { (k, v) ->
-                    val code = k.trim().lowercase()
-                    val target = v.jsonPrimitive.content.trim()
-                    if (code.isNotEmpty() && target.isNotEmpty() && !codeToTarget.containsKey(code)) {
-                        codeToTarget[code] = target
-                    }
-                }
-            }
-            conn.disconnect()
-        }
-
-        val grouped = linkedMapOf<String, MutableList<String>>()
-        for ((code, target) in codeToTarget) {
-            val key = target.trimEnd('/')
-            grouped.getOrPut(key) { mutableListOf() }.add(code)
-        }
-
-        val installedIds = _plugins.value.map { it.manifest.id }.toSet()
-        grouped.entries.map { (target, codes) ->
-            val sortedCodes = codes.distinct().sorted()
-            val primary = sortedCodes.firstOrNull().orEmpty()
-            val resolved = runCatching { resolveSource(target) }.getOrNull()
-            when {
-                resolved?.kind == "repository" && resolved.repo != null -> {
-                    val repo = resolved.repo
-                    val previews = repo.plugins.map { p ->
-                        ShortcodeStorePluginPreview(
-                            id = p.id,
-                            name = p.name,
-                            description = p.description,
-                            iconUrl = p.iconUrl,
-                            contentTypes = p.contentTypes,
-                            installed = installedIds.contains(p.id),
-                        )
-                    }
-                    ShortcodeStoreEntry(
-                        targetSource = target,
-                        resolvedUrl = resolved.resolvedUrl,
-                        shortcodes = sortedCodes,
-                        primaryShortcode = primary,
-                        targetKind = "repository",
-                        name = repo.name,
-                        description = repo.description,
-                        author = repo.author,
-                        iconUrl = repo.iconUrl,
-                        trustBadge = resolved.badge,
-                        pluginCount = repo.plugins.size,
-                        installedCount = previews.count { it.installed },
-                        contentTypes = previews.flatMap { it.contentTypes }.distinct(),
-                        pluginsPreview = previews,
-                        reachable = true,
-                    )
-                }
-                resolved?.kind == "package" && resolved.manifest != null -> {
-                    val m = resolved.manifest
-                    val isInst = installedIds.contains(m.id)
-                    ShortcodeStoreEntry(
-                        targetSource = target,
-                        resolvedUrl = resolved.resolvedUrl,
-                        shortcodes = sortedCodes,
-                        primaryShortcode = primary,
-                        targetKind = "plugin",
-                        name = m.name,
-                        description = m.description,
-                        author = m.author,
-                        iconUrl = m.icon,
-                        trustBadge = resolved.badge,
-                        pluginCount = 1,
-                        installedCount = if (isInst) 1 else 0,
-                        contentTypes = m.contentTypes,
-                        pluginsPreview = listOf(
-                            ShortcodeStorePluginPreview(
-                                id = m.id,
-                                name = m.name,
-                                description = m.description,
-                                iconUrl = m.icon,
-                                contentTypes = m.contentTypes,
-                                installed = isInst,
-                            ),
-                        ),
-                        reachable = true,
-                    )
-                }
-                else -> ShortcodeStoreEntry(
-                    targetSource = target,
-                    resolvedUrl = target,
-                    shortcodes = sortedCodes,
-                    primaryShortcode = primary,
-                    targetKind = "repository",
-                    name = primary,
-                    reachable = false,
-                )
-            }
-        }.sortedWith(
-            compareByDescending<ShortcodeStoreEntry> { it.trustBadge == "official" }
-                .thenByDescending { it.reachable }
-                .thenBy { it.name.lowercase() },
-        )
+        val raw = requireCore().listShortcodeStoreJson()
+        json.decodeFromString<List<ShortcodeStoreEntry>>(raw)
     }
 
     /**
@@ -1471,6 +1360,10 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun deleteDebridCloud(target: String, torrentId: String) = withContext(Dispatchers.IO) {
         requireCore().deleteDebridCloud(target, torrentId)
+    }
+
+    suspend fun stopActiveTorrentSessions() = withContext(Dispatchers.IO) {
+        runCatching { core?.stopActiveTorrentSessions() }
     }
 
     suspend fun unrestrictDebridCloudLink(target: String, link: String): ResolvedHttpLink = withContext(Dispatchers.IO) {

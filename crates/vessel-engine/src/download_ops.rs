@@ -13,7 +13,7 @@ use vessel_storage::{DownloadKind, StoredDownload};
 use crate::{LocalPlaybackBundle, VesselEngine, subtitle_ext};
 
 impl VesselEngine {
-    /// Enqueues an offline media download (resolving torrent magnets via Debrid when needed).
+    /// Enqueues an offline media download (resolving torrent magnets via Debrid or independent P2P session).
     pub async fn enqueue_download(&self, mut req: DownloadRequest) -> VesselResult<StoredDownload> {
         if req
             .source_url
@@ -22,7 +22,7 @@ impl VesselEngine {
             .starts_with("magnet:?")
         {
             let res = self
-                .resolve_torrent_candidate(ResolveDebridRequest {
+                .resolve_torrent_for_download(ResolveDebridRequest {
                     url: req.source_url.clone(),
                     torrent: None,
                     preferred_target: None,

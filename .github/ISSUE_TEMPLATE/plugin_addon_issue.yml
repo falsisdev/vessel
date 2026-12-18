@@ -1,0 +1,57 @@
+name: Stremio Addon / Plugin Compatibility Issue
+description: Report a Stremio addon, Nuvio scraper, or Vessel plugin that fails to load, return streams, or provide subtitles.
+title: "[Compat]: "
+labels: ["compatibility", "plugins"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Extension Type
+      options:
+        - Stremio v3 Addon (Stream / Torrent)
+        - Stremio v3 Addon (Catalog / Meta)
+        - Stremio v3 Addon (Subtitles)
+        - Nuvio Scraper Repository
+        - Native Vessel TypeScript Plugin
+    validations:
+      required: true
+
+  - type: input
+    id: addon_name
+    attributes:
+      label: Addon / Plugin Name & Manifest URL (or Shortcode)
+      description: Do NOT paste private Debrid API keys — redact any keys in configured URLs.
+      placeholder: "e.g. Torrentio (https://torrentio.strem.fun/manifest.json)"
+    validations:
+      required: true
+
+  - type: input
+    id: media
+    attributes:
+      label: Tested Title / IMDb ID / Episode
+      placeholder: "e.g. Breaking Bad (tt0903747) S01E01"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: debrid
+    attributes:
+      label: Debrid Configuration
+      options:
+        - None (Embedded P2P BitTorrent)
+        - Real-Debrid
+        - TorBox
+        - AllDebrid
+        - Premiumize
+        - Community Debrid Plugin
+        - Not applicable (Direct HTTP / HLS / Subtitles)
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Behavior Observed
+      description: Explain what failed (no streams found, stuck buffering, domain blocked, subtitle not loading, etc.).
+    validations:
+      required: true

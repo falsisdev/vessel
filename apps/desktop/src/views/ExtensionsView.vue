@@ -203,7 +203,7 @@ const groupedPlugins = computed<PluginGroup[]>(() => {
       items,
       enabledCount: items.filter((i) => i.enabled).length,
       homeCount: items.filter((i) => i.enabled && selectedHomeSet.value.has(i.manifest.id)).length,
-      iconUrl: resolveGroupIcon(items),
+      iconUrl: name === 'Standalone Plugins' ? undefined : resolveGroupIcon(items),
     })
   }
   return out

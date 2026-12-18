@@ -445,7 +445,7 @@ fun ExtensionsScreen(
                 items = items,
                 enabledCount = items.count { it.enabled },
                 homeCount = items.count { it.enabled && it.manifest.id in selectedHomeSet },
-                iconUrl = resolveGroupIcon(items),
+                iconUrl = if (name == "Standalone Plugins") null else resolveGroupIcon(items),
             )
         }
     }

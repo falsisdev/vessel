@@ -14,7 +14,7 @@
   <a href="LICENSE">GPL-3.0 License</a>
 </p>
 
-**Vessel** is a local-first, cross-platform streaming and media center built from the ground up in **Rust**, **Tauri v2**, **Vue 3 / TypeScript**, and **Kotlin Jetpack Compose (`UniFFI`)**.
+**Vessel** is a local-first, cross-platform streaming and media center built from the ground up in **Rust**, **Tauri v2**, **Vue 3 / TypeScript**, **Kotlin Jetpack Compose (`UniFFI`)**, and **SwiftUI (`MPVKit` + `UniFFI`)**.
 
 ---
 
@@ -30,22 +30,23 @@
 ## Implemented Features
 
 ### Core Engine & Runtime (Rust)
-- **Isolated JS/TS Plugin Runtime (`vessel-plugin-rt`):** Powered by `rquickjs` + `oxc` TypeScript stripping with SQLite compile caching, ES6 module loading (local Dev Mode directories & `.plugin.vessel` zip packages), device-RAM-aware sandbox limits (`12 MiB` / `1` warm slot / `30s` idle TTL on Android TV & low-RAM devices; `28 MiB` / `6` warm slots / `2-minute` idle TTL on desktop), Nuvio scraper compatibility shims (`cheerio`, `axios`, `CryptoJS`, `fetch`), and parallel streaming search with cancellation.
+- **Isolated JS/TS Plugin Runtime & Full Stremio v3 Compatibility (`vessel-plugin-rt`):** Powered by `rquickjs` + `oxc` TypeScript stripping with SQLite compile caching, ES6 module loading (local Dev Mode directories & `.plugin.vessel` zip packages), device-RAM-aware sandbox limits (`12 MiB` / `1` warm slot / `30s` idle TTL on Android TV & low-RAM devices; `28 MiB` / `6` warm slots / `2-minute` idle TTL on desktop), **full Stremio v3 addon compatibility** (`catalog`, `meta`, `stream`, and `subtitles` resources including Torrentio, TorrentsDB, TVVoo, MediaFusion, Comet, and OpenSubtitles v3), Nuvio scraper compatibility shims (`cheerio`, `axios`, `CryptoJS`, `fetch`), and parallel streaming search with cancellation.
+- **Hybrid Debrid & Embedded P2P BitTorrent Streaming (`vessel-debrid` + `vessel-torrent`):** Instant cached playback via **Real-Debrid**, **TorBox**, **AllDebrid**, **Premiumize**, and community Debrid plugins, with automatic fallback to an **embedded pure-Rust P2P BitTorrent sequential streaming engine (`librqbit`)** served over the local HTTP `206` Range proxy with automatic pre-buffering, independent P2P offline downloads, and ephemeral cache cleanup when playback stops (macOS, Windows, Linux, Android; Debrid on iOS).
 - **Built-in Plugin SDK (`vessel.*`):** `vessel.http` (with DNS-resolved SSRF protection and per-domain user permission prompts), `vessel.html.parse` (`scraper` CSS selectors), `vessel.crypto` (AES-CBC/GCM/CTR/ECB, HMAC-SHA256, MD5/SHA1/SHA256, RC4, Hex/Base64), `vessel.archive` (`unzipEntries`, `gunzip`, and `decodeText` with UTF-8 / `windows-1254` / `iso-8859-9` detection), `vessel.storage` (isolated KV + `settingsSchema` values), `vessel.unpack` (Dean Edwards P.A.C.K.E.R), and `vessel.evalWithEnv`.
 - **Built-in Containers (`subtitles-container` & `titles-container`):** Ship pre-installed out of the box (can be disabled, never uninstalled):
   - **Titles Container (`titles-container`):** Key-free catalog & metadata provider powered by **Cinemeta (IMDb)** with episode air dates and optional **TMDB** localization.
   - **Subtitles Container (`subtitles-container`):** Multi-language external subtitle search across **OpenSubtitles** (REST API v1 + key-free Stremio v3), **SubDL**, **SubSource**, **TurkceAltyazi.org**, **YIFY Subtitles**, **Addic7ed**, **TVSubtitles.net**, and **Kitsunekko**.
-- **Local HTTP / HLS Proxy (`vessel-proxy`):** Binds `127.0.0.1:0` using `axum` + `reqwest` (`rustls`), ephemeral stream tokens, `HMAC-SHA256` signed sub-URLs (open-relay protected), HTTP `206` Range pass-through, `.m3u8` playlist rewriting (`#EXT-X-KEY`, `#EXT-X-MAP`, `#EXT-X-MEDIA`), offline loopback file serving with path-traversal guards, and Smart Proxy header injection.
+- **Local HTTP / HLS / Torrent Proxy (`vessel-proxy`):** Binds `127.0.0.1:0` using `axum` + `reqwest` (`rustls`), ephemeral stream tokens, `HMAC-SHA256` signed sub-URLs (open-relay protected), HTTP `206` Range pass-through, `.m3u8` playlist rewriting (`#EXT-X-KEY`, `#EXT-X-MAP`, `#EXT-X-MEDIA`), `/torrent/{token}/stream` seekable P2P video streaming, offline loopback file serving with path-traversal guards, and Smart Proxy header injection.
 - **Metadata & Skip-Segment Engine (`vessel-metadata`):** Zero-key **AniList**, **Cinemeta (IMDb)**, **MyAnimeList (Jikan)**, **Kitsu**, and **AniZip** enrichment plus optional **TMDB** API key & **Simkl** Client ID support, interactive 6-provider **Fix Match** title search & manual ID overrides, `(season, episode) ↔ absolute_episode` coordinate translation, and multi-source skip segments (**`Plugin > TheIntroDB > IntroDB > AniSkip`**) supporting **Intro**, **Recap**, **Credits**, and **Preview** with duration, season, confidence, and negative-flag guards.
 - **Persistence & Backups (`vessel-storage`):** `rusqlite` (`bundled` + `WAL` + `FTS5`) single-writer actor managing library watch statuses, dual-coordinate watch progress, episode snapshots for automatic next-episode advancement, settings, domain grants, metadata cache, IPTV channels, and `.backup.vessel` JSON export/import (`Merge` & `Overwrite`).
 - **IPTV & EPG (`vessel-iptv`):** Xtream Codes & M3U+ playlist ingestion, XMLTV EPG parsing (Now/Next), custom per-profile `User-Agent`, and instant SQLite `FTS5` channel search.
 - **Offline Downloader (`vessel-downloader`):** Concurrent HTTP `Range` multipart chunk downloads + resume, 8-worker parallel HLS segment downloader with AES-128 decryption, master `EXT-X-MEDIA` audio & subtitle playlist bundling, parallel external subtitle downloads, cooperative instant `pause` / `delete` cancellation, drag-and-drop queue priority reordering, and configurable download folder.
 - **External `mpv` Backend (`vessel-player-mpv`):** JSON IPC controller (`time-pos`, `eof`, `sub-add`, `sub-delay`) for native `mpv` handoff when `mpv` is installed.
 
-### Desktop (`apps/desktop`) & Android (`apps/android`) Applications
+### Desktop (`apps/desktop`), Android (`apps/android`) & Apple (`apps/apple`) Applications
 - **Nuvio-Inspired Cinema Home:** Opaque cargo-ship-to-bow-logo splash reveal, crossfading spotlight hero with smooth **Ken Burns zoom**, customizable Hero mode (`Full` / `Compact` / `Hidden`) & sources, distinct **Watch Now** (direct stream resolution) vs **More Info** actions, drag-and-drop shelf ordering, **Smart Continue Watching** with manual progress editor, and VOD-only Home isolation (keeping Live TV dedicated to the Live TV screen).
 - **Full-Screen CloudStream-Style Player:** Auto-hiding HUD, screen lock, one-click **Skip Intro / Recap / Credits / Preview**, direct **Go to Details** (automatically omitted for Live TV), in-player **Episodes / Channels**, live **Sources** switcher (including cross-plugin linked sources), multi-track **Audio**, **Dual Subtitles** (simultaneous primary + secondary subtitle channels with Top / Bottom-Stacked positioning) & **Sync** (`-500ms / +500ms`), Live TV **Go Live** & **Reload Stream** actions, seamless zero-reload **Mini Preview** & **Audio-Only Bar** on Desktop, external **MPV** handoff, and landscape **Media3 ExoPlayer** + hardware-accelerated **mpvkit (`libmpv` + `libass`)** with RAM-tuned buffers on Android & Android TV.
-- **Rich Details, Automatic Cross-Source Discovery & Shortcode Store:** Atmospheric backdrop, **overall watch progress bar**, **episode air dates**, compact icon-only **Episode Selection** bar, automatic RAM-safe **Include Streams From Other Sources** (automatically searches all enabled sources and lists only matched plugins), **Shortcode Plugin Store** (1 shortcode → 1 target uniqueness, 1 plugin/repo → multiple shortcodes), and dedicated plugin detail pages.
+- **Rich Details, Progressive Cross-Source Discovery & Live Shortcode Store:** Atmospheric backdrop, **overall watch progress bar**, **episode air dates**, compact icon-only **Episode Selection** bar, **progressive** RAM-safe **Include Streams From Other Sources** (results appear immediately as each plugin resolves while remaining plugins keep loading), **Live Gist-backed Shortcode Plugin Store** (instant updates across all platforms without waiting for app releases), and **Standalone Plugins** grouping for single external/Stremio addons.
 - **4-Level Offline Downloads Manager:** Hierarchical **`Content → Season → Episode → Streams`** tree (`Content → Streams` for movies), expandable rows with stream-label offline playback, dedicated offline **Continue Watching** rail, drag-and-drop **Download Queue** reordering, instant Pause/Resume/Delete, and configurable storage directory.
 - **Live TV (`Live TV Plugins` + `M3U/Xtream` + `EPG`):** Live TV Plugins tab first with unlimited channels/categories, collapsible **Favorites** bar, configurable Live TV layout (**Grid**, **Compact List**, **Large Tiles**, columns, density, logos/category toggles), drag-and-drop plugin & category ordering, and direct-to-player streaming with **Go Live** & **Reload**.
 - **Focused Customization, Live Previews & Shortcuts (`v0.6.5`):** **12 built-in languages**, **5 built-in themes** (+ **Live Theme Studio**, **Dynamic Material You** on Android, `.theme.vessel` file import), live **UI Preview Skeletons** across appearance, navigation, and **Continue Watching** card customization, **Desktop Vessel Studio** scoped strictly to **Home**, **Library**, and **Search** (removed on Android where Top Bar, Theme, and TV controls live directly in Settings), independent **Shortcuts & Automations** (empty by default on fresh installs), TV D-Pad Left/Right **VesselSlider** controls, optional **Desktop Browser Tabs** with **4-pane Split View**, built-in **GitHub Release auto-updater**, and `.backup.vessel` file export/import.
@@ -84,26 +85,51 @@ vessel/
 ├── crates/
 │   ├── vessel-domain       # Core models, VesselError, ports, SkipSegment, ThemeSpec, UiPreferences
 │   ├── vessel-storage      # SQLite (WAL + FTS5) actor, watch progress, episode snapshots, backups, secrets
-│   ├── vessel-proxy        # Local 127.0.0.1 HTTP/HLS & offline file proxy with HMAC-SHA256 signing
-│   ├── vessel-plugin-rt    # QuickJS + oxc TS runtime, SDK bridges, Nuvio shims, SSRF & domain policy
+│   ├── vessel-auth         # Unified OAuth (loopback / deep-link / TV Device Code) & OS Keyring SecretStore
+│   ├── vessel-proxy        # Local 127.0.0.1 HTTP/HLS, P2P torrent Range & offline file proxy with HMAC-SHA256
+│   ├── vessel-plugin-rt    # QuickJS + oxc TS runtime, SDK bridges, Stremio v3 & Nuvio shims, Gist SourceResolver
+│   ├── vessel-debrid       # Real-Debrid, TorBox, AllDebrid, Premiumize & community Debrid orchestration
+│   ├── vessel-torrent      # Embedded librqbit P2P BitTorrent sequential streaming & ephemeral cache cleanup
 │   ├── vessel-metadata     # AniList / TMDB / Cinemeta / AniZip + TheIntroDB/IntroDB/AniSkip skip segments
+│   ├── vessel-trackers     # Bidirectional scrobbling & sync (Trakt, Simkl, AniList, MyAnimeList, Kitsu)
 │   ├── vessel-iptv         # Xtream Codes, M3U+, XMLTV EPG, FTS5 channel search
-│   ├── vessel-downloader   # Range resume & parallel AES-128 HLS offline downloader with instant cancel
+│   ├── vessel-downloader   # Range resume & parallel AES-128 HLS/P2P offline downloader with instant cancel
 │   ├── vessel-player-mpv   # mpv JSON IPC playback backend
 │   ├── vessel-engine       # Pure-Rust VesselEngine facade orchestrating all subsystems
-│   └── vessel-ffi          # UniFFI library powering Android native Kotlin bindings
+│   └── vessel-ffi          # UniFFI library powering Android Kotlin & Apple Swift XCFramework bindings
 ├── apps/
-│   ├── desktop/            # Tauri v2 + Vue 3 / TypeScript desktop application
-│   └── android/            # Kotlin Jetpack Compose + Media3 ExoPlayer Android app
+│   ├── desktop/            # Tauri v2 + Vue 3 / TypeScript desktop application (Windows / Linux / macOS)
+│   ├── android/            # Kotlin Jetpack Compose + Media3 ExoPlayer / mpvkit Android & Android TV app
+│   └── apple/              # Native SwiftUI + MPVKit / AVPlayer app for iOS 17+, iPadOS 17+ & macOS 14+
 └── docs/
     └── wiki/               # Multilingual GitHub Wiki sources (English-first + 11 languages)
 ```
 
 ---
 
-## Installation (Prebuilt Releases)
+## Installation & Download Guide
 
-Prebuilt desktop installers for **macOS** (`.dmg` for Apple Silicon & Intel), **Windows** (`-setup.exe`), **Linux** (`.AppImage`, `.deb`, `.rpm`, and `.flatpak`), and **Android** (`.apk`) are published on the [GitHub Releases](https://github.com/falsisdev/vessel/releases) page.
+All official prebuilt installers are published on the [**GitHub Releases**](https://github.com/falsisdev/vessel/releases/latest) page (and iOS / iPadOS builds are also mirrored via our official SideStore / AltStore Classic source).
+
+### Which Build Should I Download?
+
+| Platform & Device | Download From | File / Package |
+| :--- | :--- | :--- |
+| **macOS Apple Silicon (M1 / M2 / M3 / M4+)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_aarch64.dmg` *(recommended desktop app)* or `*_macos_native_arm64.dmg` *(native SwiftUI build)* |
+| **iPhone & iPad (iOS / iPadOS 17+)** | **SideStore / AltStore Classic** *(recommended)* or [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | Add `https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json` or download `*-iOS-unsigned.ipa` |
+| **Windows 10 / 11 (64-bit Intel / AMD)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_x64-setup.exe` *(recommended for most PCs)* |
+| **Windows 11 ARM64 (Snapdragon / Surface)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_arm64-setup.exe` |
+| **Windows (32-bit legacy)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_x86-setup.exe` |
+| **Linux (Any distro — portable)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*.AppImage` |
+| **Ubuntu, Debian, Mint, Pop!\_OS** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*.deb` |
+| **Fedora, RHEL, openSUSE, AlmaLinux** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*.rpm` |
+| **Steam Deck, Silverblue, Bazzite (Flatpak)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*.flatpak` |
+| **Modern Android Phones, Tablets & Newer Android TV (64-bit ARM)** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_android_arm64-v8a.apk` *(recommended)* |
+| **Older 32-bit Android Phones & Budget Android TV Sticks/Boxes** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_android_armeabi-v7a.apk` |
+| **Intel / AMD Chromebooks & x86\_64 Emulators** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_android_x86_64.apk` |
+| **Unsure which Android ABI?** | [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) | `*_android_universal.apk` *(works on all Android devices)* |
+
+> **Note:** Intel Macs (`x86_64`) are no longer supported. Release assets are uploaded incrementally as each platform build finishes.
 
 ### Linux Note (`.AppImage` & `.flatpak`)
 - **AppImage:** Make executable with `chmod +x Vessel_*.AppImage` and launch directly.
@@ -167,7 +193,7 @@ pnpm --filter @vessel/desktop build
 
 ## Plugin Development (Quick Overview)
 
-Vessel loads **Dev Mode** plugins directly from a local folder (`manifest.json` + `index.ts`) via **Extensions → Inspect Source**, `.plugin.vessel` zip packages, `gh:owner/repo` / `gl:owner/repo`, HTTP/registry shortcodes (`registry.json` — e.g. `anthology` or `tr` → `gh:falsisdev/anthology`), `vessel://install?src=…`, and Nuvio scraper manifests.
+Vessel loads **Dev Mode** plugins directly from a local folder (`manifest.json` + `index.ts`) via **Extensions → Inspect Source**, `.plugin.vessel` zip packages, `gh:owner/repo` / `gl:owner/repo`, **Stremio v3 addon `manifest.json` / `stremio://` URLs**, live GitHub Gist shortcodes ([official registry Gist](https://gist.github.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0) — e.g. `beacon`, `anthology`, `tr`, `torrentio`, `cinemata`), `vessel://install?src=…`, and Nuvio scraper manifests.
 
 A plugin exports an object (default export or `vessel.definePlugin(...)`):
 - `getHomeFeed(cursor?)` — returns categorized `poster` or `landscape` shelves
@@ -178,15 +204,6 @@ A plugin exports an object (default export or `vessel.definePlugin(...)`):
 - `searchSubtitles(query)` & `resolveSubtitle(subtitleId)` — optional `SubtitleProvider` contract for external subtitle plugins (`capabilities: ["subtitles"]`)
 
 See the full [Plugin Development SDK](https://github.com/falsisdev/vessel/wiki/Plugin-Development-SDK) guide ([offline copy](docs/wiki/Plugin-Development-SDK.md)) for TypeScript types, `manifest.json` schemas, `vessel.*` APIs, and packaging instructions.
-
----
-
-## Roadmap
-
-1. **Unified OAuth & Secure Token Storage:** Shared OAuth flows (Desktop loopback, Android deep link, TV Device Code / QR) backed by `OsKeyringSecretStore` (OS Keychain / Android Keystore) and token refresh handling.
-2. **Cloud & Tracker Sync:** Incremental SQLite sync with deletion tombstones via **Google Drive** and bidirectional scrobbling & library sync with **Simkl**, **Trakt**, **AniList**, **MyAnimeList**, and **Kitsu**.
-3. **Performance & Platform Polish:** Dynamic `PluginPool` memory tuning, cache/TTL caps, Android ABI split apks, and optional Desktop embedded `libmpv` HUD.
-4. **iOS / iPadOS & Long-Term Media:** Native SwiftUI + `MPVKit` shell powered by `vessel-ffi` `.xcframework`, plus Torrent / Debrid / Magnet integration and optional Desktop `ffmpeg -c copy` single-`.mp4` export.
 
 ---
 

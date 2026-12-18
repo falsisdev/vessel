@@ -154,6 +154,55 @@ impl VesselEngine {
         })
     }
 
+    /// Resolves a torrent candidate for an independent offline download (Debrid first, then
+    /// independent P2P session that won't be stopped when the user plays another video).
+    pub async fn resolve_torrent_for_download(
+        &self,
+        req: ResolveDebridRequest,
+    ) -> VesselResult<DebridResolution> {
+        self.sync_community_debrid_providers().await;
+        let prefs = self.get_debrid_preferences().await?;
+        let debrid_res = self.debrid.resolve_candidate(&req, &prefs).await;
+        if let Ok(ready @ DebridResolution::Ready { .. }) = debrid_res {
+            return Ok(ready);
+        }
+
+        let magnet_or_hash = if !req.url.trim().is_empty() {
+            req.url.clone()
+        } else {
+            req.torrent
+                .as_ref()
+                .and_then(|t| t.info_hash.clone())
+                .unwrap_or_default()
+        };
+        let p2p_req = TorrentStreamRequest {
+            magnet_or_hash,
+            file_index: req.torrent.as_ref().and_then(|t| t.file_index),
+            filename: req.torrent.as_ref().and_then(|t| t.filename.clone()),
+            season: req.season.or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
+            episode: req.episode.or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
+            trackers: req
+                .torrent
+                .as_ref()
+                .map(|t| t.trackers.clone())
+                .unwrap_or_default(),
+        };
+
+        let opened = self
+            .torrent
+            .open_download_stream(&self.proxy, &p2p_req)
+            .await?;
+        Ok(DebridResolution::Ready {
+            target: "p2p".into(),
+            provider_label: "P2P BitTorrent".into(),
+            url: opened.local_url,
+            headers: BTreeMap::new(),
+            filename: Some(opened.filename),
+            size_bytes: Some(opened.size_bytes),
+            expires_at: None,
+        })
+    }
+
     /// Stops all active embedded P2P torrent streaming sessions and deletes ephemeral cache files.
     pub async fn stop_active_torrent_sessions(&self) {
         self.torrent.stop_all_sessions(&self.proxy).await;

@@ -2363,6 +2363,17 @@ impl VesselEngine {
                 stats.file_size_bytes = Some(sz);
             }
         }
+        if let Some(tstats) = self.torrent.active_playback_stats().await {
+            if tstats.download_speed_bps > stats.network_speed_bps {
+                stats.network_speed_bps = tstats.download_speed_bps;
+            }
+            if tstats.downloaded_bytes > stats.total_bytes_transferred {
+                stats.total_bytes_transferred = tstats.downloaded_bytes;
+            }
+            if stats.file_size_bytes.is_none() && tstats.total_bytes > 0 {
+                stats.file_size_bytes = Some(tstats.total_bytes);
+            }
+        }
         stats.is_debrid_stream = self.last_stream_is_debrid.load(Ordering::Acquire);
         stats
     }

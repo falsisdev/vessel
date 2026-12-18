@@ -359,7 +359,9 @@ fun DetailsScreen(
         allowUncachedQueue: Boolean = false,
     ) {
         val cand = sr.streams.getOrNull(idx) ?: return
-        if (!isTorrentCandidate(cand)) {
+        // Open PlayerScreen immediately for both direct and torrent candidates;
+        // PlayerScreen handles Debrid/P2P resolution and shows live peer pre-buffering status.
+        if (!allowUncachedQueue) {
             activeEpisodeForSources = null
             onPlayStream(d, ep, sr, idx, savedPos)
             return
@@ -436,54 +438,32 @@ fun DetailsScreen(
         var targetHeaders = cand.headers
         var targetKind = if (cand.kind == "hls" || cand.url.contains(".m3u8")) "hls" else cand.kind.ifBlank { "auto" }
         if (isTorrentCandidate(cand)) {
+            // Pass magnet/torrent directly to engine's `enqueue_download`, which uses Debrid if
+            // configured or opens an independent P2P download session that survives playback changes.
             resolvingTorrent = true
             try {
-                val res = repo.resolveTorrentCandidate(
-                    ResolveDebridRequest(
-                        url = cand.url,
-                        torrent = cand.torrent,
-                        preferredTarget = cand.debridCache?.takeIf { it.state == "cached" }?.target,
-                        allowUncachedQueue = allowUncachedQueue,
+                repo.notify("Torrent indirme başlatılıyor…")
+                repo.enqueueDownload(
+                    EnqueueDownloadPayload(
+                        pluginId = pluginId,
+                        nativeId = nativeId,
+                        title = d.title,
                         season = if (d.type == "movie") null else ep.season,
                         episode = if (d.type == "movie") null else ep.episode,
+                        streamLabel = cand.label,
+                        kind = "direct",
+                        sourceUrl = cand.url,
+                        headers = cand.headers,
+                        subtitles = cand.subtitles + sr.subtitles,
                     ),
                 )
-                when (res.status) {
-                    "ready" -> {
-                        targetUrl = res.url ?: return
-                        targetHeaders = res.headers
-                        targetKind = "auto"
-                    }
-                    "needs_confirmation" -> {
-                        if (allowUncachedQueue) {
-                            val pct = res.progressPct?.toInt() ?: 0
-                            repo.notify("${res.providerLabel ?: "Debrid"}: ${res.cloudStatus ?: "queued"} ($pct%)")
-                        } else {
-                            uncachedPrompt = PendingUncachedAction(
-                                detail = d,
-                                episode = ep,
-                                streamResult = sr,
-                                index = idx,
-                                savedPosMs = 0L,
-                                candidate = cand,
-                                resolution = res,
-                                isDownload = true,
-                            )
-                        }
-                        return
-                    }
-                    "no_provider_configured" -> {
-                        showNoDebridDialog = true
-                        return
-                    }
-                    else -> {
-                        repo.notify(res.message ?: "Failed to resolve torrent")
-                        return
-                    }
-                }
+                repo.notify("${VesselI18n.tr("details.download_episode")}: ${cand.label}")
+            } catch (err: Throwable) {
+                repo.notifyError(err, "Torrent indirilemedi")
             } finally {
                 resolvingTorrent = false
             }
+            return
         }
 
         runCatching {
@@ -1768,6 +1748,7 @@ fun DetailsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 560.dp)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1781,7 +1762,14 @@ fun DetailsScreen(
                     if (sr == null || sr.streams.isEmpty()) {
                         Text(VesselI18n.tr("details.no_streams"), color = palette.textMuted)
                     } else {
-                        sr.streams.forEachIndexed { idx, candidate ->
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                        ) {
+                            itemsIndexed(sr.streams) { idx, candidate ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = palette.bgElevated,
@@ -1914,9 +1902,10 @@ fun DetailsScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

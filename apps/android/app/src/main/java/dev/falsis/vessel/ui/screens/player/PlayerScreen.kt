@@ -306,6 +306,7 @@ fun PlayerScreen(
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
+    var torrentStatusLabel by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var switchingEpisode by remember { mutableStateOf(false) }
     var forceHlsRetry by remember { mutableStateOf(false) }
@@ -375,13 +376,38 @@ fun PlayerScreen(
         discoveryCheckedCount = 0
         discoveryTotalCount = 2
 
+        fun isTorrentStream(c: StreamCandidate): Boolean =
+            c.kind.equals("torrent", ignoreCase = true) ||
+                c.url.trim().startsWith("magnet:?", ignoreCase = true)
+
+        fun pickBestAutoIndex(list: List<StreamCandidate>): Int {
+            // 1. Prefer direct HTTP/HLS or Debrid-cached streams first
+            val directOrCached = list.indexOfFirst { c ->
+                !isTorrentStream(c) || c.debridCache?.state == "cached"
+            }
+            if (directOrCached >= 0) return directOrCached
+            // 2. Otherwise pick the torrent with the highest seeder count
+            return list.indices.maxByOrNull { i -> list[i].torrent?.seeders ?: 0 } ?: 0
+        }
+
         if (!alreadyHasStreams) {
-            val primaryRes = runCatching { repo.getStreams(pluginId, currentEpisode.streamId) }
+            val primaryRes = runCatching {
+                repo.getStreamsWithExternalIds(
+                    pluginId = pluginId,
+                    nativeId = activeDetail.nativeId,
+                    episodeId = currentEpisode.streamId,
+                    season = currentEpisode.season,
+                    episode = currentEpisode.episode,
+                    absoluteEpisode = currentEpisode.absoluteEpisode,
+                    isMovie = activeDetail.type == "movie",
+                    externalIds = activeDetail.externalIds,
+                )
+            }
             discoveryCheckedCount = 1
             primaryRes.onSuccess { sr ->
                 if (sr.streams.isNotEmpty()) {
                     activeStreamResult = sr
-                    selectedIndex = sr.streams.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
+                    selectedIndex = pickBestAutoIndex(sr.streams)
                 }
             }.onFailure { err ->
                 discoveryError = err.message ?: VesselI18n.tr("player.no_streams_found", "No streams found")
@@ -928,18 +954,57 @@ fun PlayerScreen(
     ) {
         playbackError = null
         isBuffering = true
+        torrentStatusLabel = null
+
+        var effectiveCand = cand
+        val isTorrent = cand.kind.equals("torrent", ignoreCase = true) ||
+            cand.url.trim().startsWith("magnet:?", ignoreCase = true)
+        if (isTorrent) {
+            val seedersHint = cand.torrent?.seeders?.let { " • 👤 $it peer" }.orEmpty()
+            torrentStatusLabel = "Torrent peer'larına bağlanılıyor ve tamponlanıyor…$seedersHint"
+            val resolvedRes = runCatching {
+                repo.resolveTorrentCandidate(
+                    dev.falsis.vessel.data.ResolveDebridRequest(
+                        url = cand.url,
+                        torrent = cand.torrent,
+                        preferredTarget = cand.debridCache?.takeIf { it.state == "cached" }?.target,
+                        allowUncachedQueue = false,
+                        season = if (activeDetail.type == "movie") null else currentEpisode.season,
+                        episode = if (activeDetail.type == "movie") null else currentEpisode.episode,
+                    ),
+                )
+            }
+            torrentStatusLabel = null
+            val res = resolvedRes.getOrElse { err ->
+                isBuffering = false
+                playbackError = err.message ?: "Torrent başlatılamadı"
+                return
+            }
+            val directUrl = res.url?.takeIf { it.isNotBlank() }
+            if (res.status != "ready" || directUrl == null) {
+                isBuffering = false
+                playbackError = res.message ?: "Torrent çözümlenemedi (${res.status})"
+                return
+            }
+            effectiveCand = cand.copy(
+                url = directUrl,
+                kind = "auto",
+                headers = res.headers,
+                flags = if (res.headers.isNotEmpty()) (cand.flags + "requires_proxy").distinct() else cand.flags,
+            )
+        }
 
         val isLocalLoopback =
-            cand.url.startsWith("http://127.0.0.1:") || cand.url.startsWith("http://localhost:")
-        val candidateForProxy = if (!isLocalLoopback && (forceProxy || cand.url.startsWith("http://", ignoreCase = true))) {
-            cand.copy(flags = (cand.flags + "requires_proxy").distinct())
+            effectiveCand.url.startsWith("http://127.0.0.1:") || effectiveCand.url.startsWith("http://localhost:")
+        val candidateForProxy = if (!isLocalLoopback && (forceProxy || effectiveCand.url.startsWith("http://", ignoreCase = true))) {
+            effectiveCand.copy(flags = (effectiveCand.flags + "requires_proxy").distinct())
         } else {
-            cand
+            effectiveCand
         }
         val resolvedUrl = if (isLocalLoopback) {
-            cand.url
+            effectiveCand.url
         } else {
-            runCatching { repo.preparePlaybackUrl(candidateForProxy) }.getOrElse { cand.url }
+            runCatching { repo.preparePlaybackUrl(candidateForProxy) }.getOrElse { effectiveCand.url }
         }
         val proxied = !isLocalLoopback &&
             (resolvedUrl.startsWith("http://127.0.0.1:") || resolvedUrl.startsWith("http://localhost:"))
@@ -947,14 +1012,14 @@ fun PlayerScreen(
 
         // Only attach upstream headers directly when bypassing the local proxy;
         // when proxied, the Rust loopback proxy injects them cleanly upstream.
-        val effectiveHeaders = if (!lastLoadWasProxied) cand.headers else emptyMap()
-        val lowerRaw = cand.url.lowercase(Locale.US)
+        val effectiveHeaders = if (!lastLoadWasProxied) effectiveCand.headers else emptyMap()
+        val lowerRaw = effectiveCand.url.lowercase(Locale.US)
         val lowerResolved = resolvedUrl.lowercase(Locale.US)
         val isHls = forceHls ||
-            cand.kind.equals("hls", ignoreCase = true) ||
+            effectiveCand.kind.equals("hls", ignoreCase = true) ||
             lowerRaw.contains(".m3u8") ||
             lowerResolved.contains(".m3u8")
-        val isDash = cand.kind.equals("dash", ignoreCase = true) ||
+        val isDash = effectiveCand.kind.equals("dash", ignoreCase = true) ||
             lowerRaw.contains(".mpd") ||
             lowerResolved.contains(".mpd")
 
@@ -1239,10 +1304,11 @@ fun PlayerScreen(
         onDispose {
             val st = controller.state.value
             val snap = buildProgressSnapshot(st.positionMs.coerceAtLeast(0L), st.durationMs.coerceAtLeast(0L))
-            if (snap != null) {
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                if (snap != null) {
                     runCatching { repo.recordProgress(snap) }
                 }
+                runCatching { repo.stopActiveTorrentSessions() }
             }
             controller.release()
         }
@@ -2298,8 +2364,8 @@ fun PlayerScreen(
             }
         }
 
-        // Center Buffering / Loading Indicator (shown standalone when HUD is hidden)
-        if ((isBuffering || switchingEpisode) && playbackError == null && (!controlsVisible || isLocked)) {
+        // Center Buffering / Loading Indicator (always shown during torrent peer connect, or when HUD is hidden)
+        if ((isBuffering || switchingEpisode || torrentStatusLabel != null) && playbackError == null && (!controlsVisible || isLocked || torrentStatusLabel != null)) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2307,12 +2373,12 @@ fun PlayerScreen(
             ) {
                 CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
                 Text(
-                    text = if (switchingEpisode) {
+                    text = torrentStatusLabel ?: if (switchingEpisode) {
                         VesselI18n.tr("player.loading_episode", "Sonraki bölüm yükleniyor…")
                     } else {
                         VesselI18n.tr("common.loading", "Tamponlanıyor…")
                     },
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.92f),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
