@@ -218,7 +218,9 @@
     "show_logos": "Показывать логотипы",
     "show_categories": "Показывать категории",
     "favorite_channel": "В избранное",
-    "unfavorite_channel": "Убрать из избранного"
+    "unfavorite_channel": "Убрать из избранного",
+    "appearance_btn": "Вид",
+    "appearance_modal_title": "Настройки вида ТВ"
   },
   "downloads": {
     "title": "Загрузки",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "Официальный и общественный каталог",
+    "extensions_sub": "Устанавливайте репозитории Vessel, дополнения Stremio v3 или введите короткий код.",
+    "extensions_installed": "Установлено",
+    "search_eyebrow": "Поиск по всем источникам",
+    "library_eyebrow": "Личная коллекция",
+    "iptv_eyebrow": "Прямой эфир и EPG",
+    "downloads_eyebrow": "Офлайн-менеджер",
+    "settings_eyebrow": "Настройки и движок"
   }
 }

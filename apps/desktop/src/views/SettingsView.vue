@@ -28,9 +28,10 @@ const {
   setBackgroundMediaMode,
 } = useStudio()
 
-const appearanceSectionExpanded = shallowRef(false)
-const uiSectionExpanded = shallowRef(false)
-const privacySectionExpanded = shallowRef(false)
+const activeSettingsTab = shallowRef<'appearance' | 'interface' | 'playback' | 'integrations' | 'system'>('appearance')
+const appearanceSectionExpanded = shallowRef(true)
+const uiSectionExpanded = shallowRef(true)
+const privacySectionExpanded = shallowRef(true)
 const themeFileInputRef = shallowRef<HTMLInputElement | null>(null)
 const backupFileInputRef = shallowRef<HTMLInputElement | null>(null)
 const pendingBackupImportMode = shallowRef<'smart_merge' | 'reset_and_import'>('smart_merge')
@@ -300,7 +301,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Preferences &amp; Engine</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.settings_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('settings.title') }}</h1>
         </div>
         <div style="display: flex; align-items: center; gap: 0.45rem">
@@ -312,8 +313,57 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
     </section>
 
     <section class="settings-view v-page-container">
+      <div class="settings-layout">
+        <aside class="settings-sidebar" :aria-label="t('settings.title')">
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'appearance' }"
+            @click="activeSettingsTab = 'appearance'; appearanceSectionExpanded = true"
+          >
+            <Palette :size="16" aria-hidden="true" />
+            <span>{{ t('settings.appearance') }}</span>
+          </button>
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'interface' }"
+            @click="activeSettingsTab = 'interface'; uiSectionExpanded = true"
+          >
+            <Sliders :size="16" aria-hidden="true" />
+            <span>{{ t('settings.ui_customization') }}</span>
+          </button>
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'playback' }"
+            @click="activeSettingsTab = 'playback'; privacySectionExpanded = true"
+          >
+            <Shield :size="16" aria-hidden="true" />
+            <span>{{ t('settings.playback_privacy') }}</span>
+          </button>
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'integrations' }"
+            @click="activeSettingsTab = 'integrations'"
+          >
+            <Sparkles :size="16" aria-hidden="true" />
+            <span>{{ t('settings.sync_integrations') }}</span>
+          </button>
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'system' }"
+            @click="activeSettingsTab = 'system'"
+          >
+            <Download :size="16" aria-hidden="true" />
+            <span>{{ t('settings.backup') }} &amp; {{ t('settings.updates_title') }}</span>
+          </button>
+        </aside>
 
-    <div class="v-card section-card">
+        <div class="settings-content">
+    <div v-show="activeSettingsTab === 'appearance'" class="v-card section-card">
       <button
         type="button"
         class="section-accordion-head"
@@ -474,7 +524,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
 
-    <div class="v-card section-card">
+    <div v-show="activeSettingsTab === 'interface'" class="v-card section-card">
       <button
         type="button"
         class="section-accordion-head"
@@ -956,7 +1006,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
 
-    <div class="v-card section-card">
+    <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
       <button
         type="button"
         class="section-accordion-head"
@@ -1066,10 +1116,12 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
 
-    <DebridSettingsSection />
+    <div v-show="activeSettingsTab === 'integrations'" class="settings-stack-group">
+      <DebridSettingsSection />
+      <SyncAndTrackersSection />
+    </div>
 
-    <SyncAndTrackersSection />
-
+    <div v-show="activeSettingsTab === 'system'" class="settings-stack-group">
     <div class="v-card section-card">
       <div class="section-title-row">
         <Download :size="18" class="section-icon" aria-hidden="true" />
@@ -1234,16 +1286,92 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         </div>
       </div>
     </div>
+    </div>
+        </div>
+      </div>
   </section>
   </div>
 </template>
 
 <style scoped>
 .settings-view {
-  max-width: 1020px;
+  max-width: 1280px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.settings-sidebar {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem;
+  border-radius: var(--vessel-radius-lg);
+  background: var(--vessel-bg-surface);
+  border: 1px solid var(--vessel-border);
+}
+
+.settings-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.62rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--vessel-radius);
+  background: transparent;
+  color: var(--vessel-text-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--vessel-text-primary);
+  background: var(--vessel-bg-elevated);
+}
+
+.settings-tab-btn.active {
+  color: var(--vessel-accent);
+  background: color-mix(in srgb, var(--vessel-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--vessel-accent) 34%, transparent);
+  font-weight: 600;
+}
+
+.settings-content,
+.settings-stack-group {
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .settings-sidebar {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .settings-tab-btn {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }
 
 .section-card {

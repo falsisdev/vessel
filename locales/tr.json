@@ -254,7 +254,9 @@
     "show_logos": "Kanal Logolarını Göster",
     "show_categories": "Kategori Etiketlerini Göster",
     "favorite_channel": "Favorilere ekle",
-    "unfavorite_channel": "Favorilerden çıkar"
+    "unfavorite_channel": "Favorilerden çıkar",
+    "appearance_btn": "Görünüm",
+    "appearance_modal_title": "Canlı TV Görünüm Ayarları"
   },
   "downloads": {
     "title": "İndirilenler",
@@ -999,5 +1001,15 @@
   "media.movie": "Film",
   "media.series": "Dizi",
   "media.anime": "Anime",
-  "media.live": "Canlı"
+  "media.live": "Canlı",
+  "page_hero": {
+    "extensions_eyebrow": "Topluluk ve Resmi Dizin",
+    "extensions_sub": "Vessel depoları, Stremio v3 eklentileri kur veya doğrudan Kısa Kod gir.",
+    "extensions_installed": "Kurulu",
+    "search_eyebrow": "Kaynaklar Arası Keşif",
+    "library_eyebrow": "Kişisel Koleksiyon",
+    "iptv_eyebrow": "Canlı Yayın ve EPG",
+    "downloads_eyebrow": "Çevrimdışı Yönetici",
+    "settings_eyebrow": "Tercihler ve Motor"
+  }
 }

@@ -813,7 +813,7 @@ onActivated(() => {
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Broadcast &amp; EPG</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.iptv_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('iptv.title') }}</h1>
         </div>
         <div class="iptv-tabs" role="tablist">
@@ -846,7 +846,7 @@ onActivated(() => {
             :class="{ 'v-btn-accent': liveCustomizerOpen }"
             @click="liveCustomizerOpen = !liveCustomizerOpen"
           >
-            Görünüm
+            {{ t('iptv.appearance_btn') }}
           </button>
         </div>
       </div>
@@ -854,175 +854,12 @@ onActivated(() => {
 
     <section class="iptv-view v-page-container">
 
-    <section v-if="livePrefs.showFavoritesBar || liveCustomizerOpen" class="v-card live-favorites-box">
-      <div v-if="livePrefs.showFavoritesBar" class="live-section-head" style="justify-content: space-between;">
+    <section v-if="livePrefs.showFavoritesBar" class="v-card live-favorites-box">
+      <div class="live-section-head" style="justify-content: space-between;">
         <div class="live-section-head">
           <Star :size="16" fill="currentColor" style="color: var(--vessel-warning);" aria-hidden="true" />
           <strong>{{ t('iptv.favorites_section') }}</strong>
           <span class="v-badge">{{ totalFavoritesCount }}</span>
-        </div>
-      </div>
-
-      <div v-if="liveCustomizerOpen" class="live-view-customizer">
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('iptv.view_layout') }}</span>
-          <div class="view-pref-chips">
-            <button
-              v-for="m in (['grid', 'compact_list', 'showcase_tiles', 'guide_rows', 'logo_wall', 'split_directory'] as const)"
-              :key="m"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': (livePrefs.viewMode || 'grid') === m }"
-              @click="setLiveViewMode(m)"
-            >
-              {{ t(`iptv.layout_${m}`) }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('settings.density') }}</span>
-          <div class="view-pref-chips">
-            <button
-              v-for="d in (['compact', 'comfortable', 'spacious'] as const)"
-              :key="d"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': (livePrefs.density || 'comfortable') === d }"
-              @click="setLiveDensity(d)"
-            >
-              {{ t(`settings.density_${d}`) }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('iptv.columns_label') }}</span>
-          <div class="view-pref-chips">
-            <button
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': !livePrefs.columns }"
-              @click="setLiveColumns(undefined)"
-            >
-              {{ t('iptv.columns_auto') }}
-            </button>
-            <button
-              v-for="c in [2, 3, 4, 5, 6]"
-              :key="c"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': livePrefs.columns === c }"
-              @click="setLiveColumns(c)"
-            >
-              {{ c }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('iptv.logo_style') }}</span>
-          <div class="view-pref-chips">
-            <button
-              v-for="ls in (['rounded', 'circle', 'square', 'plain'] as const)"
-              :key="ls"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': (livePrefs.logoStyle || 'rounded') === ls }"
-              @click="setLiveLogoStyle(ls)"
-            >
-              {{ t(`iptv.logo_${ls}`) }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('iptv.card_aspect') }}</span>
-          <div class="view-pref-chips">
-            <button
-              v-for="ar in (['auto', 'square', 'wide_16x9', 'classic_4x3'] as const)"
-              :key="ar"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': (livePrefs.cardAspect || 'auto') === ar }"
-              @click="setLiveCardAspect(ar)"
-            >
-              {{ t(`iptv.aspect_${ar}`) }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-group">
-          <span class="v-muted view-pref-label">{{ t('iptv.title_lines') }}</span>
-          <div class="view-pref-chips">
-            <button
-              v-for="ln in [1, 2]"
-              :key="ln"
-              type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-primary': (livePrefs.titleLines || 1) === ln }"
-              @click="setLiveTitleLines(ln)"
-            >
-              {{ t(`iptv.lines_${ln}`) }}
-            </button>
-          </div>
-        </div>
-        <div class="view-pref-toggles">
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showLogos"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showLogos: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_logos') }}</span>
-          </label>
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showCategories"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showCategories: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_categories') }}</span>
-          </label>
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showChannelNumbers"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showChannelNumbers: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_channel_numbers') }}</span>
-          </label>
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showFavoritesBar"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showFavoritesBar: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_favorites_bar') }}</span>
-          </label>
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showSectionHeaders"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showSectionHeaders: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_section_headers') }}</span>
-          </label>
-          <label class="v-switch">
-            <input
-              :checked="livePrefs.showActionButtons"
-              type="checkbox"
-              class="v-switch-input"
-              @change="patchLivePrefs({ showActionButtons: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="v-switch-track" aria-hidden="true" />
-            <span>{{ t('iptv.show_action_buttons') }}</span>
-          </label>
         </div>
       </div>
 
@@ -1649,6 +1486,199 @@ onActivated(() => {
       </template>
     </template>
   </section>
+
+  <!-- Live TV Appearance Modal (Pop-up) -->
+  <Teleport to="body">
+    <Transition name="modal-pop">
+      <div
+        v-if="liveCustomizerOpen"
+        class="iptv-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('iptv.appearance_modal_title')"
+        @click.self="liveCustomizerOpen = false"
+      >
+        <div class="v-card iptv-appearance-modal">
+          <div class="iptv-modal-head">
+            <div>
+              <p class="vessel-eyebrow">{{ t('page_hero.iptv_eyebrow') }}</p>
+              <h2 class="iptv-modal-title">{{ t('iptv.appearance_modal_title') }}</h2>
+            </div>
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="liveCustomizerOpen = false"
+            >
+              {{ t('common.close') }}
+            </button>
+          </div>
+
+          <div class="live-view-customizer iptv-modal-body">
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('iptv.view_layout') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  v-for="m in (['grid', 'compact_list', 'showcase_tiles', 'guide_rows', 'logo_wall', 'split_directory'] as const)"
+                  :key="m"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': (livePrefs.viewMode || 'grid') === m }"
+                  @click="setLiveViewMode(m)"
+                >
+                  {{ t(`iptv.layout_${m}`) }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('settings.density') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  v-for="d in (['compact', 'comfortable', 'spacious'] as const)"
+                  :key="d"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': (livePrefs.density || 'comfortable') === d }"
+                  @click="setLiveDensity(d)"
+                >
+                  {{ t(`settings.density_${d}`) }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('iptv.columns_label') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': !livePrefs.columns }"
+                  @click="setLiveColumns(undefined)"
+                >
+                  {{ t('iptv.columns_auto') }}
+                </button>
+                <button
+                  v-for="c in [2, 3, 4, 5, 6]"
+                  :key="c"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': livePrefs.columns === c }"
+                  @click="setLiveColumns(c)"
+                >
+                  {{ c }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('iptv.logo_style') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  v-for="ls in (['rounded', 'circle', 'square', 'plain'] as const)"
+                  :key="ls"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': (livePrefs.logoStyle || 'rounded') === ls }"
+                  @click="setLiveLogoStyle(ls)"
+                >
+                  {{ t(`iptv.logo_${ls}`) }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('iptv.card_aspect') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  v-for="ar in (['auto', 'square', 'wide_16x9', 'classic_4x3'] as const)"
+                  :key="ar"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': (livePrefs.cardAspect || 'auto') === ar }"
+                  @click="setLiveCardAspect(ar)"
+                >
+                  {{ t(`iptv.aspect_${ar}`) }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-group">
+              <span class="v-muted view-pref-label">{{ t('iptv.title_lines') }}</span>
+              <div class="view-pref-chips">
+                <button
+                  v-for="ln in [1, 2]"
+                  :key="ln"
+                  type="button"
+                  class="v-btn v-btn-sm"
+                  :class="{ 'v-btn-primary': (livePrefs.titleLines || 1) === ln }"
+                  @click="setLiveTitleLines(ln)"
+                >
+                  {{ t(`iptv.lines_${ln}`) }}
+                </button>
+              </div>
+            </div>
+            <div class="view-pref-toggles">
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showLogos"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showLogos: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_logos') }}</span>
+              </label>
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showCategories"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showCategories: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_categories') }}</span>
+              </label>
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showChannelNumbers"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showChannelNumbers: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_channel_numbers') }}</span>
+              </label>
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showFavoritesBar"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showFavoritesBar: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_favorites_bar') }}</span>
+              </label>
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showSectionHeaders"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showSectionHeaders: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_section_headers') }}</span>
+              </label>
+              <label class="v-switch">
+                <input
+                  :checked="livePrefs.showActionButtons"
+                  type="checkbox"
+                  class="v-switch-input"
+                  @change="patchLivePrefs({ showActionButtons: ($event.target as HTMLInputElement).checked })"
+                />
+                <span class="v-switch-track" aria-hidden="true" />
+                <span>{{ t('iptv.show_action_buttons') }}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
   </div>
 </template>
 
@@ -1657,6 +1687,54 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
+}
+
+.iptv-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(6, 8, 14, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.iptv-appearance-modal {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.35rem 1.5rem;
+  background: var(--vessel-surface-overlay);
+  border: 1px solid var(--vessel-border-strong);
+  border-radius: var(--vessel-radius-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.iptv-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--vessel-border);
+}
+
+.iptv-modal-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.iptv-modal-body {
+  padding-top: 0 !important;
+  border-top: none !important;
 }
 
 .profiles-strip {

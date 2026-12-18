@@ -218,7 +218,9 @@
     "show_logos": "نمایش لوگوی کانال‌ها",
     "show_categories": "نمایش برچسب دسته‌ها",
     "favorite_channel": "افزودن به برگزیده‌ها",
-    "unfavorite_channel": "حذف از برگزیده‌ها"
+    "unfavorite_channel": "حذف از برگزیده‌ها",
+    "appearance_btn": "نمایش",
+    "appearance_modal_title": "تنظیمات نمایش تلویزیون زنده"
   },
   "downloads": {
     "title": "دانلودها",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "فهرست رسمی و جامعه",
+    "extensions_sub": "مخازن Vessel، افزونه‌های Stremio v3 یا کد کوتاه را وارد کنید.",
+    "extensions_installed": "نصب‌شده",
+    "search_eyebrow": "جستجو در همه منابع",
+    "library_eyebrow": "مجموعه شخصی",
+    "iptv_eyebrow": "پخش زنده و راهنما",
+    "downloads_eyebrow": "مدیریت آفلاین",
+    "settings_eyebrow": "تنظیمات و موتور"
   }
 }

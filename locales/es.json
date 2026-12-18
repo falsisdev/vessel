@@ -218,7 +218,9 @@
     "show_logos": "Mostrar logotipos",
     "show_categories": "Mostrar categorías",
     "favorite_channel": "Añadir a favoritos",
-    "unfavorite_channel": "Quitar de favoritos"
+    "unfavorite_channel": "Quitar de favoritos",
+    "appearance_btn": "Vista",
+    "appearance_modal_title": "Ajustes de Vista de TV en Vivo"
   },
   "downloads": {
     "title": "Descargas",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "Directorio Oficial y Comunitario",
+    "extensions_sub": "Instala repositorios Vessel, complementos Stremio v3 o introduce un código corto.",
+    "extensions_installed": "Instalados",
+    "search_eyebrow": "Búsqueda Multifuerza",
+    "library_eyebrow": "Colección Personal",
+    "iptv_eyebrow": "Emisión y EPG",
+    "downloads_eyebrow": "Gestor Sin Conexión",
+    "settings_eyebrow": "Preferencias y Motor"
   }
 }

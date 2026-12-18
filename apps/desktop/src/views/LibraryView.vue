@@ -103,7 +103,7 @@ onActivated(() => {
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Personal Collection</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.library_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('library.title') }}</h1>
         </div>
         <div class="tab-row">

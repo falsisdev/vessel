@@ -218,7 +218,9 @@
     "show_logos": "إظهار شعارات القنوات",
     "show_categories": "إظهار التصنيفات",
     "favorite_channel": "إضافة للمفضلة",
-    "unfavorite_channel": "إزالة من المفضلة"
+    "unfavorite_channel": "إزالة من المفضلة",
+    "appearance_btn": "المظهر",
+    "appearance_modal_title": "إعدادات عرض البث المباشر"
   },
   "downloads": {
     "title": "التنزيلات",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "الدليل الرسمي والمجتمعي",
+    "extensions_sub": "ثبّت مستودعات Vessel أو إضافات Stremio v3 أو أدخل رمزاً مختصراً.",
+    "extensions_installed": "مثبّت",
+    "search_eyebrow": "استكشاف عبر المصادر",
+    "library_eyebrow": "المجموعة الشخصية",
+    "iptv_eyebrow": "البث المباشر ودليل البرامج",
+    "downloads_eyebrow": "مدير التنزيلات",
+    "settings_eyebrow": "التفضيلات والمحرك"
   }
 }

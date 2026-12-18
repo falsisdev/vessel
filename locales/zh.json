@@ -218,7 +218,9 @@
     "show_logos": "显示台标",
     "show_categories": "显示分类标签",
     "favorite_channel": "添加到收藏",
-    "unfavorite_channel": "取消收藏"
+    "unfavorite_channel": "取消收藏",
+    "appearance_btn": "视图",
+    "appearance_modal_title": "直播电视视图设置"
   },
   "downloads": {
     "title": "下载",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "官方与社区目录",
+    "extensions_sub": "安装 Vessel 仓库、Stremio v3 插件或直接输入短码。",
+    "extensions_installed": "已安装",
+    "search_eyebrow": "跨源探索",
+    "library_eyebrow": "个人收藏",
+    "iptv_eyebrow": "直播与节目单",
+    "downloads_eyebrow": "离线管理",
+    "settings_eyebrow": "偏好与引擎"
   }
 }

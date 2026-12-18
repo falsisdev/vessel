@@ -254,7 +254,9 @@
     "show_logos": "Show Channel Logos",
     "show_categories": "Show Category Labels",
     "favorite_channel": "Add to favorites",
-    "unfavorite_channel": "Remove from favorites"
+    "unfavorite_channel": "Remove from favorites",
+    "appearance_btn": "Appearance",
+    "appearance_modal_title": "Live TV View Settings"
   },
   "downloads": {
     "title": "Downloads",
@@ -999,5 +1001,15 @@
   "media.movie": "Movie",
   "media.series": "Series",
   "media.anime": "Anime",
-  "media.live": "Live"
+  "media.live": "Live",
+  "page_hero": {
+    "extensions_eyebrow": "Community & Official Directory",
+    "extensions_sub": "Install Vessel repositories, Stremio v3 addons, or enter a Shortcode.",
+    "extensions_installed": "Installed",
+    "search_eyebrow": "Cross-Source Discovery",
+    "library_eyebrow": "Personal Collection",
+    "iptv_eyebrow": "Broadcast & EPG",
+    "downloads_eyebrow": "Offline Manager",
+    "settings_eyebrow": "Preferences & Engine"
+  }
 }

@@ -520,18 +520,18 @@ onMounted(() => {
 
 <template>
   <div class="extensions-shell">
-    <section class="vessel-page-hero">
+    <section v-if="!activePluginEntry && !activeGroup" class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Community &amp; Official Directory</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.extensions_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('extensions.title') }}</h1>
           <p class="vessel-hero-sub">
-            Install Vessel repositories, Stremio v3 addons, or type a Shortcode directly. Click any repository to manage its plugins.
+            {{ t('page_hero.extensions_sub') }}
           </p>
         </div>
         <div class="header-actions">
           <div class="vessel-stat-chip">
-            <span>Installed:</span>
+            <span>{{ t('page_hero.extensions_installed') }}:</span>
             <strong>{{ plugins.length }}</strong>
           </div>
           <button
@@ -570,7 +570,7 @@ onMounted(() => {
       @open-source="openStoreSource"
     />
 
-    <form class="v-card source-bar" @submit.prevent="inspectSource">
+    <form v-if="!activePluginEntry && !activeGroup" class="v-card source-bar" @submit.prevent="inspectSource">
       <input
         v-model="sourceInput"
         name="pluginSource"
@@ -729,7 +729,7 @@ onMounted(() => {
     <div v-else-if="!plugins.length" class="v-card v-muted">{{ t('common.empty') }}</div>
 
     <template v-else>
-      <div class="installed-toolbar">
+      <div v-if="!activePluginEntry && !activeGroup" class="installed-toolbar">
         <input
           v-model="installedFilter"
           type="search"
@@ -1047,11 +1047,16 @@ onMounted(() => {
   background: var(--vessel-surface-card-hover);
   border-color: var(--vessel-border-strong);
 }
-.extensions-view,
-.group-stack {
+.extensions-view {
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
+}
+
+.group-stack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 0.9rem;
 }
 
 .header-sub {

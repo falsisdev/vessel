@@ -218,7 +218,9 @@
     "show_logos": "ロゴを表示",
     "show_categories": "カテゴリを表示",
     "favorite_channel": "お気に入りに追加",
-    "unfavorite_channel": "お気に入りから削除"
+    "unfavorite_channel": "お気に入りから削除",
+    "appearance_btn": "表示",
+    "appearance_modal_title": "ライブTV表示設定"
   },
   "downloads": {
     "title": "ダウンロード",
@@ -779,5 +781,15 @@
     "tpl_anime_mode": "Anime Big Subtitles",
     "tpl_cellular_ask": "Ask Source on Mobile Data",
     "tpl_maintenance": "Quick Maintenance & Episodes"
+  },
+  "page_hero": {
+    "extensions_eyebrow": "公式・コミュニティディレクトリ",
+    "extensions_sub": "Vesselリポジトリ、Stremio v3アドオンの追加、またはショートコードを入力。",
+    "extensions_installed": "インストール済み",
+    "search_eyebrow": "クロスソース検索",
+    "library_eyebrow": "マイコレクション",
+    "iptv_eyebrow": "ライブ放送 & EPG",
+    "downloads_eyebrow": "オフライン管理",
+    "settings_eyebrow": "設定 & エンジン"
   }
 }

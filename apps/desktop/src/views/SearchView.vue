@@ -318,7 +318,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Cross-Source Discovery</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.search_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('search.title') }}</h1>
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem">

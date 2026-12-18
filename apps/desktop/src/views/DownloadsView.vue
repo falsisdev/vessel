@@ -661,7 +661,7 @@ onMounted(() => {
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
-          <p class="vessel-eyebrow">Offline Manager</p>
+          <p class="vessel-eyebrow">{{ t('page_hero.downloads_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('downloads.title') }}</h1>
           <p v-if="downloadDir" class="vessel-hero-sub dl-dir-line">
             {{ t('settings.download_dir') }}: <code>{{ downloadDir }}</code>
