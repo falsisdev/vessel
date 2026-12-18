@@ -147,13 +147,12 @@ html.embedded-mpv-active .shell-main {
   --vessel-radius-lg: 20px;
 }
 
-.reduced-motion .page-fade-enter-active,
-.reduced-motion .page-fade-leave-active,
-.reduced-motion .modal-pop-enter-active,
-.reduced-motion .modal-pop-leave-active,
-.reduced-motion .toast-slide-enter-active,
-.reduced-motion .toast-slide-leave-active {
-  transition-duration: 0ms !important;
+.reduced-motion .page-fade-enter-from,
+.reduced-motion .modal-pop-enter-from,
+.reduced-motion .modal-pop-leave-to,
+.reduced-motion .toast-slide-enter-from,
+.reduced-motion .toast-slide-leave-to {
+  transform: none !important;
 }
 
 a {

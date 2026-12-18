@@ -455,7 +455,13 @@ onUnmounted(() => {
         <div v-if="secondaryPaneIndices.length" class="studio-split-grid" :class="splitLayoutClass">
           <div class="studio-primary-pane">
             <RouterView v-slot="{ Component, route: currentRoute }">
-              <Transition name="page-fade" mode="out-in" appear>
+              <Transition
+                :name="uiPreferences.shell.reducedMotion ? undefined : 'page-fade'"
+                :css="!uiPreferences.shell.reducedMotion"
+                :duration="uiPreferences.shell.reducedMotion ? 0 : { enter: 130, leave: 65 }"
+                mode="out-in"
+                appear
+              >
                 <KeepAlive :include="['HomeView', 'SearchView', 'LibraryView', 'ExtensionsView']">
                   <component
                     :is="Component"
@@ -478,7 +484,13 @@ onUnmounted(() => {
         </div>
 
         <RouterView v-else v-slot="{ Component, route: currentRoute }">
-          <Transition name="page-fade" mode="out-in" appear>
+          <Transition
+            :name="uiPreferences.shell.reducedMotion ? undefined : 'page-fade'"
+            :css="!uiPreferences.shell.reducedMotion"
+            :duration="uiPreferences.shell.reducedMotion ? 0 : { enter: 130, leave: 65 }"
+            mode="out-in"
+            appear
+          >
             <KeepAlive :include="['HomeView', 'SearchView', 'LibraryView', 'ExtensionsView']">
               <component
                 :is="Component"
