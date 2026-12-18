@@ -933,13 +933,13 @@ fun SettingsSubPageScreen(
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("İzlemeye Devam Et Kart Görünümü", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(VesselI18n.tr("v066.cw_style_title"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 ContinueWatchingPreviewSkeleton(style = prefs.continueWatchingStyle)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        "landscape_backdrop" to "Yatay Backdrop",
-                                        "portrait_poster" to "Dikey Poster",
-                                        "compact_strip" to "Kompakt Şerit",
+                                        "landscape_backdrop" to VesselI18n.tr("v066.cw_layout_landscape"),
+                                        "portrait_poster" to VesselI18n.tr("v066.cw_layout_portrait"),
+                                        "compact_strip" to VesselI18n.tr("v066.cw_layout_compact"),
                                     ).forEach { (key, label) ->
                                         VesselFilterChip(
                                             selected = prefs.continueWatchingStyle.layout == key,
@@ -955,7 +955,11 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("small" to "Küçük", "medium" to "Orta", "large" to "Büyük").forEach { (key, label) ->
+                                    listOf(
+                                        "small" to VesselI18n.tr("v066.cw_size_small"),
+                                        "medium" to VesselI18n.tr("v066.cw_size_medium"),
+                                        "large" to VesselI18n.tr("v066.cw_size_large"),
+                                    ).forEach { (key, label) ->
                                         VesselFilterChip(
                                             selected = prefs.continueWatchingStyle.cardSize == key,
                                             onClick = {
@@ -971,9 +975,9 @@ fun SettingsSubPageScreen(
                                 }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        "thin_line" to "İnce Çizgi",
-                                        "thick_bar" to "Kalın Bar",
-                                        "percent_badge" to "Yüzde Rozeti",
+                                        "thin_line" to VesselI18n.tr("v066.cw_progress_thin"),
+                                        "thick_bar" to VesselI18n.tr("v066.cw_progress_thick"),
+                                        "percent_badge" to VesselI18n.tr("v066.cw_progress_badge"),
                                     ).forEach { (key, label) ->
                                         VesselFilterChip(
                                             selected = prefs.continueWatchingStyle.progressStyle == key,

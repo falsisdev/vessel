@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   EyeOff,
   GripVertical,
@@ -19,9 +20,11 @@ import {
   Sparkles,
   Star,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import VesselLogo from '@/components/brand/VesselLogo.vue'
 import MediaCard from '@/components/media/MediaCard.vue'
 import ContinueWatchingEditModal from '@/components/home/ContinueWatchingEditModal.vue'
 import BentoGridHost from '@/components/studio/BentoGridHost.vue'
@@ -44,6 +47,7 @@ import type {
   MediaSummary,
   PlaybackProgress,
   PluginListEntry,
+  StoredDownload,
 } from '@/types/vessel'
 
 const router = useRouter()
@@ -76,6 +80,9 @@ const {
 const pendingFilterKey = shallowRef('')
 
 const loading = shallowRef(false)
+const isOffline = shallowRef(typeof navigator !== 'undefined' ? !navigator.onLine : false)
+const offlineDownloads = ref<StoredDownload[]>([])
+const launchingDownloadId = shallowRef('')
 const resumingKey = shallowRef<string | null>(null)
 const heroIndex = shallowRef(0)
 const heroDetails = ref<Record<string, MediaDetail>>({})
@@ -478,6 +485,92 @@ watch(isLoadingHome, (busy) => {
   }
 })
 
+async function loadOfflineDownloads(): Promise<void> {
+  if (!isTauriRuntime()) return
+  try {
+    const all = await vesselApi.listDownloads()
+    offlineDownloads.value = all.filter((d) => d.status === 'completed')
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function playOfflineDownload(dl: StoredDownload): Promise<void> {
+  if (dl.status !== 'completed' || launchingDownloadId.value) return
+  launchingDownloadId.value = dl.id
+  try {
+    const bundle = await vesselApi.prepareLocalDownloadPlayback(dl.id)
+    const isMovie = dl.season === undefined && dl.episode === undefined
+    const epSeason = dl.season ?? 0
+    const epEpisode = dl.episode ?? 0
+    const epObj: Episode = {
+      streamId: dl.id,
+      season: epSeason,
+      episode: epEpisode,
+      title: isMovie ? dl.title : dl.streamLabel || `${dl.title} S${epSeason}·E${epEpisode}`,
+      tags: ['offline'],
+    }
+    const detailStub: MediaDetail = {
+      nativeId: dl.nativeId,
+      pluginId: dl.pluginId,
+      type: isMovie ? 'movie' : 'series',
+      isAnime: false,
+      title: dl.title,
+      genres: [],
+      externalIds: {},
+      episodes: [epObj],
+    }
+    setSession({
+      pluginId: dl.pluginId,
+      nativeId: dl.nativeId,
+      detail: detailStub,
+      episode: epObj,
+      streams: [
+        {
+          label: dl.streamLabel || t('downloads.stream_default'),
+          url: bundle.url,
+          kind: bundle.kind,
+          headers: {},
+          flags: [],
+          subtitles: bundle.subtitles,
+          needsExtractor: false,
+          isDefault: true,
+        },
+      ],
+      subtitles: bundle.subtitles,
+      activeStreamIndex: 0,
+    })
+    await router.push({
+      name: 'player',
+      params: { pluginId: dl.pluginId, nativeId: dl.nativeId },
+      query: { streamId: dl.id },
+    })
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    launchingDownloadId.value = ''
+  }
+}
+
+function handleNetworkOffline(): void {
+  isOffline.value = true
+  void loadOfflineDownloads()
+}
+
+function handleNetworkOnline(): void {
+  isOffline.value = false
+  void loadHome(true)
+}
+
+function retryOfflineHome(): void {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
+  if (!isOffline.value) {
+    void loadHome(true)
+  } else {
+    void loadHome(false)
+  }
+}
+
 async function loadHome(forceRefresh = false): Promise<void> {
   if (!isTauriRuntime()) return
   if (!preferencesLoaded.value) {
@@ -493,8 +586,9 @@ async function loadHome(forceRefresh = false): Promise<void> {
   const targetSet = new Set(targetIds)
   const targetKey = `${activeHomePluginIds.value.slice().sort().join(',')}|${activeHeroPluginIds.value.slice().sort().join(',')}`
 
-  // Always silently refresh Continue Watching & library status so Home return feels instant and accurate
+  // Always silently refresh Continue Watching, downloads & library status so Home return feels instant and accurate
   void refreshLibraryState()
+  const downloadsPromise = loadOfflineDownloads()
   const cwPromise = vesselApi
     .listContinueWatching(uiPreferences.value.home.continueWatchingLimit || 12)
     .then((cw) => {
@@ -503,6 +597,15 @@ async function loadHome(forceRefresh = false): Promise<void> {
     .catch((err) => {
       console.warn('Continue Watching failed:', err)
     })
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    isOffline.value = true
+  }
+  if (isOffline.value) {
+    loading.value = false
+    await Promise.all([cwPromise, downloadsPromise])
+    return
+  }
 
   if (!forceRefresh && hasLoadedOnce.value && cachedFilterKey.value === targetKey) {
     await cwPromise
@@ -968,9 +1071,12 @@ onMounted(() => {
   window.addEventListener('message', handleHeroTrailerMessage)
   window.addEventListener('pointerdown', closeCwContextOnDoc)
   window.addEventListener('keydown', closeCwContextOnDoc)
+  window.addEventListener('online', handleNetworkOnline)
+  window.addEventListener('offline', handleNetworkOffline)
 })
 
 onActivated(() => {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
   void loadTrailerProxyBase()
   void loadHome(false)
   startHeroTimer()
@@ -990,13 +1096,120 @@ onUnmounted(() => {
   window.removeEventListener('message', handleHeroTrailerMessage)
   window.removeEventListener('pointerdown', closeCwContextOnDoc)
   window.removeEventListener('keydown', closeCwContextOnDoc)
+  window.removeEventListener('online', handleNetworkOnline)
+  window.removeEventListener('offline', handleNetworkOffline)
   if (heroAutoTimer !== null) window.clearInterval(heroAutoTimer)
 })
 </script>
 
 <template>
   <section class="nuvio-home">
-    <BentoGridHost screen="home">
+    <div v-if="isOffline" class="offline-home-shell">
+      <div v-if="!visibleContinueWatching.length && !offlineDownloads.length" class="offline-empty-state">
+        <div class="offline-logo-wrap">
+          <VesselLogo :size="76" />
+        </div>
+        <h1 class="offline-empty-title">{{ t('home.offline_title') }}</h1>
+        <p class="v-muted offline-empty-desc">{{ t('home.offline_desc') }}</p>
+        <button type="button" class="v-btn v-btn-primary" @click="retryOfflineHome">
+          <RefreshCw :size="15" aria-hidden="true" />
+          <span>{{ t('common.refresh') }}</span>
+        </button>
+      </div>
+
+      <div v-else class="home-rails-body offline-rails-body">
+        <div class="offline-banner">
+          <div class="offline-banner-copy">
+            <WifiOff :size="16" aria-hidden="true" />
+            <strong>{{ t('home.offline_mode') }}</strong>
+          </div>
+          <button type="button" class="v-btn v-btn-sm" @click="retryOfflineHome">
+            <RefreshCw :size="13" aria-hidden="true" />
+            <span>{{ t('common.refresh') }}</span>
+          </button>
+        </div>
+
+        <section v-if="visibleContinueWatching.length" class="nuvio-rail continue-rail">
+          <div class="rail-head">
+            <div class="rail-title-wrap">
+              <h2 class="rail-title">{{ t('home.continue_watching') }}</h2>
+              <span class="rail-source v-muted">{{ visibleContinueWatching.length }} {{ t('home.active_count') }}</span>
+            </div>
+          </div>
+          <div id="rail-offline-cw" class="rail-track">
+            <article
+              v-for="entry in visibleContinueWatching"
+              :key="`off-cw-${entry.media.pluginId}:${entry.media.nativeId}`"
+              class="cw-card"
+              :class="[
+                `cw-layout-${uiPreferences.continueWatchingStyle?.layout || 'landscape_backdrop'}`,
+                `cw-size-${uiPreferences.continueWatchingStyle?.cardSize || 'medium'}`,
+                `cw-prog-${uiPreferences.continueWatchingStyle?.progressStyle || 'thin_line'}`,
+              ]"
+              @click="handleCwCardClick(entry)"
+            >
+              <div class="cw-thumb">
+                <img
+                  v-if="entry.backdrop ?? entry.poster"
+                  :src="entry.backdrop ?? entry.poster"
+                  :alt="entry.title"
+                  loading="lazy"
+                  class="cw-img"
+                />
+                <div v-else class="cw-fallback">{{ entry.title.slice(0, 2).toUpperCase() }}</div>
+                <span v-if="uiPreferences.continueWatchingStyle?.showRemainingTime !== false" class="cw-remaining">{{ formatRemaining(entry) }}</span>
+                <div
+                  v-if="entry.positionMs > 0"
+                  class="cw-progress-track"
+                  :class="{ 'is-thick': uiPreferences.continueWatchingStyle?.progressStyle === 'thick_bar' }"
+                >
+                  <div class="cw-progress-fill" :style="{ width: `${progressPercent(entry)}%` }" />
+                </div>
+              </div>
+              <div class="cw-meta">
+                <div class="cw-title" :title="entry.title">{{ entry.title }}</div>
+                <div v-if="entry.mediaType !== 'movie'" class="cw-sub" :title="entry.episodeTitle">
+                  {{ formatCwEpisodeLine(entry) }}
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section v-if="offlineDownloads.length" class="nuvio-rail offline-downloads-rail">
+          <div class="rail-head">
+            <div class="rail-title-wrap">
+              <h2 class="rail-title">{{ t('downloads.title') }}</h2>
+              <span class="rail-source v-muted">{{ offlineDownloads.length }}</span>
+            </div>
+          </div>
+          <div class="offline-downloads-grid">
+            <button
+              v-for="dl in offlineDownloads"
+              :key="dl.id"
+              type="button"
+              class="v-card offline-dl-card"
+              :disabled="launchingDownloadId === dl.id"
+              @click="playOfflineDownload(dl)"
+            >
+              <div class="offline-dl-icon">
+                <Play v-if="launchingDownloadId !== dl.id" :size="18" fill="currentColor" aria-hidden="true" />
+                <RefreshCw v-else :size="16" class="spin" aria-hidden="true" />
+              </div>
+              <div class="offline-dl-copy">
+                <strong class="offline-dl-title">{{ dl.title }}</strong>
+                <span class="v-muted offline-dl-sub">
+                  {{ dl.season != null && dl.episode != null ? `S${dl.season} · E${dl.episode}` : (dl.streamLabel || t('downloads.play_offline')) }}
+                </span>
+              </div>
+              <Download :size="15" class="v-muted" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <BentoGridHost v-else screen="home">
       <template #['core.home.hero']>
         <!-- Full-bleed Netflix-style Cinema Spotlight Hero with Ken Burns Zoom & Crossfade -->
         <div
@@ -2781,6 +2994,127 @@ onUnmounted(() => {
 
 .spin {
   animation: v-spin 0.9s linear infinite;
+}
+
+.offline-home-shell {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+}
+
+.offline-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: 2.5rem 1.5rem;
+}
+
+.offline-logo-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vessel-bg-elevated, var(--vessel-surface));
+  border: 1px solid var(--vessel-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.offline-empty-title {
+  margin: 0.25rem 0 0;
+  font-size: 1.45rem;
+}
+
+.offline-empty-desc {
+  margin: 0;
+  max-width: 440px;
+  line-height: 1.5;
+}
+
+.offline-rails-body {
+  padding-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--vessel-radius, 14px);
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated, var(--vessel-surface));
+}
+
+.offline-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--vessel-accent);
+}
+
+.offline-downloads-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.offline-dl-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--vessel-border);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.offline-dl-card:hover {
+  border-color: var(--vessel-accent);
+  transform: translateY(-1px);
+}
+
+.offline-dl-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--vessel-accent) 16%, transparent);
+  color: var(--vessel-accent);
+}
+
+.offline-dl-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.offline-dl-title {
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.offline-dl-sub {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @keyframes v-spin {

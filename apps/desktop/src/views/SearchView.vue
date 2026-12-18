@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, History, Loader2, Search as SearchIcon, Trash2, X } from 'lucide-vue-next'
+import { ArrowLeft, ChevronDown, ChevronUp, History, Loader2, RotateCcw, Search as SearchIcon, SlidersHorizontal, Trash2, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
 import BentoGridHost from '@/components/studio/BentoGridHost.vue'
@@ -12,12 +12,12 @@ import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaSummary, isLiveTvPlugin, isNonCatalogPlugin } from '@/utils/liveTv'
-import type { MediaSummary, MetadataSearchHit, PluginListEntry } from '@/types/vessel'
+import type { MediaSummary, PluginListEntry } from '@/types/vessel'
 
 defineOptions({ name: 'SearchView' })
 
 const router = useRouter()
-const { t, currentLang } = useI18n()
+const { t } = useI18n()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
@@ -30,8 +30,7 @@ const mediaTypeFilter = shallowRef('')
 const selectedPluginId = shallowRef('')
 const plugins = ref<PluginListEntry[]>([])
 const launchingLiveKey = shallowRef('')
-const metadataHits = ref<MetadataSearchHit[]>([])
-const searchingMetadata = shallowRef(false)
+const showSourcesModal = shallowRef(false)
 
 const hasActiveSearch = computed(
   () =>
@@ -46,13 +45,11 @@ function resetToInitialSearch(): void {
   query.value = ''
   mediaTypeFilter.value = ''
   selectedPluginId.value = ''
-  metadataHits.value = []
   resetSearch()
 }
 
 function handleSearchInputEvent(): void {
   if (!query.value.trim()) {
-    metadataHits.value = []
     resetSearch()
   }
 }
@@ -90,6 +87,58 @@ function applyHistorySearch(term: string): void {
 const enabledPlugins = computed(() =>
   plugins.value.filter((p) => p.enabled && !isNonCatalogPlugin(p)),
 )
+const searchPluginOrder = computed(() => uiPreferences.value.searchPluginOrder ?? [])
+const searchExcludedSet = computed(() => new Set(uiPreferences.value.searchExcludedPluginIds ?? []))
+
+const orderedSearchPlugins = computed(() => {
+  const order = searchPluginOrder.value
+  if (!order.length) return enabledPlugins.value
+  const rank = new Map<string, number>()
+  order.forEach((id, idx) => rank.set(id, idx))
+  return [...enabledPlugins.value].sort((a, b) => {
+    const ra = rank.get(a.manifest.id) ?? Number.MAX_SAFE_INTEGER
+    const rb = rank.get(b.manifest.id) ?? Number.MAX_SAFE_INTEGER
+    return ra - rb
+  })
+})
+
+const hasCustomSearchOrder = computed(
+  () => searchPluginOrder.value.length > 0 || searchExcludedSet.value.size > 0,
+)
+
+function persistSearchOrderPrefs(order: string[], excluded: string[]): void {
+  uiPreferences.value = {
+    ...uiPreferences.value,
+    searchPluginOrder: order,
+    searchExcludedPluginIds: excluded,
+  }
+  void savePreferences(uiPreferences.value)
+}
+
+function moveSearchPlugin(pluginId: string, delta: -1 | 1): void {
+  const ids = orderedSearchPlugins.value.map((p) => p.manifest.id)
+  const idx = ids.indexOf(pluginId)
+  const target = idx + delta
+  if (idx < 0 || target < 0 || target >= ids.length) return
+  const swapped = [...ids]
+  ;[swapped[idx], swapped[target]] = [swapped[target]!, swapped[idx]!]
+  persistSearchOrderPrefs(swapped, [...searchExcludedSet.value])
+}
+
+function toggleSearchPluginIncluded(pluginId: string, included: boolean): void {
+  const next = new Set(searchExcludedSet.value)
+  if (included) {
+    next.delete(pluginId)
+  } else {
+    next.add(pluginId)
+  }
+  persistSearchOrderPrefs([...searchPluginOrder.value], [...next])
+}
+
+function resetSearchSourcePrefs(): void {
+  persistSearchOrderPrefs([], [])
+}
+
 const pluginMap = computed(() => {
   const m = new Map<string, PluginListEntry>()
   for (const p of plugins.value) {
@@ -116,8 +165,13 @@ const pluginNameMap = computed(() => {
 const bucketEntries = computed(() => {
   const filter = mediaTypeFilter.value
   const targetPlugin = selectedPluginId.value
-  return Object.entries(searchBuckets.value)
-    .filter(([pluginId]) => !targetPlugin || pluginId === targetPlugin)
+  const excluded = searchExcludedSet.value
+  const order = searchPluginOrder.value
+  const entries = Object.entries(searchBuckets.value)
+    .filter(([pluginId]) => {
+      if (targetPlugin) return pluginId === targetPlugin
+      return !excluded.has(pluginId)
+    })
     .map(([pluginId, items]) => {
       const filtered = !filter
         ? items
@@ -130,6 +184,15 @@ const bucketEntries = computed(() => {
       return [pluginId, filtered] as const
     })
     .filter(([, items]) => items.length > 0)
+
+  if (!order.length) return entries
+  const rank = new Map<string, number>()
+  order.forEach((id, idx) => rank.set(id, idx))
+  return [...entries].sort(([a], [b]) => {
+    const ra = rank.get(a) ?? Number.MAX_SAFE_INTEGER
+    const rb = rank.get(b) ?? Number.MAX_SAFE_INTEGER
+    return ra - rb
+  })
 })
 
 async function refreshPlugins(): Promise<void> {
@@ -157,67 +220,25 @@ async function runSearch(): Promise<void> {
   const trimmed = query.value.trim()
   if (!trimmed) return
   recordSearchHistory(trimmed)
-  metadataHits.value = []
   try {
     const filters = mediaTypeFilter.value ? { mediaType: mediaTypeFilter.value } : undefined
-    const targetPlugins = selectedPluginId.value ? [selectedPluginId.value] : undefined
-    const metaPromise =
-      !selectedPluginId.value && isTauriRuntime()
-        ? ((searchingMetadata.value = true),
-          vesselApi
-            .searchMetadata(trimmed, 'all', currentLang.value)
-            .then((res) => {
-              metadataHits.value = res.hits
-            })
-            .catch(() => {})
-            .finally(() => {
-              searchingMetadata.value = false
-            }))
-        : Promise.resolve()
-    await Promise.all([startSearch(trimmed, filters, targetPlugins), metaPromise])
+    let targetPlugins: string[] | undefined
+    if (selectedPluginId.value) {
+      targetPlugins = [selectedPluginId.value]
+    } else if (searchExcludedSet.value.size > 0) {
+      const included = orderedSearchPlugins.value
+        .filter((p) => !searchExcludedSet.value.has(p.manifest.id))
+        .map((p) => p.manifest.id)
+      if (!included.length) {
+        resetSearch()
+        return
+      }
+      targetPlugins = included
+    }
+    await startSearch(trimmed, filters, targetPlugins)
   } catch (err) {
     pushToast('error', String(err))
   }
-}
-
-const filteredMetadataHits = computed<MediaSummary[]>(() => {
-  const filter = mediaTypeFilter.value
-  return metadataHits.value
-    .filter((h) => {
-      const mtype = (h.mediaType ?? 'movie').toLowerCase()
-      const isAnime = h.provider.toLowerCase().includes('anilist') || h.provider.toLowerCase().includes('mal') || h.provider.toLowerCase().includes('kitsu')
-      if (filter === 'movie') return mtype === 'movie'
-      if (filter === 'anime') return isAnime
-      if (filter === 'series') return mtype !== 'movie' && !isAnime
-      return true
-    })
-    .slice(0, 18)
-    .map((h) => ({
-      nativeId: `virtual::${h.canonicalId}`,
-      pluginId: 'vessel.metadata',
-      type: (h.mediaType?.toLowerCase() === 'series' ? 'series' : 'movie') as 'movie' | 'series',
-      isAnime:
-        h.provider.toLowerCase().includes('anilist') ||
-        h.provider.toLowerCase().includes('mal') ||
-        h.provider.toLowerCase().includes('kitsu'),
-      title: h.title,
-      year: h.year,
-      poster: h.poster,
-    }))
-})
-
-function openGlobalMetadataHit(pluginId: string, nativeId: string): void {
-  const hit = metadataHits.value.find((h) => `virtual::${h.canonicalId}` === nativeId)
-  void router.push({
-    name: 'details',
-    params: { pluginId, nativeId },
-    query: hit
-      ? {
-          title: hit.title,
-          mediaType: hit.mediaType?.toLowerCase() === 'series' ? 'series' : 'movie',
-        }
-      : undefined,
-  })
 }
 
 onMounted(() => {
@@ -427,7 +448,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
       </div>
     </div>
 
-    <div v-if="(isSearching || searchingMetadata) && !bucketEntries.length && !filteredMetadataHits.length" class="v-grid">
+    <div v-if="isSearching && !bucketEntries.length" class="v-grid">
       <div v-for="n in 8" :key="n" class="search-skeleton-card">
         <div class="v-skeleton search-skeleton" />
         <div class="v-skeleton search-skeleton-line" />
@@ -435,7 +456,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
       </div>
     </div>
 
-    <div v-else-if="!bucketEntries.length && !filteredMetadataHits.length" class="v-card v-muted">
+    <div v-else-if="!bucketEntries.length" class="v-card v-muted">
       {{ t('search.empty') }}
     </div>
 
@@ -469,24 +490,106 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
         />
       </div>
     </div>
-
-    <div v-if="filteredMetadataHits.length" class="bucket">
-      <div class="bucket-head">
-        <h2 class="bucket-title">{{ t('search.global_catalog') }}</h2>
-        <span class="v-badge v-badge-accent">{{ filteredMetadataHits.length }}</span>
-      </div>
-      <div class="search-slider">
-        <MediaCard
-          v-for="item in filteredMetadataHits"
-          :key="item.nativeId"
-          :item="item"
-          :cards="uiPreferences.cards"
-          class="search-slider-card"
-          @open="openGlobalMetadataHit"
-        />
-      </div>
-    </div>
   </section>
+
+    <button
+      v-if="enabledPlugins.length"
+      type="button"
+      class="search-sources-fab"
+      :class="{ 'is-customized': hasCustomSearchOrder }"
+      :title="t('search.sources_order_btn')"
+      :aria-label="t('search.sources_order_btn')"
+      @click="showSourcesModal = true"
+    >
+      <SlidersHorizontal :size="19" aria-hidden="true" />
+    </button>
+
+    <Teleport to="body">
+      <div
+        v-if="showSourcesModal"
+        class="search-sources-backdrop"
+        @click.self="showSourcesModal = false"
+      >
+        <div class="v-card search-sources-modal" role="dialog" aria-modal="true" :aria-label="t('search.sources_order_title')">
+          <div class="search-sources-modal-head">
+            <div>
+              <h3 class="search-sources-modal-title">{{ t('search.sources_order_title') }}</h3>
+              <p class="v-muted search-sources-modal-desc">{{ t('search.sources_order_desc') }}</p>
+            </div>
+            <button
+              type="button"
+              class="v-btn v-btn-ghost v-btn-sm"
+              :aria-label="t('common.close')"
+              @click="showSourcesModal = false"
+            >
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div class="search-sources-list">
+            <div
+              v-for="(plugin, idx) in orderedSearchPlugins"
+              :key="plugin.manifest.id"
+              class="search-sources-row"
+              :class="{ 'is-excluded': searchExcludedSet.has(plugin.manifest.id) }"
+            >
+              <label class="v-switch search-sources-toggle">
+                <input
+                  type="checkbox"
+                  class="v-switch-input"
+                  :checked="!searchExcludedSet.has(plugin.manifest.id)"
+                  :aria-label="`${t('search.include_in_search')}: ${plugin.manifest.name}`"
+                  @change="toggleSearchPluginIncluded(plugin.manifest.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span class="v-switch-track" />
+              </label>
+              <span class="search-sources-name">{{ plugin.manifest.name }}</span>
+              <div class="search-sources-arrows">
+                <button
+                  type="button"
+                  class="v-btn v-btn-ghost v-btn-sm"
+                  :disabled="idx === 0"
+                  :title="t('search.move_up')"
+                  :aria-label="t('search.move_up')"
+                  @click="moveSearchPlugin(plugin.manifest.id, -1)"
+                >
+                  <ChevronUp :size="15" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="v-btn v-btn-ghost v-btn-sm"
+                  :disabled="idx === orderedSearchPlugins.length - 1"
+                  :title="t('search.move_down')"
+                  :aria-label="t('search.move_down')"
+                  @click="moveSearchPlugin(plugin.manifest.id, 1)"
+                >
+                  <ChevronDown :size="15" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="search-sources-modal-foot">
+            <button
+              type="button"
+              class="v-btn v-btn-sm"
+              :disabled="!hasCustomSearchOrder"
+              @click="resetSearchSourcePrefs"
+            >
+              <RotateCcw :size="14" aria-hidden="true" />
+              <span>{{ t('search.reset_order') }}</span>
+            </button>
+            <button
+              type="button"
+              class="v-btn v-btn-primary v-btn-sm"
+              @click="showSourcesModal = false"
+            >
+              {{ t('common.close') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -695,5 +798,123 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
 
 .history-chip-remove:hover {
   color: var(--vessel-danger);
+}
+
+.search-sources-fab {
+  position: fixed;
+  right: 1.4rem;
+  bottom: 1.4rem;
+  z-index: 40;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated, var(--vessel-surface));
+  color: var(--vessel-accent);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.search-sources-fab:hover {
+  transform: translateY(-2px);
+  border-color: var(--vessel-accent);
+}
+
+.search-sources-fab.is-customized {
+  border-color: var(--vessel-accent);
+}
+
+.search-sources-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.search-sources-modal {
+  width: min(500px, 94vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.15rem;
+}
+
+.search-sources-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.search-sources-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.search-sources-modal-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.search-sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  overflow-y: auto;
+  max-height: 48vh;
+  padding-right: 0.15rem;
+}
+
+.search-sources-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--vessel-radius-sm, 10px);
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated, var(--vessel-surface-input));
+}
+
+.search-sources-row.is-excluded {
+  opacity: 0.58;
+}
+
+.search-sources-toggle {
+  flex-shrink: 0;
+}
+
+.search-sources-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-sources-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.search-sources-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
 }
 </style>

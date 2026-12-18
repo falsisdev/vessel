@@ -780,6 +780,8 @@ export interface UiPreferences {
   continueWatchingStyle?: ContinueWatchingStyle
   dualSubtitle?: DualSubtitlePreferences
   searchHistory?: string[]
+  searchPluginOrder?: string[]
+  searchExcludedPluginIds?: string[]
 }
 
 export type LiveTvViewMode =

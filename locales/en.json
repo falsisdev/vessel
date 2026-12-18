@@ -103,7 +103,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Offline Mode",
+    "offline_title": "You're Offline",
+    "offline_desc": "No internet connection detected. Reconnect to browse catalogs, or watch your downloaded content here."
   },
   "search": {
     "title": "Search",
@@ -122,7 +125,14 @@
     "global_catalog_desc": "Search IMDb & TMDB metadata directly to stream via Torrentio and Debrid addons without catalog plugins.",
     "subtitle": "Titles Container and all enabled plugins are queried in parallel.",
     "type_movie": "Movie",
-    "type_series": "Series"
+    "type_series": "Series",
+    "sources_order_title": "Search Sources & Order",
+    "sources_order_desc": "Reorder search result sections or exclude plugins from search without disabling them on Home. When reset, plugins appear as they respond.",
+    "sources_order_btn": "Manage Search Sources",
+    "reset_order": "Reset Default",
+    "move_up": "Move Up",
+    "move_down": "Move Down",
+    "include_in_search": "Include in search"
   },
   "details": {
     "episodes": "Episodes",
@@ -791,6 +801,11 @@
     "cw_progress_thin": "Thin Line",
     "cw_progress_thick": "Thick Bar",
     "cw_progress_badge": "Percent Badge",
+    "cw_badges_title": "Episode Code / Remaining Time / Plugin Badge / Quick Play",
+    "cw_badge_episode": "Episode",
+    "cw_badge_remaining": "Time",
+    "cw_badge_plugin": "Plugin",
+    "cw_badge_play": "Play",
     "shortcuts_title": "Shortcuts & Automations",
     "shortcuts_desc": "Manage independent trigger → action rules (starts empty by default).",
     "shortcuts_manage": "Manage Shortcuts",

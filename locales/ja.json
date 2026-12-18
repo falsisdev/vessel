@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "オフラインモード",
+    "offline_title": "オフラインです",
+    "offline_desc": "インターネット接続が見つかりません。カタログを閲覧するには再接続するか、ダウンロード済みのコンテンツをここで再生してください。"
   },
   "search": {
     "title": "検索",
@@ -110,7 +113,14 @@
     "all_plugins": "すべてのプラグイン",
     "subtitle": "Titles Container と有効な全プラグインを並列検索します。",
     "type_movie": "映画",
-    "type_series": "シリーズ"
+    "type_series": "シリーズ",
+    "sources_order_title": "検索ソースと並び順",
+    "sources_order_desc": "プラグインごとの検索結果の並び替えや、ホームに影響せず検索から除外できます。リセットすると応答順に表示されます。",
+    "sources_order_btn": "検索ソースを管理",
+    "reset_order": "デフォルトに戻す",
+    "move_up": "上へ移動",
+    "move_down": "下へ移動",
+    "include_in_search": "検索に含める"
   },
   "details": {
     "episodes": "エピソード",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "プラグインバッジを表示"
   },
   "subtitles": {
     "preview_title": "字幕プレビュー",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "細いライン",
     "cw_progress_thick": "太いバー",
     "cw_progress_badge": "パーセントバッジ",
+    "cw_badges_title": "エピソード番号 / 残り時間 / プラグインバッジ / クイック再生",
+    "cw_badge_episode": "エピソード",
+    "cw_badge_remaining": "時間",
+    "cw_badge_plugin": "プラグイン",
+    "cw_badge_play": "再生",
     "shortcuts_title": "ショートカットと自動化",
     "shortcuts_desc": "独立したトリガー → アクションルールを管理（初期状態は空）。",
     "shortcuts_manage": "ショートカット管理",

@@ -953,6 +953,8 @@ pub struct UiPreferences {
     pub continue_watching_style: ContinueWatchingStyle,
     pub dual_subtitle: DualSubtitlePreferences,
     pub search_history: Vec<String>,
+    pub search_plugin_order: Vec<String>,
+    pub search_excluded_plugin_ids: Vec<String>,
 }
 
 impl UiPreferences {
@@ -1020,6 +1022,16 @@ impl UiPreferences {
                 && let Ok(parsed) = serde_json::from_value::<Vec<String>>(v.clone())
             {
                 prefs.search_history = parsed;
+            }
+            if let Some(v) = obj.get("searchPluginOrder")
+                && let Ok(parsed) = serde_json::from_value::<Vec<String>>(v.clone())
+            {
+                prefs.search_plugin_order = parsed;
+            }
+            if let Some(v) = obj.get("searchExcludedPluginIds")
+                && let Ok(parsed) = serde_json::from_value::<Vec<String>>(v.clone())
+            {
+                prefs.search_excluded_plugin_ids = parsed;
             }
         }
         Ok(prefs)

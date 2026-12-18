@@ -2458,7 +2458,7 @@ fun PlayerScreen(
                                     },
                                     modifier = Modifier.vesselFocusBorder(RoundedCornerShape(999.dp)),
                                 ) {
-                                    Text("${VesselI18n.tr("details.sources", "Kaynaklar")} (${activeStreamResult.streams.size})")
+                                    Text("${VesselI18n.tr("details.sources", "Sources")} (${activeStreamResult.streams.size})")
                                 }
                             }
                             if (!isLive) {
@@ -3052,7 +3052,7 @@ fun PlayerScreen(
                                 } else {
                                     Icon(
                                         Icons.Default.Layers,
-                                        contentDescription = VesselI18n.tr("details.sources", "Kaynaklar"),
+                                        contentDescription = VesselI18n.tr("details.sources", "Sources"),
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp),
                                     )

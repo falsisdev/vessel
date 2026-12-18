@@ -753,7 +753,7 @@ fun DetailsScreen(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = if (linkedSources.isNotEmpty()) "+${linkedSources.size}" else "Kaynaklar",
+                                    text = if (linkedSources.isNotEmpty()) "+${linkedSources.size}" else VesselI18n.tr("details.sources"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (linkedSources.isNotEmpty()) palette.accent else Color.White,

@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "حالت آفلاین",
+    "offline_title": "شما آفلاین هستید",
+    "offline_desc": "اتصال اینترنت برقرار نیست. برای مرور کاتالوگ‌ها به اینترنت متصل شوید یا محتوای دانلودشده را اینجا تماشا کنید."
   },
   "search": {
     "title": "جستجو",
@@ -110,7 +113,14 @@
     "all_plugins": "همه افزونه‌ها",
     "subtitle": "Titles Container و همه افزونه‌های فعال به‌صورت همزمان جستجو می‌شوند.",
     "type_movie": "فیلم",
-    "type_series": "سریال"
+    "type_series": "سریال",
+    "sources_order_title": "منابع و ترتیب جستجو",
+    "sources_order_desc": "ترتیب نتایج جستجو را تغییر دهید یا افزونه‌ها را بدون غیرفعال کردن در صفحه اصلی از جستجو حذف کنید. در حالت پیش‌فرض نتایج به ترتیب پاسخ نمایش داده می‌شوند.",
+    "sources_order_btn": "مدیریت منابع جستجو",
+    "reset_order": "بازنشانی پیش‌فرض",
+    "move_up": "انتقال به بالا",
+    "move_down": "انتقال به پایین",
+    "include_in_search": "لحاظ کردن در جستجو"
   },
   "details": {
     "episodes": "قسمت‌ها",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "نمایش نشان افزونه"
   },
   "subtitles": {
     "preview_title": "پیش‌نمایش زیرنویس",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "خط باریک",
     "cw_progress_thick": "نوار ضخیم",
     "cw_progress_badge": "نشان درصد",
+    "cw_badges_title": "کد قسمت / زمان باقی‌مانده / نشان افزونه / پخش سریع",
+    "cw_badge_episode": "قسمت",
+    "cw_badge_remaining": "زمان",
+    "cw_badge_plugin": "افزونه",
+    "cw_badge_play": "پخش",
     "shortcuts_title": "میانبرها و خودکارسازی",
     "shortcuts_desc": "مدیریت قوانین مستقل (به‌صورت پیش‌فرض خالی).",
     "shortcuts_manage": "مدیریت میانبرها",

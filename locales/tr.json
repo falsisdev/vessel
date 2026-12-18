@@ -103,7 +103,10 @@
     "show_all": "Hepsini Göster",
     "enable_all": "Tümünü Aç",
     "disable_all": "Tümünü Gizle",
-    "hero_sources_hint": "Hero vitrini için belirli eklentiler seçin (boş = tüm görünür eklentiler)"
+    "hero_sources_hint": "Hero vitrini için belirli eklentiler seçin (boş = tüm görünür eklentiler)",
+    "offline_mode": "Çevrimdışı Mod",
+    "offline_title": "Çevrimdışısınız",
+    "offline_desc": "İnternet bağlantısı sağlanamıyor. Kataloglara göz atmak için internete bağlanın veya indirdiğiniz içerikleri buradan izleyin."
   },
   "search": {
     "title": "Ara",
@@ -122,7 +125,14 @@
     "global_catalog_desc": "Katalog eklentisi olmadan doğrudan IMDb ve TMDB üzerinden arayıp Torrentio/Debrid ile izleyin.",
     "subtitle": "Titles Container ve tüm etkin eklentiler paralel olarak sorgulanır.",
     "type_movie": "Film",
-    "type_series": "Dizi"
+    "type_series": "Dizi",
+    "sources_order_title": "Arama Kaynakları ve Sıralama",
+    "sources_order_desc": "Arama sonuçlarının eklenti sırasını düzenleyin veya eklentileri ana sayfadan kapatmadan aramadan hariç tutun. Sıfırlandığında sonuçlar yanıt sırasına göre görünür.",
+    "sources_order_btn": "Arama Kaynaklarını Düzenle",
+    "reset_order": "Varsayılana Sıfırla",
+    "move_up": "Yukarı Taşı",
+    "move_down": "Aşağı Taşı",
+    "include_in_search": "Aramaya dahil et"
   },
   "details": {
     "episodes": "Bölümler",
@@ -791,6 +801,11 @@
     "cw_progress_thin": "İnce Çizgi",
     "cw_progress_thick": "Kalın Bar",
     "cw_progress_badge": "Yüzde Rozeti",
+    "cw_badges_title": "Bölüm Kodu / Kalan Süre / Eklenti Rozeti / Hızlı Oynat",
+    "cw_badge_episode": "Bölüm",
+    "cw_badge_remaining": "Süre",
+    "cw_badge_plugin": "Eklenti",
+    "cw_badge_play": "Oynat",
     "shortcuts_title": "Kestirmeler & Otomasyon",
     "shortcuts_desc": "Studio'dan bağımsız tetikleyici → aksiyon kurallarını yönet (varsayılan boş).",
     "shortcuts_manage": "Kestirmeleri Yönet",

@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Modo Offline",
+    "offline_title": "Você está offline",
+    "offline_desc": "Nenhuma conexão com a Internet detectada. Reconecte-se para navegar pelos catálogos ou assista aos seus downloads aqui."
   },
   "search": {
     "title": "Buscar",
@@ -110,7 +113,14 @@
     "all_plugins": "Todas as extensões",
     "subtitle": "Titles Container e todas as extensões ativas são pesquisados em paralelo.",
     "type_movie": "Filme",
-    "type_series": "Série"
+    "type_series": "Série",
+    "sources_order_title": "Fontes e ordem de busca",
+    "sources_order_desc": "Reordene os resultados por plugin ou exclua plugins da busca sem desativá-los na tela inicial. Ao redefinir, aparecem conforme respondem.",
+    "sources_order_btn": "Gerenciar fontes de busca",
+    "reset_order": "Restaurar padrão",
+    "move_up": "Mover para cima",
+    "move_down": "Mover para baixo",
+    "include_in_search": "Incluir na busca"
   },
   "details": {
     "episodes": "Episódios",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Mostrar selo do plugin"
   },
   "subtitles": {
     "preview_title": "Pré-visualização da legenda",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Linha Fina",
     "cw_progress_thick": "Barra Grossa",
     "cw_progress_badge": "Selo de Porcentagem",
+    "cw_badges_title": "Código do episódio / Tempo restante / Selo do plugin / Reprodução rápida",
+    "cw_badge_episode": "Episódio",
+    "cw_badge_remaining": "Tempo",
+    "cw_badge_plugin": "Plugin",
+    "cw_badge_play": "Reproduzir",
     "shortcuts_title": "Atalhos e Automações",
     "shortcuts_desc": "Gerencie regras gatilho → ação independentes (vazio por padrão).",
     "shortcuts_manage": "Gerenciar Atalhos",

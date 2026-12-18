@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Modalità offline",
+    "offline_title": "Sei offline",
+    "offline_desc": "Nessuna connessione Internet rilevata. Riconnettiti per esplorare i cataloghi o guarda qui i contenuti scaricati."
   },
   "search": {
     "title": "Cerca",
@@ -110,7 +113,14 @@
     "all_plugins": "Tutte le estensioni",
     "subtitle": "Titles Container e tutte le estensioni attive vengono cercate in parallelo.",
     "type_movie": "Film",
-    "type_series": "Serie"
+    "type_series": "Serie",
+    "sources_order_title": "Fonti e ordine di ricerca",
+    "sources_order_desc": "Riordina i risultati per estensione o escludi estensioni dalla ricerca senza disattivarle dalla Home. Ripristinando, appaiono in ordine di risposta.",
+    "sources_order_btn": "Gestisci fonti di ricerca",
+    "reset_order": "Ripristina predefiniti",
+    "move_up": "Sposta su",
+    "move_down": "Sposta giù",
+    "include_in_search": "Includi nella ricerca"
   },
   "details": {
     "episodes": "Episodi",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Mostra badge del plugin"
   },
   "subtitles": {
     "preview_title": "Anteprima sottotitoli",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Linea Sottile",
     "cw_progress_thick": "Barra Spessa",
     "cw_progress_badge": "Badge Percentuale",
+    "cw_badges_title": "Codice episodio / Tempo rimanente / Badge plugin / Riproduzione rapida",
+    "cw_badge_episode": "Episodio",
+    "cw_badge_remaining": "Tempo",
+    "cw_badge_plugin": "Plugin",
+    "cw_badge_play": "Riproduci",
     "shortcuts_title": "Scorciatoie e Automazioni",
     "shortcuts_desc": "Gestisci regole trigger → azione indipendenti (vuoto per impostazione predefinita).",
     "shortcuts_manage": "Gestisci Scorciatoie",

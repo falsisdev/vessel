@@ -184,7 +184,25 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import dev.falsis.vessel.data.LocalPlaybackBundle
+import dev.falsis.vessel.data.StoredDownload
+import dev.falsis.vessel.ui.components.vesselTopSafeInset
+
+private fun isDeviceOffline(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val network = cm.activeNetwork ?: return true
+    val caps = cm.getNetworkCapabilities(network) ?: return true
+    return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -207,7 +225,9 @@ fun HomeScreen(
     ) -> Unit,
     onOpenExtensions: () -> Unit,
     onOpenSearch: () -> Unit = {},
+    onPlayOffline: (StoredDownload, LocalPlaybackBundle) -> Unit = { _, _ -> },
 ) {
+    val context = LocalContext.current
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
     val nestedScrollConn = LocalVesselNestedScroll.current
@@ -221,6 +241,35 @@ fun HomeScreen(
     val continueWatching by repo.continueWatching.collectAsState()
     val libraryStats by repo.libraryStats.collectAsState()
     val engineInfo by repo.engineInfo.collectAsState()
+
+    var isOffline by remember { mutableStateOf(isDeviceOffline(context)) }
+    var offlineDownloads by remember { mutableStateOf<List<StoredDownload>>(emptyList()) }
+    var launchingOfflineId by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            onDispose {}
+        } else {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    isOffline = isDeviceOffline(context)
+                }
+
+                override fun onLost(network: Network) {
+                    isOffline = isDeviceOffline(context)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    isOffline = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                }
+            }
+            runCatching { cm.registerDefaultNetworkCallback(callback) }
+            onDispose {
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
 
     var launchingHeroKey by remember { mutableStateOf<String?>(null) }
     var showFeedsModal by remember { mutableStateOf(false) }
@@ -419,11 +468,17 @@ fun HomeScreen(
 
     suspend fun loadHome(forceRefresh: Boolean = false) {
         if (initError != null) return
+        val currentlyOffline = isDeviceOffline(context)
+        isOffline = currentlyOffline
+        runCatching { repo.refreshContinueWatching(prefs.home.continueWatchingLimit) }
+            .onFailure { Log.e("VesselHome", "listContinueWatching failed", it) }
+        runCatching {
+            offlineDownloads = repo.listDownloads().filter { it.status == "completed" }
+        }
+        if (currentlyOffline) return
         if (forceRefresh) {
             runCatching { repo.clearRuntimeCaches() }
         }
-        runCatching { repo.refreshContinueWatching(prefs.home.continueWatchingLimit) }
-            .onFailure { Log.e("VesselHome", "listContinueWatching failed", it) }
         runCatching { repo.refreshLibraryStats() }
         runCatching { libraryPool = repo.listLibrary() }
         runCatching {
@@ -437,8 +492,8 @@ fun HomeScreen(
         repo.loadHomeFeedsProgressive(targetFeedIds, forceRefresh = forceRefresh)
     }
 
-    LaunchedEffect(isReady, effectiveHomeIds, effectiveHeroIds) {
-        if (isReady) loadHome()
+    LaunchedEffect(isReady, effectiveHomeIds, effectiveHeroIds, isOffline) {
+        if (isReady) loadHome(forceRefresh = false)
     }
 
     LaunchedEffect(repo) {
@@ -523,6 +578,236 @@ fun HomeScreen(
             .fillMaxSize()
             .background(palette.bgBase),
     ) {
+        if (isOffline) {
+            val offlineCw = visibleContinueWatching.take(prefs.home.continueWatchingLimit.coerceAtLeast(1))
+            if (offlineCw.isEmpty() && offlineDownloads.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .vesselTopSafeInset()
+                        .padding(horizontal = 28.dp, vertical = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = palette.bgElevated,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+                        shadowElevation = 8.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            VesselLogoMark(modifier = Modifier.size(64.dp))
+                        }
+                    }
+                    Text(
+                        text = VesselI18n.tr("home.offline_title"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = VesselI18n.tr("home.offline_desc"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textMuted,
+                        textAlign = TextAlign.Center,
+                    )
+                    VesselButton(
+                        onClick = { scope.launch { loadHome(forceRefresh = true) } },
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(VesselI18n.tr("common.refresh"))
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .vesselTopSafeInset()
+                        .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp + LocalVesselFloatingNavInset.current),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    item(key = "offline-mode-banner") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.bgElevated,
+                            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.WifiOff,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = VesselI18n.tr("home.offline_mode"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.accent,
+                                    )
+                                }
+                                VesselTextButton(
+                                    onClick = { scope.launch { loadHome(forceRefresh = true) } },
+                                    height = 30.dp,
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(VesselI18n.tr("common.refresh"))
+                                }
+                            }
+                        }
+                    }
+
+                    if (offlineCw.isNotEmpty()) {
+                        item(key = "offline-cw") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = VesselI18n.tr("home.continue_watching"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(offlineCw, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
+                                        ContinueWatchingCard(
+                                            entry = entry,
+                                            cwStyle = prefs.continueWatchingStyle,
+                                            onResume = { onResumeEntry(entry) },
+                                            onGoToDetails = {
+                                                onOpenDetails(
+                                                    entry.progress.media.pluginId,
+                                                    entry.progress.media.nativeId,
+                                                )
+                                            },
+                                            onEdit = { editingCwEntry = entry },
+                                            onRemove = {
+                                                scope.launch {
+                                                    repo.deleteWatchProgress(
+                                                        entry.progress.media.pluginId,
+                                                        entry.progress.media.nativeId,
+                                                    )
+                                                    repo.refreshContinueWatching(prefs.home.continueWatchingLimit)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (offlineDownloads.isNotEmpty()) {
+                        item(key = "offline-downloads-header") {
+                            Text(
+                                text = VesselI18n.tr("downloads.title"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                        items(offlineDownloads, key = { "offline-dl:${it.id}" }) { dl ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.bgSurface,
+                                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .vesselFocusBorder(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = launchingOfflineId == null) {
+                                        launchingOfflineId = dl.id
+                                        scope.launch {
+                                            runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
+                                                .onSuccess { bundle -> onPlayOffline(dl, bundle) }
+                                                .onFailure { repo.notifyError(it, "Offline playback failed") }
+                                            launchingOfflineId = null
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = palette.accent.copy(alpha = 0.16f),
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (launchingOfflineId == dl.id) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = palette.accent,
+                                                )
+                                            } else {
+                                                Icon(
+                                                    Icons.Default.PlayArrow,
+                                                    contentDescription = VesselI18n.tr("downloads.play_offline"),
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = dl.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (dl.season != null && dl.episode != null) {
+                                                "S${dl.season} · E${dl.episode}"
+                                            } else {
+                                                dl.streamLabel ?: VesselI18n.tr("downloads.play_offline")
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = palette.textMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -1781,7 +2066,7 @@ fun HomeScreen(
     }
 
     // Icon-only Floating Feeds Button at bottom-right (accessible via touch AND TV D-pad!)
-    if (hasEnabledPlugins) {
+    if (hasEnabledPlugins && !isOffline) {
         Surface(
             shape = CircleShape,
             color = palette.bgElevated.copy(alpha = 0.94f),
@@ -1806,6 +2091,7 @@ fun HomeScreen(
             }
         }
     }
+        }
     }
 
     activeHeroTrailer?.let { (trailerTitle, trailerUrl) ->

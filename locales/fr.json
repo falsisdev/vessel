@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Mode hors ligne",
+    "offline_title": "Vous êtes hors ligne",
+    "offline_desc": "Aucune connexion Internet détectée. Reconnectez-vous pour parcourir les catalogues ou regarder vos téléchargements ici."
   },
   "search": {
     "title": "Rechercher",
@@ -110,7 +113,14 @@
     "all_plugins": "Toutes les extensions",
     "subtitle": "Titles Container et toutes les extensions actives sont interrogés en parallèle.",
     "type_movie": "Film",
-    "type_series": "Série"
+    "type_series": "Série",
+    "sources_order_title": "Sources et ordre de recherche",
+    "sources_order_desc": "Réorganisez les résultats par extension ou excluez des extensions de la recherche sans les désactiver sur l'accueil. Par défaut, elles s'affichent selon leur réponse.",
+    "sources_order_btn": "Gérer les sources de recherche",
+    "reset_order": "Réinitialiser",
+    "move_up": "Monter",
+    "move_down": "Descendre",
+    "include_in_search": "Inclure dans la recherche"
   },
   "details": {
     "episodes": "Épisodes",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Afficher le badge du plugin"
   },
   "subtitles": {
     "preview_title": "Aperçu des sous-titres",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Ligne Fine",
     "cw_progress_thick": "Barre Épaisse",
     "cw_progress_badge": "Badge Pourcentage",
+    "cw_badges_title": "Code d'épisode / Temps restant / Badge plugin / Lecture rapide",
+    "cw_badge_episode": "Épisode",
+    "cw_badge_remaining": "Temps",
+    "cw_badge_plugin": "Plugin",
+    "cw_badge_play": "Lire",
     "shortcuts_title": "Raccourcis & Automatisations",
     "shortcuts_desc": "Gérer des règles déclencheur → action indépendantes (vide par défaut).",
     "shortcuts_manage": "Gérer les Raccourcis",

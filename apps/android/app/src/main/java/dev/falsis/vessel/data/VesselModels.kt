@@ -645,6 +645,8 @@ data class UiPreferences(
     val continueWatchingStyle: ContinueWatchingStyle = ContinueWatchingStyle(),
     val dualSubtitle: DualSubtitlePreferences = DualSubtitlePreferences(),
     val searchHistory: List<String> = emptyList(),
+    val searchPluginOrder: List<String> = emptyList(),
+    val searchExcludedPluginIds: List<String> = emptyList(),
 )
 
 @Serializable

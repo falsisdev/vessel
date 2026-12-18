@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Modo sin conexión",
+    "offline_title": "Estás sin conexión",
+    "offline_desc": "No se detectó conexión a Internet. Vuelve a conectarte para explorar catálogos o reproduce tus descargas aquí."
   },
   "search": {
     "title": "Buscar",
@@ -110,7 +113,14 @@
     "all_plugins": "Todas las extensiones",
     "subtitle": "Titles Container y todos los complementos activos se consultan en paralelo.",
     "type_movie": "Película",
-    "type_series": "Serie"
+    "type_series": "Serie",
+    "sources_order_title": "Fuentes y orden de búsqueda",
+    "sources_order_desc": "Reordena los resultados por complemento o excluye complementos de la búsqueda sin desactivarlos en Inicio. Al restablecer, aparecen según responden.",
+    "sources_order_btn": "Gestionar fuentes de búsqueda",
+    "reset_order": "Restablecer predeterminado",
+    "move_up": "Subir",
+    "move_down": "Bajar",
+    "include_in_search": "Incluir en la búsqueda"
   },
   "details": {
     "episodes": "Episodios",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Mostrar insignia del complemento"
   },
   "subtitles": {
     "preview_title": "Vista previa de subtítulos",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Línea Fina",
     "cw_progress_thick": "Barra Gruesa",
     "cw_progress_badge": "Insignia de Porcentaje",
+    "cw_badges_title": "Código de episodio / Tiempo restante / Insignia / Reproducción rápida",
+    "cw_badge_episode": "Episodio",
+    "cw_badge_remaining": "Tiempo",
+    "cw_badge_plugin": "Complemento",
+    "cw_badge_play": "Reproducir",
     "shortcuts_title": "Atajos y Automatizaciones",
     "shortcuts_desc": "Gestiona reglas independientes de disparador → acción (vacío por defecto).",
     "shortcuts_manage": "Gestionar Atajos",

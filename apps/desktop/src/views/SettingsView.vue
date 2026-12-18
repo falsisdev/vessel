@@ -494,12 +494,12 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         </select>
       </div>
       <div class="v-setting-row">
-        <span class="setting-copy"><strong>Bölüm Kodu / Kalan Süre / Eklenti Rozeti / Hızlı Oynat</strong></span>
+        <span class="setting-copy"><strong>{{ t('v066.cw_badges_title') }}</strong></span>
         <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
-          <label class="v-switch"><input :checked="cwStyle.showEpisodeCode" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showEpisodeCode: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Bölüm</span></label>
-          <label class="v-switch"><input :checked="cwStyle.showRemainingTime" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showRemainingTime: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Süre</span></label>
-          <label class="v-switch"><input :checked="cwStyle.showPluginBadge" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showPluginBadge: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Eklenti</span></label>
-          <label class="v-switch"><input :checked="cwStyle.showQuickPlayIcon" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showQuickPlayIcon: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>Oynat</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showEpisodeCode" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showEpisodeCode: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>{{ t('v066.cw_badge_episode') }}</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showRemainingTime" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showRemainingTime: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>{{ t('v066.cw_badge_remaining') }}</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showPluginBadge" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showPluginBadge: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>{{ t('v066.cw_badge_plugin') }}</span></label>
+          <label class="v-switch"><input :checked="cwStyle.showQuickPlayIcon" type="checkbox" class="v-switch-input" @change="patchCwStyle({ showQuickPlayIcon: ($event.target as HTMLInputElement).checked })" /><span class="v-switch-track" /><span>{{ t('v066.cw_badge_play') }}</span></label>
         </div>
       </div>
 

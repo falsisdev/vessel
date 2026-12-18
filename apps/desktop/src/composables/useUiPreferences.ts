@@ -96,6 +96,8 @@ export function defaultUiPreferences(): UiPreferences {
       pluginFavoritesOnly: false,
       titleLines: 1,
     },
+    searchPluginOrder: [],
+    searchExcludedPluginIds: [],
   }
 }
 
@@ -177,6 +179,8 @@ export function useUiPreferences() {
               loaded.liveTv?.pluginFavoritesOnly ?? defaults.liveTv.pluginFavoritesOnly,
             titleLines: loaded.liveTv?.titleLines ?? defaults.liveTv.titleLines,
           },
+          searchPluginOrder: [...(loaded.searchPluginOrder ?? [])],
+          searchExcludedPluginIds: [...(loaded.searchExcludedPluginIds ?? [])],
         }
       } finally {
         preferencesLoaded.value = true

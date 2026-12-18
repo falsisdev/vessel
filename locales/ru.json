@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Офлайн-режим",
+    "offline_title": "Нет подключения к сети",
+    "offline_desc": "Не удалось подключиться к интернету. Восстановите соединение для просмотра каталогов или смотрите загрузки здесь."
   },
   "search": {
     "title": "Поиск",
@@ -110,7 +113,14 @@
     "all_plugins": "Все расширения",
     "subtitle": "Titles Container и все активные плагины опрашиваются параллельно.",
     "type_movie": "Фильм",
-    "type_series": "Сериал"
+    "type_series": "Сериал",
+    "sources_order_title": "Источники и порядок поиска",
+    "sources_order_desc": "Изменяйте порядок результатов по плагинам или исключайте их из поиска без отключения на главной. После сброса результаты идут по мере ответа.",
+    "sources_order_btn": "Управление источниками поиска",
+    "reset_order": "Сбросить по умолчанию",
+    "move_up": "Вверх",
+    "move_down": "Вниз",
+    "include_in_search": "Включить в поиск"
   },
   "details": {
     "episodes": "Серии",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Показывать значок плагина"
   },
   "subtitles": {
     "preview_title": "Предпросмотр субтитров",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Тонкая линия",
     "cw_progress_thick": "Толстая полоса",
     "cw_progress_badge": "Значок процентов",
+    "cw_badges_title": "Код серии / Оставшееся время / Значок плагина / Быстрое воспроизведение",
+    "cw_badge_episode": "Серия",
+    "cw_badge_remaining": "Время",
+    "cw_badge_plugin": "Плагин",
+    "cw_badge_play": "Играть",
     "shortcuts_title": "Команды и автоматизация",
     "shortcuts_desc": "Независимые правила триггер → действие (пусто по умолчанию).",
     "shortcuts_manage": "Управление командами",

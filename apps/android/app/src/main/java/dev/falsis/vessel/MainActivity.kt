@@ -656,6 +656,33 @@ fun VesselAndroidApp(
                                                     },
                                                     onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
                                                     onOpenSearch = { selectedTab = TopTab.SEARCH.ordinal },
+                                                    onPlayOffline = { dl, bundle ->
+                                                        val offDetail = MediaDetail(
+                                                            nativeId = dl.nativeId,
+                                                            type = if (dl.season == null) "movie" else "series",
+                                                            title = dl.title,
+                                                        )
+                                                        val offEp = Episode(
+                                                            streamId = dl.id,
+                                                            season = dl.season ?: 0,
+                                                            episode = dl.episode ?: 0,
+                                                            title = dl.streamLabel,
+                                                        )
+                                                        val offStreams = StreamResult(
+                                                            streams = listOf(
+                                                                StreamCandidate(
+                                                                    url = bundle.url,
+                                                                    kind = bundle.kind,
+                                                                    label = dl.streamLabel ?: dl.title,
+                                                                    isDefault = true,
+                                                                    subtitles = bundle.subtitles,
+                                                                ),
+                                                            ),
+                                                        )
+                                                        pushOverlay(
+                                                            OverlayRoute.Player(dl.pluginId, dl.nativeId, offDetail, offEp, offStreams, 0, 0L),
+                                                        )
+                                                    },
                                                 )
                                                 TopTab.SEARCH -> SearchScreen(
                                                     repo = repo,

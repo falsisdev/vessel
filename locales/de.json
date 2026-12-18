@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "Offline-Modus",
+    "offline_title": "Du bist offline",
+    "offline_desc": "Keine Internetverbindung erkannt. Verbinde dich erneut, um Kataloge zu durchsuchen, oder sieh dir deine Downloads hier an."
   },
   "search": {
     "title": "Suche",
@@ -110,7 +113,14 @@
     "all_plugins": "Alle Erweiterungen",
     "subtitle": "Titles Container und alle aktiven Plugins werden parallel durchsucht.",
     "type_movie": "Film",
-    "type_series": "Serie"
+    "type_series": "Serie",
+    "sources_order_title": "Suchquellen & Reihenfolge",
+    "sources_order_desc": "Sortiere Suchergebnisse nach Plugin oder schließe Plugins von der Suche aus, ohne sie auf der Startseite zu deaktivieren. Beim Zurücksetzen erscheinen sie nach Antwortzeit.",
+    "sources_order_btn": "Suchquellen verwalten",
+    "reset_order": "Standard wiederherstellen",
+    "move_up": "Nach oben",
+    "move_down": "Nach unten",
+    "include_in_search": "In Suche einbeziehen"
   },
   "details": {
     "episodes": "Episoden",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Plugin-Badge anzeigen"
   },
   "subtitles": {
     "preview_title": "Untertitel-Vorschau",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "Dünne Linie",
     "cw_progress_thick": "Dicker Balken",
     "cw_progress_badge": "Prozent-Badge",
+    "cw_badges_title": "Episodencode / Verbleibende Zeit / Plugin-Badge / Schnellstart",
+    "cw_badge_episode": "Episode",
+    "cw_badge_remaining": "Zeit",
+    "cw_badge_plugin": "Plugin",
+    "cw_badge_play": "Abspielen",
     "shortcuts_title": "Kurzbefehle & Automationen",
     "shortcuts_desc": "Unabhängige Auslöser → Aktion Regeln verwalten (standardmäßig leer).",
     "shortcuts_manage": "Kurzbefehle verwalten",

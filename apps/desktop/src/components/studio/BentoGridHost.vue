@@ -17,6 +17,7 @@ import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
 import PluginDslRenderer from '@/components/studio/PluginDslRenderer.vue'
 import { useHomeCache } from '@/composables/useHomeCache'
+import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
@@ -28,6 +29,7 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
+const { t } = useI18n()
 const {
   studioEditMode,
   widgetStoreOpen,
@@ -444,7 +446,7 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
             <div class="cw-head">
               <div style="display: flex; align-items: center; gap: 0.45rem">
                 <Sparkles :size="15" />
-                <strong>İzlemeye Devam Et</strong>
+                <strong>{{ t('home.continue_watching') }}</strong>
                 <span class="v-badge">{{ effectiveCwList.length }}</span>
               </div>
               <RouterLink v-if="!effectiveCwList.length" to="/" class="v-btn v-btn-sm">Ana Sayfa</RouterLink>

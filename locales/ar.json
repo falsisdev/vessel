@@ -95,7 +95,10 @@
     "show_all": "Show All",
     "enable_all": "Enable All",
     "disable_all": "Hide All",
-    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)"
+    "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
+    "offline_mode": "وضع عدم الاتصال",
+    "offline_title": "أنت غير متصل بالإنترنت",
+    "offline_desc": "تعذر العثور على اتصال بالإنترنت. أعد الاتصال لتصفح الكتالوجات أو شاهد المحتوى الذي قمت بتنزيله هنا."
   },
   "search": {
     "title": "البحث",
@@ -110,7 +113,14 @@
     "all_plugins": "جميع الإضافات",
     "subtitle": "يتم البحث في Titles Container وجميع الإضافات المفعّلة بالتوازي.",
     "type_movie": "فيلم",
-    "type_series": "مسلسل"
+    "type_series": "مسلسل",
+    "sources_order_title": "مصادر البحث والترتيب",
+    "sources_order_desc": "أعد ترتيب نتائج البحث حسب الإضافة أو استبعد الإضافات من البحث دون تعطيلها في الصفحة الرئيسية. عند إعادة التعيين تظهر النتائج حسب سرعة الاستجابة.",
+    "sources_order_btn": "إدارة مصادر البحث",
+    "reset_order": "إعادة التعيين للافتراضي",
+    "move_up": "نقل للأعلى",
+    "move_down": "نقل للأسفل",
+    "include_in_search": "تضمين في البحث"
   },
   "details": {
     "episodes": "الحلقات",
@@ -401,7 +411,7 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "إظهار شارة الإضافة"
   },
   "subtitles": {
     "preview_title": "معاينة الترجمة",
@@ -644,6 +654,11 @@
     "cw_progress_thin": "خط رفيع",
     "cw_progress_thick": "شريط عريض",
     "cw_progress_badge": "شارة النسبة المئوية",
+    "cw_badges_title": "رمز الحلقة / الوقت المتبقي / شارة الإضافة / التشغيل السريع",
+    "cw_badge_episode": "الحلقة",
+    "cw_badge_remaining": "الوقت",
+    "cw_badge_plugin": "الإضافة",
+    "cw_badge_play": "تشغيل",
     "shortcuts_title": "الاختصارات والأتمتة",
     "shortcuts_desc": "إدارة قواعد مستقلة (فارغة افتراضياً عند التثبيت).",
     "shortcuts_manage": "إدارة الاختصارات",

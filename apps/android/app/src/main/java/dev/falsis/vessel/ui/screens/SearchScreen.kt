@@ -36,12 +36,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +79,7 @@ import dev.falsis.vessel.data.LibraryItem
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
 import dev.falsis.vessel.data.MediaSummary
-import dev.falsis.vessel.data.MetadataSearchHit
+import dev.falsis.vessel.data.PluginListEntry
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.MediaPosterCard
@@ -104,9 +111,7 @@ class SearchSessionState {
     var selectedPluginId by mutableStateOf<String?>(null)
     var activeSearchId by mutableStateOf<String?>(null)
     var searching by mutableStateOf(false)
-    var searchingGlobal by mutableStateOf(false)
     var results by mutableStateOf<List<Pair<String, MediaSummary>>>(emptyList())
-    var globalHits by mutableStateOf<List<MetadataSearchHit>>(emptyList())
     val gridState = LazyGridState()
 
     fun reset() {
@@ -115,9 +120,7 @@ class SearchSessionState {
         selectedPluginId = null
         activeSearchId = null
         searching = false
-        searchingGlobal = false
         results = emptyList()
-        globalHits = emptyList()
     }
 }
 
@@ -142,13 +145,37 @@ fun SearchScreen(
     var launchingLiveKey by remember { mutableStateOf<String?>(null) }
 
     var showPluginMenu by remember { mutableStateOf(false) }
+    var showSourcesModal by remember { mutableStateOf(false) }
     var libraryStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    val searchPluginOrder = prefs.searchPluginOrder
+    val searchExcludedSet = remember(prefs.searchExcludedPluginIds) { prefs.searchExcludedPluginIds.toSet() }
+    val orderedSearchPlugins = remember(enabledPlugins, searchPluginOrder) {
+        if (searchPluginOrder.isEmpty()) {
+            enabledPlugins
+        } else {
+            val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
+            enabledPlugins.sortedBy { rank[it.manifest.id] ?: Int.MAX_VALUE }
+        }
+    }
+    val hasCustomSearchOrder = searchPluginOrder.isNotEmpty() || searchExcludedSet.isNotEmpty()
+
+    fun persistSearchSourcePrefs(order: List<String>, excluded: List<String>) {
+        searchScope.launch {
+            runCatching {
+                repo.saveUiPreferences(
+                    prefs.copy(
+                        searchPluginOrder = order,
+                        searchExcludedPluginIds = excluded,
+                    ),
+                )
+            }
+        }
+    }
 
     val hasActiveSearch = state.query.isNotBlank() ||
         state.searching ||
-        state.searchingGlobal ||
         state.results.isNotEmpty() ||
-        state.globalHits.isNotEmpty() ||
         state.selectedType != "all" ||
         state.selectedPluginId != null
 
@@ -189,16 +216,22 @@ fun SearchScreen(
         if (overrideQuery != null) state.query = q
         recordSearchHistory(q)
         state.results = emptyList()
-        state.globalHits = emptyList()
-        state.searching = enabledPlugins.isNotEmpty()
-        state.searchingGlobal = state.selectedPluginId == null
+        val targetPluginIds: List<String>? = when {
+            state.selectedPluginId != null -> listOf(state.selectedPluginId!!)
+            searchExcludedSet.isNotEmpty() -> orderedSearchPlugins
+                .filterNot { it.manifest.id in searchExcludedSet }
+                .map { it.manifest.id }
+            else -> null
+        }
+        val canSearch = enabledPlugins.isNotEmpty() && (targetPluginIds == null || targetPluginIds.isNotEmpty())
+        state.searching = canSearch
         searchScope.launch {
             runCatching {
                 repo.cancelSearch()
-                if (enabledPlugins.isNotEmpty()) {
+                if (canSearch) {
                     state.activeSearchId = repo.searchStreams(
                         query = q,
-                        pluginIds = state.selectedPluginId?.let { listOf(it) },
+                        pluginIds = targetPluginIds,
                     )
                 } else {
                     state.searching = false
@@ -208,18 +241,10 @@ fun SearchScreen(
                 repo.notifyError(it, "Search failed")
             }
         }
-        if (state.selectedPluginId == null) {
-            searchScope.launch {
-                runCatching { repo.searchMetadata(q, "all") }
-                    .onSuccess { state.globalHits = it.hits }
-                state.searchingGlobal = false
-            }
-        }
     }
 
     fun stopSearch() {
         state.searching = false
-        state.searchingGlobal = false
         searchScope.launch { repo.cancelSearch() }
     }
 
@@ -228,28 +253,13 @@ fun SearchScreen(
         searchScope.launch { repo.cancelSearch() }
     }
 
-    val filteredGlobalHits = remember(state.globalHits, state.selectedType, state.selectedPluginId) {
-        if (state.selectedPluginId != null) {
-            emptyList()
-        } else {
-            state.globalHits.filter { hit ->
-                val isAnime = hit.mediaType == "anime" ||
-                    hit.externalIds.anilist != null ||
-                    hit.externalIds.mal != null ||
-                    hit.externalIds.kitsu != null
-                when (state.selectedType) {
-                    "movie" -> hit.mediaType == "movie"
-                    "series" -> hit.mediaType != "movie" && !isAnime
-                    "anime" -> isAnime
-                    else -> true
-                }
-            }
-        }
-    }
-
-    val groupedBuckets = remember(state.results, state.selectedType, state.selectedPluginId) {
+    val groupedBuckets = remember(state.results, state.selectedType, state.selectedPluginId, searchPluginOrder, searchExcludedSet) {
         val filtered = state.results.filter { (pid, item) ->
-            val pluginMatch = state.selectedPluginId == null || pid == state.selectedPluginId
+            val pluginMatch = if (state.selectedPluginId != null) {
+                pid == state.selectedPluginId
+            } else {
+                pid !in searchExcludedSet
+            }
             val typeMatch = when (state.selectedType) {
                 "movie" -> item.type == "movie"
                 "series" -> item.type == "series" && !item.isAnime
@@ -258,13 +268,23 @@ fun SearchScreen(
             }
             pluginMatch && typeMatch
         }
-        filtered.groupBy { it.first }.toList()
+        val buckets = filtered.groupBy { it.first }.toList()
+        if (searchPluginOrder.isEmpty()) {
+            buckets
+        } else {
+            val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
+            buckets.sortedBy { rank[it.first] ?: Int.MAX_VALUE }
+        }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bgBase),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgBase)
             .vesselTopSafeInset()
             .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -275,7 +295,7 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(VesselI18n.tr("search.title"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            if (state.searching || state.searchingGlobal) {
+            if (state.searching) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(shape = RoundedCornerShape(999.dp), color = palette.accent.copy(alpha = 0.16f)) {
                         Row(
@@ -326,7 +346,6 @@ fun SearchScreen(
                     state.query = next
                     if (next.isBlank()) {
                         state.results = emptyList()
-                        state.globalHits = emptyList()
                         stopSearch()
                     }
                 },
@@ -335,7 +354,6 @@ fun SearchScreen(
                 onSearch = { triggerSearch() },
                 onClear = {
                     state.results = emptyList()
-                    state.globalHits = emptyList()
                     stopSearch()
                 },
                 modifier = Modifier.weight(1f),
@@ -402,7 +420,7 @@ fun SearchScreen(
             }
         }
 
-        if (state.searching || state.searchingGlobal) {
+        if (state.searching) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -412,7 +430,7 @@ fun SearchScreen(
             )
         }
 
-        val showEmpty = groupedBuckets.isEmpty() && filteredGlobalHits.isEmpty() && !state.searching && !state.searchingGlobal
+        val showEmpty = groupedBuckets.isEmpty() && !state.searching
         Box(modifier = Modifier.fillMaxSize()) {
             if (showEmpty) {
                 val history = prefs.searchHistory.take(MAX_SEARCH_HISTORY)
@@ -501,101 +519,6 @@ fun SearchScreen(
                         .fillMaxSize()
                         .then(searchNestedScroll?.let { Modifier.nestedScroll(it) } ?: Modifier),
                 ) {
-                    if (filteredGlobalHits.isNotEmpty()) {
-                        item(key = "bucket:vessel.metadata") {
-                            val globalRowState = rememberLazyListState()
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = VesselI18n.tr("search.global_catalog", "Global Catalog (Cinemeta / TMDB)"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Surface(color = palette.bgSurface, shape = RoundedCornerShape(999.dp)) {
-                                        Text(
-                                            text = "${filteredGlobalHits.size}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        VesselCompactIconButton(
-                                            size = 28.dp,
-                                            enabled = globalRowState.canScrollBackward,
-                                            containerColor = palette.bgSurface,
-                                            onClick = {
-                                                scope.launch {
-                                                    globalRowState.animateScrollToItem((globalRowState.firstVisibleItemIndex - 2).coerceAtLeast(0))
-                                                }
-                                            },
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                contentDescription = VesselI18n.tr("common.previous", "Previous"),
-                                                tint = if (globalRowState.canScrollBackward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
-                                                modifier = Modifier.size(17.dp),
-                                            )
-                                        }
-                                        VesselCompactIconButton(
-                                            size = 28.dp,
-                                            enabled = globalRowState.canScrollForward,
-                                            containerColor = palette.bgSurface,
-                                            onClick = {
-                                                scope.launch {
-                                                    globalRowState.animateScrollToItem((globalRowState.firstVisibleItemIndex + 2).coerceAtMost((filteredGlobalHits.size - 1).coerceAtLeast(0)))
-                                                }
-                                            },
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = VesselI18n.tr("common.next", "Next"),
-                                                tint = if (globalRowState.canScrollForward) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
-                                                modifier = Modifier.size(17.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                LazyRow(
-                                    state = globalRowState,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    contentPadding = PaddingValues(end = 8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    lazyItemsIndexed(filteredGlobalHits, key = { idx, it -> "global:${it.canonicalId}:$idx" }) { _, hit ->
-                                        val hitAnime = hit.mediaType == "anime" ||
-                                            hit.externalIds.anilist != null ||
-                                            hit.externalIds.mal != null ||
-                                            hit.externalIds.kitsu != null
-                                        val summary = MediaSummary(
-                                            pluginId = "vessel.metadata",
-                                            nativeId = hit.canonicalId,
-                                            title = hit.title,
-                                            poster = hit.poster,
-                                            year = hit.year,
-                                            type = if (hit.mediaType == "movie") "movie" else "series",
-                                            isAnime = hitAnime,
-                                        )
-                                        MediaPosterCard(
-                                            item = summary,
-                                            cards = prefs.cards,
-                                            currentStatus = libraryStatusMap["vessel.metadata:${hit.canonicalId}"],
-                                            fillGridWidth = false,
-                                            onClick = { onOpenDetails("vessel.metadata", hit.canonicalId) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     groupedBuckets.forEach { (pluginId, bucketItems) ->
                         item(key = "bucket:$pluginId") {
                             val rowState = rememberLazyListState()
@@ -738,4 +661,170 @@ fun SearchScreen(
             }
         }
     }
+
+    if (enabledPlugins.isNotEmpty()) {
+        Surface(
+            shape = CircleShape,
+            color = palette.bgElevated.copy(alpha = 0.94f),
+            border = BorderStroke(
+                1.dp,
+                if (hasCustomSearchOrder) palette.accent.copy(alpha = 0.85f) else palette.border.copy(alpha = 0.65f),
+            ),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp + LocalVesselFloatingNavInset.current)
+                .size(46.dp)
+                .clip(CircleShape)
+                .vesselFocusBorder(CircleShape)
+                .clickable { showSourcesModal = true },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.FilterList,
+                    contentDescription = VesselI18n.tr("search.sources_order_btn"),
+                    tint = palette.accent,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+    }
+    }
+
+    if (showSourcesModal) {
+        SearchSourcesOrderDialog(
+            plugins = orderedSearchPlugins,
+            excludedIds = searchExcludedSet,
+            hasCustomOrder = hasCustomSearchOrder,
+            onMove = { pluginId, delta ->
+                val ids = orderedSearchPlugins.map { it.manifest.id }.toMutableList()
+                val idx = ids.indexOf(pluginId)
+                val target = idx + delta
+                if (idx >= 0 && target in ids.indices) {
+                    val item = ids.removeAt(idx)
+                    ids.add(target, item)
+                    persistSearchSourcePrefs(ids, searchExcludedSet.toList())
+                }
+            },
+            onToggleIncluded = { pluginId, included ->
+                val next = searchExcludedSet.toMutableSet()
+                if (included) next.remove(pluginId) else next.add(pluginId)
+                persistSearchSourcePrefs(searchPluginOrder, next.toList())
+            },
+            onReset = {
+                persistSearchSourcePrefs(emptyList(), emptyList())
+            },
+            onDismiss = { showSourcesModal = false },
+        )
+    }
+}
+
+@Composable
+private fun SearchSourcesOrderDialog(
+    plugins: List<PluginListEntry>,
+    excludedIds: Set<String>,
+    hasCustomOrder: Boolean,
+    onMove: (pluginId: String, delta: Int) -> Unit,
+    onToggleIncluded: (pluginId: String, included: Boolean) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalVesselPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.bgElevated,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = VesselI18n.tr("search.sources_order_title"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = VesselI18n.tr("search.sources_order_desc"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((plugins.size * 56).coerceIn(120, 340).dp),
+            ) {
+                lazyItemsIndexed(plugins, key = { _, p -> p.manifest.id }) { idx, plugin ->
+                    val included = plugin.manifest.id !in excludedIds
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = palette.bgSurface,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Switch(
+                                checked = included,
+                                onCheckedChange = { onToggleIncluded(plugin.manifest.id, it) },
+                            )
+                            Text(
+                                text = plugin.manifest.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (included) palette.textPrimary else palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            VesselCompactIconButton(
+                                size = 28.dp,
+                                enabled = idx > 0,
+                                containerColor = palette.bgElevated,
+                                onClick = { onMove(plugin.manifest.id, -1) },
+                            ) {
+                                Icon(
+                                    Icons.Default.KeyboardArrowUp,
+                                    contentDescription = VesselI18n.tr("search.move_up"),
+                                    tint = if (idx > 0) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            VesselCompactIconButton(
+                                size = 28.dp,
+                                enabled = idx < plugins.lastIndex,
+                                containerColor = palette.bgElevated,
+                                onClick = { onMove(plugin.manifest.id, 1) },
+                            ) {
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = VesselI18n.tr("search.move_down"),
+                                    tint = if (idx < plugins.lastIndex) palette.textPrimary else palette.textMuted.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            VesselTextButton(
+                onClick = onReset,
+                enabled = hasCustomOrder,
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(VesselI18n.tr("search.reset_order"))
+            }
+        },
+        confirmButton = {
+            VesselTextButton(onClick = onDismiss) {
+                Text(VesselI18n.tr("common.close"))
+            }
+        },
+    )
 }
