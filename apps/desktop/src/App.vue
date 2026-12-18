@@ -42,22 +42,6 @@ const mountedPlayer = shallowRef<{
   nativeId: string
   routePath: string
 } | null>(null)
-watch(
-  () => [route.name, route.params.pluginId, route.params.nativeId, route.fullPath] as const,
-  ([name, pid, nid, fullPath]) => {
-    if (name === 'player' && pid && nid) {
-      mountedPlayer.value = {
-        pluginId: String(pid),
-        nativeId: String(nid),
-        routePath: fullPath,
-      }
-    }
-    if (!['home', 'library', 'search'].includes(String(name)) && studioEditMode.value) {
-      studioEditMode.value = false
-    }
-  },
-  { immediate: true },
-)
 const showSplash = shallowRef(true)
 const { refreshThemes } = useTheme()
 const { t, refreshLocales, currentLang, setLocale } = useI18n()
@@ -81,6 +65,23 @@ const {
   updateCurrentTabRoute,
   evaluateAutomationTrigger,
 } = useStudio()
+
+watch(
+  () => [route.name, route.params.pluginId, route.params.nativeId, route.fullPath] as const,
+  ([name, pid, nid, fullPath]) => {
+    if (name === 'player' && pid && nid) {
+      mountedPlayer.value = {
+        pluginId: String(pid),
+        nativeId: String(nid),
+        routePath: fullPath,
+      }
+    }
+    if (!['home', 'library', 'search'].includes(String(name)) && studioEditMode.value) {
+      studioEditMode.value = false
+    }
+  },
+  { immediate: true },
+)
 
 const snapZoneStyle = computed(() => {
   switch (activeSnapZone.value) {
