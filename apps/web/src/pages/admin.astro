@@ -1,0 +1,52 @@
+---
+import AdminDashboard from '@/components/AdminDashboard.vue';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getAdminFromCookies } from '@/lib/auth';
+
+const admin = getAdminFromCookies(Astro.cookies);
+const errorCode = Astro.url.searchParams.get('error');
+---
+
+<BaseLayout title="Maintainer Portal — Vessel">
+  <section class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+    <div class="mb-8">
+      <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+        Vessel Web Administration
+      </p>
+      <h1 class="mt-1 text-3xl font-extrabold tracking-tight">Maintainer Portal</h1>
+    </div>
+
+    {
+      admin ? (
+        <AdminDashboard
+          client:load
+          adminLogin={admin.login}
+          adminAvatar={admin.avatarUrl}
+        />
+      ) : (
+        <div class="vessel-surface mx-auto max-w-md rounded-2xl p-8 text-center">
+          <h2 class="text-lg font-bold">Sign in with GitHub</h2>
+          <p class="mt-2 text-sm" style="color: var(--text-muted);">
+            Access is restricted to the authorized Vessel maintainer account.
+          </p>
+
+          {errorCode && (
+            <div
+              class="mt-4 rounded-xl border px-3 py-2 text-xs"
+              style="border-color: var(--rose); background-color: rgba(243, 139, 168, 0.1); color: var(--rose);"
+            >
+              Sign-in error: <code>{errorCode}</code>
+            </div>
+          )}
+
+          <a
+            href="/api/auth/github"
+            class="vessel-btn-primary mt-6 inline-flex w-full items-center justify-center rounded-xl px-5 py-3 text-sm"
+          >
+            Continue with GitHub
+          </a>
+        </div>
+      )
+    }
+  </section>
+</BaseLayout>

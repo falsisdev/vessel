@@ -16,6 +16,16 @@ node_modules/
 apps/desktop/dist/
 apps/desktop/src-tauri/gen/
 
+# Web (apps/web)
+apps/web/dist/
+apps/web/.astro/
+apps/web/.vercel/
+apps/web/.env
+apps/web/.env.*
+!apps/web/.env.example
+apps/web/local.db
+apps/web/local.db-*
+
 # Android Studio / Gradle / NDK jniLibs
 apps/android/.gradle/
 apps/android/.kotlin/

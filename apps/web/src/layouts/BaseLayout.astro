@@ -1,0 +1,295 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  ogImage?: string;
+}
+
+const {
+  title,
+  description = 'Vessel is a local-first, open-source cross-platform streaming and media center built in Rust with isolated JS/TS plugins, Stremio v3 compatibility, Debrid & P2P streaming, and Live TV.',
+  ogImage = '/images/vessel-banner.png',
+} = Astro.props;
+
+const pathname = Astro.url.pathname;
+const navItems = [
+  { href: '/download', label: 'Download' },
+  { href: '/addons', label: 'Addons & Shortcodes' },
+  { href: '/changelog', label: 'Changelog' },
+  { href: '/validator', label: 'Validator' },
+  { href: '/submit', label: 'Submit Addon' },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <script is:inline>
+      (() => {
+        const stored = localStorage.getItem('vessel-theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.setAttribute('data-theme', stored);
+        }
+      })();
+    </script>
+  </head>
+  <body class="flex min-h-screen flex-col">
+    <header
+      class="sticky top-0 z-40 border-b backdrop-blur-md"
+      style="border-color: var(--border); background-color: color-mix(in srgb, var(--bg) 82%, transparent);"
+    >
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <a href="/" class="flex items-center gap-2.5 font-semibold tracking-tight">
+          <img
+            src="/images/vessel-logo.png"
+            alt="Vessel Logo"
+            width="30"
+            height="30"
+            class="h-7.5 w-7.5 rounded-lg object-contain"
+          />
+          <span class="text-base font-bold tracking-tight">Vessel</span>
+          <span
+            class="hidden rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline-block"
+            style="background-color: var(--accent-soft); color: var(--accent);"
+          >
+            Rust Core
+          </span>
+        </a>
+
+        <nav class="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+          {
+            navItems.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <a
+                  href={item.href}
+                  class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+                  style={
+                    active
+                      ? 'background-color: var(--accent-soft); color: var(--accent);'
+                      : 'color: var(--text-muted);'
+                  }
+                >
+                  {item.label}
+                </a>
+              );
+            })
+          }
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <a
+            href="https://github.com/falsisdev/vessel/wiki"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hidden rounded-lg px-2.5 py-1.5 text-xs font-medium sm:inline-flex"
+            style="color: var(--text-muted);"
+          >
+            Wiki ↗
+          </a>
+          <a
+            href="https://github.com/falsisdev/vessel"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="vessel-btn-secondary hidden items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:inline-flex"
+          >
+            GitHub
+          </a>
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            aria-label="Toggle color theme"
+            class="vessel-btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm"
+            title="Switch theme"
+          >
+            <span id="theme-icon-dark">☀</span>
+            <span id="theme-icon-light" class="hidden">☾</span>
+          </button>
+          <button
+            id="mobile-menu-btn"
+            type="button"
+            aria-label="Toggle menu"
+            class="vessel-btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm md:hidden"
+          >
+            ☰
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="mobile-nav"
+        class="hidden border-t px-4 py-3 md:hidden"
+        style="border-color: var(--border); background-color: var(--bg-elevated);"
+      >
+        <div class="flex flex-col gap-1">
+          {
+            navItems.map((item) => (
+              <a
+                href={item.href}
+                class="rounded-lg px-3 py-2 text-sm font-medium"
+                style="color: var(--text);"
+              >
+                {item.label}
+              </a>
+            ))
+          }
+          <a
+            href="https://github.com/falsisdev/vessel/wiki"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded-lg px-3 py-2 text-sm font-medium"
+            style="color: var(--text-muted);"
+          >
+            Documentation Wiki ↗
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="mt-20 border-t" style="border-color: var(--border);">
+      <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+        <div class="grid gap-8 sm:grid-cols-2 md:grid-cols-4">
+          <div class="space-y-3">
+            <div class="flex items-center gap-2 font-bold">
+              <img src="/images/vessel-logo.png" alt="Vessel" class="h-6 w-6 rounded" />
+              <span>Vessel</span>
+            </div>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+              Local-first, open-source streaming and media center built with Rust. Zero telemetry,
+              zero required backend servers.
+            </p>
+          </div>
+
+          <div>
+            <h3 class="mb-2.5 text-xs font-semibold tracking-wider uppercase" style="color: var(--text-subtle);">
+              Product
+            </h3>
+            <ul class="space-y-1.5 text-sm" style="color: var(--text-muted);">
+              <li><a href="/download" class="hover:underline">Download</a></li>
+              <li><a href="/changelog" class="hover:underline">Changelog</a></li>
+              <li><a href="/addons" class="hover:underline">Addon & Shortcode Store</a></li>
+              <li><a href="/validator" class="hover:underline">Manifest Validator</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 class="mb-2.5 text-xs font-semibold tracking-wider uppercase" style="color: var(--text-subtle);">
+              Community
+            </h3>
+            <ul class="space-y-1.5 text-sm" style="color: var(--text-muted);">
+              <li><a href="/submit" class="hover:underline">Submit an Addon / Shortcode</a></li>
+              <li><a href="/api/registry.json" class="hover:underline">Live Registry JSON</a></li>
+              <li>
+                <a
+                  href="https://github.com/falsisdev/vessel/wiki/Plugin-Development-SDK"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hover:underline"
+                >
+                  Plugin SDK Docs ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/falsisdev/vessel/issues"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hover:underline"
+                >
+                  GitHub Issues ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 class="mb-2.5 text-xs font-semibold tracking-wider uppercase" style="color: var(--text-subtle);">
+              Project
+            </h3>
+            <ul class="space-y-1.5 text-sm" style="color: var(--text-muted);">
+              <li>
+                <a
+                  href="https://github.com/falsisdev/vessel"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hover:underline"
+                >
+                  Source Code (GPL-3.0) ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/falsisdev/vessel/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hover:underline"
+                >
+                  GitHub Releases ↗
+                </a>
+              </li>
+              <li><a href="/admin" class="hover:underline">Maintainer Portal</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div
+          class="mt-8 flex flex-col items-start justify-between gap-2 border-t pt-6 text-xs sm:flex-row sm:items-center"
+          style="border-color: var(--border); color: var(--text-subtle);"
+        >
+          <p>
+            Vessel does not host or distribute media content. Addons listed in the directory are
+            maintained by their respective open-source authors.
+          </p>
+          <p>Licensed under GPL-3.0</p>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const btn = document.getElementById('theme-toggle-btn');
+        const iconDark = document.getElementById('theme-icon-dark');
+        const iconLight = document.getElementById('theme-icon-light');
+        const syncIcons = () => {
+          const isLight = root.getAttribute('data-theme') === 'light';
+          if (iconDark && iconLight) {
+            iconDark.classList.toggle('hidden', isLight);
+            iconLight.classList.toggle('hidden', !isLight);
+          }
+        };
+        syncIcons();
+        btn?.addEventListener('click', () => {
+          const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          root.setAttribute('data-theme', next);
+          localStorage.setItem('vessel-theme', next);
+          syncIcons();
+        });
+
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileNav = document.getElementById('mobile-nav');
+        mobileBtn?.addEventListener('click', () => {
+          mobileNav?.classList.toggle('hidden');
+        });
+      })();
+    </script>
+  </body>
+</html>

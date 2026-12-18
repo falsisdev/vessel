@@ -1,0 +1,64 @@
+---
+import { desc } from 'drizzle-orm';
+import AddonDirectory from '@/components/AddonDirectory.vue';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { addons, getDb } from '@/lib/db';
+import { addonRowToItem } from '@/lib/types';
+
+let initialAddons: ReturnType<typeof addonRowToItem>[] = [];
+try {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(addons)
+    .orderBy(desc(addons.featured), desc(addons.installCount));
+  initialAddons = rows.map(addonRowToItem);
+} catch {
+  initialAddons = [];
+}
+
+const shortcodeCount = initialAddons.reduce((sum, a) => sum + a.shortcodes.length, 0);
+---
+
+<BaseLayout
+  title="Addons & Shortcode Store — Vessel"
+  description="Browse verified Vessel plugin repositories, Stremio v3 addons, Nuvio providers, and official Shortcodes with one-click installation."
+>
+  <section class="hero-glow border-b" style="border-color: var(--border);">
+    <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div class="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+        <div>
+          <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+            Community &amp; Official Directory
+          </p>
+          <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+            Addons &amp; Shortcode Store
+          </h1>
+          <p class="mt-2 max-w-2xl text-sm sm:text-base" style="color: var(--text-muted);">
+            Install Vessel repositories, Stremio v3 addons, and Nuvio providers in one click via
+            <code class="rounded px-1.5 py-0.5 text-xs" style="background-color: var(--accent-soft); color: var(--accent);">vessel://install</code>
+            or type any Shortcode directly inside Vessel.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="vessel-surface rounded-xl px-3.5 py-2 text-xs">
+            <span style="color: var(--text-muted);">Sources:</span>
+            <strong class="ml-1">{initialAddons.length}</strong>
+          </div>
+          <div class="vessel-surface rounded-xl px-3.5 py-2 text-xs">
+            <span style="color: var(--text-muted);">Shortcodes:</span>
+            <strong class="ml-1">{shortcodeCount}</strong>
+          </div>
+          <a href="/submit" class="vessel-btn-primary rounded-xl px-4 py-2 text-xs">
+            + Submit Addon
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <AddonDirectory client:load initialAddons={initialAddons} />
+  </section>
+</BaseLayout>

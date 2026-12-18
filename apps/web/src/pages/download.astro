@@ -1,0 +1,312 @@
+---
+import QRCode from 'qrcode';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import {
+  ALTSTORE_SOURCE_URL,
+  fetchLatestRelease,
+  formatBytes,
+  type PlatformKey,
+  type ReleaseAsset,
+} from '@/lib/releases';
+
+const latest = await fetchLatestRelease();
+
+const grouped: Record<PlatformKey, ReleaseAsset[]> = {
+  macos: [],
+  windows: [],
+  linux: [],
+  android: [],
+  ios: [],
+  other: [],
+};
+
+if (latest) {
+  for (const asset of latest.assets) {
+    grouped[asset.platform].push(asset);
+  }
+}
+
+const sidestoreUrl = `sidestore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
+const altstoreUrl = `altstore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
+const qrSvg = await QRCode.toString(sidestoreUrl, {
+  type: 'svg',
+  margin: 1,
+  width: 148,
+  color: { dark: '#0f172a', light: '#ffffff' },
+});
+
+const platformMeta: Array<{
+  key: PlatformKey;
+  title: string;
+  subtitle: string;
+  note: string;
+}> = [
+  {
+    key: 'macos',
+    title: 'macOS',
+    subtitle: 'Apple Silicon (M1–M4) & Intel',
+    note: 'Includes both the Tauri Desktop build and the native SwiftUI macOS build.',
+  },
+  {
+    key: 'windows',
+    title: 'Windows',
+    subtitle: 'Windows 10 / 11 (64-bit)',
+    note: 'Recommended: x64-setup.exe installer with automatic updates.',
+  },
+  {
+    key: 'linux',
+    title: 'Linux',
+    subtitle: 'AppImage, Debian/Ubuntu (.deb), Fedora (.rpm)',
+    note: 'Make AppImage executable with chmod +x before running.',
+  },
+  {
+    key: 'android',
+    title: 'Android & Android TV',
+    subtitle: 'Jetpack Compose + ExoPlayer / mpvkit',
+    note: 'Full D-Pad remote navigation on Android TV. Choose ARM64 for modern devices.',
+  },
+  {
+    key: 'ios',
+    title: 'iOS & iPadOS',
+    subtitle: 'iOS 17+ Native SwiftUI + MPVKit',
+    note: 'Install via SideStore or AltStore Classic for automatic updates, or sideload the .ipa.',
+  },
+];
+---
+
+<BaseLayout
+  title="Download Vessel — Desktop, Android, Android TV & iOS"
+  description="Download the latest live release of Vessel directly from GitHub Releases for macOS, Windows, Linux, Android, Android TV, and iOS."
+>
+  <section class="hero-glow border-b" style="border-color: var(--border);">
+    <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+      <div class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div>
+          <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+            Live from GitHub Releases
+          </p>
+          <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+            Download Vessel {latest ? latest.tagName : ''}
+          </h1>
+          <p class="mt-2 max-w-2xl text-sm sm:text-base" style="color: var(--text-muted);">
+            Every official installer is fetched live from GitHub Releases with zero mirrors or
+            ad-redirects.
+          </p>
+        </div>
+        {
+          latest && (
+            <div class="flex flex-wrap items-center gap-2 text-xs" style="color: var(--text-muted);">
+              <span>
+                Published{' '}
+                {new Date(latest.publishedAt).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </span>
+              <span>·</span>
+              <a href="/changelog" class="font-medium hover:underline" style="color: var(--accent);">
+                Release notes
+              </a>
+              <span>·</span>
+              <a
+                href={latest.htmlUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:underline"
+              >
+                GitHub Release ↗
+              </a>
+            </div>
+          )
+        }
+      </div>
+
+      <!-- OS-detected primary download banner -->
+      <div
+        id="detected-os-banner"
+        class="vessel-surface mt-8 hidden items-center justify-between gap-4 rounded-2xl p-5 sm:flex-row"
+      >
+        <div>
+          <span
+            class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+            style="background-color: var(--accent-soft); color: var(--accent);"
+          >
+            Recommended for your device
+          </span>
+          <h2 id="detected-os-title" class="mt-2 text-lg font-bold"></h2>
+          <p id="detected-os-meta" class="mt-0.5 text-xs" style="color: var(--text-muted);"></p>
+        </div>
+        <a
+          id="detected-os-link"
+          href="#platforms"
+          class="vessel-btn-primary inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm"
+        >
+          Download Now
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Platform cards -->
+  <section id="platforms" class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="grid gap-5 md:grid-cols-2">
+      {
+        platformMeta.map((p) => {
+          const assets = grouped[p.key];
+          return (
+            <div
+              id={`platform-${p.key}`}
+              class="vessel-surface flex flex-col justify-between rounded-2xl p-6"
+            >
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="text-xl font-bold">{p.title}</h2>
+                  <span
+                    class="rounded-full border px-2.5 py-0.5 text-[11px]"
+                    style="border-color: var(--border); color: var(--text-muted);"
+                  >
+                    {p.subtitle}
+                  </span>
+                </div>
+                <p class="mt-2 text-xs leading-relaxed" style="color: var(--text-muted);">
+                  {p.note}
+                </p>
+
+                <div class="mt-4 space-y-2">
+                  {assets.length > 0 ? (
+                    assets.map((asset) => (
+                      <a
+                        href={asset.downloadUrl}
+                        data-platform={p.key}
+                        data-recommended={asset.recommended ? '1' : '0'}
+                        data-label={asset.label}
+                        data-size={formatBytes(asset.size)}
+                        class={`flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm transition-colors ${
+                          asset.recommended ? 'vessel-btn-primary' : 'vessel-btn-secondary'
+                        }`}
+                      >
+                        <span class="truncate font-medium">{asset.label}</span>
+                        <span class="shrink-0 font-mono text-xs opacity-80">
+                          {formatBytes(asset.size)}
+                        </span>
+                      </a>
+                    ))
+                  ) : (
+                    <a
+                      href={latest?.htmlUrl || 'https://github.com/falsisdev/vessel/releases/latest'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="vessel-btn-secondary flex items-center justify-between rounded-xl px-4 py-2.5 text-sm"
+                    >
+                      <span>View {p.title} builds on GitHub Releases</span>
+                      <span>↗</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })
+      }
+
+      <!-- iOS SideStore / AltStore One-Click + QR Card -->
+      <div class="vessel-surface flex flex-col justify-between rounded-2xl p-6">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div class="space-y-2">
+            <span
+              class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style="background-color: var(--accent-soft); color: var(--accent);"
+            >
+              iOS &amp; iPadOS Auto-Updates
+            </span>
+            <h2 class="text-xl font-bold">SideStore &amp; AltStore Source</h2>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+              Add Vessel's official source to SideStore or AltStore Classic for effortless updates.
+              On desktop? Scan the QR code with your iPhone or iPad camera.
+            </p>
+            <div class="flex flex-wrap gap-2 pt-2">
+              <a
+                href={sidestoreUrl}
+                class="vessel-btn-primary inline-flex items-center rounded-xl px-4 py-2 text-xs"
+              >
+                Add to SideStore
+              </a>
+              <a
+                href={altstoreUrl}
+                class="vessel-btn-secondary inline-flex items-center rounded-xl px-4 py-2 text-xs"
+              >
+                Add to AltStore
+              </a>
+            </div>
+          </div>
+
+          <div
+            class="shrink-0 self-start overflow-hidden rounded-xl border bg-white p-2"
+            style="border-color: var(--border);"
+            title="Scan with iPhone/iPad to add Vessel to SideStore"
+            set:html={qrSvg}
+          />
+        </div>
+
+        <div class="mt-4 border-t pt-3" style="border-color: var(--border);">
+          <div class="flex items-center justify-between gap-2">
+            <code class="truncate text-[11px]" style="color: var(--text-muted);">
+              {ALTSTORE_SOURCE_URL}
+            </code>
+            <button
+              id="copy-altstore-btn"
+              type="button"
+              data-url={ALTSTORE_SOURCE_URL}
+              class="vessel-btn-secondary shrink-0 rounded-lg px-2.5 py-1 text-[11px]"
+            >
+              Copy URL
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const ua = navigator.userAgent.toLowerCase();
+      let detected = null;
+      if (/iphone|ipad|ipod/.test(ua)) detected = 'ios';
+      else if (/android/.test(ua)) detected = 'android';
+      else if (/mac os x|macintosh/.test(ua)) detected = 'macos';
+      else if (/windows/.test(ua)) detected = 'windows';
+      else if (/linux/.test(ua)) detected = 'linux';
+
+      if (detected) {
+        const recommendedLink =
+          document.querySelector(`a[data-platform="${detected}"][data-recommended="1"]`) ||
+          document.querySelector(`a[data-platform="${detected}"]`);
+        const banner = document.getElementById('detected-os-banner');
+        const titleEl = document.getElementById('detected-os-title');
+        const metaEl = document.getElementById('detected-os-meta');
+        const linkEl = document.getElementById('detected-os-link');
+
+        if (recommendedLink && banner && titleEl && metaEl && linkEl) {
+          titleEl.textContent = recommendedLink.getAttribute('data-label') || 'Vessel Installer';
+          metaEl.textContent = `Detected platform: ${detected.toUpperCase()} · Size: ${recommendedLink.getAttribute('data-size') || '—'}`;
+          linkEl.setAttribute('href', recommendedLink.getAttribute('href') || '#platforms');
+          banner.classList.remove('hidden');
+          banner.classList.add('flex', 'flex-col');
+        }
+      }
+
+      const copyBtn = document.getElementById('copy-altstore-btn');
+      copyBtn?.addEventListener('click', async () => {
+        const url = copyBtn.getAttribute('data-url');
+        if (!url) return;
+        await navigator.clipboard.writeText(url);
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyBtn.textContent = orig;
+        }, 1600);
+      });
+    })();
+  </script>
+</BaseLayout>

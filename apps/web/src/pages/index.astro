@@ -1,0 +1,310 @@
+---
+import { desc } from 'drizzle-orm';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { addons, getDb } from '@/lib/db';
+import { fetchLatestRelease } from '@/lib/releases';
+import { addonRowToItem, buildInstallDeepLink, SOURCE_TYPE_LABELS } from '@/lib/types';
+
+const [latestRelease, featuredRows] = await Promise.all([
+  fetchLatestRelease(),
+  (async () => {
+    try {
+      const db = getDb();
+      return await db
+        .select()
+        .from(addons)
+        .orderBy(desc(addons.featured), desc(addons.installCount))
+        .limit(4);
+    } catch {
+      return [];
+    }
+  })(),
+]);
+
+const featuredAddons = featuredRows.map(addonRowToItem);
+
+const features = [
+  {
+    title: 'Local-First Rust Engine',
+    body: 'Plugin execution, SQLite library state, metadata cache, offline downloads, and the loopback HLS/Range proxy all run on your device. Zero telemetry.',
+    tag: 'Rust + SQLite',
+  },
+  {
+    title: 'JS/TS Plugins & Stremio v3',
+    body: 'Sandboxed QuickJS + oxc TypeScript runtime with native Vessel repositories, full Stremio v3 addon compatibility, and Nuvio scraper shims.',
+    tag: 'Extensible',
+  },
+  {
+    title: 'Hybrid Debrid & P2P Streaming',
+    body: 'Instant cached playback via Real-Debrid, TorBox, AllDebrid, and Premiumize — with embedded pure-Rust sequential BitTorrent fallback.',
+    tag: 'Debrid + P2P',
+  },
+  {
+    title: 'Cinema-Grade Player & Dual Subs',
+    body: 'Simultaneous primary + secondary subtitles, multi-source Skip Intro/Recap/Credits, live source switching, and hardware-accelerated mpv/ExoPlayer/MPVKit.',
+    tag: 'Playback',
+  },
+  {
+    title: 'Live TV, IPTV & EPG',
+    body: 'Dedicated Live TV screen supporting Live TV plugins, M3U+ & Xtream Codes playlists, XMLTV EPG Now/Next guides, and instant FTS5 channel search.',
+    tag: 'Live TV',
+  },
+  {
+    title: 'Offline Downloads & Sync',
+    body: '4-level offline download manager with parallel AES-128 HLS decryption, resume support, .backup.vessel exports, and Trakt/Simkl/AniList/MAL sync.',
+    tag: 'Offline',
+  },
+];
+
+const platforms = [
+  { name: 'macOS', detail: 'Apple Silicon (Tauri & Native SwiftUI)' },
+  { name: 'Windows', detail: 'Windows 10 / 11 (x64 Installer)' },
+  { name: 'Linux', detail: 'AppImage, .deb & .rpm' },
+  { name: 'Android & TV', detail: 'Jetpack Compose + D-Pad TV + mpvkit' },
+  { name: 'iOS & iPadOS', detail: 'Native SwiftUI via SideStore / AltStore' },
+];
+---
+
+<BaseLayout title="Vessel — Local-First Cross-Platform Media Center">
+  <!-- Hero -->
+  <section class="hero-glow relative overflow-hidden border-b" style="border-color: var(--border);">
+    <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+      <div class="mx-auto max-w-3xl text-center">
+        <div class="mb-5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium" style="border-color: var(--border-strong); background-color: var(--bg-card); color: var(--text-muted);">
+          <span class="inline-block h-2 w-2 rounded-full" style="background-color: var(--emerald);"></span>
+          {
+            latestRelease ? (
+              <span>
+                Latest release <strong style="color: var(--text);">{latestRelease.tagName}</strong> — live from GitHub Releases
+              </span>
+            ) : (
+              <span>Open-source Rust media center</span>
+            )
+          }
+        </div>
+
+        <h1 class="text-4xl font-extrabold tracking-tight sm:text-6xl">
+          One Rust engine.<br />
+          <span style="color: var(--accent);">Every screen. Zero servers.</span>
+        </h1>
+
+        <p class="mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg" style="color: var(--text-muted);">
+          Vessel is a local-first, cross-platform streaming and media center with isolated
+          TypeScript plugins, full Stremio v3 compatibility, Debrid &amp; P2P streaming, Dual
+          Subtitles, and Live TV — built for Desktop, Android, Android TV, and iOS.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="/download"
+            class="vessel-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm shadow-lg"
+          >
+            Download Vessel {latestRelease ? latestRelease.tagName : ''}
+          </a>
+          <a
+            href="/addons"
+            class="vessel-btn-secondary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm"
+          >
+            Browse Addons &amp; Shortcodes
+          </a>
+          <a
+            href="/changelog"
+            class="rounded-xl px-4 py-3 text-sm font-medium transition-colors"
+            style="color: var(--text-muted);"
+          >
+            View Changelog →
+          </a>
+        </div>
+      </div>
+
+      <!-- Banner preview -->
+      <div class="mx-auto mt-12 max-w-4xl">
+        <div
+          class="overflow-hidden rounded-2xl border shadow-2xl"
+          style="border-color: var(--border-strong); background-color: var(--bg-elevated);"
+        >
+          <img
+            src="/images/vessel-banner.png"
+            alt="Vessel — Local-First Streaming & Media Center"
+            class="w-full object-cover"
+            loading="eager"
+          />
+        </div>
+      </div>
+
+      <!-- Platforms strip -->
+      <div class="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {
+          platforms.map((p) => (
+            <a
+              href="/download"
+              class="vessel-surface vessel-surface-hover rounded-xl px-4 py-3 text-left"
+            >
+              <div class="text-sm font-semibold">{p.name}</div>
+              <div class="mt-0.5 text-xs" style="color: var(--text-muted);">
+                {p.detail}
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Features -->
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <div class="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+          Architecture &amp; Capabilities
+        </p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+          Engineered for speed, privacy, and extensibility
+        </h2>
+      </div>
+      <a
+        href="https://github.com/falsisdev/vessel/wiki"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-sm font-medium hover:underline"
+        style="color: var(--accent);"
+      >
+        Read full documentation ↗
+      </a>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        features.map((f) => (
+          <div class="vessel-surface rounded-2xl p-5">
+            <span
+              class="inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold"
+              style="background-color: var(--accent-soft); color: var(--accent);"
+            >
+              {f.tag}
+            </span>
+            <h3 class="mt-3 text-base font-semibold">{f.title}</h3>
+            <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--text-muted);">
+              {f.body}
+            </p>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- Featured Addons & Shortcodes Preview -->
+  {
+    featuredAddons.length > 0 && (
+      <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+              Live Addon &amp; Shortcode Store
+            </p>
+            <h2 class="mt-1 text-2xl font-bold tracking-tight">
+              Install repositories with one click or a shortcode
+            </h2>
+          </div>
+          <a href="/addons" class="text-sm font-medium hover:underline" style="color: var(--accent);">
+            Explore all addons →
+          </a>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+          {featuredAddons.map((addon) => (
+            <div class="vessel-surface vessel-surface-hover flex flex-col justify-between rounded-2xl p-5">
+              <div>
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <a href={`/addons/${addon.slug}`} class="text-base font-bold hover:underline">
+                        {addon.name}
+                      </a>
+                      {addon.trustBadge === 'official' && (
+                        <span
+                          class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                          style="background-color: var(--accent-soft); color: var(--accent);"
+                        >
+                          Official
+                        </span>
+                      )}
+                      <span
+                        class="rounded-full border px-2 py-0.5 text-[11px]"
+                        style="border-color: var(--border); color: var(--text-muted);"
+                      >
+                        {SOURCE_TYPE_LABELS[addon.sourceType]}
+                      </span>
+                    </div>
+                    <p class="mt-1.5 line-clamp-2 text-sm" style="color: var(--text-muted);">
+                      {addon.description || 'Verified source compatible with Vessel.'}
+                    </p>
+                  </div>
+                </div>
+
+                {addon.shortcodes.length > 0 && (
+                  <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs" style="color: var(--text-subtle);">
+                      Shortcodes:
+                    </span>
+                    {addon.shortcodes.map((code) => (
+                      <code
+                        class="rounded px-2 py-0.5 text-xs font-semibold"
+                        style="background-color: var(--accent-soft); color: var(--accent);"
+                      >
+                        {code}
+                      </code>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div class="mt-4 flex items-center justify-between gap-2 border-t pt-3.5" style="border-color: var(--border);">
+                <span class="text-xs" style="color: var(--text-subtle);">
+                  {addon.pluginCount} {addon.pluginCount === 1 ? 'plugin' : 'plugins'} · by {addon.author}
+                </span>
+                <div class="flex items-center gap-2">
+                  <a
+                    href={`/addons/${addon.slug}`}
+                    class="vessel-btn-secondary rounded-lg px-3 py-1.5 text-xs"
+                  >
+                    Details
+                  </a>
+                  <a
+                    href={buildInstallDeepLink(addon.sourceUrl, addon.shortcodes[0])}
+                    class="vessel-btn-primary rounded-lg px-3 py-1.5 text-xs"
+                  >
+                    Install in Vessel
+                  </a>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  <!-- Community CTA -->
+  <section class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div
+      class="vessel-surface flex flex-col items-start justify-between gap-6 rounded-2xl p-7 sm:flex-row sm:items-center"
+    >
+      <div class="max-w-xl">
+        <h2 class="text-xl font-bold tracking-tight">Built a Vessel plugin or Stremio addon?</h2>
+        <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--text-muted);">
+          Test your manifest live with our validator and submit your repository to the Addon Store
+          or request an official Shortcode for instant one-word installation inside Vessel.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <a href="/validator" class="vessel-btn-secondary rounded-xl px-4 py-2.5 text-sm">
+          Test Manifest
+        </a>
+        <a href="/submit" class="vessel-btn-primary rounded-xl px-5 py-2.5 text-sm">
+          Submit Addon / Shortcode
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

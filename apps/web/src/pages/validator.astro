@@ -1,0 +1,28 @@
+---
+import ManifestValidator from '@/components/ManifestValidator.vue';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Manifest & Repo Validator — Vessel"
+  description="Test any Vessel repo.json, Vessel plugin manifest, Stremio v3 addon, or Nuvio provider URL live before installing or submitting."
+>
+  <section class="hero-glow border-b" style="border-color: var(--border);">
+    <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+      <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+        Developer Tool
+      </p>
+      <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Live Manifest &amp; Repo Validator
+      </h1>
+      <p class="mt-2 text-sm sm:text-base" style="color: var(--text-muted);">
+        Verify compatibility, inspect included plugins, and check declared domains before installing
+        in Vessel or submitting to the directory.
+      </p>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+    <ManifestValidator client:load />
+  </section>
+</BaseLayout>
