@@ -32,9 +32,9 @@ const DEFAULT_BRANCH_CANDIDATES: &[&str] = &["main", "master"];
 const TRY_MODULE_EXTENSIONS: &[&str] =
     &["", ".ts", ".mts", ".js", ".mjs", "/index.ts", "/index.js"];
 
-/// Official Vessel shortcode registry hosted in the main repository.
+/// Official Vessel shortcode registry hosted as a live GitHub Gist.
 pub const DEFAULT_REGISTRY_URL: &str =
-    "https://raw.githubusercontent.com/falsisdev/vessel/main/registry.json";
+    "https://gist.githubusercontent.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0/raw";
 
 /// Built-in official shortcode entries `(shortcode, target_source)`.
 /// Each shortcode maps to at most one target; multiple shortcodes may alias the same target.
@@ -457,11 +457,33 @@ impl SourceResolver {
     }
 
     async fn fetch_bytes_checked(&self, url: &str) -> VesselResult<(String, Vec<u8>)> {
+        self.fetch_bytes_checked_opts(url, false).await
+    }
+
+    async fn fetch_bytes_checked_nocache(&self, url: &str) -> VesselResult<(String, Vec<u8>)> {
+        let mut busted = self.validate_url(url)?;
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        busted.query_pairs_mut().append_pair("_ts", &ts.to_string());
+        self.fetch_bytes_checked_opts(busted.as_str(), true).await
+    }
+
+    async fn fetch_bytes_checked_opts(
+        &self,
+        url: &str,
+        no_cache: bool,
+    ) -> VesselResult<(String, Vec<u8>)> {
         let mut current = self.validate_url(url)?;
         for hop in 0..=MAX_REDIRECTS {
-            let resp = self
-                .client
-                .get(current.clone())
+            let mut req = self.client.get(current.clone());
+            if no_cache {
+                req = req
+                    .header(reqwest::header::CACHE_CONTROL, "no-cache, no-store, max-age=0")
+                    .header(reqwest::header::PRAGMA, "no-cache");
+            }
+            let resp = req
                 .send()
                 .await
                 .map_err(|err| {
@@ -514,6 +536,14 @@ impl SourceResolver {
 
     async fn try_fetch_bytes(&self, url: &str) -> VesselResult<Option<(String, Vec<u8>)>> {
         match self.fetch_bytes_checked(url).await {
+            Ok(ok) => Ok(Some(ok)),
+            Err(VesselError::NotFound(_)) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    async fn try_fetch_registry_bytes(&self, url: &str) -> VesselResult<Option<(String, Vec<u8>)>> {
+        match self.fetch_bytes_checked_nocache(url).await {
             Ok(ok) => Ok(Some(ok)),
             Err(VesselError::NotFound(_)) => Ok(None),
             Err(err) => Err(err),
@@ -644,14 +674,17 @@ impl SourceResolver {
     }
 
     /// Returns the merged shortcode dictionary (`shortcode -> target_source`) from all configured
-    /// `registry.json` endpoints plus built-in fallbacks. Enforces strict uniqueness: every shortcode
-    /// maps to at most one target source (first/official registry wins on collision).
+    /// `registry.json` endpoints. When at least one remote registry responds with valid JSON, it is
+    /// treated as the single source of truth so additions and removals propagate immediately without
+    /// waiting for an app update. `BUILTIN_SHORTCODES` are only used as an offline fallback.
     pub async fn list_all_shortcodes(&self) -> std::collections::BTreeMap<String, String> {
         let mut codes = std::collections::BTreeMap::<String, String>::new();
+        let mut fetched_any_remote = false;
         for reg_url in &self.registry_urls {
-            if let Ok(Some((_, bytes))) = self.try_fetch_bytes(reg_url).await
+            if let Ok(Some((_, bytes))) = self.try_fetch_registry_bytes(reg_url).await
                 && let Ok(registry) = serde_json::from_slice::<RegistryIndex>(&bytes)
             {
+                fetched_any_remote = true;
                 for (raw_code, raw_target) in registry.codes {
                     let code = raw_code.trim().to_ascii_lowercase();
                     let target = raw_target.trim().to_owned();
@@ -661,18 +694,22 @@ impl SourceResolver {
                 }
             }
         }
-        for &(code, target) in BUILTIN_SHORTCODES {
-            codes
-                .entry(code.to_owned())
-                .or_insert_with(|| target.to_owned());
+        if !fetched_any_remote {
+            for &(code, target) in BUILTIN_SHORTCODES {
+                codes
+                    .entry(code.to_owned())
+                    .or_insert_with(|| target.to_owned());
+            }
         }
         codes
     }
 
     async fn lookup_shortcode(&self, code: &str) -> VesselResult<String> {
         let mut last_err: Option<VesselError> = None;
+        let mut fetched_any_remote = false;
+        let needle = code.trim().to_ascii_lowercase();
         for reg_url in &self.registry_urls {
-            match self.try_fetch_bytes(reg_url).await {
+            match self.try_fetch_registry_bytes(reg_url).await {
                 Ok(Some((_, bytes))) => {
                     let registry: RegistryIndex =
                         serde_json::from_slice(&bytes).map_err(|err| {
@@ -680,7 +717,14 @@ impl SourceResolver {
                                 "invalid registry.json at '{reg_url}': {err}"
                             ))
                         })?;
-                    if let Some(target) = registry.codes.get(code) {
+                    fetched_any_remote = true;
+                    if let Some(target) = registry.codes.get(&needle).or_else(|| {
+                        registry
+                            .codes
+                            .iter()
+                            .find(|(k, _)| k.trim().eq_ignore_ascii_case(&needle))
+                            .map(|(_, v)| v)
+                    }) {
                         return Ok(target.clone());
                     }
                 }
@@ -692,10 +736,10 @@ impl SourceResolver {
         }
 
         if let Some(ref shortener) = self.shortener_base_url {
-            let probe_url = format!("{shortener}/{code}");
+            let probe_url = format!("{shortener}/{needle}");
             let parsed = self.validate_url(&probe_url)?;
             let resp = self.client.get(parsed).send().await.map_err(|err| {
-                VesselError::Network(format!("resolve shortcode '{code}': {err}"))
+                VesselError::Network(format!("resolve shortcode '{needle}': {err}"))
             })?;
             if resp.status().is_redirection()
                 && let Some(location) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok())
@@ -704,7 +748,9 @@ impl SourceResolver {
             }
         }
 
-        if let Some(target) = builtin_shortcode(code) {
+        if !fetched_any_remote
+            && let Some(target) = builtin_shortcode(&needle)
+        {
             return Ok(target.to_owned());
         }
 
@@ -713,7 +759,7 @@ impl SourceResolver {
         }
 
         Err(VesselError::NotFound(format!(
-            "shortcode '{code}' not found in configured registries"
+            "shortcode '{needle}' not found in configured registries"
         )))
     }
 
@@ -1482,13 +1528,6 @@ mod tests {
         );
         assert_eq!(
             resolver
-                .lookup_shortcode("nuvio")
-                .await
-                .expect("nuvio shortcode"),
-            "gh:falsisdev/anthology"
-        );
-        assert_eq!(
-            resolver
                 .lookup_shortcode("cinemata")
                 .await
                 .expect("cinemata shortcode"),
@@ -1503,30 +1542,42 @@ mod tests {
         );
         assert!(resolver.lookup_shortcode("unknown-code").await.is_err());
 
-        let repo_registry_raw = include_str!("../../../registry.json");
-        let parsed: vessel_domain::RegistryIndex =
-            serde_json::from_str(repo_registry_raw).expect("parse root registry.json");
-        assert_eq!(
-            parsed.codes.get("anthology").map(String::as_str),
-            Some("gh:falsisdev/anthology-vessel")
+        assert!(
+            super::DEFAULT_REGISTRY_URL
+                .starts_with("https://gist.githubusercontent.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0/raw")
         );
-        assert_eq!(
-            parsed.codes.get("tr").map(String::as_str),
-            Some("gh:falsisdev/anthology-vessel")
+    }
+
+    #[tokio::test]
+    async fn remote_registry_is_single_source_of_truth_when_reachable() {
+        let app = Router::new().route(
+            "/gist/raw",
+            get(|| async {
+                r#"{"schemaVersion":1,"codes":{"custom":"gh:someone/custom-repo"}}"#
+            }),
         );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let base_url = format!("http://{}", listener.local_addr().expect("addr"));
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let resolver = SourceResolver::new()
+            .with_test_endpoints(&base_url, &base_url)
+            .with_registries([format!("{base_url}/gist/raw")]);
+
+        let codes = resolver.list_all_shortcodes().await;
+        assert_eq!(codes.len(), 1);
         assert_eq!(
-            parsed.codes.get("nuvio").map(String::as_str),
-            Some("gh:falsisdev/anthology")
+            codes.get("custom").map(String::as_str),
+            Some("gh:someone/custom-repo")
         );
+        // Removed built-in codes must NOT reappear when remote registry succeeded.
+        assert!(!codes.contains_key("anthology"));
+        assert!(resolver.lookup_shortcode("anthology").await.is_err());
         assert_eq!(
-            parsed.codes.get("cinemata").map(String::as_str),
-            Some("https://v3-cinemeta.strem.io/manifest.json")
-        );
-        assert_eq!(
-            parsed.codes.get("hexion").map(String::as_str),
-            Some(
-                "https://raw.githubusercontent.com/miscomisco/eclipsia-vessel/refs/heads/main/repo.json"
-            )
+            resolver.lookup_shortcode("custom").await.expect("custom"),
+            "gh:someone/custom-repo"
         );
     }
 }

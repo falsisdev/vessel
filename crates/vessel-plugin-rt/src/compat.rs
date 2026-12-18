@@ -204,7 +204,20 @@ fn map_capabilities(
         })
     });
 
-    if has_catalogs || has_catalog_resource || has_meta_resource || !has_stream_resource {
+    let has_subtitles_resource = resources.is_some_and(|res| {
+        res.iter().any(|entry| {
+            entry
+                .as_str()
+                .or_else(|| entry.get("name").and_then(Value::as_str))
+                == Some("subtitles")
+        })
+    });
+
+    if has_catalogs
+        || has_catalog_resource
+        || has_meta_resource
+        || (!has_stream_resource && !has_subtitles_resource)
+    {
         push_unique(&mut caps, PluginCapability::Vod);
         push_unique(&mut caps, PluginCapability::Search);
     }
@@ -214,15 +227,8 @@ fn map_capabilities(
     if content_types.contains(&ContentCategory::Live) {
         push_unique(&mut caps, PluginCapability::LiveTv);
     }
-    if let Some(res) = resources {
-        for entry in res {
-            let name = entry
-                .as_str()
-                .or_else(|| entry.get("name").and_then(Value::as_str));
-            if matches!(name, Some("subtitles")) {
-                push_unique(&mut caps, PluginCapability::Subtitles);
-            }
-        }
+    if has_subtitles_resource {
+        push_unique(&mut caps, PluginCapability::Subtitles);
     }
     if caps.is_empty() {
         push_unique(&mut caps, PluginCapability::Vod);
@@ -650,6 +656,9 @@ pub fn build_stremio_addon_package(
     let domains =
         extract_literal_https_domains("", &[manifest_url, "https://v3-cinemeta.strem.io"]);
 
+    let has_subtitles = capabilities.contains(&PluginCapability::Subtitles);
+    let addon_name_for_cfg = name.clone();
+
     let manifest = PluginManifest {
         schema_version: 1,
         id: plugin_id,
@@ -685,11 +694,15 @@ pub fn build_stremio_addon_package(
 
     let cfg = serde_json::json!({
         "baseUrl": base_url,
+        "addonName": addon_name_for_cfg,
         "catalogs": manifest_val.get("catalogs").cloned().unwrap_or_else(|| Value::Array(Vec::new())),
         "types": manifest_val.get("types").cloned().unwrap_or_else(|| Value::Array(Vec::new())),
+        "resources": manifest_val.get("resources").cloned().unwrap_or_else(|| Value::Array(Vec::new())),
+        "idPrefixes": manifest_val.get("idPrefixes").cloned().unwrap_or_else(|| Value::Array(Vec::new())),
+        "hasSubtitles": has_subtitles,
     });
 
-    let index_src = build_stremio_adapter_js(&cfg.to_string());
+    let index_src = build_stremio_adapter_js(&cfg.to_string(), has_subtitles);
     let mut hash_buf = serde_json::to_vec(&manifest).unwrap_or_default();
     hash_buf.extend_from_slice(index_src.as_bytes());
     let sha256 = sha256_hex(&hash_buf);
@@ -1104,11 +1117,144 @@ export default definePlugin({{
     )
 }
 
-fn build_stremio_adapter_js(cfg_json: &str) -> String {
+fn build_stremio_adapter_js(cfg_json: &str, has_subtitles: bool) -> String {
+    let subtitle_methods = if has_subtitles {
+        r##"
+    async searchSubtitles(query) {
+        if (!query || typeof query !== "object") return [];
+        const ext = query.externalIds || {};
+        const rawMediaType = String(query.mediaType || "movie").toLowerCase();
+        const isMovie = rawMediaType === "movie";
+        const stype = isMovie ? "movie" : "series";
+        const season = Number.isFinite(Number(query.season)) && Number(query.season) > 0 ? Math.floor(Number(query.season)) : 1;
+        const episode = Number.isFinite(Number(query.episode)) && Number(query.episode) > 0 ? Math.floor(Number(query.episode)) : 1;
+
+        const idCandidates = [];
+        if (ext.imdb && String(ext.imdb).trim()) {
+            const imdb = String(ext.imdb).trim();
+            idCandidates.push(isMovie ? imdb : `${imdb}:${season}:${episode}`);
+        }
+        if (ext.kitsu && String(ext.kitsu).trim()) {
+            const k = String(ext.kitsu).trim();
+            const prefixed = k.startsWith("kitsu:") ? k : `kitsu:${k}`;
+            idCandidates.push(isMovie ? prefixed : `${prefixed}:${episode}`);
+        }
+        if (ext.tmdb && Number.isFinite(Number(ext.tmdb))) {
+            const tm = `tmdb:${Math.floor(Number(ext.tmdb))}`;
+            idCandidates.push(isMovie ? tm : `${tm}:${season}:${episode}`);
+        }
+
+        const spec = getResourceSpec("subtitles");
+        const allowedTypes = spec && Array.isArray(spec.types) && spec.types.length > 0 ? spec.types.map((t) => String(t).toLowerCase()) : null;
+        if (allowedTypes && !allowedTypes.includes(stype) && !(stype === "series" && allowedTypes.includes("anime"))) {
+            return [];
+        }
+
+        const prefs = Array.isArray(query.preferredLanguages)
+            ? query.preferredLanguages.map((l) => normalizeStremioLang(l))
+            : [];
+
+        const seen = new Set();
+        const out = [];
+        for (const candidateId of idCandidates) {
+            if (!matchesIdPrefixes(candidateId, spec)) continue;
+            const data = await fetchStremioResource("subtitles", stype, candidateId, "subtitles");
+            const list = data && Array.isArray(data.subtitles) ? data.subtitles : [];
+            for (let idx = 0; idx < list.length; idx++) {
+                const sub = list[idx];
+                if (!sub || !sub.url) continue;
+                const subUrl = String(sub.url).trim();
+                if (!subUrl || seen.has(subUrl)) continue;
+                seen.add(subUrl);
+                const lang = normalizeStremioLang(sub.lang || sub.language || "und");
+                const fmt = inferSubtitleFormat(subUrl);
+                const label = String(sub.label || sub.title || sub.name || `${lang.toUpperCase()} (${CFG.addonName || "Stremio"})`);
+                out.push({
+                    id: JSON.stringify({ u: subUrl, f: fmt }),
+                    lang,
+                    label,
+                    format: fmt,
+                    releaseName: sub.id ? String(sub.id) : undefined,
+                    sourceName: String(CFG.addonName || "Stremio"),
+                    hearingImpaired: Boolean(sub.hearingImpaired || /\b(hi|sdh|cc)\b/i.test(label)),
+                });
+            }
+            if (out.length > 0) break;
+        }
+
+        if (prefs.length > 0 && out.length > 1) {
+            out.sort((a, b) => {
+                const ai = prefs.indexOf(a.lang);
+                const bi = prefs.indexOf(b.lang);
+                const ar = ai === -1 ? 999 : ai;
+                const br = bi === -1 ? 999 : bi;
+                return ar - br;
+            });
+        }
+        return out;
+    },
+
+    async resolveSubtitle(id) {
+        let parsed = null;
+        try { parsed = JSON.parse(String(id || "")); } catch {}
+        const url = parsed && parsed.u ? String(parsed.u) : String(id || "");
+        const format = (parsed && parsed.f) || inferSubtitleFormat(url);
+        return {
+            format,
+            source: { kind: "url", url, headers: {} },
+        };
+    },
+"##
+    } else {
+        ""
+    };
+
     format!(
         r##"import {{ definePlugin, http }} from "vessel";
 
 const CFG = {cfg_json};
+
+const DEFAULT_PUBLIC_TRACKERS = [
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://exodus.desync.com:6969/announce",
+    "udp://tracker.openbittorrent.com:6969/announce",
+];
+
+const STREMIO_LANG_MAP = {{
+    tur: "tr", turkish: "tr", tr: "tr",
+    eng: "en", english: "en", en: "en",
+    fre: "fr", fra: "fr", french: "fr", fr: "fr",
+    ger: "de", deu: "de", german: "de", de: "de",
+    spa: "es", spanish: "es", es: "es",
+    por: "pt", portuguese: "pt", pt: "pt",
+    pob: "pt-br", "pt-br": "pt-br", brazilian: "pt-br",
+    ita: "it", italian: "it", it: "it",
+    rus: "ru", russian: "ru", ru: "ru",
+    ara: "ar", arabic: "ar", ar: "ar",
+    jpn: "ja", japanese: "ja", ja: "ja",
+    chi: "zh", zho: "zh", chinese: "zh", zh: "zh",
+    per: "fa", fas: "fa", persian: "fa", farsi: "fa", fa: "fa",
+    kor: "ko", korean: "ko", ko: "ko",
+    nld: "nl", dut: "nl", dutch: "nl", nl: "nl",
+    pol: "pl", polish: "pl", pl: "pl",
+    swe: "sv", swedish: "sv", sv: "sv",
+    rum: "ro", ron: "ro", romanian: "ro", ro: "ro",
+    ell: "el", gre: "el", greek: "el", el: "el",
+    hun: "hu", hungarian: "hu", hu: "hu",
+    ces: "cs", cze: "cs", czech: "cs", cs: "cs",
+    ukr: "uk", ukrainian: "uk", uk: "uk",
+}};
+
+function normalizeStremioLang(raw) {{
+    const k = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
+    if (!k) return "und";
+    if (STREMIO_LANG_MAP[k]) return STREMIO_LANG_MAP[k];
+    const base = k.split("-")[0];
+    if (STREMIO_LANG_MAP[base]) return STREMIO_LANG_MAP[base];
+    return k.length <= 5 ? k : "und";
+}}
 
 function sanitizeHeaders(rawHeaders) {{
     const clean = {{}};
@@ -1127,18 +1273,117 @@ async function fetchJsonOrNull(url) {{
     try {{ return resp.json(); }} catch {{ return null; }}
 }}
 
+function getResourceSpec(name) {{
+    const list = Array.isArray(CFG.resources) ? CFG.resources : [];
+    for (const entry of list) {{
+        if (typeof entry === "string" && entry === name) {{
+            return {{
+                name,
+                types: Array.isArray(CFG.types) ? CFG.types : [],
+                idPrefixes: Array.isArray(CFG.idPrefixes) ? CFG.idPrefixes : [],
+            }};
+        }}
+        if (entry && typeof entry === "object" && entry.name === name) {{
+            return {{
+                name,
+                types: Array.isArray(entry.types) ? entry.types : (Array.isArray(CFG.types) ? CFG.types : []),
+                idPrefixes: Array.isArray(entry.idPrefixes) ? entry.idPrefixes : (Array.isArray(CFG.idPrefixes) ? CFG.idPrefixes : []),
+            }};
+        }}
+    }}
+    return null;
+}}
+
+function matchesIdPrefixes(rawId, spec) {{
+    const prefixes = (spec && Array.isArray(spec.idPrefixes) && spec.idPrefixes.length > 0)
+        ? spec.idPrefixes
+        : (Array.isArray(CFG.idPrefixes) ? CFG.idPrefixes : []);
+    if (!prefixes || prefixes.length === 0) return true;
+    const s = String(rawId || "");
+    return prefixes.some((p) => p && s.startsWith(String(p)));
+}}
+
+function encodeStremioPathId(rawId) {{
+    return String(rawId || "")
+        .split(":")
+        .map((seg) => encodeURIComponent(seg))
+        .join(":");
+}}
+
+async function fetchStremioResource(resource, stype, rawId, arrayField) {{
+    const typesToTry = [stype];
+    if (stype === "anime" && !typesToTry.includes("series")) {{
+        typesToTry.push("series");
+    }}
+    const colonPreserved = encodeStremioPathId(rawId);
+    const fullyEncoded = encodeURIComponent(String(rawId || ""));
+
+    let lastValid = null;
+    for (const t of typesToTry) {{
+        const urls = [`${{CFG.baseUrl}}/${{resource}}/${{encodeURIComponent(t)}}/${{colonPreserved}}.json`];
+        if (fullyEncoded !== colonPreserved) {{
+            urls.push(`${{CFG.baseUrl}}/${{resource}}/${{encodeURIComponent(t)}}/${{fullyEncoded}}.json`);
+        }}
+        for (const u of urls) {{
+            const data = await fetchJsonOrNull(u);
+            if (!data) continue;
+            lastValid = data;
+            if (!arrayField) {{
+                if (data.meta || data.metas) return data;
+            }} else if (Array.isArray(data[arrayField]) && data[arrayField].length > 0) {{
+                return data;
+            }}
+        }}
+    }}
+    return lastValid;
+}}
+
+function base32ToHex(b32) {{
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const clean = String(b32 || "").toUpperCase().replace(/=+$/, "");
+    let bits = "";
+    for (let i = 0; i < clean.length; i++) {{
+        const val = alphabet.indexOf(clean[i]);
+        if (val === -1) return null;
+        bits += val.toString(2).padStart(5, "0");
+    }}
+    let hex = "";
+    for (let i = 0; i + 4 <= bits.length; i += 4) {{
+        hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    }}
+    return hex.length === 40 ? hex.toLowerCase() : null;
+}}
+
+function normalizeInfoHash(raw) {{
+    const s = String(raw || "").trim();
+    if (/^[0-9a-fA-F]{{40}}$/.test(s)) return s.toLowerCase();
+    if (/^[A-Za-z2-7]{{32}}$/.test(s)) return base32ToHex(s) || undefined;
+    return undefined;
+}}
+
 function mapType(rawType) {{
     const t = String(rawType || "").toLowerCase();
     if (t === "movie") return "movie";
-    if (t === "channel" || t === "tv") return "live";
+    if (t === "channel" || t === "tv" || t === "live") return "live";
     return "series";
 }}
 
 function inferStremioKind(s, rawUrl) {{
-    if (!s.url && s.infoHash) return "torrent";
+    if (s.url) {{
+        const u = String(s.url).toLowerCase();
+        if (u.startsWith("magnet:?")) return "torrent";
+        if (u.includes(".m3u8")) return "hls";
+        if (u.includes(".mpd")) return "dash";
+        if (u.endsWith(".ts") || u.includes(".ts?")) return "mpeg_ts";
+        if (u.includes(".mkv")) return "mkv";
+        if (u.includes(".mp4")) return "mp4";
+        if (u.includes(".webm")) return "webm";
+        return "auto";
+    }}
+    if (s.infoHash) return "torrent";
     const u = String(rawUrl || "").toLowerCase();
     if (u.startsWith("magnet:?")) return "torrent";
-    if (!s.url && s.externalUrl) return "embed";
+    if (s.ytId || s.externalUrl) return "embed";
     if (u.includes(".m3u8")) return "hls";
     if (u.endsWith(".ts") || u.includes(".ts?")) return "mpeg_ts";
     if (u.includes(".mkv")) return "mkv";
@@ -1147,7 +1392,7 @@ function inferStremioKind(s, rawUrl) {{
 }}
 
 function parseHumanSizeBytes(text) {{
-    const m = String(text || "").match(/💾\s*([\d.,]+)\s*(TB|GB|MB|KB)/i)
+    const m = String(text || "").match(/(?:💾|📦)\s*([\d.,]+)\s*(TB|GB|MB|KB)/i)
         || String(text || "").match(/\b([\d.,]+)\s*(TB|GB|MB)\b/i);
     if (!m) return undefined;
     const num = parseFloat(m[1].replace(",", "."));
@@ -1160,28 +1405,35 @@ function parseHumanSizeBytes(text) {{
 function parseTorrentMetaFromStremio(s) {{
     const combined = [s.name, s.title, s.description].filter(Boolean).join("\n");
     const lines = combined.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const seedMatch = combined.match(/👤\s*(\d+)/);
-    const trackerMatch = combined.match(/⚙️\s*([^\n👤💾]+)/);
-    const qualityMatch = combined.match(/\b(2160p|4K|1080p|720p|480p)\b/i);
+    const seedMatch = combined.match(/(?:👤|🌱|S:)\s*(\d+)/i);
+    const trackerMatch = combined.match(/(?:⚙️|🔍)\s*([^\n👤🌱💾📦]+)/);
+    const qualityMatch = combined.match(/\b(2160p|4K|UHD|1080p|720p|480p)\b/i);
     const hdrMatch = combined.match(/\b(Dolby\s*Vision|DV|HDR10\+|HDR10|HDR)\b/i);
     const codecs = [];
-    for (const pat of [/\bREMUX\b/i, /\bBluRay\b/i, /\bWEB-DL\b/i, /\bHEVC\b/i, /\bx265\b/i, /\bAV1\b/i, /\bH\.?264\b/i, /\bAtmos\b/i, /\bTrueHD\b/i, /\bDTS-HD\b/i, /\bEAC3\b/i]) {{
+    for (const pat of [/\bREMUX\b/i, /\bBluRay\b/i, /\bWEB-DL\b/i, /\bWEBRip\b/i, /\bHEVC\b/i, /\bx265\b/i, /\bAV1\b/i, /\bH\.?264\b/i, /\bAtmos\b/i, /\bTrueHD\b/i, /\bDTS-HD\b/i, /\bEAC3\b/i]) {{
         const cm = combined.match(pat);
         if (cm) codecs.push(cm[0]);
     }}
     const trackers = Array.isArray(s.sources)
-        ? s.sources.map((x) => String(x || "").trim()).filter((x) => x.startsWith("tracker:") || x.startsWith("udp:") || x.startsWith("http"))
+        ? s.sources
+            .map((x) => String(x || "").trim())
+            .filter((x) => x.startsWith("tracker:") || x.startsWith("udp:") || x.startsWith("http:") || x.startsWith("https:"))
+            .map((x) => (x.startsWith("tracker:") ? x.slice(8) : x))
+            .filter(Boolean)
         : [];
-    const infoHash = s.infoHash ? String(s.infoHash).trim().toLowerCase() : undefined;
+    const infoHash = normalizeInfoHash(s.infoHash);
+    const effectiveTrackers = trackers.length > 0 ? trackers : (infoHash ? DEFAULT_PUBLIC_TRACKERS : []);
     const sizeBytes = (s.behaviorHints && Number.isFinite(Number(s.behaviorHints.videoSize)))
         ? Number(s.behaviorHints.videoSize)
         : parseHumanSizeBytes(combined);
     const filename = (s.behaviorHints && s.behaviorHints.filename)
         ? String(s.behaviorHints.filename)
-        : (lines.find((l) => !l.startsWith("👤") && !l.startsWith("Torrentio")) || undefined);
+        : (lines.find((l) => !/^[👤🌱💾📦⚙️🔍]/.test(l) && !/^(Torrentio|TorrentsDB|MediaFusion|Comet|TVVoo)/i.test(l)) || undefined);
+    const rawQ = qualityMatch ? qualityMatch[1].toUpperCase() : undefined;
+    const quality = rawQ === "4K" || rawQ === "UHD" ? "2160p" : (qualityMatch ? qualityMatch[1] : undefined);
     return {{
-        quality: qualityMatch ? (qualityMatch[1].toUpperCase() === "4K" ? "2160p" : qualityMatch[1]) : undefined,
-        torrent: infoHash || trackers.length > 0 || seedMatch || sizeBytes ? {{
+        quality,
+        torrent: infoHash || effectiveTrackers.length > 0 || seedMatch || sizeBytes ? {{
             infoHash,
             fileIndex: Number.isInteger(s.fileIdx) ? s.fileIdx : undefined,
             filename,
@@ -1190,27 +1442,26 @@ function parseTorrentMetaFromStremio(s) {{
             trackerSource: trackerMatch ? trackerMatch[1].trim() : undefined,
             codecs,
             hdr: hdrMatch ? hdrMatch[1] : undefined,
-            trackers,
+            trackers: effectiveTrackers,
         }} : undefined,
     }};
 }}
 
-function buildStremioMagnetUrl(s, torrent) {{
+function buildStremioStreamUrl(s, torrent) {{
     if (s.url) return String(s.url);
-    if (s.infoHash) {{
-        const hash = String(s.infoHash).trim().toLowerCase();
-        let magnet = `magnet:?xt=urn:btih:${{hash}}`;
-        if (torrent && torrent.filename) {{
+    if (torrent && torrent.infoHash) {{
+        let magnet = `magnet:?xt=urn:btih:${{torrent.infoHash}}`;
+        if (torrent.filename) {{
             magnet += `&dn=${{encodeURIComponent(torrent.filename)}}`;
         }}
-        if (torrent && Array.isArray(torrent.trackers)) {{
+        if (Array.isArray(torrent.trackers)) {{
             for (const tr of torrent.trackers) {{
-                const clean = tr.startsWith("tracker:") ? tr.slice(8) : tr;
-                if (clean) magnet += `&tr=${{encodeURIComponent(clean)}}`;
+                if (tr) magnet += `&tr=${{encodeURIComponent(tr)}}`;
             }}
         }}
         return magnet;
     }}
+    if (s.ytId) return `https://www.youtube.com/watch?v=${{encodeURIComponent(String(s.ytId))}}`;
     return String(s.externalUrl || "");
 }}
 
@@ -1222,10 +1473,18 @@ function inferSubtitleFormat(url) {{
     return "vtt";
 }}
 
+function catalogRequiresExtra(c) {{
+    if (!c) return false;
+    if (Array.isArray(c.extraRequired) && c.extraRequired.length > 0) return true;
+    if (Array.isArray(c.extra) && c.extra.some((e) => e && e.isRequired === true)) return true;
+    return false;
+}}
+
 function supportsSearchCatalog(c) {{
     if (!c) return false;
     if (Array.isArray(c.extra) && c.extra.some((e) => e && e.name === "search")) return true;
     if (Array.isArray(c.extraSupported) && c.extraSupported.includes("search")) return true;
+    if (Array.isArray(c.extraRequired) && c.extraRequired.includes("search")) return true;
     return String(c.id || "").toLowerCase().includes("search");
 }}
 
@@ -1265,16 +1524,16 @@ function splitTypedId(compositeId) {{
 
 export default definePlugin({{
     async getHomeFeed() {{
-        const allCatalogs = Array.isArray(CFG.catalogs) ? CFG.catalogs : [];
+        const allCatalogs = (Array.isArray(CFG.catalogs) ? CFG.catalogs : []).filter((c) => !catalogRequiresExtra(c));
         const isLiveAddon =
             (Array.isArray(CFG.types) &&
                 CFG.types.some((t) => {{
                     const lt = String(t || "").toLowerCase();
-                    return lt === "tv" || lt === "live";
+                    return lt === "tv" || lt === "live" || lt === "channel";
                 }})) ||
             allCatalogs.some((c) => {{
                 const lt = String(c.type || "").toLowerCase();
-                return lt === "tv" || lt === "live";
+                return lt === "tv" || lt === "live" || lt === "channel";
             }});
         const catalogs = isLiveAddon ? allCatalogs : allCatalogs.slice(0, 6);
         const sections = [];
@@ -1283,7 +1542,7 @@ export default definePlugin({{
             const data = await fetchJsonOrNull(url);
             const metas = data && Array.isArray(data.metas) ? data.metas : [];
             const catType = String(cat.type || "").toLowerCase();
-            const isLiveCat = isLiveAddon || catType === "tv" || catType === "live";
+            const isLiveCat = isLiveAddon || catType === "tv" || catType === "live" || catType === "channel";
             const items = (isLiveCat ? metas : metas.slice(0, 30))
                 .map((m) => mapSummary(m, cat.type))
                 .filter(Boolean);
@@ -1322,7 +1581,7 @@ export default definePlugin({{
                 `${{CFG.baseUrl}}/catalog/${{encodeURIComponent(cat.type)}}/${{encodeURIComponent(cat.id)}}/search=${{encodeURIComponent(q)}}.json`,
             );
             let clientFilter = false;
-            if (!data) {{
+            if (!data && !catalogRequiresExtra(cat)) {{
                 data = await fetchJsonOrNull(
                     `${{CFG.baseUrl}}/catalog/${{encodeURIComponent(cat.type)}}/${{encodeURIComponent(cat.id)}}.json`,
                 );
@@ -1349,10 +1608,7 @@ export default definePlugin({{
 
     async getDetails(compositeId) {{
         const {{ stype, rawId }} = splitTypedId(compositeId);
-        let data = await fetchJsonOrNull(`${{CFG.baseUrl}}/meta/${{encodeURIComponent(stype)}}/${{encodeURIComponent(rawId)}}.json`);
-        if (!data) {{
-            data = await fetchJsonOrNull(`${{CFG.baseUrl}}/meta/${{stype}}/${{rawId}}.json`);
-        }}
+        let data = await fetchStremioResource("meta", stype, rawId, null);
         if ((!data || !data.meta) && /^tt\d+$/i.test(rawId)) {{
             const metaType = stype === "anime" ? "series" : stype;
             data = await fetchJsonOrNull(`https://v3-cinemeta.strem.io/meta/${{encodeURIComponent(metaType)}}/${{encodeURIComponent(rawId)}}.json`);
@@ -1362,13 +1618,15 @@ export default definePlugin({{
         const episodes = rawVideos.map((v, idx) => {{
             const parsedSeason = parseInt(v.season, 10);
             const parsedEpisode = parseInt(v.episode, 10);
+            const airDate = v.released ? String(v.released).slice(0, 10) : undefined;
             return {{
                 streamId: `${{stype}}::${{v.id || rawId}}`,
                 season: Number.isFinite(parsedSeason) ? parsedSeason : 1,
                 episode: Number.isFinite(parsedEpisode) ? parsedEpisode : (idx + 1),
                 title: String(v.title || v.name || `Episode ${{idx + 1}}`),
-                overview: v.overview ? String(v.overview) : undefined,
+                overview: (v.overview || v.description) ? String(v.overview || v.description) : undefined,
                 thumbnail: v.thumbnail ? String(v.thumbnail) : undefined,
+                airDate,
                 tags: [],
             }};
         }});
@@ -1381,57 +1639,74 @@ export default definePlugin({{
                 tags: [],
             }});
         }}
-        const imdbMatch = String(rawId || "").match(/^(tt\d+)/i);
+        const imdbMatch = String(meta.imdb_id || rawId || "").match(/^(tt\d+)/i);
+        const tmdbMatch = String(rawId || "").match(/^tmdb:(\d+)/i);
+        const externalIds = {{}};
+        if (imdbMatch) externalIds.imdb = imdbMatch[1];
+        if (tmdbMatch) externalIds.tmdb = parseInt(tmdbMatch[1], 10);
+        const year = meta.releaseInfo ? parseInt(String(meta.releaseInfo), 10) : (meta.year ? parseInt(String(meta.year), 10) : undefined);
+        const isAnime = String(meta.type || stype).toLowerCase() === "anime"
+            || (Array.isArray(meta.genres) && meta.genres.some((g) => String(g).toLowerCase() === "anime"));
         return {{
             nativeId: compositeId,
             type: mapType(meta.type || stype),
-            isAnime: false,
+            isAnime,
             title: String(meta.name || rawId),
+            year: Number.isFinite(year) ? year : undefined,
             synopsis: meta.description ? String(meta.description) : undefined,
             poster: meta.poster ? String(meta.poster) : undefined,
             backdrop: meta.background ? String(meta.background) : undefined,
             genres: Array.isArray(meta.genres) ? meta.genres.map(String) : [],
-            externalIds: imdbMatch ? {{ imdb: imdbMatch[1] }} : {{}},
+            externalIds,
             episodes,
         }};
     }},
 
     async getStreams(streamId) {{
         const {{ stype, rawId }} = splitTypedId(streamId);
-        let data = await fetchJsonOrNull(`${{CFG.baseUrl}}/stream/${{encodeURIComponent(stype)}}/${{encodeURIComponent(rawId)}}.json`);
-        if (!data) {{
-            data = await fetchJsonOrNull(`${{CFG.baseUrl}}/stream/${{stype}}/${{rawId}}.json`);
+        const spec = getResourceSpec("stream");
+        if (spec && !matchesIdPrefixes(rawId, spec)) {{
+            return {{ streams: [], subtitles: [] }};
         }}
+        const data = await fetchStremioResource("stream", stype, rawId, "streams");
         const list = data && Array.isArray(data.streams) ? data.streams : [];
         const streams = list
-            .filter((s) => s && (s.url || s.externalUrl || s.infoHash))
+            .filter((s) => s && (s.url || s.externalUrl || s.infoHash || s.ytId))
             .map((s) => {{
                 const parsedMeta = parseTorrentMetaFromStremio(s);
-                const streamUrl = buildStremioMagnetUrl(s, parsedMeta.torrent);
+                const streamUrl = buildStremioStreamUrl(s, parsedMeta.torrent);
                 const subs = Array.isArray(s.subtitles)
                     ? s.subtitles.filter((sub) => sub && sub.url).map((sub) => ({{
                         source: {{ kind: "url", url: String(sub.url), headers: {{}} }},
-                        lang: String(sub.lang || "und"),
+                        lang: normalizeStremioLang(sub.lang || "und"),
                         label: String(sub.label || sub.name || sub.lang || "Subtitle"),
                         format: inferSubtitleFormat(sub.url),
                     }}))
                     : [];
                 const kind = inferStremioKind(s, streamUrl);
+                const headers = sanitizeHeaders(
+                    (s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request) || s.headers,
+                );
+                const flags = [];
+                if (Object.keys(headers).length > 0 && kind !== "torrent") {{
+                    flags.push("requires_proxy");
+                }}
+                const rawLabel = [s.name, s.title || s.description].filter(Boolean).join(" • ");
                 return {{
                     url: String(streamUrl),
                     kind,
                     quality: parsedMeta.quality,
-                    label: String(s.title || s.description || s.name || streamUrl).replace(/\s*\n\s*/g, " • "),
-                    flags: [],
-                    headers: sanitizeHeaders(
-                        (s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request) || s.headers,
-                    ),
+                    label: String(rawLabel || streamUrl).replace(/\s*\n\s*/g, " • "),
+                    flags,
+                    headers,
                     subtitles: subs,
                     torrent: kind === "torrent" ? parsedMeta.torrent : undefined,
                 }};
-            }});
+            }})
+            .filter((st) => st.url && st.url.length > 0);
         return {{ streams, subtitles: [] }};
     }},
+{subtitle_methods}
 }});
 "##
     )
@@ -2087,6 +2362,114 @@ mod tests {
         let direct = &res.streams[1];
         assert_eq!(direct.kind, StreamKind::Mkv);
         assert_eq!(direct.url, "https://torrentio.example/rd/video.mkv");
+
+        provider.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn stremio_subtitles_addon_integrates_with_subtitle_provider() {
+        use vessel_domain::{ExternalIds, MediaType, SubtitleProvider, SubtitleQuery};
+
+        let app = Router::new().route(
+            "/subtitles/series/{id}",
+            get(|axum::extract::Path(id): axum::extract::Path<String>| async move {
+                assert_eq!(id, "tt0903747:1:3.json");
+                axum::Json(serde_json::json!({
+                    "subtitles": [
+                        {
+                            "id": "os-tr-1",
+                            "lang": "tur",
+                            "url": "https://subs.example/bb-s01e03-tr.srt"
+                        },
+                        {
+                            "id": "os-en-1",
+                            "lang": "eng",
+                            "url": "https://subs.example/bb-s01e03-en.vtt"
+                        }
+                    ]
+                }))
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let manifest = serde_json::json!({
+            "id": "org.stremio.opensubtitlesv3",
+            "version": "1.0.0",
+            "name": "OpenSubtitles v3",
+            "resources": [{ "name": "subtitles", "types": ["movie", "series"], "idPrefixes": ["tt"] }],
+            "types": ["movie", "series"],
+            "catalogs": []
+        });
+        let ext = parse_external_manifest(
+            manifest.to_string().as_bytes(),
+            &format!("http://{addr}/manifest.json"),
+        )
+        .expect("parse")
+        .expect("stremio addon");
+        let pkg = match ext {
+            ExternalManifestKind::StremioAddon(p) => *p,
+            _ => panic!("expected StremioAddon"),
+        };
+
+        assert!(pkg.manifest.capabilities.contains(&vessel_domain::PluginCapability::Subtitles));
+        assert!(!pkg.manifest.capabilities.contains(&vessel_domain::PluginCapability::Vod));
+
+        let policy = DomainPolicy::new(pkg.manifest.id.clone(), vec!["127.0.0.1".into()], false)
+            .with_loopback_for_tests();
+        let host = Arc::new(
+            HostServices::new(
+                pkg.manifest.id.clone(),
+                Arc::new(policy),
+                Arc::new(NoopStorage),
+                None,
+                Arc::new(TsCompileCache::default()),
+            )
+            .expect("host"),
+        );
+        let provider = QuickJsContentProvider::load(
+            pkg.manifest,
+            Arc::new(pkg.bundle),
+            host,
+            SandboxLimits::default(),
+        )
+        .await
+        .expect("load subs addon");
+
+        assert!(provider.supports_subtitle_search());
+
+        let query = SubtitleQuery {
+            title: "Breaking Bad".into(),
+            original_title: None,
+            year: Some(2008),
+            media_type: MediaType::Series,
+            season: Some(1),
+            episode: Some(3),
+            external_ids: ExternalIds {
+                imdb: Some("tt0903747".into()),
+                ..Default::default()
+            },
+            preferred_languages: vec!["tr".into(), "en".into()],
+        };
+        let hits = provider.search_subtitles(&query).await.expect("search subs");
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].lang, "tr");
+        assert_eq!(hits[1].lang, "en");
+
+        let resolved = provider
+            .resolve_subtitle(&hits[0].id)
+            .await
+            .expect("resolve sub");
+        assert_eq!(resolved.format, vessel_domain::SubtitleFormat::Srt);
+        match resolved.source {
+            vessel_domain::SubtitleSource::Url { url, .. } => {
+                assert_eq!(url, "https://subs.example/bb-s01e03-tr.srt");
+            }
+            _ => panic!("expected URL subtitle source"),
+        }
 
         provider.shutdown().await;
     }

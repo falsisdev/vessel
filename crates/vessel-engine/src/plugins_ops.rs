@@ -317,9 +317,13 @@ impl VesselEngine {
     pub async fn bootstrap_plugins(&self) -> VesselResult<usize> {
         let mut loaded_count = self.ensure_builtin_plugins().await?;
         let plugins = self.storage.list_plugins().await?;
-        for stored in plugins {
+        for mut stored in plugins {
             if stored.source_type == builtins::BUILTIN_SOURCE_TYPE {
                 continue;
+            }
+            if stored.repo_id.as_deref() == Some("Stremio & External") {
+                stored.repo_id = None;
+                let _ = self.storage.upsert_plugin(stored.clone()).await;
             }
             let path = PathBuf::from(&stored.local_path);
             let pkg_res = if stored.source_type == "dev_dir" || path.is_dir() {
@@ -690,9 +694,6 @@ fn infer_repo_group(raw_input: &str) -> Option<String> {
         if let (Some(owner), Some(repo)) = (parts.next(), parts.next()) {
             return Some(format!("{owner}/{repo}"));
         }
-    }
-    if clean.starts_with("stremio://") || clean.ends_with("/manifest.json") {
-        return Some("Stremio & External".into());
     }
     None
 }
@@ -1085,5 +1086,144 @@ impl VesselEngine {
                 .then_with(|| a.plugin_name.cmp(&b.plugin_name))
         });
         Ok(matches)
+    }
+
+    /// Starts progressive cross-source discovery in the background and immediately returns a
+    /// `request_id`. As each plugin finishes searching, matching results are emitted immediately
+    /// via `EngineEvent::CrossSourcePartialMatch`, followed by `EngineEvent::CrossSourceCompleted`.
+    pub async fn start_cross_source_discovery(
+        &self,
+        exclude_plugin_id: Option<String>,
+        title: String,
+        original_title: Option<String>,
+        year: Option<u16>,
+        media_type: MediaType,
+    ) -> VesselResult<String> {
+        let request_id = crate::next_unique_id("xsrc");
+        let mut query_titles = vec![normalize_match_title(&title)];
+        if let Some(ref orig) = original_title {
+            let norm = normalize_match_title(orig);
+            if !norm.is_empty() && !query_titles.contains(&norm) {
+                query_titles.push(norm);
+            }
+        }
+        let search_query = title.trim().to_owned();
+        if search_query.is_empty() {
+            self.event_sink.emit(EngineEvent::CrossSourceCompleted {
+                request_id: request_id.clone(),
+                total_count: 0,
+            });
+            return Ok(request_id);
+        }
+
+        let plugins = self.list_plugins().await?;
+        let targets: Vec<_> = plugins
+            .into_iter()
+            .filter(|p| {
+                p.enabled
+                    && p.manifest.id.as_str() != builtins::TITLES_CONTAINER_ID
+                    && p.manifest.id.as_str() != builtins::SUBTITLES_CONTAINER_ID
+                    && exclude_plugin_id
+                        .as_deref()
+                        .is_none_or(|ex| ex != p.manifest.id.as_str())
+                    && p.manifest.capabilities.contains(&PluginCapability::Vod)
+                    && p.manifest.capabilities.contains(&PluginCapability::Search)
+            })
+            .collect();
+
+        let total_count = targets.len();
+        if total_count == 0 {
+            self.event_sink.emit(EngineEvent::CrossSourceCompleted {
+                request_id: request_id.clone(),
+                total_count: 0,
+            });
+            return Ok(request_id);
+        }
+
+        let concurrency = self.pool.recommended_search_concurrency().await;
+        let pool = Arc::clone(&self.pool);
+        let sink = Arc::clone(&self.event_sink);
+        let req_id_bg = request_id.clone();
+
+        tokio::spawn(async move {
+            let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
+            let mut set = tokio::task::JoinSet::new();
+
+            for stored in targets {
+                let pid = stored.manifest.id.clone();
+                let pname = stored.manifest.name.clone();
+                let picon = stored.manifest.icon.clone();
+                let pool = Arc::clone(&pool);
+                let sem = Arc::clone(&semaphore);
+                let q = search_query.clone();
+                let q_titles = query_titles.clone();
+
+                set.spawn(async move {
+                    let _permit = sem.acquire().await;
+                    let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                        let provider = pool.get_or_load(&pid).await?;
+                        let empty_filters = std::collections::BTreeMap::new();
+                        <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
+                            &provider,
+                            &q,
+                            &empty_filters,
+                            1,
+                        )
+                        .await
+                    })
+                    .await;
+
+                    let Ok(Ok(page)) = res else {
+                        return None;
+                    };
+                    let mut best: Option<CrossSourceMatch> = None;
+                    for item in page.items {
+                        let score = score_cross_source_candidate(
+                            &q_titles,
+                            year,
+                            media_type,
+                            &item.title,
+                            item.year,
+                            item.media_type,
+                        );
+                        if score < 45 {
+                            continue;
+                        }
+                        if best.as_ref().is_none_or(|b| score > b.score) {
+                            best = Some(CrossSourceMatch {
+                                plugin_id: pid.to_string(),
+                                plugin_name: pname.clone(),
+                                plugin_icon_url: picon.clone(),
+                                native_id: item.native_id,
+                                matched_title: item.title,
+                                year: item.year,
+                                poster: item.poster,
+                                score,
+                            });
+                        }
+                    }
+                    best
+                });
+            }
+
+            let mut completed_count = 0usize;
+            while let Some(joined) = set.join_next().await {
+                completed_count += 1;
+                if let Ok(Some(match_item)) = joined {
+                    sink.emit(EngineEvent::CrossSourcePartialMatch {
+                        request_id: req_id_bg.clone(),
+                        match_item,
+                        completed_count,
+                        total_count,
+                    });
+                }
+            }
+            sink.emit(EngineEvent::CrossSourceCompleted {
+                request_id: req_id_bg,
+                total_count,
+            });
+        });
+
+        Ok(request_id)
     }
 }

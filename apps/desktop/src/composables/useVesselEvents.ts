@@ -40,6 +40,14 @@ export const lastOAuthEvent = ref<{ provider: string; success: boolean; error?: 
 )
 let oauthSeq = 1
 const toasts = ref<ToastItem[]>([])
+const engineEventSubscribers = new Set<(event: EngineEvent) => void>()
+
+export function subscribeEngineEvents(handler: (event: EngineEvent) => void): () => void {
+  engineEventSubscribers.add(handler)
+  return () => {
+    engineEventSubscribers.delete(handler)
+  }
+}
 let unlisten: (() => void) | null = null
 const pendingHomeShelves = new Map<string, HomeShelfResult>()
 let homeFlushTimer: ReturnType<typeof setTimeout> | null = null
@@ -70,6 +78,13 @@ export function pushToast(tone: ToastItem['tone'], message: string): void {
 }
 
 function handleEngineEvent(event: EngineEvent): void {
+  for (const sub of engineEventSubscribers) {
+    try {
+      sub(event)
+    } catch {
+      // ignore subscriber errors
+    }
+  }
   switch (event.type) {
     case 'search_partial_result': {
       if (event.searchId !== activeSearchId.value) return

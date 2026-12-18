@@ -884,7 +884,7 @@
     "new_episode_single_body": "Yeni bölüm yayınlandı: S{season}:B{episode}"
   },
   "ep_menu": {
-    "play_here": "Burada oynat",
+    "play_here": "Oynat",
     "auto_download": "Otomatik indir",
     "download_from": "Şu kaynaktan indir",
     "download_subs": "Altyazıları indir",

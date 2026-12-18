@@ -12,11 +12,26 @@ struct ShortcodeStoreSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VesselModalHeader(
-                title: i18n.t("extensions.shortcodeStore", fallback: "Shortcode Plugin Store"),
-                subtitle: "Verified Vessel repositories with one-click installation",
-                palette: palette
-            ) { dismiss() }
+            HStack(spacing: 10) {
+                VesselModalHeader(
+                    title: i18n.t("extensions.shortcodeStore", fallback: "Shortcode Plugin Store"),
+                    subtitle: "Verified Vessel repositories with one-click installation",
+                    palette: palette
+                ) { dismiss() }
+            }
+            HStack {
+                Spacer()
+                Button {
+                    Task { await reloadStore() }
+                } label: {
+                    Label(i18n.t("common.refresh", fallback: "Refresh"), systemImage: "arrow.clockwise")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.bordered)
+                .disabled(isLoading)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
 
             ScrollView(.vertical, showsIndicators: false) {
                 if isLoading {
@@ -73,10 +88,14 @@ struct ShortcodeStoreSheet: View {
         .frame(minWidth: 520, minHeight: 420)
         .background(palette.bgBase)
         .task {
-            isLoading = true
-            entries = (try? await appState.bridge.listShortcodeStore()) ?? []
-            isLoading = false
+            await reloadStore()
         }
+    }
+
+    private func reloadStore() async {
+        isLoading = true
+        entries = (try? await appState.bridge.listShortcodeStore()) ?? []
+        isLoading = false
     }
 
     private func install(_ entry: ShortcodeStoreEntry) async {

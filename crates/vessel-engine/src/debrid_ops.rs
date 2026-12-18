@@ -1,5 +1,6 @@
 //! Built-in & community Debrid orchestration and virtual metadata synthesis.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use vessel_domain::{
@@ -9,6 +10,7 @@ use vessel_domain::{
     StreamCandidate, VesselResult,
 };
 use vessel_plugin_rt::QuickJsDebridProvider;
+use vessel_torrent::TorrentStreamRequest;
 
 use crate::{
     SIMKL_CLIENT_ID_SECRET, TMDB_API_KEY_SECRET, VesselEngine, apply_canonical_override_hint,
@@ -96,14 +98,65 @@ impl VesselEngine {
         Ok(candidates)
     }
 
-    /// Resolves a torrent magnet/info-hash candidate via prioritized Debrid providers.
+    /// Resolves a torrent magnet/info-hash candidate via prioritized Debrid providers first;
+    /// if no Debrid provider is configured or the torrent is not instantly cached, falls back
+    /// automatically to the embedded P2P BitTorrent streaming engine (`vessel-torrent`).
     pub async fn resolve_torrent_candidate(
         &self,
         req: ResolveDebridRequest,
     ) -> VesselResult<DebridResolution> {
         self.sync_community_debrid_providers().await;
         let prefs = self.get_debrid_preferences().await?;
-        self.debrid.resolve_candidate(&req, &prefs).await
+        let debrid_res = self.debrid.resolve_candidate(&req, &prefs).await;
+        if let Ok(ready @ DebridResolution::Ready { .. }) = debrid_res {
+            return Ok(ready);
+        }
+
+        // If user explicitly confirmed a Debrid cloud download (`allow_uncached_queue = true`)
+        // and Debrid returned an active progress/confirmation state, honour it.
+        if req.allow_uncached_queue
+            && let Ok(res @ DebridResolution::NeedsConfirmation { .. }) = debrid_res
+        {
+            return Ok(res);
+        }
+
+        // Automatic fallback to embedded P2P BitTorrent streaming (Debrid absent, uncached, or errored).
+        let magnet_or_hash = if !req.url.trim().is_empty() {
+            req.url.clone()
+        } else {
+            req.torrent
+                .as_ref()
+                .and_then(|t| t.info_hash.clone())
+                .unwrap_or_default()
+        };
+        let p2p_req = TorrentStreamRequest {
+            magnet_or_hash,
+            file_index: req.torrent.as_ref().and_then(|t| t.file_index),
+            filename: req.torrent.as_ref().and_then(|t| t.filename.clone()),
+            season: req.season.or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
+            episode: req.episode.or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
+            trackers: req
+                .torrent
+                .as_ref()
+                .map(|t| t.trackers.clone())
+                .unwrap_or_default(),
+        };
+
+        let opened = self.torrent.open_stream(&self.proxy, &p2p_req).await?;
+        Ok(DebridResolution::Ready {
+            target: "p2p".into(),
+            provider_label: "P2P BitTorrent".into(),
+            url: opened.local_url,
+            headers: BTreeMap::new(),
+            filename: Some(opened.filename),
+            size_bytes: Some(opened.size_bytes),
+            expires_at: None,
+        })
+    }
+
+    /// Stops all active embedded P2P torrent streaming sessions and deletes ephemeral cache files.
+    pub async fn stop_active_torrent_sessions(&self) {
+        self.torrent.stop_all_sessions(&self.proxy).await;
     }
 
     /// Lists active and completed transfers across all configured Debrid cloud accounts.

@@ -148,6 +148,17 @@ export const vesselApi = {
     isMovie: boolean
     externalIds?: ExternalIds
   }) => call<StreamResult>('get_streams_with_linked', payload),
+  startStreamsWithLinked: (payload: {
+    pluginId: string
+    nativeId: string
+    episodeId: string
+    season: number
+    episode: number
+    absoluteEpisode?: number
+    isMovie: boolean
+    externalIds?: ExternalIds
+  }) => call<string>('start_streams_with_linked', payload),
+  stopActiveTorrentSessions: () => call<void>('stop_active_torrent_sessions'),
   getDebridOverview: () => call<import('@/types/vessel').DebridOverview>('get_debrid_overview'),
   setDebridPreferences: (prefs: import('@/types/vessel').DebridPreferences) =>
     call<import('@/types/vessel').DebridPreferences>('set_debrid_preferences', { prefs }),
@@ -454,6 +465,20 @@ export const vesselApi = {
     mediaType: 'movie' | 'series' | 'live'
   }) =>
     call<import('@/types/vessel').CrossSourceMatch[]>('discover_cross_source_matches', {
+      excludePluginId: args.excludePluginId ?? null,
+      title: args.title,
+      originalTitle: args.originalTitle ?? null,
+      year: args.year ?? null,
+      mediaType: args.mediaType,
+    }),
+  startCrossSourceDiscovery: (args: {
+    excludePluginId?: string
+    title: string
+    originalTitle?: string
+    year?: number
+    mediaType: 'movie' | 'series' | 'live'
+  }) =>
+    call<string>('start_cross_source_discovery', {
       excludePluginId: args.excludePluginId ?? null,
       title: args.title,
       originalTitle: args.originalTitle ?? null,

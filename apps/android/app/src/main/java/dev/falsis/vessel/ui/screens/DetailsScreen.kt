@@ -2264,11 +2264,14 @@ fun DetailsScreen(
         var targetQuery by remember(showIncludeSources) { mutableStateOf(d.title) }
         var discovering by remember(showIncludeSources) { mutableStateOf(true) }
         var discoveredMatches by remember(showIncludeSources) { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
+        var discoveryProgress by remember(showIncludeSources) { mutableStateOf(0 to 0) }
 
         fun runAutoDiscovery() {
             val q = targetQuery.trim()
             if (q.isEmpty()) return
             discovering = true
+            discoveredMatches = emptyList()
+            discoveryProgress = 0 to 0
             scope.launch {
                 runCatching {
                     repo.discoverCrossSourceMatches(
@@ -2278,6 +2281,16 @@ fun DetailsScreen(
                         year = d.year,
                         mediaType = d.type,
                         isTvOrLowRam = isTvDevice,
+                        onPartialMatch = { match, done, total ->
+                            scope.launch {
+                                discoveryProgress = done to total
+                                if (match != null) {
+                                    val updated = (discoveredMatches.filterNot { it.pluginId == match.pluginId && it.nativeId == match.nativeId } + match)
+                                        .sortedWith(compareByDescending<dev.falsis.vessel.data.CrossSourceMatch> { it.score }.thenBy { it.pluginName })
+                                    discoveredMatches = updated
+                                }
+                            }
+                        },
                     )
                 }.onSuccess { discoveredMatches = it }
                     .onFailure { repo.notifyError(it, "Discovery failed") }
@@ -2324,14 +2337,17 @@ fun DetailsScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Tüm kaynaklar taranıyor…", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            val (done, total) = discoveryProgress
+                            val progressLabel = if (total > 0) "Kaynaklar taranıyor ($done/$total)…" else "Tüm kaynaklar taranıyor…"
+                            Text(progressLabel, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
-                    } else if (discoveredMatches.isEmpty()) {
+                    }
+                    if (!discovering && discoveredMatches.isEmpty()) {
                         Text("Başka hiçbir kaynakta eşleşen başlık bulunamadı.", color = palette.textMuted, style = MaterialTheme.typography.bodySmall)
-                    } else {
+                    } else if (discoveredMatches.isNotEmpty()) {
                         discoveredMatches.forEach { m ->
                             val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
                             Surface(shape = RoundedCornerShape(10.dp), color = palette.bgElevated) {
@@ -2468,18 +2484,9 @@ fun DetailsScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 )
-                SheetActionRow(VesselI18n.tr("ep_menu.play_here", "Play here")) {
+                SheetActionRow(VesselI18n.tr("ep_menu.play_here", "Play")) {
                     val savedPos = progressFor(sheetEp)?.takeIf { !it.completed }?.positionMs ?: 0L
                     onPlayStream(sheetDetail, sheetEp, null, 0, savedPos)
-                }
-                SheetActionRow(VesselI18n.tr("ep_menu.auto_download", "Auto download")) {
-                    resolveBestStreamThen { sr, best ->
-                        val bestIdx = sr.streams.indexOf(best).coerceAtLeast(0)
-                        scope.launch { resolveAndDownloadCandidate(sheetDetail, sheetEp, sr, bestIdx) }
-                    }
-                }
-                SheetActionRow(VesselI18n.tr("ep_menu.download_from", "Download from source")) {
-                    openEpisodeSources(sheetEp)
                 }
                 SheetActionRow(VesselI18n.tr("ep_menu.download_subs", "Download subtitles")) {
                     openEpisodeSources(sheetEp)
@@ -2515,15 +2522,6 @@ fun DetailsScreen(
                             localContext.startActivity(intent)
                         }.onFailure { repo.notifyError(it, "No external player found") }
                     }
-                }
-                SheetActionRow(VesselI18n.tr("ep_menu.play_from", "Play from source")) {
-                    openEpisodeSources(sheetEp)
-                }
-                SheetActionRow(
-                    if (isEpWatched) VesselI18n.tr("details.mark_unwatched", "Mark as unwatched")
-                    else VesselI18n.tr("details.mark_watched", "Mark as watched"),
-                ) {
-                    toggleEpisodeWatched(sheetEp)
                 }
                 SheetActionRow(VesselI18n.tr("ep_menu.mark_up_to_here", "Mark watched up to this episode")) {
                     scope.launch {

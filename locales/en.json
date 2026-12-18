@@ -884,7 +884,7 @@
     "new_episode_single_body": "New episode available: S{season}:E{episode}"
   },
   "ep_menu": {
-    "play_here": "Play here",
+    "play_here": "Play",
     "auto_download": "Auto download",
     "download_from": "Download from source",
     "download_subs": "Download subtitles",

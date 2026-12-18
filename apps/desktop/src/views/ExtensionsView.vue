@@ -124,7 +124,8 @@ const selectedHomeSet = computed<Set<string>>(() => {
 
 function resolveGroupName(entry: PluginListEntry): string {
   if (entry.sourceType === 'builtin') return 'Built-in'
-  if (entry.repoId?.trim()) return entry.repoId.trim()
+  const rid = entry.repoId?.trim()
+  if (rid && rid !== 'Stremio & External') return rid
   // Backwards-compatible grouping for plugins installed before repoId persistence
   const domains = entry.allowedDomains ?? []
   if (

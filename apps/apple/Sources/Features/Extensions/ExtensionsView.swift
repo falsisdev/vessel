@@ -38,7 +38,7 @@ struct ExtensionsView: View {
             let key: String
             if p.isBuiltin == true {
                 key = "__builtin__"
-            } else if let rid = p.repoId, !rid.isEmpty {
+            } else if let rid = p.repoId, !rid.isEmpty, rid != "Stremio & External" {
                 key = rid
             } else if let url = p.repoUrl, url.contains("anthology") {
                 key = "anthology-vessel"

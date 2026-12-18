@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::HomeSection;
 use crate::ids::PluginId;
 use crate::media::{MediaDetail, MediaSummary};
+use crate::plugin::CrossSourceMatch;
+use crate::stream::{SkipSegment, StreamCandidate, SubtitleTrack};
 
 /// Log severity forwarded from sandboxed plugin consoles to UI dev tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +115,36 @@ pub enum EngineEvent {
         success: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    CrossSourcePartialMatch {
+        request_id: String,
+        match_item: CrossSourceMatch,
+        completed_count: usize,
+        total_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    CrossSourceCompleted {
+        request_id: String,
+        total_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamsPartialResult {
+        request_id: String,
+        plugin_id: String,
+        plugin_name: String,
+        streams: Vec<StreamCandidate>,
+        subtitles: Vec<SubtitleTrack>,
+        skip_segments: Vec<SkipSegment>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        completed_count: usize,
+        total_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    StreamsCompleted {
+        request_id: String,
+        total_count: usize,
     },
 }
 

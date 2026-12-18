@@ -41,7 +41,7 @@ import { useLibraryState } from '@/composables/useLibraryState'
 import { usePlayerSession } from '@/composables/usePlayerSession'
 import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
-import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
+import { pushToast, subscribeEngineEvents, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin } from '@/utils/liveTv'
 import { resolvePreferredLiveStreamIndex } from '@/utils/liveStreamMemory'
 import { extractYouTubeVideoId, loadTrailerProxyBase, useTrailerProxyBase, youtubeAmbientEmbedUrl } from '@/utils/trailer'
@@ -76,6 +76,48 @@ const { extractAdaptiveAccentFromUrl } = useStudio()
 
 const crossSourceMatches = ref<import('@/types/vessel').CrossSourceMatch[]>([])
 const crossSourceDiscovering = shallowRef(false)
+const activeCrossSourceReqId = shallowRef('')
+const crossSourceProgress = ref({ completed: 0, total: 0 })
+const activeStreamsReqId = shallowRef('')
+const streamsProgress = ref({ completed: 0, total: 0 })
+
+const unsubProgressiveEvents = subscribeEngineEvents((ev) => {
+  if (ev.type === 'cross_source_partial_match' && ev.requestId === activeCrossSourceReqId.value) {
+    crossSourceProgress.value = { completed: ev.completedCount, total: ev.totalCount }
+    const exists = crossSourceMatches.value.some(
+      (m) => m.pluginId === ev.matchItem.pluginId && m.nativeId === ev.matchItem.nativeId,
+    )
+    if (!exists) {
+      crossSourceMatches.value = [...crossSourceMatches.value, ev.matchItem].sort(
+        (a, b) => b.score - a.score || a.pluginName.localeCompare(b.pluginName),
+      )
+    }
+  } else if (ev.type === 'cross_source_completed' && ev.requestId === activeCrossSourceReqId.value) {
+    crossSourceProgress.value = { completed: ev.totalCount, total: ev.totalCount }
+    crossSourceDiscovering.value = false
+  } else if (ev.type === 'streams_partial_result' && ev.requestId === activeStreamsReqId.value) {
+    streamsProgress.value = { completed: ev.completedCount, total: ev.totalCount }
+    if (ev.streams.length) {
+      streamChoices.value = [...streamChoices.value, ...ev.streams]
+    }
+    if (ev.subtitles.length) {
+      episodeSubtitles.value = [...episodeSubtitles.value, ...ev.subtitles]
+    }
+    if (ev.skipSegments.length) {
+      episodeSkipSegments.value = [...episodeSkipSegments.value, ...ev.skipSegments]
+    }
+  } else if (ev.type === 'streams_completed' && ev.requestId === activeStreamsReqId.value) {
+    streamsProgress.value = { completed: ev.totalCount, total: ev.totalCount }
+    resolvingStreams.value = false
+    if (!streamChoices.value.length && !resolverError.value && resolverEpisode.value) {
+      resolverError.value = `No playable streams found from '${props.pluginId}' for Episode ${resolverEpisode.value.episode}.`
+    }
+  }
+})
+
+onUnmounted(() => {
+  unsubProgressiveEvents()
+})
 
 const overallWatchPercent = computed(() => {
   const d = detail.value
@@ -120,9 +162,11 @@ async function runCrossSourceDiscovery(): Promise<void> {
   const d = detail.value
   const q = includeSearchQuery.value.trim() || d?.title?.trim() || ''
   if (!q) return
+  crossSourceMatches.value = []
+  crossSourceProgress.value = { completed: 0, total: 0 }
   crossSourceDiscovering.value = true
   try {
-    crossSourceMatches.value = await vesselApi.discoverCrossSourceMatches({
+    activeCrossSourceReqId.value = await vesselApi.startCrossSourceDiscovery({
       excludePluginId: props.pluginId,
       title: q,
       originalTitle: d?.originalTitle,
@@ -130,9 +174,8 @@ async function runCrossSourceDiscovery(): Promise<void> {
       mediaType: d?.type ?? 'movie',
     })
   } catch (err) {
-    pushToast('error', String(err))
-  } finally {
     crossSourceDiscovering.value = false
+    pushToast('error', String(err))
   }
 }
 
@@ -818,7 +861,7 @@ async function bindLinkedSourceHit(plugin: PluginListEntry, item: MediaSummary):
   }
 }
 
-/** Opens the CloudStream-style source resolver sheet (merging primary + linked providers). */
+/** Opens the CloudStream-style source resolver sheet (streaming primary + linked + Stremio providers progressively). */
 async function openSourceResolver(ep: Episode): Promise<void> {
   resolverEpisode.value = ep
   resolvingStreams.value = true
@@ -826,9 +869,10 @@ async function openSourceResolver(ep: Episode): Promise<void> {
   streamChoices.value = []
   episodeSubtitles.value = []
   episodeSkipSegments.value = []
+  streamsProgress.value = { completed: 0, total: 0 }
 
   try {
-    const res = await vesselApi.getStreamsWithLinked({
+    activeStreamsReqId.value = await vesselApi.startStreamsWithLinked({
       pluginId: props.pluginId,
       nativeId: props.nativeId,
       episodeId: ep.streamId,
@@ -838,24 +882,15 @@ async function openSourceResolver(ep: Episode): Promise<void> {
       isMovie: detail.value?.type === 'movie',
       externalIds: detail.value?.externalIds,
     })
-    if (resolverEpisode.value?.streamId !== ep.streamId) return
-    streamChoices.value = res.streams
-    episodeSubtitles.value = res.subtitles
-    episodeSkipSegments.value = res.skipSegments ?? []
-    if (!res.streams.length) {
-      resolverError.value = `No playable streams found from '${props.pluginId}' for Episode ${ep.episode}.`
-    }
   } catch (err) {
     if (resolverEpisode.value?.streamId !== ep.streamId) return
     resolverError.value = String(err)
-  } finally {
-    if (resolverEpisode.value?.streamId === ep.streamId) {
-      resolvingStreams.value = false
-    }
+    resolvingStreams.value = false
   }
 }
 
 function closeSourceResolver(): void {
+  activeStreamsReqId.value = ''
   resolverEpisode.value = null
   resolvingStreams.value = false
   resolverError.value = ''
@@ -1735,10 +1770,15 @@ onActivated(() => {
 
               <div class="linked-plugins-list">
                 <div v-if="crossSourceDiscovering" class="resolver-state compact">
-                  <Loader2 :size="18" class="spin accent-icon" aria-hidden="true" />
-                  <span class="v-muted">Tüm etkin kaynaklarda başlık otomatik aranıyor…</span>
+                  <Loader2 :size="16" class="spin accent-icon" aria-hidden="true" />
+                  <span class="v-muted">
+                    Kaynaklar taranıyor…
+                    <template v-if="crossSourceProgress.total > 0">
+                      ({{ crossSourceProgress.completed }}/{{ crossSourceProgress.total }})
+                    </template>
+                  </span>
                 </div>
-                <template v-else-if="crossSourceMatches.length">
+                <template v-if="crossSourceMatches.length">
                   <div
                     v-for="m in crossSourceMatches"
                     :key="`${m.pluginId}:${m.nativeId}`"
@@ -1767,7 +1807,7 @@ onActivated(() => {
                     </div>
                   </div>
                 </template>
-                <div v-else class="v-muted fix-empty-hits">
+                <div v-else-if="!crossSourceDiscovering" class="v-muted fix-empty-hits">
                   Bu başlık için başka hiçbir etkin kaynakta eşleşme bulunamadı.
                 </div>
               </div>
@@ -1813,13 +1853,18 @@ onActivated(() => {
                 </button>
               </div>
 
-              <div v-if="resolvingStreams" class="resolver-state">
+              <div v-if="resolvingStreams && !streamChoices.length" class="resolver-state">
                 <Loader2 :size="28" class="spin accent-icon" aria-hidden="true" />
                 <strong>{{ t('details.searching_streams') }}</strong>
-                <span class="v-muted">{{ pluginId }}</span>
+                <span class="v-muted">
+                  {{ pluginId }}
+                  <template v-if="streamsProgress.total > 0">
+                    ({{ streamsProgress.completed }}/{{ streamsProgress.total }})
+                  </template>
+                </span>
               </div>
 
-              <div v-else-if="resolverError || !streamChoices.length" class="resolver-state">
+              <div v-else-if="!resolvingStreams && (resolverError || !streamChoices.length)" class="resolver-state">
                 <AlertTriangle :size="28" class="warn-icon" aria-hidden="true" />
                 <strong>{{ t('details.no_streams') }}</strong>
                 <p class="v-muted resolver-err-msg">
@@ -1840,6 +1885,15 @@ onActivated(() => {
               </div>
 
               <div v-else class="stream-list">
+                <div v-if="resolvingStreams" class="resolver-state compact">
+                  <Loader2 :size="15" class="spin accent-icon" aria-hidden="true" />
+                  <span class="v-muted">
+                    Diğer kaynaklar yükleniyor…
+                    <template v-if="streamsProgress.total > 0">
+                      ({{ streamsProgress.completed }}/{{ streamsProgress.total }})
+                    </template>
+                  </span>
+                </div>
                 <div
                   v-for="(cand, idx) in streamChoices"
                   :key="idx"

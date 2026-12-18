@@ -120,7 +120,7 @@ private data class PluginGroupUi(
 private fun resolveGroupName(entry: PluginListEntry): String {
     if (entry.sourceType == "builtin") return "Built-in"
     val rid = entry.repoId?.trim()
-    if (!rid.isNullOrEmpty()) return rid
+    if (!rid.isNullOrEmpty() && rid != "Stremio & External") return rid
     val domains = entry.allowedDomains
     if (
         "raw.githubusercontent.com" in domains &&
@@ -1719,7 +1719,7 @@ fun ExtensionsScreen(
                     },
                     onClick = {
                         showShortcodeStore = true
-                        loadStoreEntries(force = false)
+                        loadStoreEntries(force = true)
                     },
                 )
             }

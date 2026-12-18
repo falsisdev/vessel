@@ -30,6 +30,7 @@ vessel-metadata = { path = "../vessel-metadata" }
 vessel-plugin-rt = { path = "../vessel-plugin-rt" }
 vessel-proxy = { path = "../vessel-proxy" }
 vessel-storage = { path = "../vessel-storage" }
+vessel-torrent = { path = "../vessel-torrent" }
 vessel-trackers = { path = "../vessel-trackers" }
 
 [dev-dependencies]

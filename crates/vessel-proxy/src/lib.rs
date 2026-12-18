@@ -143,6 +143,66 @@ struct SegQuery {
     sig: String,
 }
 
+/// Async seekable byte stream backed by an ephemeral P2P torrent file.
+pub trait TorrentByteStream: tokio::io::AsyncRead + tokio::io::AsyncSeek + Send + Unpin {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncSeek + Send + Unpin> TorrentByteStream for T {}
+
+/// Factory registered with `ProxyServer` to open fresh seekable readers per HTTP Range request.
+#[async_trait::async_trait]
+pub trait TorrentStreamSource: Send + Sync {
+    fn filename(&self) -> String;
+    fn content_type(&self) -> String;
+    fn total_bytes(&self) -> u64;
+    async fn open_reader(&self) -> VesselResult<Box<dyn TorrentByteStream>>;
+}
+
+#[derive(Default)]
+struct TorrentStreamStore {
+    streams: RwLock<HashMap<String, Arc<dyn TorrentStreamSource>>>,
+}
+
+impl std::fmt::Debug for TorrentStreamStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let len = self
+            .streams
+            .read()
+            .map(|g| g.len())
+            .unwrap_or(0);
+        f.debug_struct("TorrentStreamStore")
+            .field("active_streams", &len)
+            .finish()
+    }
+}
+
+impl TorrentStreamStore {
+    fn register(&self, source: Arc<dyn TorrentStreamSource>) -> VesselResult<String> {
+        let mut raw = [0u8; 16];
+        getrandom::fill(&mut raw)
+            .map_err(|err| VesselError::Network(format!("generate torrent proxy token: {err}")))?;
+        let token = bytes_to_hex(&raw);
+        let mut guard = self
+            .streams
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.insert(token.clone(), source);
+        Ok(token)
+    }
+
+    fn get(&self, token: &str) -> Option<Arc<dyn TorrentStreamSource>> {
+        self.streams
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(token)
+            .cloned()
+    }
+
+    fn remove(&self, token: &str) {
+        if let Ok(mut guard) = self.streams.write() {
+            guard.remove(token);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct LocalDirStore {
     dirs: RwLock<HashMap<String, PathBuf>>,
@@ -234,6 +294,7 @@ struct AppState {
     base_url: String,
     sessions: Arc<ProxySessionStore>,
     local_dirs: Arc<LocalDirStore>,
+    torrent_streams: Arc<TorrentStreamStore>,
     signer: Arc<HmacSigner>,
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
@@ -1028,6 +1089,102 @@ async fn add_cors_headers(mut resp: Response) -> Response {
     resp
 }
 
+async fn torrent_stream_handler(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    method: Method,
+    req_headers: HeaderMap,
+) -> Response {
+    let Some(source) = state.torrent_streams.get(&token) else {
+        return (StatusCode::NOT_FOUND, "unknown torrent stream token").into_response();
+    };
+    let total_len = source.total_bytes();
+    let content_type = source.content_type();
+    let content_type_val = HeaderValue::from_str(&content_type)
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+
+    let range_bounds = if let Some(range_val) = req_headers
+        .get(RANGE)
+        .and_then(|v| v.to_str().ok())
+    {
+        match parse_byte_range(range_val, total_len) {
+            Some(Ok(bounds)) => Some(bounds),
+            Some(Err(())) => {
+                let mut resp =
+                    (StatusCode::RANGE_NOT_SATISFIABLE, "invalid byte range").into_response();
+                if let Ok(val) = HeaderValue::from_str(&format!("bytes */{total_len}")) {
+                    resp.headers_mut().insert(CONTENT_RANGE, val);
+                }
+                return resp;
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let (status, start, end) = match range_bounds {
+        Some((s, e)) => (StatusCode::PARTIAL_CONTENT, s, e),
+        None => (StatusCode::OK, 0, total_len.saturating_sub(1)),
+    };
+    let send_len = if total_len == 0 {
+        0
+    } else {
+        end.saturating_sub(start).saturating_add(1)
+    };
+
+    if method == Method::HEAD {
+        let mut resp = Response::builder()
+            .status(status)
+            .header(CONTENT_TYPE, content_type_val)
+            .header(ACCEPT_RANGES, "bytes")
+            .header(CONTENT_LENGTH, send_len.to_string())
+            .body(Body::empty())
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        if status == StatusCode::PARTIAL_CONTENT
+            && let Ok(cr) = HeaderValue::from_str(&format!("bytes {start}-{end}/{total_len}"))
+        {
+            resp.headers_mut().insert(CONTENT_RANGE, cr);
+        }
+        return resp;
+    }
+
+    let mut reader = match source.open_reader().await {
+        Ok(r) => r,
+        Err(err) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                format!("open torrent stream: {err}"),
+            )
+                .into_response();
+        }
+    };
+
+    if start > 0
+        && let Err(err) = reader.seek(SeekFrom::Start(start)).await
+    {
+        return (
+            StatusCode::BAD_GATEWAY,
+            format!("seek torrent stream: {err}"),
+        )
+            .into_response();
+    }
+
+    let limited = reader.take(send_len);
+    let stream = ReaderStream::with_capacity(limited, 64 * 1024);
+    let mut builder = Response::builder()
+        .status(status)
+        .header(CONTENT_TYPE, content_type_val)
+        .header(ACCEPT_RANGES, "bytes")
+        .header(CONTENT_LENGTH, send_len.to_string());
+    if status == StatusCode::PARTIAL_CONTENT {
+        builder = builder.header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"));
+    }
+    builder
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
 async fn options_cors_handler() -> StatusCode {
     StatusCode::NO_CONTENT
 }
@@ -1038,6 +1195,7 @@ pub struct ProxyServer {
     local_addr: SocketAddr,
     sessions: Arc<ProxySessionStore>,
     local_dirs: Arc<LocalDirStore>,
+    torrent_streams: Arc<TorrentStreamStore>,
     signer: Arc<HmacSigner>,
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
@@ -1050,6 +1208,7 @@ impl ProxyServer {
         let signer = Arc::new(HmacSigner::generate()?);
         let sessions = Arc::new(ProxySessionStore::default());
         let local_dirs = Arc::new(LocalDirStore::default());
+        let torrent_streams = Arc::new(TorrentStreamStore::default());
         let throughput = Arc::new(ProxyThroughput::default());
         let client = vessel_domain::http_client_builder()
             .connect_timeout(Duration::from_secs(10))
@@ -1096,6 +1255,7 @@ impl ProxyServer {
             base_url: format!("http://{local_addr}"),
             sessions: Arc::clone(&sessions),
             local_dirs: Arc::clone(&local_dirs),
+            torrent_streams: Arc::clone(&torrent_streams),
             signer: Arc::clone(&signer),
             client: client.clone(),
             throughput: Arc::clone(&throughput),
@@ -1125,6 +1285,12 @@ impl ProxyServer {
                 "/local/{token}/{*path}",
                 get(local_file_handler).options(options_cors_handler),
             )
+            .route(
+                "/torrent/{token}/stream",
+                get(torrent_stream_handler)
+                    .head(torrent_stream_handler)
+                    .options(options_cors_handler),
+            )
             .with_state(state)
             .layer(middleware::map_response(add_cors_headers));
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
@@ -1141,6 +1307,7 @@ impl ProxyServer {
             local_addr,
             sessions,
             local_dirs,
+            torrent_streams,
             signer,
             client,
             throughput,
@@ -1157,6 +1324,21 @@ impl ProxyServer {
     pub fn register_local_dir(&self, root_dir: impl Into<PathBuf>) -> VesselResult<String> {
         let token = self.local_dirs.register(root_dir.into())?;
         Ok(format!("{}/local/{token}", self.base_url()))
+    }
+
+    /// Registers a seekable P2P torrent stream source and returns `(token, local_stream_url)`.
+    pub fn register_torrent_stream(
+        &self,
+        source: Arc<dyn TorrentStreamSource>,
+    ) -> VesselResult<(String, String)> {
+        let token = self.torrent_streams.register(source)?;
+        let url = format!("{}/torrent/{token}/stream", self.base_url());
+        Ok((token, url))
+    }
+
+    /// Unregisters a previously registered P2P torrent stream token.
+    pub fn unregister_torrent_stream(&self, token: &str) {
+        self.torrent_streams.remove(token);
     }
 
     /// Registers a stream target and returns its full local master proxy URL.

@@ -834,6 +834,43 @@ pub async fn get_streams_with_linked(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn start_streams_with_linked(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    native_id: String,
+    episode_id: String,
+    season: u32,
+    episode: u32,
+    absolute_episode: Option<u32>,
+    is_movie: bool,
+    external_ids: Option<ExternalIds>,
+) -> Result<String, String> {
+    let pid = map_err(PluginId::new(plugin_id))?;
+    let media = map_err(MediaRef::new(pid, native_id))?;
+    map_err(
+        state
+            .engine
+            .start_streams_with_linked(
+                media,
+                episode_id,
+                season,
+                episode,
+                absolute_episode,
+                is_movie,
+                external_ids,
+            )
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn stop_active_torrent_sessions(state: State<'_, AppState>) -> Result<(), String> {
+    state.engine.stop_active_torrent_sessions().await;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_virtual_metadata_detail(
     state: State<'_, AppState>,
     canonical_id: String,
@@ -2141,6 +2178,28 @@ pub async fn discover_cross_source_matches(
                 year,
                 mt,
             )
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn start_cross_source_discovery(
+    state: State<'_, AppState>,
+    exclude_plugin_id: Option<String>,
+    title: String,
+    original_title: Option<String>,
+    year: Option<u16>,
+    media_type: String,
+) -> Result<String, String> {
+    let mt = match media_type.trim().to_ascii_lowercase().as_str() {
+        "series" => MediaType::Series,
+        "live" => MediaType::Live,
+        _ => MediaType::Movie,
+    };
+    map_err(
+        state
+            .engine
+            .start_cross_source_discovery(exclude_plugin_id, title, original_title, year, mt)
             .await,
     )
 }

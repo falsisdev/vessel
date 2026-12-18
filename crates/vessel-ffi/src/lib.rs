@@ -570,6 +570,31 @@ impl VesselMobileCore {
         to_json(&matches)
     }
 
+    pub fn start_cross_source_discovery(
+        &self,
+        exclude_plugin_id: Option<String>,
+        title: String,
+        original_title: Option<String>,
+        year: Option<u16>,
+        media_type: String,
+    ) -> Result<String, FfiError> {
+        let mt = match media_type.trim().to_ascii_lowercase().as_str() {
+            "series" => MediaType::Series,
+            "live" => MediaType::Live,
+            _ => MediaType::Movie,
+        };
+        let req_id = self
+            .runtime
+            .block_on(self.engine.start_cross_source_discovery(
+                exclude_plugin_id,
+                title,
+                original_title,
+                year,
+                mt,
+            ))?;
+        Ok(req_id)
+    }
+
     pub fn get_ui_preferences_json(&self) -> Result<String, FfiError> {
         let prefs = self.runtime.block_on(self.engine.get_ui_preferences())?;
         to_json(&prefs)
@@ -966,6 +991,41 @@ impl VesselMobileCore {
             is_movie,
         ))?;
         to_json(&res)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_streams_with_linked(
+        &self,
+        plugin_id: String,
+        native_id: String,
+        episode_id: String,
+        season: u32,
+        episode: u32,
+        absolute_episode: Option<u32>,
+        is_movie: bool,
+        external_ids_json: Option<String>,
+    ) -> Result<String, FfiError> {
+        let pid = PluginId::new(plugin_id)?;
+        let media = vessel_domain::MediaRef::new(pid, native_id)?;
+        let ext: Option<vessel_domain::ExternalIds> = match external_ids_json {
+            Some(ref s) if !s.trim().is_empty() => Some(from_json(s, "ExternalIds")?),
+            _ => None,
+        };
+        let req_id = self.runtime.block_on(self.engine.start_streams_with_linked(
+            media,
+            episode_id,
+            season,
+            episode,
+            absolute_episode,
+            is_movie,
+            ext,
+        ))?;
+        Ok(req_id)
+    }
+
+    pub fn stop_active_torrent_sessions(&self) {
+        self.runtime
+            .block_on(self.engine.stop_active_torrent_sessions());
     }
 
     #[allow(clippy::too_many_arguments)]

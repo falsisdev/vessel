@@ -882,6 +882,35 @@ export type EngineEvent =
       success: boolean
       error?: string
     }
+  | {
+      type: 'cross_source_partial_match'
+      requestId: string
+      matchItem: CrossSourceMatch
+      completedCount: number
+      totalCount: number
+    }
+  | {
+      type: 'cross_source_completed'
+      requestId: string
+      totalCount: number
+    }
+  | {
+      type: 'streams_partial_result'
+      requestId: string
+      pluginId: string
+      pluginName: string
+      streams: StreamCandidate[]
+      subtitles: SubtitleTrack[]
+      skipSegments: SkipSegment[]
+      error?: string
+      completedCount: number
+      totalCount: number
+    }
+  | {
+      type: 'streams_completed'
+      requestId: string
+      totalCount: number
+    }
 
 export type OAuthProviderKind =
   | 'google_drive'

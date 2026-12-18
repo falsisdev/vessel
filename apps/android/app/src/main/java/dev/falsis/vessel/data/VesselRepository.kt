@@ -1198,6 +1198,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         year: Int? = null,
         mediaType: String = "movie",
         isTvOrLowRam: Boolean = false,
+        onPartialMatch: ((CrossSourceMatch?, Int, Int) -> Unit)? = null,
     ): List<CrossSourceMatch> = withContext(Dispatchers.IO) {
         val q = title.trim()
         if (q.isEmpty()) return@withContext emptyList()
@@ -1218,6 +1219,8 @@ class VesselRepository private constructor(private val appContext: Context) {
                 p.manifest.capabilities.contains("search")
         }
         val sem = kotlinx.coroutines.sync.Semaphore(if (isTvOrLowRam) 2 else 4)
+        val total = targets.size
+        val completed = java.util.concurrent.atomic.AtomicInteger(0)
         kotlinx.coroutines.coroutineScope {
             targets.map { plug ->
                 async {
@@ -1225,44 +1228,48 @@ class VesselRepository private constructor(private val appContext: Context) {
                     try {
                         val page = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
                             runCatching { searchPluginSync(plug.manifest.id, q, 1) }.getOrNull()
-                        } ?: return@async null
+                        }
                         var best: CrossSourceMatch? = null
-                        for (item in page.items) {
-                            val candNorm = norm(item.title)
-                            if (candNorm.isEmpty()) continue
-                            var bestScore = 0
-                            for (qn in queryNorms) {
-                                var score = when {
-                                    candNorm == qn -> 92
-                                    candNorm.contains(qn) || qn.contains(candNorm) -> 72
-                                    else -> {
-                                        val qw = qn.split(" ").toSet()
-                                        val cw = candNorm.split(" ").toSet()
-                                        val inter = qw.intersect(cw).size
-                                        val denom = maxOf(qw.size, cw.size, 1)
-                                        (inter * 70) / denom
+                        if (page != null) {
+                            for (item in page.items) {
+                                val candNorm = norm(item.title)
+                                if (candNorm.isEmpty()) continue
+                                var bestScore = 0
+                                for (qn in queryNorms) {
+                                    var score = when {
+                                        candNorm == qn -> 92
+                                        candNorm.contains(qn) || qn.contains(candNorm) -> 72
+                                        else -> {
+                                            val qw = qn.split(" ").toSet()
+                                            val cw = candNorm.split(" ").toSet()
+                                            val inter = qw.intersect(cw).size
+                                            val denom = maxOf(qw.size, cw.size, 1)
+                                            (inter * 70) / denom
+                                        }
                                     }
+                                    if (item.type.equals(mediaType, ignoreCase = true)) score += 5
+                                    if (year != null && item.year != null) {
+                                        if (year == item.year) score += 8
+                                        else if (kotlin.math.abs(year - item.year) <= 1) score += 3
+                                    }
+                                    if (score.coerceAtMost(100) > bestScore) bestScore = score.coerceAtMost(100)
                                 }
-                                if (item.type.equals(mediaType, ignoreCase = true)) score += 5
-                                if (year != null && item.year != null) {
-                                    if (year == item.year) score += 8
-                                    else if (kotlin.math.abs(year - item.year) <= 1) score += 3
+                                if (bestScore >= 45 && (best == null || bestScore > best.score)) {
+                                    best = CrossSourceMatch(
+                                        pluginId = plug.manifest.id,
+                                        pluginName = plug.manifest.name,
+                                        pluginIconUrl = plug.manifest.icon,
+                                        nativeId = item.nativeId,
+                                        matchedTitle = item.title,
+                                        year = item.year,
+                                        poster = item.poster,
+                                        score = bestScore,
+                                    )
                                 }
-                                if (score.coerceAtMost(100) > bestScore) bestScore = score.coerceAtMost(100)
-                            }
-                            if (bestScore >= 45 && (best == null || bestScore > best.score)) {
-                                best = CrossSourceMatch(
-                                    pluginId = plug.manifest.id,
-                                    pluginName = plug.manifest.name,
-                                    pluginIconUrl = plug.manifest.icon,
-                                    nativeId = item.nativeId,
-                                    matchedTitle = item.title,
-                                    year = item.year,
-                                    poster = item.poster,
-                                    score = bestScore,
-                                )
                             }
                         }
+                        val done = completed.incrementAndGet()
+                        onPartialMatch?.invoke(best, done, total)
                         best
                     } finally {
                         sem.release()

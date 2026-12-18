@@ -43,6 +43,7 @@ use vessel_proxy::ProxyServer;
 use vessel_storage::{
     BackupImportMode, ContinueWatchingEntry, SqliteSecretStore, SqliteStorage, StorageActor,
 };
+use vessel_torrent::TorrentStreamEngine;
 use vessel_trackers::TrackerManager;
 
 use drive_sync::GoogleDriveSyncClient;
@@ -271,6 +272,7 @@ pub struct VesselEngine {
     iptv: IptvClient,
     downloader: DownloadManager,
     debrid: Arc<DebridManager>,
+    torrent: Arc<TorrentStreamEngine>,
     oauth: Arc<OAuthManager>,
     trackers: Arc<TrackerManager>,
     drive_sync: Arc<GoogleDriveSyncClient>,
@@ -388,6 +390,12 @@ impl VesselEngine {
             Some(Arc::clone(&event_sink)),
             Arc::clone(&ts_cache),
         ));
+        let torrent_cache_dir = downloads_dir
+            .parent()
+            .unwrap_or(downloads_dir.as_path())
+            .join("torrent_tmp");
+        let torrent = Arc::new(TorrentStreamEngine::new(torrent_cache_dir));
+        torrent.cleanup_stale_files();
         let downloader =
             DownloadManager::new(Arc::clone(&storage), Arc::clone(&event_sink), downloads_dir);
         let debrid = Arc::new(DebridManager::new(Arc::clone(&secrets))?);
@@ -429,6 +437,7 @@ impl VesselEngine {
             iptv: IptvClient::new(),
             downloader,
             debrid,
+            torrent,
             oauth,
             trackers,
             drive_sync,
@@ -1518,9 +1527,10 @@ impl VesselEngine {
             });
         }
 
-        if let Some(imdb) = resolved_imdb {
-            for (addon_pid, addon_name) in stream_addons {
+        if let Some(imdb) = resolved_imdb.clone() {
+            for (addon_pid, addon_name) in stream_addons.clone() {
                 let pool = Arc::clone(&self.pool);
+                let sink = Arc::clone(&self.event_sink);
                 let target_stream_id = if is_movie {
                     format!("movie::{imdb}")
                 } else {
@@ -1528,7 +1538,23 @@ impl VesselEngine {
                 };
                 set.spawn(async move {
                     let provider = pool.get_or_load(&addon_pid).await.ok()?;
-                    let mut sr = provider.streams(&target_stream_id).await.ok()?;
+                    let mut sr = match provider.streams(&target_stream_id).await {
+                        Ok(res) => res,
+                        Err(VesselError::DomainBlocked {
+                            plugin_id: blocked_id,
+                            domain,
+                        }) => {
+                            if let Ok(parsed) = PluginId::new(&blocked_id) {
+                                sink.emit(EngineEvent::DomainPermissionRequested {
+                                    request_id: next_unique_id("perm"),
+                                    plugin_id: parsed,
+                                    domain,
+                                });
+                            }
+                            return None;
+                        }
+                        Err(_) => return None,
+                    };
                     for cand in &mut sr.streams {
                         cand.plugin_id = Some(addon_pid.as_str().to_owned());
                         cand.plugin_name = Some(addon_name.clone());
@@ -1563,21 +1589,338 @@ impl VesselEngine {
         }
 
         // Automatically probe bulk Debrid cache status for any returned torrent candidates.
+        // Only apply `only_cached` filtering if at least one Debrid account is configured;
+        // otherwise keep all torrents so embedded P2P BitTorrent playback works out of the box.
         if merged.streams.iter().any(StreamCandidate::is_torrent)
             && let Ok(prefs) = self.get_debrid_preferences().await
         {
-            self.debrid.probe_cache(&mut merged.streams, &prefs).await;
-            if prefs.only_cached {
-                merged.streams.retain(|c| {
-                    !c.is_torrent()
-                        || c.debrid_cache.as_ref().is_some_and(|info| {
-                            info.state != vessel_domain::DebridCacheState::Uncached
-                        })
-                });
+            let has_debrid = self
+                .debrid
+                .accounts_status(&prefs)
+                .await
+                .iter()
+                .any(|acc| acc.enabled && acc.authenticated);
+            if has_debrid {
+                self.debrid.probe_cache(&mut merged.streams, &prefs).await;
+                if prefs.only_cached {
+                    merged.streams.retain(|c| {
+                        !c.is_torrent()
+                            || c.debrid_cache.as_ref().is_some_and(|info| {
+                                info.state != vessel_domain::DebridCacheState::Uncached
+                            })
+                    });
+                }
             }
         }
 
         Ok(merged)
+    }
+
+    /// Starts progressive stream aggregation across the primary plugin, all user-linked sources,
+    /// and enabled `PluginCapability::Stream` addons (e.g. Torrentio, TorrentsDB, TVVoo).
+    /// Immediately returns a `request_id`; each source emits `EngineEvent::StreamsPartialResult`
+    /// as soon as it resolves, followed by `EngineEvent::StreamsCompleted`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_streams_with_linked(
+        &self,
+        media: MediaRef,
+        episode_id: String,
+        season: u32,
+        episode: u32,
+        absolute_episode: Option<u32>,
+        is_movie: bool,
+        external_ids: Option<ExternalIds>,
+    ) -> VesselResult<String> {
+        let request_id = next_unique_id("strm");
+        let linked = self.get_linked_sources(&media).await.unwrap_or_default();
+        let plugins_list = self.storage.list_plugins().await.unwrap_or_default();
+        let name_map: HashMap<String, String> = plugins_list
+            .iter()
+            .map(|p| (p.manifest.id.as_str().to_owned(), p.manifest.name.clone()))
+            .collect();
+
+        let is_virtual = media.plugin_id.as_str() == "vessel.metadata"
+            || episode_id.starts_with("virtual::");
+
+        let mut resolved_imdb = external_ids
+            .as_ref()
+            .and_then(|e| e.imdb.clone())
+            .filter(|s| !s.trim().is_empty());
+        if resolved_imdb.is_none()
+            && let Some(raw_imdb) = episode_id.split("::").find(|part| {
+                part.starts_with("tt") && part[2..].chars().all(|c| c.is_ascii_digit())
+            })
+        {
+            resolved_imdb = Some(raw_imdb.to_owned());
+        }
+        if resolved_imdb.is_none() {
+            let guard = self.details_cache.lock().await;
+            if let Some((_, cached_det)) =
+                guard.get(&(media.plugin_id.clone(), media.native_id.clone()))
+            {
+                resolved_imdb = cached_det.external_ids.imdb.clone();
+            }
+        }
+
+        let stream_addons: Vec<(PluginId, String)> = if resolved_imdb.is_some() {
+            let linked_ids: HashSet<&str> = linked.iter().map(|l| l.plugin_id.as_str()).collect();
+            let auto_disabled: HashSet<String> = self
+                .storage
+                .get_json_setting::<Vec<String>>("stream_addons.disabled")
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
+            plugins_list
+                .iter()
+                .filter(|p| {
+                    p.enabled
+                        && p.manifest.id != media.plugin_id
+                        && p.manifest.capabilities.contains(&PluginCapability::Stream)
+                        && !linked_ids.contains(p.manifest.id.as_str())
+                        && !auto_disabled.contains(p.manifest.id.as_str())
+                })
+                .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let total_count = usize::from(!is_virtual) + linked.len() + stream_addons.len();
+        if total_count == 0 {
+            self.event_sink.emit(EngineEvent::StreamsCompleted {
+                request_id: request_id.clone(),
+                total_count: 0,
+            });
+            return Ok(request_id);
+        }
+
+        let pool = Arc::clone(&self.pool);
+        let details_cache = Arc::clone(&self.details_cache);
+        let debrid = Arc::clone(&self.debrid);
+        let sink = Arc::clone(&self.event_sink);
+        let prefs = self.get_debrid_preferences().await.unwrap_or_default();
+        let req_id_bg = request_id.clone();
+
+        tokio::spawn(async move {
+            let has_debrid = debrid
+                .accounts_status(&prefs)
+                .await
+                .iter()
+                .any(|acc| acc.enabled && acc.authenticated);
+
+            type TaskOut = (String, String, Result<StreamResult, String>);
+            let mut set = JoinSet::<TaskOut>::new();
+
+            if !is_virtual {
+                let primary_pid = media.plugin_id.clone();
+                let primary_name = name_map
+                    .get(primary_pid.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| primary_pid.as_str().to_owned());
+                let ep_id = episode_id.clone();
+                let pool = Arc::clone(&pool);
+                set.spawn(async move {
+                    let res = async {
+                        let provider = pool.get_or_load(&primary_pid).await?;
+                        let mut sr = provider.streams(&ep_id).await?;
+                        for cand in &mut sr.streams {
+                            if cand.plugin_id.is_none() {
+                                cand.plugin_id = Some(primary_pid.as_str().to_owned());
+                            }
+                            if cand.plugin_name.is_none() {
+                                cand.plugin_name = Some(primary_name.clone());
+                            }
+                        }
+                        Ok::<StreamResult, VesselError>(sr)
+                    }
+                    .await
+                    .map_err(|e| e.to_string());
+                    (primary_pid.to_string(), primary_name, res)
+                });
+            }
+
+            for link in linked {
+                let link_pid = link.plugin_id.clone();
+                let link_nid = link.native_id.clone();
+                let link_name = link
+                    .plugin_name
+                    .clone()
+                    .or_else(|| name_map.get(link_pid.as_str()).cloned())
+                    .unwrap_or_else(|| link_pid.as_str().to_owned());
+                let pool = Arc::clone(&pool);
+                let details_cache = Arc::clone(&details_cache);
+                set.spawn(async move {
+                    let res = async {
+                        let cached = {
+                            let guard = details_cache.lock().await;
+                            let key = (link_pid.clone(), link_nid.clone());
+                            guard
+                                .get(&key)
+                                .filter(|(ts, _)| ts.elapsed() < DETAILS_CACHE_TTL)
+                                .map(|(_, d)| d.clone())
+                        };
+                        let provider = pool.get_or_load(&link_pid).await?;
+                        let detail = match cached {
+                            Some(d) => d,
+                            None => {
+                                let fetched = provider.details(&link_nid).await?;
+                                let mut guard = details_cache.lock().await;
+                                guard.insert(
+                                    (link_pid.clone(), link_nid.clone()),
+                                    (Instant::now(), fetched.clone()),
+                                );
+                                fetched
+                            }
+                        };
+                        let synthetic_stream_id;
+                        let target_stream_id = if let Some(ep) = match_linked_episode(
+                            &detail.episodes,
+                            season,
+                            episode,
+                            absolute_episode,
+                            is_movie,
+                        ) {
+                            ep.stream_id.as_str()
+                        } else if let Some(only_ep) = detail
+                            .episodes
+                            .first()
+                            .filter(|_| detail.episodes.len() == 1)
+                            && let Some(raw_rest) = only_ep.stream_id.strip_prefix("vns::")
+                            && let Some((mtype, rest_after_type)) = raw_rest.split_once("::")
+                            && let Some((_, rest_after_s)) = rest_after_type.split_once("::")
+                            && let Some((_, raw_id)) = rest_after_s.split_once("::")
+                        {
+                            synthetic_stream_id =
+                                format!("vns::{mtype}::{season}::{episode}::{raw_id}");
+                            synthetic_stream_id.as_str()
+                        } else {
+                            return Ok(StreamResult::default());
+                        };
+                        let mut sr = provider.streams(target_stream_id).await?;
+                        for cand in &mut sr.streams {
+                            cand.plugin_id = Some(link_pid.as_str().to_owned());
+                            cand.plugin_name = Some(link_name.clone());
+                        }
+                        Ok::<StreamResult, VesselError>(sr)
+                    }
+                    .await
+                    .map_err(|e| e.to_string());
+                    (link_pid.to_string(), link_name, res)
+                });
+            }
+
+            if let Some(imdb) = resolved_imdb {
+                for (addon_pid, addon_name) in stream_addons {
+                    let pool = Arc::clone(&pool);
+                    let sink_perm = Arc::clone(&sink);
+                    let target_stream_id = if is_movie {
+                        format!("movie::{imdb}")
+                    } else {
+                        format!("series::{imdb}:{season}:{episode}")
+                    };
+                    set.spawn(async move {
+                        let res = async {
+                            let provider = pool.get_or_load(&addon_pid).await?;
+                            let mut sr = match provider.streams(&target_stream_id).await {
+                                Ok(r) => r,
+                                Err(VesselError::DomainBlocked {
+                                    plugin_id: blocked_id,
+                                    domain,
+                                }) => {
+                                    if let Ok(parsed) = PluginId::new(&blocked_id) {
+                                        sink_perm.emit(EngineEvent::DomainPermissionRequested {
+                                            request_id: next_unique_id("perm"),
+                                            plugin_id: parsed,
+                                            domain: domain.clone(),
+                                        });
+                                    }
+                                    return Err(VesselError::DomainBlocked {
+                                        plugin_id: blocked_id,
+                                        domain,
+                                    });
+                                }
+                                Err(err) => return Err(err),
+                            };
+                            for cand in &mut sr.streams {
+                                cand.plugin_id = Some(addon_pid.as_str().to_owned());
+                                cand.plugin_name = Some(addon_name.clone());
+                                if let Some(ref mut tor) = cand.torrent
+                                    && !is_movie
+                                {
+                                    if tor.season.is_none() {
+                                        tor.season = Some(season);
+                                    }
+                                    if tor.episode.is_none() {
+                                        tor.episode = Some(episode);
+                                    }
+                                }
+                            }
+                            Ok::<StreamResult, VesselError>(sr)
+                        }
+                        .await
+                        .map_err(|e| e.to_string());
+                        (addon_pid.to_string(), addon_name, res)
+                    });
+                }
+            }
+
+            let mut completed_count = 0usize;
+            while let Some(joined) = set.join_next().await {
+                completed_count += 1;
+                let Ok((pid, pname, res)) = joined else {
+                    continue;
+                };
+                match res {
+                    Ok(mut sr) => {
+                        if has_debrid && sr.streams.iter().any(StreamCandidate::is_torrent) {
+                            debrid.probe_cache(&mut sr.streams, &prefs).await;
+                            if prefs.only_cached {
+                                sr.streams.retain(|c| {
+                                    !c.is_torrent()
+                                        || c.debrid_cache.as_ref().is_some_and(|info| {
+                                            info.state != vessel_domain::DebridCacheState::Uncached
+                                        })
+                                });
+                            }
+                        }
+                        sink.emit(EngineEvent::StreamsPartialResult {
+                            request_id: req_id_bg.clone(),
+                            plugin_id: pid,
+                            plugin_name: pname,
+                            streams: sr.streams,
+                            subtitles: sr.subtitles,
+                            skip_segments: sr.skip_segments,
+                            error: None,
+                            completed_count,
+                            total_count,
+                        });
+                    }
+                    Err(err_msg) => {
+                        sink.emit(EngineEvent::StreamsPartialResult {
+                            request_id: req_id_bg.clone(),
+                            plugin_id: pid,
+                            plugin_name: pname,
+                            streams: Vec::new(),
+                            subtitles: Vec::new(),
+                            skip_segments: Vec::new(),
+                            error: Some(err_msg),
+                            completed_count,
+                            total_count,
+                        });
+                    }
+                }
+            }
+
+            sink.emit(EngineEvent::StreamsCompleted {
+                request_id: req_id_bg,
+                total_count,
+            });
+        });
+
+        Ok(request_id)
     }
 
     /// Resolves playable stream candidates for an episode or movie from `plugin_id`.
@@ -1998,8 +2341,9 @@ impl VesselEngine {
         self.player.seek(position_ms).await
     }
 
-    /// Stops playback and cleans up temporary subtitle resources.
+    /// Stops playback and cleans up temporary subtitle and ephemeral P2P torrent resources.
     pub async fn stop(&self) -> VesselResult<()> {
+        self.torrent.stop_all_sessions(&self.proxy).await;
         self.player.stop().await
     }
 
