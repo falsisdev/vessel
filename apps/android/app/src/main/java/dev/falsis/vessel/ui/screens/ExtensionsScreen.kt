@@ -463,7 +463,7 @@ fun ExtensionsScreen(
             runCatching { repo.listShortcodeStore() }
                 .onSuccess {
                     storeEntries = it
-                    runCatching { repo.refreshPlugins() }
+                    runCatching { repo.listPlugins() }
                 }
                 .onFailure { repo.notifyError(it, VesselI18n.tr("store.load_failed", "Failed to load store")) }
             storeLoading = false
@@ -480,7 +480,7 @@ fun ExtensionsScreen(
             runCatching { repo.listShortcodeStore() }
                 .onSuccess {
                     storeEntries = it
-                    runCatching { repo.refreshPlugins() }
+                    runCatching { repo.listPlugins() }
                 }
         }
     }
