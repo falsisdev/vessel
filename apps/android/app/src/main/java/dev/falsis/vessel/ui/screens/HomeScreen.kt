@@ -197,11 +197,90 @@ import dev.falsis.vessel.data.LocalPlaybackBundle
 import dev.falsis.vessel.data.StoredDownload
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
 
-private fun isDeviceOffline(context: Context): Boolean {
+internal fun isDeviceOffline(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     val network = cm.activeNetwork ?: return true
     val caps = cm.getNetworkCapabilities(network) ?: return true
     return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
+
+@Composable
+internal fun rememberIsDeviceOffline(): androidx.compose.runtime.MutableState<Boolean> {
+    val context = LocalContext.current
+    val state = remember { mutableStateOf(isDeviceOffline(context)) }
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            onDispose {}
+        } else {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    state.value = isDeviceOffline(context)
+                }
+
+                override fun onLost(network: Network) {
+                    state.value = isDeviceOffline(context)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    state.value = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                }
+            }
+            runCatching { cm.registerDefaultNetworkCallback(callback) }
+            onDispose {
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun VesselOfflineEmptyScreen(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalVesselPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.bgBase)
+            .vesselTopSafeInset()
+            .padding(horizontal = 28.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = palette.bgElevated,
+            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+            shadowElevation = 8.dp,
+        ) {
+            Box(
+                modifier = Modifier.padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                VesselLogoMark(modifier = Modifier.size(64.dp))
+            }
+        }
+        Text(
+            text = VesselI18n.tr("home.offline_title"),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = VesselI18n.tr("home.offline_desc"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textMuted,
+            textAlign = TextAlign.Center,
+        )
+        VesselButton(onClick = onRetry) {
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(VesselI18n.tr("common.refresh"))
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -225,7 +304,7 @@ fun HomeScreen(
     ) -> Unit,
     onOpenExtensions: () -> Unit,
     onOpenSearch: () -> Unit = {},
-    onPlayOffline: (StoredDownload, LocalPlaybackBundle) -> Unit = { _, _ -> },
+    onPlayOffline: (StoredDownload, LocalPlaybackBundle, Long) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val palette = LocalVesselPalette.current
@@ -690,15 +769,48 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     items(offlineCw, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
+                                        val matchedOfflineDl = remember(offlineDownloads, entry) {
+                                            offlineDownloads.firstOrNull { it.id == entry.progress.streamId }
+                                                ?: offlineDownloads.firstOrNull { dl ->
+                                                    dl.pluginId == entry.progress.media.pluginId &&
+                                                        dl.nativeId == entry.progress.media.nativeId &&
+                                                        (entry.progress.season <= 0 || (dl.season == entry.progress.season && dl.episode == entry.progress.episode))
+                                                }
+                                        }
                                         ContinueWatchingCard(
                                             entry = entry,
                                             cwStyle = prefs.continueWatchingStyle,
-                                            onResume = { onResumeEntry(entry) },
+                                            onResume = {
+                                                if (matchedOfflineDl != null && launchingOfflineId == null) {
+                                                    launchingOfflineId = matchedOfflineDl.id
+                                                    scope.launch {
+                                                        runCatching { repo.prepareLocalDownloadPlayback(matchedOfflineDl.id) }
+                                                            .onSuccess { bundle ->
+                                                                val resumePos = if (entry.progress.completed) 0L else entry.progress.positionMs
+                                                                onPlayOffline(matchedOfflineDl, bundle, resumePos)
+                                                            }
+                                                            .onFailure { repo.notifyError(it, "Offline playback failed") }
+                                                        launchingOfflineId = null
+                                                    }
+                                                } else if (matchedOfflineDl == null) {
+                                                    repo.notify(VesselI18n.tr("home.offline_not_downloaded"))
+                                                }
+                                            },
                                             onGoToDetails = {
-                                                onOpenDetails(
-                                                    entry.progress.media.pluginId,
-                                                    entry.progress.media.nativeId,
-                                                )
+                                                if (matchedOfflineDl != null && launchingOfflineId == null) {
+                                                    launchingOfflineId = matchedOfflineDl.id
+                                                    scope.launch {
+                                                        runCatching { repo.prepareLocalDownloadPlayback(matchedOfflineDl.id) }
+                                                            .onSuccess { bundle ->
+                                                                val resumePos = if (entry.progress.completed) 0L else entry.progress.positionMs
+                                                                onPlayOffline(matchedOfflineDl, bundle, resumePos)
+                                                            }
+                                                            .onFailure { repo.notifyError(it, "Offline playback failed") }
+                                                        launchingOfflineId = null
+                                                    }
+                                                } else {
+                                                    repo.notify(VesselI18n.tr("home.offline_not_downloaded"))
+                                                }
                                             },
                                             onEdit = { editingCwEntry = entry },
                                             onRemove = {
@@ -727,6 +839,21 @@ fun HomeScreen(
                             )
                         }
                         items(offlineDownloads, key = { "offline-dl:${it.id}" }) { dl ->
+                            val dlProgress = remember(continueWatching, dl) {
+                                continueWatching.firstOrNull { it.progress.streamId == dl.id }
+                                    ?: continueWatching.firstOrNull { cw ->
+                                        cw.progress.media.pluginId == dl.pluginId &&
+                                            cw.progress.media.nativeId == dl.nativeId &&
+                                            ((dl.season == null && dl.episode == null) ||
+                                                (cw.progress.season == dl.season && cw.progress.episode == dl.episode))
+                                    }
+                            }
+                            val dlPct = remember(dlProgress) {
+                                val p = dlProgress?.progress
+                                if (p != null && p.durationMs > 0L) {
+                                    ((p.positionMs.toFloat() / p.durationMs.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                                } else 0
+                            }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = palette.bgSurface,
@@ -738,9 +865,12 @@ fun HomeScreen(
                                     .vesselFocusBorder(RoundedCornerShape(14.dp))
                                     .clickable(enabled = launchingOfflineId == null) {
                                         launchingOfflineId = dl.id
+                                        val resumePos = dlProgress?.progress?.let { p ->
+                                            if (!p.completed && p.positionMs > 0L) p.positionMs else 0L
+                                        } ?: 0L
                                         scope.launch {
                                             runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
-                                                .onSuccess { bundle -> onPlayOffline(dl, bundle) }
+                                                .onSuccess { bundle -> onPlayOffline(dl, bundle, resumePos) }
                                                 .onFailure { repo.notifyError(it, "Offline playback failed") }
                                             launchingOfflineId = null
                                         }
@@ -775,7 +905,7 @@ fun HomeScreen(
                                             }
                                         }
                                     }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             text = dl.title,
                                             style = MaterialTheme.typography.titleSmall,
@@ -783,17 +913,35 @@ fun HomeScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        val baseSub = if (dl.season != null && dl.episode != null) {
+                                            "S${dl.season} · E${dl.episode}"
+                                        } else {
+                                            dl.streamLabel ?: VesselI18n.tr("downloads.play_offline")
+                                        }
                                         Text(
-                                            text = if (dl.season != null && dl.episode != null) {
-                                                "S${dl.season} · E${dl.episode}"
-                                            } else {
-                                                dl.streamLabel ?: VesselI18n.tr("downloads.play_offline")
-                                            },
+                                            text = if (dlPct > 0) "$baseSub · $dlPct%" else baseSub,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        if (dlPct > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(3.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(palette.border.copy(alpha = 0.55f)),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(dlPct / 100f)
+                                                        .height(3.dp)
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .background(palette.accent),
+                                                )
+                                            }
+                                        }
                                     }
                                     Icon(
                                         Icons.Default.Download,
@@ -1553,7 +1701,7 @@ fun HomeScreen(
                                         "İzleniyor" to "${libraryStats.watching}",
                                         "Tamamlandı" to "${libraryStats.completed}",
                                         "Planlandı" to "${libraryStats.planToWatch}",
-                                        "İzlenen Bölüm" to "${libraryStats.watchedEpisodes}",
+                                        VesselI18n.tr("home.watched_episodes") to "${libraryStats.watchedEpisodes}",
                                         "Süre" to durationLabel,
                                     ).forEach { (lbl, valText) ->
                                         Surface(

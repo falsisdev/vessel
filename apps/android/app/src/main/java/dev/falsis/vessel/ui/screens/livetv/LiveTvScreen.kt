@@ -284,8 +284,11 @@ fun LiveTvScreen(
         loadingPluginLive = false
     }
 
-    LaunchedEffect(tab, livePlugins) {
-        if (tab == 0 && livePlugins.isNotEmpty()) {
+    val liveContext = androidx.compose.ui.platform.LocalContext.current
+    var isOffline by rememberIsDeviceOffline()
+
+    LaunchedEffect(tab, livePlugins, isOffline) {
+        if (tab == 0 && livePlugins.isNotEmpty() && !isOffline) {
             val current = selectedLivePluginId?.takeIf { id -> livePlugins.any { it.manifest.id == id } }
                 ?: livePlugins.first().manifest.id
             val switchedPlugin = selectedLivePluginId != current
@@ -490,6 +493,20 @@ fun LiveTvScreen(
                 repo.getPreferredLiveStreamIndex("iptv", liveDetail.nativeId, activeEp.streamId, activeCandidates),
             )
         }
+    }
+
+    if (isOffline) {
+        VesselOfflineEmptyScreen(
+            onRetry = {
+                val nowOffline = isDeviceOffline(liveContext)
+                isOffline = nowOffline
+                if (!nowOffline && tab == 0 && livePlugins.isNotEmpty()) {
+                    val current = selectedLivePluginId ?: livePlugins.first().manifest.id
+                    scope.launch { loadPluginSections(current, resetSection = false) }
+                }
+            },
+        )
+        return
     }
 
     Column(

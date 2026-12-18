@@ -82,7 +82,7 @@
     "cw_watched_min": "Gesehen (Min.)",
     "cw_duration_min": "Gesamtdauer (Min.)",
     "cw_mark_done": "Als gesehen markieren / Nächste",
-    "go_to_details": "Zu den Details",
+    "go_to_details": "Details",
     "engine_setup_required": "Native Engine-Einrichtung erforderlich",
     "details": "Details",
     "catalogs": "Kataloge",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "Offline-Modus",
     "offline_title": "Du bist offline",
-    "offline_desc": "Keine Internetverbindung erkannt. Verbinde dich erneut, um Kataloge zu durchsuchen, oder sieh dir deine Downloads hier an."
+    "offline_desc": "Keine Internetverbindung erkannt. Verbinde dich erneut, um Kataloge zu durchsuchen, oder sieh dir deine Downloads hier an.",
+    "offline_not_downloaded": "Dieser Titel ist nicht für die Offline-Wiedergabe heruntergeladen.",
+    "trailer_label": "Trailer",
+    "trailer_on": "An",
+    "trailer_off": "Aus",
+    "hero_sources_label": "Hero-Quellen:",
+    "watched_episodes": "Gesehene Episoden"
   },
   "search": {
     "title": "Suche",
@@ -168,10 +174,15 @@
     "play": "Abspielen",
     "remove_library": "Aus Bibliothek entfernen",
     "saved_library": "In Bibliothek gespeichert",
-    "scanning_sources": "Suche läuft...",
+    "scanning_sources": "Quellen werden durchsucht…",
     "search_episodes": "Folgen durchsuchen...",
     "season_short": "Staffel",
-    "sources_available": "Quellen verfügbar"
+    "sources_available": "Quellen verfügbar",
+    "select_episodes": "Episoden wählen",
+    "close_selection": "Auswahl beenden",
+    "scanning_sources_progress": "Quellen werden durchsucht ({done}/{total})…",
+    "scanning_all_sources": "Alle Quellen werden durchsucht…",
+    "episodes_update_failed": "Episoden konnten nicht aktualisiert werden"
   },
   "library": {
     "title": "Mediathek",
@@ -485,7 +496,15 @@
     "discovering_streams": "Suche Streams… ({found} gefunden · {checked}/{total})",
     "discovering_more_sources": "Weitere Quellen laden… ({found} gefunden)",
     "skip_loading": "Laden überspringen",
-    "no_streams_found": "Keine Streams gefunden"
+    "no_streams_found": "Keine Streams gefunden",
+    "hud_details": "Details",
+    "hud_lock": "Sperren",
+    "hud_episodes": "Episoden",
+    "hud_sources": "Quellen",
+    "hud_audio": "Audio",
+    "hud_subtitles": "Untertitel",
+    "hud_stats": "Statistiken",
+    "hud_mpv": "Externer MPV"
   },
   "overlay": {
     "domain_title": "Plugin-Domain-Berechtigung",

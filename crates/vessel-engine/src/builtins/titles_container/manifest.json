@@ -21,10 +21,23 @@
   "settingsSchema": [
     {
       "key": "language",
-      "label": "Metadata Language (TMDB optional)",
-      "type": "text",
-      "default": "tr-TR",
-      "placeholder": "tr-TR or en-US"
+      "label": "Catalog & Metadata Language",
+      "type": "select",
+      "default": "en-US",
+      "options": [
+        { "label": "English (en-US)", "value": "en-US" },
+        { "label": "Türkçe (tr-TR)", "value": "tr-TR" },
+        { "label": "العربية (ar-SA)", "value": "ar-SA" },
+        { "label": "Deutsch (de-DE)", "value": "de-DE" },
+        { "label": "Español (es-ES)", "value": "es-ES" },
+        { "label": "فارسی (fa-IR)", "value": "fa-IR" },
+        { "label": "Français (fr-FR)", "value": "fr-FR" },
+        { "label": "Italiano (it-IT)", "value": "it-IT" },
+        { "label": "日本語 (ja-JP)", "value": "ja-JP" },
+        { "label": "Português (pt-BR)", "value": "pt-BR" },
+        { "label": "Русский (ru-RU)", "value": "ru-RU" },
+        { "label": "中文 (zh-CN)", "value": "zh-CN" }
+      ]
     },
     {
       "key": "tmdbApiKey",

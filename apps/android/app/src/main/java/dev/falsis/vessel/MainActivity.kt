@@ -656,7 +656,7 @@ fun VesselAndroidApp(
                                                     },
                                                     onOpenExtensions = { pushOverlay(OverlayRoute.Extensions(null)) },
                                                     onOpenSearch = { selectedTab = TopTab.SEARCH.ordinal },
-                                                    onPlayOffline = { dl, bundle ->
+                                                    onPlayOffline = { dl, bundle, startPosMs ->
                                                         val offDetail = MediaDetail(
                                                             nativeId = dl.nativeId,
                                                             type = if (dl.season == null) "movie" else "series",
@@ -680,7 +680,7 @@ fun VesselAndroidApp(
                                                             ),
                                                         )
                                                         pushOverlay(
-                                                            OverlayRoute.Player(dl.pluginId, dl.nativeId, offDetail, offEp, offStreams, 0, 0L),
+                                                            OverlayRoute.Player(dl.pluginId, dl.nativeId, offDetail, offEp, offStreams, 0, startPosMs),
                                                         )
                                                     },
                                                 )
@@ -764,7 +764,7 @@ fun VesselAndroidApp(
 
                                     @Composable
                                     fun MobileTopBarHost(content: @Composable (Modifier) -> Unit) {
-                                        if (!showMobileTopBar || topBarCfg == null || topBarScrollBehavior == null) {
+                                        if (!showMobileTopBar || topBarScrollBehavior == null) {
                                             CompositionLocalProvider(
                                                 LocalVesselNestedScroll provides null,
                                                 LocalTopBarEnabled provides false,
@@ -1258,10 +1258,9 @@ fun VesselAndroidApp(
                                                 Column(modifier = hostMod) {
                                                     if (showTabletTabs) {
                                                         val profileForTabs = activeStudioProfile
-                                                        if (profileForTabs != null) {
                                                         TabletWorkspaceTabBar(
                                                             tabs = profileForTabs.tabSession.tabs.ifEmpty {
-                                                                listOf(TabEntry(id = "tab-home", title = "Ana Sayfa", route = "/"))
+                                                                listOf(TabEntry(id = "tab-home", title = VesselI18n.tr("nav.home"), route = "/"))
                                                             },
                                                             activeTabId = profileForTabs.tabSession.activeTabId ?: "tab-home",
                                                             onSelectTab = { tab ->
@@ -1331,7 +1330,6 @@ fun VesselAndroidApp(
                                                                 }
                                                             },
                                                         )
-                                                        }
                                                     }
                                                     tabBody(Modifier.weight(1f).fillMaxWidth())
                                                 }

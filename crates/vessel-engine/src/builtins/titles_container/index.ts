@@ -272,7 +272,7 @@ async function getOptionalTmdbDetails(
 } | null> {
   const apiKey = await readSetting("tmdbApiKey");
   if (!apiKey) return null;
-  const lang = (await readSetting("language")) || "tr-TR";
+  const lang = (await readSetting("language")) || "en-US";
   const url = `${TMDB_BASE}/find/${encodeURIComponent(imdbId)}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=${encodeURIComponent(lang)}`;
   const data = await fetchJson<{
     movie_results?: Array<{
@@ -357,8 +357,97 @@ async function fetchTvMazeEnrichment(imdbId: string): Promise<{
   };
 }
 
+interface CatalogTitleSet {
+  popularMovies: string;
+  popularSeries: string;
+  topRatedMovies: string;
+  topRatedSeries: string;
+}
+
+const CATALOG_TITLES: Record<string, CatalogTitleSet> = {
+  en: {
+    popularMovies: "Popular Movies",
+    popularSeries: "Popular Series",
+    topRatedMovies: "Top Rated Movies",
+    topRatedSeries: "Top Rated Series",
+  },
+  tr: {
+    popularMovies: "Popüler Filmler",
+    popularSeries: "Popüler Diziler",
+    topRatedMovies: "En Yüksek Puanlı Filmler",
+    topRatedSeries: "En Yüksek Puanlı Diziler",
+  },
+  ar: {
+    popularMovies: "أفلام شائعة",
+    popularSeries: "مسلسلات شائعة",
+    topRatedMovies: "أعلى الأفلام تقييماً",
+    topRatedSeries: "أعلى المسلسلات تقييماً",
+  },
+  de: {
+    popularMovies: "Beliebte Filme",
+    popularSeries: "Beliebte Serien",
+    topRatedMovies: "Bestbewertete Filme",
+    topRatedSeries: "Bestbewertete Serien",
+  },
+  es: {
+    popularMovies: "Películas Populares",
+    popularSeries: "Series Populares",
+    topRatedMovies: "Películas Mejor Valoradas",
+    topRatedSeries: "Series Mejor Valoradas",
+  },
+  fa: {
+    popularMovies: "فیلم‌های محبوب",
+    popularSeries: "سریال‌های محبوب",
+    topRatedMovies: "برترین فیلم‌ها",
+    topRatedSeries: "برترین سریال‌ها",
+  },
+  fr: {
+    popularMovies: "Films Populaires",
+    popularSeries: "Séries Populaires",
+    topRatedMovies: "Films Les Mieux Notés",
+    topRatedSeries: "Séries Les Mieux Notées",
+  },
+  it: {
+    popularMovies: "Film Popolari",
+    popularSeries: "Serie Popolari",
+    topRatedMovies: "Film Più Votati",
+    topRatedSeries: "Serie Più Votate",
+  },
+  ja: {
+    popularMovies: "人気の映画",
+    popularSeries: "人気のシリーズ",
+    topRatedMovies: "高評価の映画",
+    topRatedSeries: "高評価のシリーズ",
+  },
+  pt: {
+    popularMovies: "Filmes Populares",
+    popularSeries: "Séries Populares",
+    topRatedMovies: "Filmes Mais Bem Avaliados",
+    topRatedSeries: "Séries Mais Bem Avaliadas",
+  },
+  ru: {
+    popularMovies: "Популярные фильмы",
+    popularSeries: "Популярные сериалы",
+    topRatedMovies: "Фильмы с высоким рейтингом",
+    topRatedSeries: "Сериалы с высоким рейтингом",
+  },
+  zh: {
+    popularMovies: "热门电影",
+    popularSeries: "热门剧集",
+    topRatedMovies: "高分电影",
+    topRatedSeries: "高分剧集",
+  },
+};
+
+function getCatalogTitles(rawLang: string): CatalogTitleSet {
+  const code = rawLang.trim().toLowerCase().split(/[-_]/)[0] ?? "en";
+  return CATALOG_TITLES[code] ?? CATALOG_TITLES.en!;
+}
+
 export default definePlugin({
   async getHomeFeed() {
+    const lang = (await readSetting("language")) || "en-US";
+    const titles = getCatalogTitles(lang);
     const [topMovies, topSeries, ratedMovies, ratedSeries] = await Promise.all([
       fetchCatalog("movie", "top"),
       fetchCatalog("series", "top"),
@@ -398,7 +487,7 @@ export default definePlugin({
     if (s1.length > 0) {
       sections.push({
         id: "titles-popular-movies",
-        title: "Popular Movies",
+        title: titles.popularMovies,
         layout: "poster",
         items: s1,
       });
@@ -407,7 +496,7 @@ export default definePlugin({
     if (s2.length > 0) {
       sections.push({
         id: "titles-popular-series",
-        title: "Popular Series",
+        title: titles.popularSeries,
         layout: "poster",
         items: s2,
       });
@@ -416,7 +505,7 @@ export default definePlugin({
     if (s3.length > 0) {
       sections.push({
         id: "titles-top-rated-movies",
-        title: "Top Rated Movies",
+        title: titles.topRatedMovies,
         layout: "poster",
         items: s3,
       });
@@ -425,7 +514,7 @@ export default definePlugin({
     if (s4.length > 0) {
       sections.push({
         id: "titles-top-rated-series",
-        title: "Top Rated Series",
+        title: titles.topRatedSeries,
         layout: "poster",
         items: s4,
       });

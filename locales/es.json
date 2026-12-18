@@ -82,7 +82,7 @@
     "cw_watched_min": "Visto (min)",
     "cw_duration_min": "Duración total (min)",
     "cw_mark_done": "Marcar terminado / Siguiente",
-    "go_to_details": "Ir a detalles",
+    "go_to_details": "Ver detalles",
     "engine_setup_required": "Configuración del motor requerida",
     "details": "Details",
     "catalogs": "Catálogos",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "Modo sin conexión",
     "offline_title": "Estás sin conexión",
-    "offline_desc": "No se detectó conexión a Internet. Vuelve a conectarte para explorar catálogos o reproduce tus descargas aquí."
+    "offline_desc": "No se detectó conexión a Internet. Vuelve a conectarte para explorar catálogos o reproduce tus descargas aquí.",
+    "offline_not_downloaded": "Este título no está descargado para reproducción sin conexión.",
+    "trailer_label": "Tráiler",
+    "trailer_on": "Activado",
+    "trailer_off": "Desactivado",
+    "hero_sources_label": "Fuentes del escaparate:",
+    "watched_episodes": "Episodios vistos"
   },
   "search": {
     "title": "Buscar",
@@ -168,10 +174,15 @@
     "play": "Reproducir",
     "remove_library": "Quitar de la biblioteca",
     "saved_library": "Guardado en la biblioteca",
-    "scanning_sources": "Buscando...",
+    "scanning_sources": "Escaneando fuentes…",
     "search_episodes": "Buscar episodios...",
     "season_short": "Temporada",
-    "sources_available": "fuentes disponibles"
+    "sources_available": "fuentes disponibles",
+    "select_episodes": "Seleccionar episodios",
+    "close_selection": "Cerrar selección",
+    "scanning_sources_progress": "Escaneando fuentes ({done}/{total})…",
+    "scanning_all_sources": "Escaneando todas las fuentes…",
+    "episodes_update_failed": "Error al actualizar los episodios"
   },
   "library": {
     "title": "Biblioteca",
@@ -485,7 +496,15 @@
     "discovering_streams": "Buscando fuentes… ({found} encontradas · {checked}/{total})",
     "discovering_more_sources": "Cargando más fuentes… ({found} encontradas)",
     "skip_loading": "Omitir carga",
-    "no_streams_found": "No se encontraron fuentes"
+    "no_streams_found": "No se encontraron fuentes",
+    "hud_details": "Detalles",
+    "hud_lock": "Bloquear",
+    "hud_episodes": "Episodios",
+    "hud_sources": "Fuentes",
+    "hud_audio": "Audio",
+    "hud_subtitles": "Subtítulos",
+    "hud_stats": "Estadísticas",
+    "hud_mpv": "MPV externo"
   },
   "overlay": {
     "domain_title": "Solicitud de permiso de dominio",

@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "离线模式",
     "offline_title": "当前处于离线状态",
-    "offline_desc": "未检测到网络连接。重新联网以浏览目录，或在此观看已下载的内容。"
+    "offline_desc": "未检测到网络连接。重新联网以浏览目录，或在此观看已下载的内容。",
+    "offline_not_downloaded": "此内容尚未下载，无法离线播放。",
+    "trailer_label": "预告片",
+    "trailer_on": "开",
+    "trailer_off": "关",
+    "hero_sources_label": "焦点图来源:",
+    "watched_episodes": "已看剧集"
   },
   "search": {
     "title": "搜索",
@@ -168,10 +174,15 @@
     "play": "播放",
     "remove_library": "从媒体库移除",
     "saved_library": "已保存到媒体库",
-    "scanning_sources": "扫描中...",
+    "scanning_sources": "正在扫描来源…",
     "search_episodes": "搜索剧集...",
     "season_short": "季",
-    "sources_available": "个可用源"
+    "sources_available": "个可用源",
+    "select_episodes": "选择剧集",
+    "close_selection": "完成选择",
+    "scanning_sources_progress": "正在扫描来源 ({done}/{total})…",
+    "scanning_all_sources": "正在扫描所有来源…",
+    "episodes_update_failed": "更新剧集失败"
   },
   "library": {
     "title": "媒体库",
@@ -485,7 +496,15 @@
     "discovering_streams": "正在搜索播放源… (已找到 {found} 个 · {checked}/{total})",
     "discovering_more_sources": "正在加载更多来源… (已找到 {found} 个)",
     "skip_loading": "跳过加载",
-    "no_streams_found": "未找到播放源"
+    "no_streams_found": "未找到播放源",
+    "hud_details": "详情",
+    "hud_lock": "锁定",
+    "hud_episodes": "剧集",
+    "hud_sources": "播放源",
+    "hud_audio": "音频",
+    "hud_subtitles": "字幕",
+    "hud_stats": "统计",
+    "hud_mpv": "外部 MPV"
   },
   "overlay": {
     "domain_title": "插件域名权限请求",

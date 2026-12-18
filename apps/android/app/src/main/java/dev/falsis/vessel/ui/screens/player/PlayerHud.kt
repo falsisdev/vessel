@@ -114,7 +114,7 @@ internal fun TopActionPillsRow(
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.List,
-                    contentDescription = if (isLive) VesselI18n.tr("iptv.channels", "Kanallar") else VesselI18n.tr("details.episodes", "Bölümler"),
+                    contentDescription = if (isLive) VesselI18n.tr("iptv.channels", "Channels") else VesselI18n.tr("details.episodes", "Episodes"),
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
                 )

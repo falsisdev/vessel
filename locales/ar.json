@@ -82,7 +82,7 @@
     "cw_watched_min": "المشاهَد (دقيقة)",
     "cw_duration_min": "المدة الإجمالية (دقيقة)",
     "cw_mark_done": "تحديد كمكتمل / التالي",
-    "go_to_details": "الانتقال إلى التفاصيل",
+    "go_to_details": "التفاصيل",
     "engine_setup_required": "مطلوب إعداد المحرك الأصلي",
     "details": "Details",
     "catalogs": "القوائم",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "وضع عدم الاتصال",
     "offline_title": "أنت غير متصل بالإنترنت",
-    "offline_desc": "تعذر العثور على اتصال بالإنترنت. أعد الاتصال لتصفح الكتالوجات أو شاهد المحتوى الذي قمت بتنزيله هنا."
+    "offline_desc": "تعذر العثور على اتصال بالإنترنت. أعد الاتصال لتصفح الكتالوجات أو شاهد المحتوى الذي قمت بتنزيله هنا.",
+    "offline_not_downloaded": "هذا المحتوى غير منزّل للتشغيل دون اتصال.",
+    "trailer_label": "إعلان",
+    "trailer_on": "تشغيل",
+    "trailer_off": "إيقاف",
+    "hero_sources_label": "مصادر العرض:",
+    "watched_episodes": "الحلقات المشاهدة"
   },
   "search": {
     "title": "البحث",
@@ -168,10 +174,15 @@
     "play": "تشغيل",
     "remove_library": "إزالة من المكتبة",
     "saved_library": "تم الحفظ في المكتبة",
-    "scanning_sources": "جاري البحث...",
+    "scanning_sources": "جارٍ فحص المصادر…",
     "search_episodes": "البحث في الحلقات...",
     "season_short": "الموسم",
-    "sources_available": "مصادر متاحة"
+    "sources_available": "مصادر متاحة",
+    "select_episodes": "تحديد الحلقات",
+    "close_selection": "إنهاء التحديد",
+    "scanning_sources_progress": "جارٍ فحص المصادر ({done}/{total})…",
+    "scanning_all_sources": "جارٍ فحص جميع المصادر…",
+    "episodes_update_failed": "تعذر تحديث الحلقات"
   },
   "library": {
     "title": "المكتبة",
@@ -485,7 +496,15 @@
     "discovering_streams": "جاري البحث عن المصادر… ({found} · {checked}/{total})",
     "discovering_more_sources": "جاري تحميل المزيد من المصادر… ({found})",
     "skip_loading": "تخطي التحميل",
-    "no_streams_found": "لم يتم العثور على مصادر"
+    "no_streams_found": "لم يتم العثور على مصادر",
+    "hud_details": "التفاصيل",
+    "hud_lock": "قفل",
+    "hud_episodes": "الحلقات",
+    "hud_sources": "المصادر",
+    "hud_audio": "الصوت",
+    "hud_subtitles": "الترجمة",
+    "hud_stats": "الإحصائيات",
+    "hud_mpv": "MPV خارجي"
   },
   "overlay": {
     "domain_title": "طلب إذن نطاق للإضافة",

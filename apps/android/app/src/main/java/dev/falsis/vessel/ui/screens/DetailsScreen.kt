@@ -356,7 +356,7 @@ fun DetailsScreen(
                     },
                 )
             }.onFailure { err ->
-                repo.notifyError(err, "Bölümler güncellenemedi")
+                repo.notifyError(err, VesselI18n.tr("details.episodes_update_failed"))
             }
             batchMarking = false
         }
@@ -1204,7 +1204,7 @@ fun DetailsScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Checklist,
-                                        contentDescription = "Bölüm Seç",
+                                        contentDescription = VesselI18n.tr("details.select_episodes"),
                                         tint = if (selectionMode) palette.accent else palette.textMuted,
                                         modifier = Modifier.size(17.dp),
                                     )
@@ -2622,7 +2622,13 @@ fun DetailsScreen(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             val (done, total) = discoveryProgress
-                            val progressLabel = if (total > 0) "Kaynaklar taranıyor ($done/$total)…" else "Tüm kaynaklar taranıyor…"
+                            val progressLabel = if (total > 0) {
+                                VesselI18n.tr("details.scanning_sources_progress")
+                                    .replace("{done}", "$done")
+                                    .replace("{total}", "$total")
+                            } else {
+                                VesselI18n.tr("details.scanning_all_sources")
+                            }
                             Text(progressLabel, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
                     }

@@ -82,7 +82,7 @@
     "cw_watched_min": "視聴済み (分)",
     "cw_duration_min": "合計時間 (分)",
     "cw_mark_done": "完了にする / 次へ",
-    "go_to_details": "作品詳細へ",
+    "go_to_details": "詳細を見る",
     "engine_setup_required": "ネイティブエンジンのセットアップが必要です",
     "details": "Details",
     "catalogs": "カタログ",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "オフラインモード",
     "offline_title": "オフラインです",
-    "offline_desc": "インターネット接続が見つかりません。カタログを閲覧するには再接続するか、ダウンロード済みのコンテンツをここで再生してください。"
+    "offline_desc": "インターネット接続が見つかりません。カタログを閲覧するには再接続するか、ダウンロード済みのコンテンツをここで再生してください。",
+    "offline_not_downloaded": "この作品はオフライン再生用にダウンロードされていません。",
+    "trailer_label": "予告編",
+    "trailer_on": "オン",
+    "trailer_off": "オフ",
+    "hero_sources_label": "注目ソース:",
+    "watched_episodes": "視聴済みエピソード"
   },
   "search": {
     "title": "検索",
@@ -168,10 +174,15 @@
     "play": "再生",
     "remove_library": "ライブラリから削除",
     "saved_library": "ライブラリに保存しました",
-    "scanning_sources": "検索中...",
+    "scanning_sources": "ソースをスキャン中…",
     "search_episodes": "エピソードを検索...",
     "season_short": "シーズン",
-    "sources_available": "件のソース"
+    "sources_available": "件のソース",
+    "select_episodes": "エピソードを選択",
+    "close_selection": "選択を終了",
+    "scanning_sources_progress": "ソースをスキャン中 ({done}/{total})…",
+    "scanning_all_sources": "全ソースをスキャン中…",
+    "episodes_update_failed": "エピソードの更新に失敗しました"
   },
   "library": {
     "title": "ライブラリ",
@@ -485,7 +496,15 @@
     "discovering_streams": "ストリームを検索中… ({found}件 · {checked}/{total})",
     "discovering_more_sources": "他のソースを読み込み中… ({found}件)",
     "skip_loading": "読み込みをスキップ",
-    "no_streams_found": "ストリームが見つかりません"
+    "no_streams_found": "ストリームが見つかりません",
+    "hud_details": "詳細",
+    "hud_lock": "ロック",
+    "hud_episodes": "エピソード",
+    "hud_sources": "ソース",
+    "hud_audio": "音声",
+    "hud_subtitles": "字幕",
+    "hud_stats": "統計",
+    "hud_mpv": "外部MPV"
   },
   "overlay": {
     "domain_title": "ドメイン許可リクエスト",

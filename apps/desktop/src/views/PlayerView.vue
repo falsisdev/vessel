@@ -190,16 +190,16 @@ const {
 } = usePlayerSession()
 
 type HudPillKey = 'details' | 'lock' | 'episodes' | 'sources' | 'audio' | 'subtitles' | 'stats' | 'mpv'
-const hudPillLabels: Array<{ key: HudPillKey; label: string }> = [
-  { key: 'details', label: 'Detaya Git' },
-  { key: 'lock', label: 'Kilit' },
-  { key: 'episodes', label: 'Bölümler' },
-  { key: 'sources', label: 'Kaynaklar' },
-  { key: 'audio', label: 'Ses' },
-  { key: 'subtitles', label: 'Altyazı' },
-  { key: 'stats', label: 'İstatistikler' },
-  { key: 'mpv', label: 'Harici MPV' },
-]
+const hudPillLabels = computed<Array<{ key: HudPillKey; label: string }>>(() => [
+  { key: 'details', label: t('player.hud_details') },
+  { key: 'lock', label: t('player.hud_lock') },
+  { key: 'episodes', label: t('player.hud_episodes') },
+  { key: 'sources', label: t('player.hud_sources') },
+  { key: 'audio', label: t('player.hud_audio') },
+  { key: 'subtitles', label: t('player.hud_subtitles') },
+  { key: 'stats', label: t('player.hud_stats') },
+  { key: 'mpv', label: t('player.hud_mpv') },
+])
 
 function isHudPillVisible(key: HudPillKey): boolean {
   const hud = getScreenWidgets('player_hud').find((w) => w.widgetId === 'core.player.hud_bar')

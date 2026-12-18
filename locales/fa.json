@@ -82,7 +82,7 @@
     "cw_watched_min": "تماشاشده (دقیقه)",
     "cw_duration_min": "مدت کل (دقیقه)",
     "cw_mark_done": "پایان‌یافته / بعدی",
-    "go_to_details": "مشاهده جزئیات",
+    "go_to_details": "جزئیات",
     "engine_setup_required": "نیاز به راه‌اندازی موتور بومی",
     "details": "Details",
     "catalogs": "فهرست‌ها",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "حالت آفلاین",
     "offline_title": "شما آفلاین هستید",
-    "offline_desc": "اتصال اینترنت برقرار نیست. برای مرور کاتالوگ‌ها به اینترنت متصل شوید یا محتوای دانلودشده را اینجا تماشا کنید."
+    "offline_desc": "اتصال اینترنت برقرار نیست. برای مرور کاتالوگ‌ها به اینترنت متصل شوید یا محتوای دانلودشده را اینجا تماشا کنید.",
+    "offline_not_downloaded": "این عنوان برای پخش آفلاین دانلود نشده است.",
+    "trailer_label": "تریلر",
+    "trailer_on": "روشن",
+    "trailer_off": "خاموش",
+    "hero_sources_label": "منابع ویترین:",
+    "watched_episodes": "قسمت‌های دیده‌شده"
   },
   "search": {
     "title": "جستجو",
@@ -168,10 +174,15 @@
     "play": "پخش",
     "remove_library": "حذف از کتابخانه",
     "saved_library": "در کتابخانه ذخیره شد",
-    "scanning_sources": "در حال جستجو...",
+    "scanning_sources": "در حال بررسی منابع…",
     "search_episodes": "جستجوی قسمت‌ها...",
     "season_short": "فصل",
-    "sources_available": "منبع موجود"
+    "sources_available": "منبع موجود",
+    "select_episodes": "انتخاب قسمت‌ها",
+    "close_selection": "پایان انتخاب",
+    "scanning_sources_progress": "در حال بررسی منابع ({done}/{total})…",
+    "scanning_all_sources": "در حال بررسی همه منابع…",
+    "episodes_update_failed": "به‌روزرسانی قسمت‌ها ناموفق بود"
   },
   "library": {
     "title": "کتابخانه",
@@ -485,7 +496,15 @@
     "discovering_streams": "در حال جستجوی منابع… ({found} مورد · {checked}/{total})",
     "discovering_more_sources": "در حال بارگذاری منابع بیشتر… ({found} مورد)",
     "skip_loading": "رد کردن بارگذاری",
-    "no_streams_found": "منبعی یافت نشد"
+    "no_streams_found": "منبعی یافت نشد",
+    "hud_details": "جزئیات",
+    "hud_lock": "قفل",
+    "hud_episodes": "قسمت‌ها",
+    "hud_sources": "منابع",
+    "hud_audio": "صدا",
+    "hud_subtitles": "زیرنویس",
+    "hud_stats": "آمار",
+    "hud_mpv": "MPV خارجی"
   },
   "overlay": {
     "domain_title": "درخواست مجوز دامنه افزونه",

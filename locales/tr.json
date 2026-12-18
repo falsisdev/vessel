@@ -88,7 +88,7 @@
     "cw_watched_min": "İzlenen (dk)",
     "cw_duration_min": "Toplam Süre (dk)",
     "cw_mark_done": "Bitti İşaretle / Sonraki",
-    "go_to_details": "İçeriğe Git",
+    "go_to_details": "Detaya Git",
     "engine_setup_required": "Yerel Motor Kurulumu Gerekli",
     "section_view_mode": "Bölüm görünümü",
     "view_rail": "Yatay Raf",
@@ -106,7 +106,13 @@
     "hero_sources_hint": "Hero vitrini için belirli eklentiler seçin (boş = tüm görünür eklentiler)",
     "offline_mode": "Çevrimdışı Mod",
     "offline_title": "Çevrimdışısınız",
-    "offline_desc": "İnternet bağlantısı sağlanamıyor. Kataloglara göz atmak için internete bağlanın veya indirdiğiniz içerikleri buradan izleyin."
+    "offline_desc": "İnternet bağlantısı sağlanamıyor. Kataloglara göz atmak için internete bağlanın veya indirdiğiniz içerikleri buradan izleyin.",
+    "offline_not_downloaded": "Bu içerik çevrimdışı izlemek için indirilmemiş.",
+    "trailer_label": "Fragman",
+    "trailer_on": "Açık",
+    "trailer_off": "Kapalı",
+    "hero_sources_label": "Vitrin Kaynakları:",
+    "watched_episodes": "İzlenen Bölüm"
   },
   "search": {
     "title": "Ara",
@@ -186,10 +192,15 @@
     "play": "Oynat",
     "remove_library": "Kütüphaneden Kaldır",
     "saved_library": "Kütüphaneye Kaydedildi",
-    "scanning_sources": "Taranıyor...",
+    "scanning_sources": "Kaynaklar taranıyor…",
     "search_episodes": "Bölüm ara...",
     "season_short": "Sezon",
-    "sources_available": "kaynak mevcut"
+    "sources_available": "kaynak mevcut",
+    "select_episodes": "Bölüm Seç",
+    "close_selection": "Seçimi Kapat",
+    "scanning_sources_progress": "Kaynaklar taranıyor ({done}/{total})…",
+    "scanning_all_sources": "Tüm kaynaklar taranıyor…",
+    "episodes_update_failed": "Bölümler güncellenemedi"
   },
   "library": {
     "title": "Kütüphane",
@@ -588,7 +599,15 @@
     "discovering_streams": "Yayınlar aranıyor… ({found} bulundu · {checked}/{total})",
     "discovering_more_sources": "Diğer kaynaklar yükleniyor… ({found} bulundu)",
     "skip_loading": "Yüklemeyi Atla",
-    "no_streams_found": "Yayın bulunamadı"
+    "no_streams_found": "Yayın bulunamadı",
+    "hud_details": "Detaya Git",
+    "hud_lock": "Kilit",
+    "hud_episodes": "Bölümler",
+    "hud_sources": "Kaynaklar",
+    "hud_audio": "Ses",
+    "hud_subtitles": "Altyazı",
+    "hud_stats": "İstatistikler",
+    "hud_mpv": "Harici MPV"
   },
   "overlay": {
     "domain_title": "Eklenti Alan Adı İzin İsteği",

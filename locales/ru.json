@@ -82,7 +82,7 @@
     "cw_watched_min": "Просмотрено (мин)",
     "cw_duration_min": "Длительность (мин)",
     "cw_mark_done": "Завершить / Следующая",
-    "go_to_details": "К описанию",
+    "go_to_details": "Подробнее",
     "engine_setup_required": "Требуется настройка нативного движка",
     "details": "Details",
     "catalogs": "Каталоги",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "Офлайн-режим",
     "offline_title": "Нет подключения к сети",
-    "offline_desc": "Не удалось подключиться к интернету. Восстановите соединение для просмотра каталогов или смотрите загрузки здесь."
+    "offline_desc": "Не удалось подключиться к интернету. Восстановите соединение для просмотра каталогов или смотрите загрузки здесь.",
+    "offline_not_downloaded": "Этот контент не загружен для офлайн-просмотра.",
+    "trailer_label": "Трейлер",
+    "trailer_on": "Вкл",
+    "trailer_off": "Выкл",
+    "hero_sources_label": "Источники витрины:",
+    "watched_episodes": "Просмотрено серий"
   },
   "search": {
     "title": "Поиск",
@@ -168,10 +174,15 @@
     "play": "Смотреть",
     "remove_library": "Удалить из библиотеки",
     "saved_library": "Сохранено в библиотеку",
-    "scanning_sources": "Поиск...",
+    "scanning_sources": "Поиск источников…",
     "search_episodes": "Поиск серий...",
     "season_short": "Сезон",
-    "sources_available": "источников доступно"
+    "sources_available": "источников доступно",
+    "select_episodes": "Выбрать серии",
+    "close_selection": "Готово",
+    "scanning_sources_progress": "Поиск источников ({done}/{total})…",
+    "scanning_all_sources": "Поиск по всем источникам…",
+    "episodes_update_failed": "Не удалось обновить серии"
   },
   "library": {
     "title": "Библиотека",
@@ -485,7 +496,15 @@
     "discovering_streams": "Поиск потоков… (найдено {found} · {checked}/{total})",
     "discovering_more_sources": "Загрузка источников… (найдено {found})",
     "skip_loading": "Пропустить загрузку",
-    "no_streams_found": "Потоки не найдены"
+    "no_streams_found": "Потоки не найдены",
+    "hud_details": "Подробнее",
+    "hud_lock": "Блокировка",
+    "hud_episodes": "Серии",
+    "hud_sources": "Источники",
+    "hud_audio": "Аудио",
+    "hud_subtitles": "Субтитры",
+    "hud_stats": "Статистика",
+    "hud_mpv": "Внешний MPV"
   },
   "overlay": {
     "domain_title": "Запрос доступа к домену",

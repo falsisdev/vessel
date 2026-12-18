@@ -495,7 +495,7 @@ async function loadOfflineDownloads(): Promise<void> {
   }
 }
 
-async function playOfflineDownload(dl: StoredDownload): Promise<void> {
+async function playOfflineDownload(dl: StoredDownload, startPositionMs?: number): Promise<void> {
   if (dl.status !== 'completed' || launchingDownloadId.value) return
   launchingDownloadId.value = dl.id
   try {
@@ -539,6 +539,7 @@ async function playOfflineDownload(dl: StoredDownload): Promise<void> {
       ],
       subtitles: bundle.subtitles,
       activeStreamIndex: 0,
+      startPositionMs: startPositionMs && startPositionMs > 0 ? startPositionMs : undefined,
     })
     await router.push({
       name: 'player',
@@ -549,6 +550,49 @@ async function playOfflineDownload(dl: StoredDownload): Promise<void> {
     pushToast('error', String(err))
   } finally {
     launchingDownloadId.value = ''
+  }
+}
+
+function findProgressForOfflineDownload(dl: StoredDownload): ContinueWatchingEntry | undefined {
+  const byStreamId = continueWatching.value.find((e) => e.streamId === dl.id)
+  if (byStreamId) return byStreamId
+  const sameMedia = continueWatching.value.filter(
+    (e) => e.media.pluginId === dl.pluginId && e.media.nativeId === dl.nativeId,
+  )
+  if (!sameMedia.length) return undefined
+  if (dl.season === undefined && dl.episode === undefined) return sameMedia[0]
+  return sameMedia.find((e) => e.season === dl.season && e.episode === dl.episode)
+}
+
+function offlineDownloadPercent(dl: StoredDownload): number {
+  const prog = findProgressForOfflineDownload(dl)
+  if (!prog || prog.durationMs <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((prog.positionMs / prog.durationMs) * 100)))
+}
+
+function handleOfflineDownloadClick(dl: StoredDownload): void {
+  const prog = findProgressForOfflineDownload(dl)
+  const startMs = prog && !prog.completed && prog.positionMs > 0 ? prog.positionMs : 0
+  void playOfflineDownload(dl, startMs)
+}
+
+function findMatchingOfflineDownload(entry: ContinueWatchingEntry): StoredDownload | undefined {
+  const byStreamId = offlineDownloads.value.find((dl) => dl.id === entry.streamId)
+  if (byStreamId) return byStreamId
+  const sameMedia = offlineDownloads.value.filter(
+    (dl) => dl.pluginId === entry.media.pluginId && dl.nativeId === entry.media.nativeId,
+  )
+  if (!sameMedia.length) return undefined
+  if (entry.mediaType === 'movie') return sameMedia[0]
+  return sameMedia.find((dl) => dl.season === entry.season && dl.episode === entry.episode)
+}
+
+function handleOfflineCwClick(entry: ContinueWatchingEntry): void {
+  const match = findMatchingOfflineDownload(entry)
+  if (match) {
+    void playOfflineDownload(match, entry.completed ? 0 : entry.positionMs)
+  } else {
+    pushToast('info', t('home.offline_not_downloaded'))
   }
 }
 
@@ -672,10 +716,38 @@ async function loadHome(forceRefresh = false): Promise<void> {
       heroIndex.value = 0
     }
   } catch (err) {
-    pushToast('error', String(err))
+    const msg = String(err)
+    if (
+      /VesselNetworkError|Failed to fetch|network|dns|connect|timed out|offline/i.test(msg) &&
+      shelves.value.every((s) => s.sections.length === 0)
+    ) {
+      isOffline.value = true
+      await loadOfflineDownloads()
+    } else {
+      pushToast('error', msg)
+    }
     loading.value = false
   }
 }
+
+watch(isLoadingHome, (busy, wasBusy) => {
+  if (wasBusy && !busy && !isOffline.value) {
+    const streamed = homeStreamShelves.value
+    const hasAnyContent = shelves.value.some((s) => s.sections.length > 0)
+    const allFailedNetwork =
+      streamed.length > 0 &&
+      streamed.every(
+        (s) =>
+          s.sections.length === 0 &&
+          typeof s.error === 'string' &&
+          /VesselNetworkError|network|dns|connect|timed out|fetch|socket/i.test(s.error),
+      )
+    if (!hasAnyContent && allFailedNetwork) {
+      isOffline.value = true
+      void loadOfflineDownloads()
+    }
+  }
+})
 
 function isHomeSelected(pluginId: string): boolean {
   return activeHomePluginIds.value.includes(pluginId)
@@ -1146,7 +1218,7 @@ onUnmounted(() => {
                 `cw-size-${uiPreferences.continueWatchingStyle?.cardSize || 'medium'}`,
                 `cw-prog-${uiPreferences.continueWatchingStyle?.progressStyle || 'thin_line'}`,
               ]"
-              @click="handleCwCardClick(entry)"
+              @click="handleOfflineCwClick(entry)"
             >
               <div class="cw-thumb">
                 <img
@@ -1190,7 +1262,7 @@ onUnmounted(() => {
               type="button"
               class="v-card offline-dl-card"
               :disabled="launchingDownloadId === dl.id"
-              @click="playOfflineDownload(dl)"
+              @click="handleOfflineDownloadClick(dl)"
             >
               <div class="offline-dl-icon">
                 <Play v-if="launchingDownloadId !== dl.id" :size="18" fill="currentColor" aria-hidden="true" />
@@ -1200,7 +1272,11 @@ onUnmounted(() => {
                 <strong class="offline-dl-title">{{ dl.title }}</strong>
                 <span class="v-muted offline-dl-sub">
                   {{ dl.season != null && dl.episode != null ? `S${dl.season} · E${dl.episode}` : (dl.streamLabel || t('downloads.play_offline')) }}
+                  <template v-if="offlineDownloadPercent(dl) > 0"> · {{ offlineDownloadPercent(dl) }}%</template>
                 </span>
+                <div v-if="offlineDownloadPercent(dl) > 0" class="offline-dl-progress">
+                  <div class="offline-dl-progress-fill" :style="{ width: `${offlineDownloadPercent(dl)}%` }" />
+                </div>
               </div>
               <Download :size="15" class="v-muted" aria-hidden="true" />
             </button>
@@ -1439,12 +1515,12 @@ onUnmounted(() => {
                 :class="{ 'v-btn-accent': uiPreferences.home.heroAutoPlayTrailer !== false }"
                 @click="toggleHeroTrailer"
               >
-                Fragman: {{ uiPreferences.home.heroAutoPlayTrailer === false ? 'Kapalı' : 'Açık' }}
+                {{ t('home.trailer_label') }}: {{ uiPreferences.home.heroAutoPlayTrailer === false ? t('home.trailer_off') : t('home.trailer_on') }}
               </button>
             </div>
           </div>
           <div v-if="homeEligiblePlugins.length" class="studio-inline-row">
-            <span class="v-muted" style="font-size: 0.78rem">Vitrin Kaynakları:</span>
+            <span class="v-muted" style="font-size: 0.78rem">{{ t('home.hero_sources_label') }}</span>
             <div class="studio-inline-chips">
               <button
                 type="button"
@@ -3115,6 +3191,20 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.offline-dl-progress {
+  margin-top: 0.25rem;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vessel-border) 70%, transparent);
+  overflow: hidden;
+}
+
+.offline-dl-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vessel-accent);
 }
 
 @keyframes v-spin {

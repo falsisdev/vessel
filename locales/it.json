@@ -82,7 +82,7 @@
     "cw_watched_min": "Visto (min)",
     "cw_duration_min": "Durata totale (min)",
     "cw_mark_done": "Segna completato / Prossimo",
-    "go_to_details": "Vai ai dettagli",
+    "go_to_details": "Dettagli",
     "engine_setup_required": "Configurazione motore nativo richiesta",
     "details": "Details",
     "catalogs": "Cataloghi",
@@ -98,7 +98,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "Modalità offline",
     "offline_title": "Sei offline",
-    "offline_desc": "Nessuna connessione Internet rilevata. Riconnettiti per esplorare i cataloghi o guarda qui i contenuti scaricati."
+    "offline_desc": "Nessuna connessione Internet rilevata. Riconnettiti per esplorare i cataloghi o guarda qui i contenuti scaricati.",
+    "offline_not_downloaded": "Questo titolo non è scaricato per la riproduzione offline.",
+    "trailer_label": "Trailer",
+    "trailer_on": "Attivo",
+    "trailer_off": "Spento",
+    "hero_sources_label": "Fonti vetrina:",
+    "watched_episodes": "Episodi visti"
   },
   "search": {
     "title": "Cerca",
@@ -168,10 +174,15 @@
     "play": "Riproduci",
     "remove_library": "Rimuovi dalla libreria",
     "saved_library": "Salvato nella libreria",
-    "scanning_sources": "Ricerca...",
+    "scanning_sources": "Scansione fonti…",
     "search_episodes": "Cerca episodi...",
     "season_short": "Stagione",
-    "sources_available": "fonti disponibili"
+    "sources_available": "fonti disponibili",
+    "select_episodes": "Seleziona episodi",
+    "close_selection": "Chiudi selezione",
+    "scanning_sources_progress": "Scansione fonti ({done}/{total})…",
+    "scanning_all_sources": "Scansione di tutte le fonti…",
+    "episodes_update_failed": "Aggiornamento episodi non riuscito"
   },
   "library": {
     "title": "Libreria",
@@ -485,7 +496,15 @@
     "discovering_streams": "Ricerca flussi… ({found} trovati · {checked}/{total})",
     "discovering_more_sources": "Caricamento altre fonti… ({found} trovati)",
     "skip_loading": "Salta caricamento",
-    "no_streams_found": "Nessun flusso trovato"
+    "no_streams_found": "Nessun flusso trovato",
+    "hud_details": "Dettagli",
+    "hud_lock": "Blocca",
+    "hud_episodes": "Episodi",
+    "hud_sources": "Fonti",
+    "hud_audio": "Audio",
+    "hud_subtitles": "Sottotitoli",
+    "hud_stats": "Statistiche",
+    "hud_mpv": "MPV esterno"
   },
   "overlay": {
     "domain_title": "Richiesta permesso dominio",

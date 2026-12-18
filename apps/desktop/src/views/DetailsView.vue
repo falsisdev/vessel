@@ -1359,7 +1359,7 @@ onActivated(() => {
               @click="episodeSelectionMode ? exitEpisodeSelection() : enterEpisodeSelection()"
             >
               <Check :size="14" aria-hidden="true" />
-              {{ episodeSelectionMode ? 'Seçimi Kapat' : 'Bölüm Seç' }}
+              {{ episodeSelectionMode ? t('details.close_selection') : t('details.select_episodes') }}
             </button>
 
             <div class="layout-switcher" role="group" aria-label="Episode layout mode">
@@ -1810,7 +1810,7 @@ onActivated(() => {
                 <div v-if="crossSourceDiscovering" class="resolver-state compact">
                   <Loader2 :size="16" class="spin accent-icon" aria-hidden="true" />
                   <span class="v-muted">
-                    Kaynaklar taranıyor…
+                    {{ t('details.scanning_sources') }}
                     <template v-if="crossSourceProgress.total > 0">
                       ({{ crossSourceProgress.completed }}/{{ crossSourceProgress.total }})
                     </template>

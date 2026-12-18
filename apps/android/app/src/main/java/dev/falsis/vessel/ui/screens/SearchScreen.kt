@@ -134,6 +134,14 @@ fun SearchScreen(
     onPlayLiveStream: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult, initialStreamIndex: Int) -> Unit = { _, _, _, _, _ -> },
 ) {
     val palette = LocalVesselPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var isOffline by rememberIsDeviceOffline()
+    if (isOffline) {
+        VesselOfflineEmptyScreen(
+            onRetry = { isOffline = isDeviceOffline(context) },
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()

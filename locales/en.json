@@ -88,7 +88,7 @@
     "cw_watched_min": "Watched (min)",
     "cw_duration_min": "Total Duration (min)",
     "cw_mark_done": "Mark Finished / Next",
-    "go_to_details": "Go to Details",
+    "go_to_details": "Details",
     "engine_setup_required": "Native Engine Setup Required",
     "section_view_mode": "Section view",
     "view_rail": "Rail",
@@ -106,7 +106,13 @@
     "hero_sources_hint": "Select specific plugins for Hero Banner (empty = all visible plugins)",
     "offline_mode": "Offline Mode",
     "offline_title": "You're Offline",
-    "offline_desc": "No internet connection detected. Reconnect to browse catalogs, or watch your downloaded content here."
+    "offline_desc": "No internet connection detected. Reconnect to browse catalogs, or watch your downloaded content here.",
+    "offline_not_downloaded": "This title is not downloaded for offline playback.",
+    "trailer_label": "Trailer",
+    "trailer_on": "On",
+    "trailer_off": "Off",
+    "hero_sources_label": "Hero Sources:",
+    "watched_episodes": "Watched Episodes"
   },
   "search": {
     "title": "Search",
@@ -186,10 +192,15 @@
     "play": "Play",
     "remove_library": "Remove from Library",
     "saved_library": "Saved to Library",
-    "scanning_sources": "Scanning...",
+    "scanning_sources": "Scanning sources…",
     "search_episodes": "Search episodes...",
     "season_short": "Season",
-    "sources_available": "sources available"
+    "sources_available": "sources available",
+    "select_episodes": "Select Episodes",
+    "close_selection": "Done Selecting",
+    "scanning_sources_progress": "Scanning sources ({done}/{total})…",
+    "scanning_all_sources": "Scanning all sources…",
+    "episodes_update_failed": "Failed to update episodes"
   },
   "library": {
     "title": "Library",
@@ -588,7 +599,15 @@
     "discovering_streams": "Searching streams… ({found} found · {checked}/{total})",
     "discovering_more_sources": "Loading more sources… ({found} found)",
     "skip_loading": "Skip Loading",
-    "no_streams_found": "No streams found"
+    "no_streams_found": "No streams found",
+    "hud_details": "Details",
+    "hud_lock": "Lock",
+    "hud_episodes": "Episodes",
+    "hud_sources": "Sources",
+    "hud_audio": "Audio",
+    "hud_subtitles": "Subtitles",
+    "hud_stats": "Stats",
+    "hud_mpv": "External MPV"
   },
   "overlay": {
     "domain_title": "Plugin Domain Permission Request",

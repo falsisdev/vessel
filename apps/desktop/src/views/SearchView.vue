@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref, shallowRef } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ChevronDown, ChevronUp, History, Loader2, RotateCcw, Search as SearchIcon, SlidersHorizontal, Trash2, X } from 'lucide-vue-next'
+import { ArrowLeft, ChevronDown, ChevronUp, History, Loader2, RefreshCw, RotateCcw, Search as SearchIcon, SlidersHorizontal, Trash2, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import VesselLogo from '@/components/brand/VesselLogo.vue'
 import MediaCard from '@/components/media/MediaCard.vue'
 import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
@@ -31,6 +32,23 @@ const selectedPluginId = shallowRef('')
 const plugins = ref<PluginListEntry[]>([])
 const launchingLiveKey = shallowRef('')
 const showSourcesModal = shallowRef(false)
+const isOffline = shallowRef(typeof navigator !== 'undefined' ? !navigator.onLine : false)
+
+function handleSearchOffline(): void {
+  isOffline.value = true
+}
+
+function handleSearchOnline(): void {
+  isOffline.value = false
+  void refreshPlugins()
+}
+
+function retrySearchConnection(): void {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
+  if (!isOffline.value) {
+    void refreshPlugins()
+  }
+}
 
 const hasActiveSearch = computed(
   () =>
@@ -244,11 +262,19 @@ async function runSearch(): Promise<void> {
 onMounted(() => {
   void refreshPlugins()
   void refreshLibraryState()
+  window.addEventListener('online', handleSearchOnline)
+  window.addEventListener('offline', handleSearchOffline)
 })
 
 onActivated(() => {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
   void refreshPlugins()
   void refreshLibraryState()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', handleSearchOnline)
+  window.removeEventListener('offline', handleSearchOffline)
 })
 
 function scrollSliderBy(el: Element | null, delta: number): void {
@@ -336,6 +362,19 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
 
 <template>
   <div class="search-shell">
+    <div v-if="isOffline" class="offline-screen-state">
+      <div class="offline-logo-wrap">
+        <VesselLogo :size="72" />
+      </div>
+      <h1 class="offline-screen-title">{{ t('home.offline_title') }}</h1>
+      <p class="v-muted offline-screen-desc">{{ t('home.offline_desc') }}</p>
+      <button type="button" class="v-btn v-btn-primary" @click="retrySearchConnection">
+        <RefreshCw :size="15" aria-hidden="true" />
+        <span>{{ t('common.refresh') }}</span>
+      </button>
+    </div>
+
+    <template v-else>
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
@@ -590,6 +629,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
         </div>
       </div>
     </Teleport>
+    </template>
   </div>
 </template>
 
@@ -916,5 +956,39 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
   justify-content: space-between;
   gap: 0.5rem;
   padding-top: 0.25rem;
+}
+
+.offline-screen-state {
+  min-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: 2.5rem 1.5rem;
+}
+
+.offline-logo-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vessel-bg-elevated, var(--vessel-surface));
+  border: 1px solid var(--vessel-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.offline-screen-title {
+  margin: 0.25rem 0 0;
+  font-size: 1.45rem;
+}
+
+.offline-screen-desc {
+  margin: 0;
+  max-width: 440px;
+  line-height: 1.5;
 }
 </style>

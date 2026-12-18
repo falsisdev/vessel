@@ -489,7 +489,7 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
               <div class="sm-tile"><span class="v-muted">İzleniyor</span><strong>{{ libraryCounts.watching }}</strong></div>
               <div class="sm-tile"><span class="v-muted">Tamamlanan</span><strong>{{ libraryCounts.completed }}</strong></div>
               <div class="sm-tile"><span class="v-muted">Planlanan</span><strong>{{ libraryCounts.planned }}</strong></div>
-              <div class="sm-tile"><span class="v-muted">İzlenen Bölüm</span><strong>{{ libraryCounts.watchedEpisodes }}</strong></div>
+              <div class="sm-tile"><span class="v-muted">{{ t('home.watched_episodes') }}</span><strong>{{ libraryCounts.watchedEpisodes }}</strong></div>
               <div class="sm-tile"><span class="v-muted">İzleme Süresi</span><strong>{{ libraryCounts.watchHoursLabel }}</strong></div>
             </div>
           </div>
@@ -581,7 +581,7 @@ function openMediaDetails(pluginId: string, nativeId: string): void {
                     class="v-btn v-btn-sm v-btn-primary"
                     @click="openMediaDetails(dicePicks[w.instanceId]!.pluginId, dicePicks[w.instanceId]!.nativeId)"
                   >
-                    <Sparkles :size="13" /> Detaya Git
+                    <Sparkles :size="13" /> {{ t('home.go_to_details') }}
                   </button>
                   <button type="button" class="v-btn v-btn-sm" @click="rollDice(w)">
                     Tekrar At

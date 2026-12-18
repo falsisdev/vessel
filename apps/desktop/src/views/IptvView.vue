@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onActivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -17,6 +17,7 @@ import {
   Tv,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import VesselLogo from '@/components/brand/VesselLogo.vue'
 import IptvProfileForm from '@/components/iptv/IptvProfileForm.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
@@ -58,6 +59,26 @@ const pluginChannelFilter = shallowRef('')
 const launchingChannelId = shallowRef('')
 const failedPluginLogos = ref<Record<string, boolean>>({})
 const showReorderPanel = shallowRef(false)
+const isOffline = shallowRef(typeof navigator !== 'undefined' ? !navigator.onLine : false)
+
+function handleIptvOffline(): void {
+  isOffline.value = true
+}
+
+function handleIptvOnline(): void {
+  isOffline.value = false
+  void refreshLivePlugins()
+  if (selectedLivePluginId.value) {
+    void selectLivePlugin(selectedLivePluginId.value)
+  }
+}
+
+function retryIptvConnection(): void {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
+  if (!isOffline.value) {
+    handleIptvOnline()
+  }
+}
 const pluginOrderListRef = ref<HTMLElement | null>(null)
 const sectionOrderListRef = ref<HTMLElement | null>(null)
 const draggingPluginIndex = shallowRef<number | null>(null)
@@ -791,9 +812,12 @@ async function playChannel(ch: StoredIptvChannel): Promise<void> {
 }
 
 onMounted(async () => {
+  window.addEventListener('online', handleIptvOnline)
+  window.addEventListener('offline', handleIptvOffline)
   if (!preferencesLoaded.value) {
     await loadPreferences()
   }
+  if (isOffline.value) return
   void refreshProfiles()
   void refreshFavoriteIptv()
   await refreshLivePlugins()
@@ -803,13 +827,33 @@ onMounted(async () => {
 })
 
 onActivated(() => {
+  isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
+  if (isOffline.value) return
   void refreshFavoriteIptv()
   void refreshLivePlugins()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', handleIptvOnline)
+  window.removeEventListener('offline', handleIptvOffline)
 })
 </script>
 
 <template>
   <div class="iptv-shell">
+    <div v-if="isOffline" class="offline-screen-state">
+      <div class="offline-logo-wrap">
+        <VesselLogo :size="72" />
+      </div>
+      <h1 class="offline-screen-title">{{ t('home.offline_title') }}</h1>
+      <p class="v-muted offline-screen-desc">{{ t('home.offline_desc') }}</p>
+      <button type="button" class="v-btn v-btn-primary" @click="retryIptvConnection">
+        <RefreshCw :size="15" aria-hidden="true" />
+        <span>{{ t('common.refresh') }}</span>
+      </button>
+    </div>
+
+    <template v-else>
     <section class="vessel-page-hero">
       <div class="vessel-page-hero-inner">
         <div>
@@ -1679,6 +1723,7 @@ onActivated(() => {
       </div>
     </Transition>
   </Teleport>
+    </template>
   </div>
 </template>
 
@@ -2235,5 +2280,39 @@ onActivated(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.offline-screen-state {
+  min-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: 2.5rem 1.5rem;
+}
+
+.offline-logo-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vessel-bg-elevated, var(--vessel-surface));
+  border: 1px solid var(--vessel-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.offline-screen-title {
+  margin: 0.25rem 0 0;
+  font-size: 1.45rem;
+}
+
+.offline-screen-desc {
+  margin: 0;
+  max-width: 440px;
+  line-height: 1.5;
 }
 </style>
