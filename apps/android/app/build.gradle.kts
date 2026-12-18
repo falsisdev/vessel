@@ -47,8 +47,8 @@ android {
         applicationId = "dev.falsis.vessel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 78
-        versionName = "0.7.26"
+        versionCode = 79
+        versionName = "0.7.30"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
