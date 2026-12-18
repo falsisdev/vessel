@@ -7389,7 +7389,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vessel-auth"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "axum",
@@ -7406,7 +7406,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-debrid"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "axum",
@@ -7420,7 +7420,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-desktop"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "gtk",
  "objc2",
@@ -7442,7 +7442,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-domain"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "reqwest",
@@ -7455,7 +7455,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-downloader"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "aes 0.9.4",
  "axum",
@@ -7473,7 +7473,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-engine"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -7505,7 +7505,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-ffi"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "jni 0.22.4",
@@ -7524,7 +7524,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-iptv"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "axum",
  "quick-xml 0.42.0",
@@ -7538,7 +7538,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-metadata"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "axum",
  "reqwest",
@@ -7551,7 +7551,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-player-mpv"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "libloading 0.8.9",
@@ -7563,7 +7563,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-plugin-rt"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm",
@@ -7594,7 +7594,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-proxy"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "axum",
@@ -7613,7 +7613,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-storage"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -7627,7 +7627,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-torrent"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "librqbit",
@@ -7639,7 +7639,7 @@ dependencies = [
 
 [[package]]
 name = "vessel-trackers"
-version = "0.7.35"
+version = "0.7.40"
 dependencies = [
  "async-trait",
  "axum",
