@@ -1737,17 +1737,17 @@ onUnmounted(() => {
 
 .nuvio-hero {
   position: relative;
-  min-height: clamp(540px, 64vh, 690px);
+  min-height: clamp(480px, 60vh, 640px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
   flex-shrink: 0;
 }
 
 .nuvio-hero.is-compact {
-  min-height: 335px;
+  min-height: 320px;
 }
 
 .hero-stage-stack {
@@ -1763,13 +1763,13 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 3rem 3rem 4.85rem;
-  min-height: clamp(540px, 64vh, 690px);
+  padding: 2.25rem 2rem 4.25rem;
+  min-height: clamp(480px, 60vh, 640px);
 }
 
 .nuvio-hero.is-compact .hero-stage {
-  min-height: 335px;
-  padding: 1.9rem 2.75rem 4.15rem;
+  min-height: 320px;
+  padding: 1.5rem 2rem 3.75rem;
 }
 
 .hero-art {
@@ -1789,17 +1789,17 @@ onUnmounted(() => {
 
 .hero-top-actions {
   position: absolute;
-  top: 1.2rem;
-  right: 2.25rem;
+  top: 1.15rem;
+  right: 2rem;
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .hero-top-btn {
-  background: rgba(12, 13, 22, 0.72);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--vessel-bg-surface) 84%, transparent);
+  border-color: var(--vessel-border-strong);
   backdrop-filter: blur(8px);
 }
 
@@ -1847,7 +1847,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 1rem 2.75rem 0;
+  padding: 1rem 2rem 0;
 }
 
 .hero-vignette {
@@ -1944,9 +1944,9 @@ onUnmounted(() => {
 
 .hero-controls-row {
   position: absolute;
-  left: 3rem;
-  right: 3rem;
-  bottom: 1.15rem;
+  left: 2rem;
+  right: 2rem;
+  bottom: 1rem;
   z-index: 4;
   display: flex;
   align-items: center;
@@ -2012,49 +2012,44 @@ onUnmounted(() => {
 }
 
 .indicator-bar.is-active {
-  width: 38px;
-  background: linear-gradient(90deg, var(--vessel-text-primary), var(--vessel-accent));
+  width: 34px;
+  background: var(--vessel-accent);
 }
 
 .hero-crossfade-enter-active {
   z-index: 2;
   transition:
-    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
+    opacity 360ms var(--vessel-ease),
+    transform 380ms var(--vessel-ease);
 }
 
 .hero-crossfade-leave-active {
   z-index: 1;
   pointer-events: none;
-  transition:
-    opacity 0.75s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.85s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity, transform;
+  transition: opacity 280ms ease-out;
 }
 
 .hero-crossfade-enter-from {
   opacity: 0;
-  transform: scale(1.015) translate3d(0, 6px, 0);
+  transform: translateY(4px);
 }
 
 .hero-crossfade-leave-to {
   opacity: 0;
-  transform: scale(0.992);
 }
 
 .home-rails-body {
-  padding: 0 2.75rem 2.75rem;
+  padding: 0 2rem 2.25rem;
   display: flex;
   flex-direction: column;
-  gap: 2.1rem;
+  gap: 1.65rem;
 }
 
 .shelf-stack,
 .plugin-block {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.65rem;
 }
 
 /* Skip layout/paint for off-screen horizontal rails without promoting 30+ composited layers */

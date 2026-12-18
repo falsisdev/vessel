@@ -1029,12 +1029,14 @@ onMounted(() => {
 
 .repo-group-nav-card {
   cursor: pointer;
-  transition: border-color 140ms ease, transform 140ms ease;
+  transition:
+    border-color var(--vessel-duration-fast) ease,
+    background-color var(--vessel-duration-fast) ease;
 }
 
 .repo-group-nav-card:hover {
-  border-color: var(--vessel-accent);
-  transform: translateY(-1px);
+  background: var(--vessel-surface-card-hover);
+  border-color: var(--vessel-border-strong);
 }
 .extensions-view,
 .group-stack {

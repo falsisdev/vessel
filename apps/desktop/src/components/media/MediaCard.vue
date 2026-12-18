@@ -387,37 +387,23 @@ async function clearStatus(): Promise<void> {
 .poster-frame {
   position: relative;
   width: 100%;
-  overflow: hidden;
+  overflow: clip;
   border-radius: var(--vessel-radius);
   background: var(--vessel-surface-card);
   border: 1px solid var(--vessel-border);
   transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.24s ease;
+    transform var(--vessel-duration-fast) var(--vessel-ease),
+    border-color var(--vessel-duration-fast) ease;
 }
 
 .nuvio-card:hover .poster-frame,
 .nuvio-card:focus-visible .poster-frame {
-  transform: translate3d(0, -6px, 0) scale(1.025);
-  border-color: var(--vessel-accent);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--vessel-accent) 65%, var(--vessel-border-strong));
 }
 
 .poster-sheen {
-  position: absolute;
-  inset: -20% -60%;
-  background: linear-gradient(
-    115deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.16) 50%,
-    transparent 65%
-  );
-  transform: translateX(-110%);
-  pointer-events: none;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nuvio-card:hover .poster-sheen {
-  transform: translateX(110%);
+  display: none;
 }
 
 .ratio-poster {
@@ -468,8 +454,8 @@ async function clearStatus(): Promise<void> {
   display: block;
   opacity: 0;
   transition:
-    opacity 0.28s ease,
-    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 180ms ease,
+    transform 240ms var(--vessel-ease);
 }
 
 .poster-img.is-loaded {
@@ -477,7 +463,7 @@ async function clearStatus(): Promise<void> {
 }
 
 .nuvio-card:hover .poster-img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
 .poster-fallback {
@@ -506,16 +492,16 @@ async function clearStatus(): Promise<void> {
 }
 
 .nuvio-play-pill {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #ffffff, var(--vessel-accent));
-  color: #0a0b10;
-  transform: scale(0.75);
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: var(--vessel-accent);
+  color: var(--vessel-btn-primary-fg);
+  transform: scale(0.88);
+  transition: transform 160ms var(--vessel-ease);
 }
 
 .nuvio-card:hover .nuvio-play-pill,
@@ -549,13 +535,14 @@ async function clearStatus(): Promise<void> {
 }
 
 .card-title {
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  line-height: 1.28;
+  line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .card-meta {

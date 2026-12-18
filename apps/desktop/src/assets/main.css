@@ -1,47 +1,72 @@
+/* =========================================================================
+   Vessel Desktop — Unified Design System (Aligned with apps/web)
+   Preserves all 11 built-in themes + Live Theme Studio via dynamic color-mix
+   ========================================================================= */
+
 :root {
-  --vessel-bg-base: #0a0b10;
-  --vessel-bg-surface: #12141e;
-  --vessel-bg-elevated: #1c1f2e;
-  --vessel-text-primary: #f4f6fc;
-  --vessel-text-muted: #98a0be;
+  /* Core theme tokens (overridden dynamically by useTheme.ts) */
+  --vessel-bg-base: #080a0f;
+  --vessel-bg-surface: #0f131c;
+  --vessel-bg-elevated: #161b28;
+  --vessel-text-primary: #eef2ff;
+  --vessel-text-muted: #94a3b8;
+  --vessel-text-subtle: color-mix(in srgb, var(--vessel-text-muted) 74%, var(--vessel-bg-base));
   --vessel-accent: #cba6f7;
-  --vessel-accent-secondary: #89b4fa;
+  --vessel-accent-secondary: #74c7ec;
   --vessel-border: rgba(255, 255, 255, 0.08);
-  --vessel-border-strong: rgba(255, 255, 255, 0.16);
-  --vessel-surface-card: linear-gradient(180deg, rgba(22, 24, 38, 0.88), rgba(15, 17, 27, 0.92));
-  --vessel-surface-control: linear-gradient(180deg, rgba(34, 37, 56, 0.92), rgba(22, 24, 38, 0.94));
-  --vessel-surface-input: rgba(16, 18, 29, 0.94);
-  --vessel-surface-elevated: rgba(28, 31, 46, 0.92);
-  --vessel-surface-nav: linear-gradient(180deg, rgba(14, 15, 24, 0.98), rgba(10, 11, 18, 0.99));
-  --vessel-surface-overlay: rgba(12, 13, 22, 0.92);
-  --vessel-surface-subtle: rgba(255, 255, 255, 0.05);
-  --vessel-surface-hover: rgba(255, 255, 255, 0.12);
-  --vessel-btn-primary-bg: #f4f6fc;
-  --vessel-btn-primary-fg: #0a0b10;
-  --vessel-switch-track: rgba(255, 255, 255, 0.14);
-  --vessel-switch-thumb: #ffffff;
-  --vessel-switch-thumb-checked: #0a0b10;
-  --vessel-scrollbar-thumb: rgba(255, 255, 255, 0.14);
-  --vessel-scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
   --vessel-success: #a6e3a1;
   --vessel-warning: #f9e2af;
   --vessel-danger: #f38ba8;
-  --vessel-radius: 12px;
-  --vessel-gap: 1.25rem;
+
+  /* Derived surface & interaction tokens (always track active theme) */
+  --vessel-border-subtle: color-mix(in srgb, var(--vessel-border) 58%, transparent);
+  --vessel-border-strong: color-mix(in srgb, var(--vessel-text-primary) 16%, var(--vessel-border));
+  --vessel-accent-soft: color-mix(in srgb, var(--vessel-accent) 14%, transparent);
+  --vessel-accent-hover: color-mix(in srgb, var(--vessel-accent) 88%, var(--vessel-text-primary));
+  --vessel-surface-card: var(--vessel-bg-surface);
+  --vessel-surface-card-hover: color-mix(in srgb, var(--vessel-bg-elevated) 78%, var(--vessel-bg-surface));
+  --vessel-surface-control: var(--vessel-bg-elevated);
+  --vessel-surface-input: color-mix(in srgb, var(--vessel-bg-base) 58%, var(--vessel-bg-surface));
+  --vessel-surface-elevated: var(--vessel-bg-elevated);
+  --vessel-surface-nav: color-mix(in srgb, var(--vessel-bg-surface) 92%, var(--vessel-bg-base));
+  --vessel-surface-overlay: color-mix(in srgb, var(--vessel-bg-surface) 96%, var(--vessel-bg-base));
+  --vessel-surface-subtle: color-mix(in srgb, var(--vessel-text-primary) 5%, transparent);
+  --vessel-surface-hover: color-mix(in srgb, var(--vessel-text-primary) 9%, transparent);
+
+  /* Primary CTA uses theme accent with crisp contrast (same as apps/web) */
+  --vessel-btn-primary-bg: var(--vessel-accent);
+  --vessel-btn-primary-fg: #0b0d14;
+
+  --vessel-switch-track: color-mix(in srgb, var(--vessel-text-primary) 14%, transparent);
+  --vessel-switch-thumb: #ffffff;
+  --vessel-switch-thumb-checked: #0b0d14;
+  --vessel-scrollbar-thumb: color-mix(in srgb, var(--vessel-text-primary) 16%, transparent);
+  --vessel-scrollbar-thumb-hover: color-mix(in srgb, var(--vessel-text-primary) 30%, transparent);
+
+  /* Consistent geometry, spacing & motion rhythm */
+  --vessel-radius: 14px;
+  --vessel-radius-sm: 10px;
+  --vessel-radius-lg: 16px;
+  --vessel-gap: 1.15rem;
   --vessel-font-scale: 1;
+  --vessel-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --vessel-duration-fast: 130ms;
+  --vessel-duration-base: 180ms;
+
   color-scheme: dark;
 }
 
 :root[data-theme-mode='light'] {
-  --vessel-border-strong: rgba(15, 23, 42, 0.16);
-  --vessel-surface-card: linear-gradient(180deg, color-mix(in srgb, var(--vessel-bg-surface) 70%, #ffffff), color-mix(in srgb, var(--vessel-bg-surface) 92%, #ffffff));
-  --vessel-surface-control: linear-gradient(180deg, #ffffff, color-mix(in srgb, var(--vessel-bg-surface) 55%, #ffffff));
-  --vessel-surface-input: #ffffff;
-  --vessel-surface-elevated: color-mix(in srgb, var(--vessel-bg-elevated) 72%, #ffffff);
-  --vessel-surface-nav: linear-gradient(180deg, color-mix(in srgb, var(--vessel-bg-surface) 95%, #ffffff), var(--vessel-bg-surface));
-  --vessel-surface-overlay: color-mix(in srgb, var(--vessel-bg-base) 92%, #ffffff);
+  --vessel-border-strong: color-mix(in srgb, var(--vessel-text-primary) 18%, var(--vessel-border));
+  --vessel-surface-card: var(--vessel-bg-surface);
+  --vessel-surface-card-hover: color-mix(in srgb, var(--vessel-bg-elevated) 72%, var(--vessel-bg-surface));
+  --vessel-surface-control: var(--vessel-bg-surface);
+  --vessel-surface-input: var(--vessel-bg-surface);
+  --vessel-surface-elevated: var(--vessel-bg-elevated);
+  --vessel-surface-nav: color-mix(in srgb, var(--vessel-bg-surface) 94%, var(--vessel-bg-base));
+  --vessel-surface-overlay: var(--vessel-bg-surface);
   --vessel-surface-subtle: rgba(15, 23, 42, 0.05);
-  --vessel-surface-hover: rgba(15, 23, 42, 0.09);
+  --vessel-surface-hover: rgba(15, 23, 42, 0.08);
   --vessel-btn-primary-bg: var(--vessel-accent);
   --vessel-btn-primary-fg: #ffffff;
   --vessel-switch-track: rgba(15, 23, 42, 0.18);
@@ -52,7 +77,9 @@
   color-scheme: light;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -69,17 +96,15 @@ body,
   padding: 0;
   height: 100%;
   background: var(--vessel-bg-base);
-  background-image:
-    radial-gradient(ellipse 75% 55% at 15% -10%, rgba(203, 166, 247, 0.14), transparent 65%),
-    radial-gradient(ellipse 65% 50% at 88% 12%, rgba(137, 180, 250, 0.1), transparent 60%);
   color: var(--vessel-text-primary);
   font-family: var(
     --vessel-font-family,
-    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif
   );
   font-size: calc(14px * var(--vessel-font-scale) * var(--vessel-ui-scale, 1));
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 html.embedded-mpv-active,
@@ -91,45 +116,44 @@ html.embedded-mpv-active .shell-main {
   background-image: none !important;
 }
 
+/* Density & corner presets */
 .density-compact {
   --vessel-gap: 0.75rem;
 }
 
 .density-comfortable {
-  --vessel-gap: 1.25rem;
+  --vessel-gap: 1.15rem;
 }
 
 .density-spacious {
-  --vessel-gap: 1.75rem;
+  --vessel-gap: 1.5rem;
 }
 
 .corners-sharp {
-  --vessel-radius: 6px;
+  --vessel-radius: 8px;
+  --vessel-radius-sm: 6px;
+  --vessel-radius-lg: 10px;
 }
 
 .corners-rounded {
-  --vessel-radius: 12px;
+  --vessel-radius: 14px;
+  --vessel-radius-sm: 10px;
+  --vessel-radius-lg: 16px;
 }
 
 .corners-pill {
-  --vessel-radius: 18px;
+  --vessel-radius: 16px;
+  --vessel-radius-sm: 12px;
+  --vessel-radius-lg: 20px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
-}
-
-.reduced-motion *,
-.reduced-motion *::before,
-.reduced-motion *::after {
-  transition-duration: 0.01ms !important;
-  animation-duration: 0.01ms !important;
+.reduced-motion .page-fade-enter-active,
+.reduced-motion .page-fade-leave-active,
+.reduced-motion .modal-pop-enter-active,
+.reduced-motion .modal-pop-leave-active,
+.reduced-motion .toast-slide-enter-active,
+.reduced-motion .toast-slide-leave-active {
+  transition-duration: 0ms !important;
 }
 
 a {
@@ -157,56 +181,84 @@ textarea {
   top: 0.75rem;
   z-index: 100;
   padding: 0.5rem 0.9rem;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #0a0b10;
-  font-weight: 700;
+  border-radius: var(--vessel-radius-sm);
+  background: var(--vessel-accent);
+  color: var(--vessel-btn-primary-fg);
+  font-weight: 600;
 }
 
 .skip-link:focus-visible {
   left: 0.75rem;
 }
 
+/* =========================================================================
+   Consistent Page Container & Header Rhythm
+   ========================================================================= */
 .v-page-container {
-  padding: 2rem 2.5rem 2.75rem;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 1.5rem 2rem 2.5rem;
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
-  max-width: 1480px;
+  min-width: 0;
 }
 
-/* Crisp GPU-fast pill buttons (no per-element backdrop-filter lag) */
+.v-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.v-page-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.v-muted {
+  color: var(--vessel-text-muted);
+}
+
+/* =========================================================================
+   Buttons — Crisp apps/web rounded-xl geometry, zero heavy gradients
+   ========================================================================= */
 .v-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  height: 40px;
-  padding: 0 1.2rem;
-  border-radius: 999px;
-  border: 1px solid var(--vessel-border);
-  border-top-color: var(--vessel-border-strong);
-  background: var(--vessel-surface-control);
+  gap: 0.45rem;
+  height: 38px;
+  padding: 0 0.95rem;
+  border-radius: var(--vessel-radius-sm);
+  border: 1px solid var(--vessel-border-strong);
+  background: var(--vessel-surface-card);
   color: var(--vessel-text-primary);
   cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 500;
   white-space: nowrap;
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.22s ease,
-    border-color 0.22s ease,
-    box-shadow 0.22s ease;
+    background-color var(--vessel-duration-fast) ease,
+    border-color var(--vessel-duration-fast) ease,
+    color var(--vessel-duration-fast) ease,
+    transform var(--vessel-duration-fast) var(--vessel-ease);
 }
 
 .v-btn:hover:not(:disabled) {
-  background: var(--vessel-surface-hover);
-  border-color: var(--vessel-border-strong);
-  transform: translateY(-1px);
+  background: var(--vessel-surface-card-hover);
+  border-color: color-mix(in srgb, var(--vessel-text-primary) 26%, var(--vessel-border));
 }
 
 .v-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .v-btn:disabled {
@@ -215,9 +267,10 @@ textarea {
 }
 
 .v-btn-sm {
-  height: 34px;
-  padding: 0 0.9rem;
-  font-size: 0.83rem;
+  height: 32px;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
+  border-radius: calc(var(--vessel-radius-sm) - 2px);
 }
 
 .v-btn-icon {
@@ -226,77 +279,90 @@ textarea {
   padding: 0;
 }
 
-/* Primary CTA in crisp Nuvio high-contrast white/silver or vibrant pill */
 .v-btn-primary {
   background: var(--vessel-btn-primary-bg);
   color: var(--vessel-btn-primary-fg);
   border-color: transparent;
-  font-weight: 700;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  font-weight: 600;
 }
 
 .v-btn-primary:hover:not(:disabled) {
-  background: var(--vessel-btn-primary-bg);
-  filter: brightness(1.06);
+  background: var(--vessel-accent-hover);
   border-color: transparent;
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--vessel-accent) 26%, transparent);
 }
 
 .v-btn-accent {
-  background: var(--vessel-accent);
-  color: var(--vessel-btn-primary-fg);
-  border-color: transparent;
-  font-weight: 700;
+  background: var(--vessel-accent-soft);
+  color: var(--vessel-accent);
+  border-color: color-mix(in srgb, var(--vessel-accent) 32%, transparent);
+  font-weight: 600;
+}
+
+.v-btn-accent:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vessel-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--vessel-accent) 48%, transparent);
 }
 
 .v-btn-danger {
-  background: rgba(243, 139, 168, 0.12);
-  border-color: rgba(243, 139, 168, 0.4);
+  background: color-mix(in srgb, var(--vessel-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--vessel-danger) 38%, transparent);
   color: var(--vessel-danger);
 }
 
 .v-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vessel-danger) 20%, transparent);
   border-color: var(--vessel-danger);
-  background: rgba(243, 139, 168, 0.24);
 }
 
+/* =========================================================================
+   Form Controls — Equal 38px height, crisp border, themed select arrow
+   ========================================================================= */
 .v-input,
 .v-select {
-  height: 40px;
-  padding: 0 1rem;
+  height: 38px;
+  padding: 0 0.85rem;
 }
 
 .v-select {
   appearance: none;
   -webkit-appearance: none;
-  padding-right: 2.5rem;
+  padding-right: 2.35rem;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2398a0be' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 0.85rem center;
-  background-size: 16px 16px;
+  background-position: right 0.75rem center;
+  background-size: 15px 15px;
 }
 
 .v-select:hover {
-  border-color: var(--vessel-border-strong);
-  background-color: var(--vessel-surface-elevated);
+  border-color: color-mix(in srgb, var(--vessel-text-primary) 26%, var(--vessel-border));
 }
 
 .v-textarea {
-  padding: 0.75rem 1rem;
+  padding: 0.65rem 0.85rem;
+  min-height: 84px;
+  resize: vertical;
 }
 
 .v-input,
 .v-select,
 .v-textarea {
   width: 100%;
-  border-radius: var(--vessel-radius);
-  border: 1px solid var(--vessel-border);
+  border-radius: var(--vessel-radius-sm);
+  border: 1px solid var(--vessel-border-strong);
   background-color: var(--vessel-surface-input);
   color: var(--vessel-text-primary);
+  font-size: 0.86rem;
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+    border-color var(--vessel-duration-fast) ease,
+    background-color var(--vessel-duration-fast) ease;
+}
+
+.v-input:focus,
+.v-select:focus,
+.v-textarea:focus {
+  border-color: var(--vessel-accent);
+  outline: none;
 }
 
 .v-select option {
@@ -304,11 +370,11 @@ textarea {
   color: var(--vessel-text-primary);
 }
 
-/* Nuvio sleek pill toggle switch */
+/* Toggle Switch */
 .v-switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.65rem;
   cursor: pointer;
   user-select: none;
 }
@@ -323,15 +389,15 @@ textarea {
 
 .v-switch-track {
   position: relative;
-  width: 42px;
-  height: 24px;
+  width: 40px;
+  height: 22px;
   border-radius: 999px;
   background: var(--vessel-switch-track);
   border: 1px solid var(--vessel-border);
   flex-shrink: 0;
   transition:
-    background-color 0.22s ease,
-    border-color 0.22s ease;
+    background-color var(--vessel-duration-fast) ease,
+    border-color var(--vessel-duration-fast) ease;
 }
 
 .v-switch-track::after {
@@ -339,12 +405,11 @@ textarea {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
   background: var(--vessel-switch-thumb);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--vessel-duration-base) var(--vessel-ease);
 }
 
 .v-switch-input:checked + .v-switch-track {
@@ -362,14 +427,16 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Settings Row */
 .v-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.25rem;
   width: 100%;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--vessel-surface-subtle);
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--vessel-border-subtle);
+  min-width: 0;
 }
 
 .v-setting-row:last-child {
@@ -382,98 +449,84 @@ textarea {
   flex-shrink: 0;
 }
 
+/* =========================================================================
+   Surfaces, Cards & Badges — Clean flat apps/web surfaces with 1px borders
+   ========================================================================= */
 .v-card {
   background: var(--vessel-surface-card);
   border: 1px solid var(--vessel-border);
-  border-top-color: var(--vessel-border-strong);
   border-radius: var(--vessel-radius);
   padding: 1.15rem;
-  transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  min-width: 0;
+  transition:
+    border-color var(--vessel-duration-fast) ease,
+    background-color var(--vessel-duration-fast) ease;
 }
 
 .v-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 24px;
-  padding: 0.15rem 0.65rem;
+  min-height: 22px;
+  padding: 0.12rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.73rem;
   font-weight: 600;
   background: var(--vessel-surface-subtle);
-  color: var(--vessel-text-primary);
+  color: var(--vessel-text-muted);
   border: 1px solid var(--vessel-border);
   font-variant-numeric: tabular-nums;
 }
 
 .v-badge-glass {
-  background: rgba(14, 15, 24, 0.9);
+  background: color-mix(in srgb, var(--vessel-bg-base) 84%, transparent);
+  color: var(--vessel-text-primary);
   border-color: var(--vessel-border-strong);
 }
 
 .v-badge-accent {
-  background: rgba(203, 166, 247, 0.18);
+  background: var(--vessel-accent-soft);
   color: var(--vessel-accent);
-  border-color: rgba(203, 166, 247, 0.4);
+  border-color: color-mix(in srgb, var(--vessel-accent) 28%, transparent);
 }
 
 .v-badge-success {
-  background: rgba(166, 227, 161, 0.16);
+  background: color-mix(in srgb, var(--vessel-success) 15%, transparent);
   color: var(--vessel-success);
-  border-color: rgba(166, 227, 161, 0.4);
+  border-color: color-mix(in srgb, var(--vessel-success) 32%, transparent);
 }
 
 .v-badge-warn {
-  background: rgba(249, 226, 175, 0.16);
+  background: color-mix(in srgb, var(--vessel-warning) 15%, transparent);
   color: var(--vessel-warning);
-  border-color: rgba(249, 226, 175, 0.4);
+  border-color: color-mix(in srgb, var(--vessel-warning) 32%, transparent);
 }
 
-.v-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.v-page-title {
-  margin: 0;
-  font-size: 1.75rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
-
-.v-muted {
-  color: var(--vessel-text-muted);
-}
-
+/* Media Grid */
 .v-grid {
   display: grid;
   gap: var(--vessel-gap);
-  grid-template-columns: repeat(auto-fill, minmax(calc(180px * var(--vessel-card-scale, 1)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(172px * var(--vessel-card-scale, 1)), 1fr));
 }
 
+/* Skeleton Loader */
 .v-skeleton {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   background: var(--vessel-bg-elevated);
   border: 1px solid var(--vessel-border);
   border-radius: var(--vessel-radius);
 }
 
-.v-skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.11), transparent);
-  animation: v-shimmer 1.25s infinite;
-}
-
-:root[data-theme-mode='light'] .v-skeleton::after {
-  background: linear-gradient(90deg, transparent, rgba(15, 23, 42, 0.08), transparent);
+@media (prefers-reduced-motion: no-preference) {
+  .v-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--vessel-text-primary) 9%, transparent), transparent);
+    animation: v-shimmer 1.3s infinite;
+  }
 }
 
 @keyframes v-shimmer {
@@ -482,64 +535,93 @@ textarea {
   }
 }
 
+/* =========================================================================
+   Snappy Desktop Transitions (~120ms, compositor-only, zero blank-screen feel)
+   ========================================================================= */
 .page-fade-leave-active {
-  transition: opacity 0.24s ease-in-out;
-  will-change: opacity;
+  transition: opacity 65ms ease-out;
 }
 
 .page-fade-enter-active {
-  transition: opacity 0.36s ease-in-out;
-  will-change: opacity;
+  transition:
+    opacity 130ms var(--vessel-ease),
+    transform 130ms var(--vessel-ease);
 }
 
-.page-fade-enter-from,
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
 .page-fade-leave-to {
   opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-enter-from {
+    transform: none;
+  }
+  .page-fade-enter-active,
+  .page-fade-leave-active {
+    transition-duration: 60ms;
+  }
 }
 
 .modal-pop-enter-active,
 .modal-pop-leave-active {
   transition:
-    opacity 0.2s ease,
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 140ms var(--vessel-ease),
+    transform 150ms var(--vessel-ease);
 }
 
 .modal-pop-enter-from,
 .modal-pop-leave-to {
   opacity: 0;
-  transform: scale(0.95);
+  transform: scale(0.97);
 }
 
 .toast-slide-enter-active,
 .toast-slide-leave-active {
   transition:
-    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 160ms var(--vessel-ease),
+    transform 160ms var(--vessel-ease);
 }
 
 .toast-slide-enter-from {
   opacity: 0;
-  transform: translateX(24px) scale(0.96);
+  transform: translateX(16px);
 }
 
 .toast-slide-leave-to {
   opacity: 0;
-  transform: translateX(24px);
+  transform: translateX(16px);
 }
 
-*,
-*::before,
-*::after {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+/* Subtle, clean scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--vessel-scrollbar-thumb) transparent;
 }
 
 *::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+  width: 6px;
+  height: 6px;
 }
 
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--vessel-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--vessel-scrollbar-thumb-hover);
+}
+
+/* Accordion Sections */
 .section-accordion-head {
   display: flex;
   align-items: center;
@@ -566,30 +648,33 @@ textarea {
 }
 
 .accordion-summary {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
+  color: var(--vessel-text-muted);
 }
 
 .accordion-chevron {
   color: var(--vessel-text-muted);
-  transition: color 0.18s ease, transform 0.18s ease;
+  transition: color var(--vessel-duration-fast) ease, transform var(--vessel-duration-fast) ease;
 }
 
 .section-accordion-body {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.7rem;
   width: 100%;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--vessel-surface-subtle);
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--vessel-border-subtle);
 }
 
+/* Optional subtle glass blur when enabled in Appearance settings */
 :root[data-glass-blur='1'] .v-card,
 :root[data-glass-blur='1'] .nuvio-nav {
-  backdrop-filter: blur(var(--vessel-glass-blur, 14px));
-  -webkit-backdrop-filter: blur(var(--vessel-glass-blur, 14px));
+  backdrop-filter: blur(var(--vessel-glass-blur, 12px));
+  -webkit-backdrop-filter: blur(var(--vessel-glass-blur, 12px));
 }
 
+/* Studio Edit Banner & Split Panes */
 .studio-edit-banner {
   position: sticky;
   top: 0;
@@ -599,9 +684,9 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
-  padding: 0.5rem 0.9rem;
-  background: color-mix(in srgb, var(--vessel-accent) 16%, var(--vessel-bg-surface));
-  border-bottom: 1px solid color-mix(in srgb, var(--vessel-accent) 45%, var(--vessel-border));
+  padding: 0.55rem 1.25rem;
+  background: color-mix(in srgb, var(--vessel-accent) 12%, var(--vessel-bg-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--vessel-accent) 32%, var(--vessel-border));
 }
 
 .studio-edit-banner-actions {
@@ -613,8 +698,8 @@ textarea {
 
 .studio-split-grid {
   display: grid;
-  gap: 0.6rem;
-  padding: 0.6rem;
+  gap: 0.65rem;
+  padding: 0.65rem;
   height: 100%;
   min-height: 0;
 }
@@ -646,8 +731,10 @@ textarea {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   border: 1px solid var(--vessel-border);
   border-radius: var(--vessel-radius);
+  background: var(--vessel-bg-base);
 }
 
 @media (max-width: 900px) {
@@ -664,11 +751,11 @@ textarea {
 }
 
 .home-rails-body.is-bento-slot {
-  padding: 0 0 1.25rem;
+  padding: 0 0 1rem;
 }
 
 .details-bento-wrap {
-  padding: 0 2.75rem 2.5rem;
+  padding: 0 2rem 2.25rem;
 }
 
 .os-snap-overlay {
@@ -680,23 +767,22 @@ textarea {
 
 .os-snap-preview {
   position: fixed;
-  border-radius: 16px;
+  border-radius: var(--vessel-radius);
   border: 2px solid var(--vessel-accent);
-  background: color-mix(in srgb, var(--vessel-accent) 22%, rgba(12, 14, 24, 0.55));
+  background: color-mix(in srgb, var(--vessel-accent) 18%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  transition: all 130ms var(--vessel-ease);
 }
 
 .os-snap-label {
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  background: rgba(10, 11, 18, 0.85);
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--vessel-radius-sm);
+  background: var(--vessel-bg-surface);
   color: var(--vessel-text-primary);
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   border: 1px solid var(--vessel-accent);
 }
 
@@ -704,8 +790,8 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding: 0.75rem 0.9rem;
-  border-color: color-mix(in srgb, var(--vessel-accent) 45%, var(--vessel-border));
+  padding: 0.85rem 1rem;
+  border-color: color-mix(in srgb, var(--vessel-accent) 38%, var(--vessel-border));
 }
 
 .studio-inline-row {
@@ -722,95 +808,6 @@ textarea {
   gap: 0.35rem;
 }
 
-/* =========================================================================
-   Material 3 Expressive Design System (Default · Toggleable in Settings)
-   ========================================================================= */
-:root[data-ui-style='material3'] {
-  --vessel-radius: 22px;
-}
-
-:root[data-ui-style='material3'] .v-card {
-  background: color-mix(in srgb, var(--vessel-bg-surface, #161826) 95%, var(--vessel-accent) 5%);
-  border: 1px solid color-mix(in srgb, var(--vessel-border) 65%, transparent);
-  border-radius: 24px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
-}
-
-:root[data-ui-style='material3'] .v-btn {
-  border-radius: 9999px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  transition:
-    background-color 0.18s cubic-bezier(0.2, 0, 0, 1),
-    transform 0.14s cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1);
-}
-
-:root[data-ui-style='material3'] .v-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-:root[data-ui-style='material3'] .v-btn:not(.v-btn-primary):not(.v-btn-danger):not(.v-btn-accent) {
-  background: color-mix(in srgb, var(--vessel-bg-elevated, #222436) 92%, var(--vessel-accent) 8%);
-  border-color: color-mix(in srgb, var(--vessel-border) 55%, transparent);
-}
-
-:root[data-ui-style='material3'] .v-btn-primary {
-  background: var(--vessel-accent);
-  color: var(--vessel-bg-base, #11111b);
-  border-color: transparent;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--vessel-accent) 32%, transparent);
-}
-
-:root[data-ui-style='material3'] .v-input,
-:root[data-ui-style='material3'] .v-select {
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--vessel-bg-elevated, #1e2030) 94%, var(--vessel-accent) 6%);
-  border-color: color-mix(in srgb, var(--vessel-border-strong) 70%, transparent);
-}
-
-:root[data-ui-style='material3'] .v-input:focus-visible,
-:root[data-ui-style='material3'] .v-select:focus-visible {
-  border-color: var(--vessel-accent);
-  outline: 2px solid color-mix(in srgb, var(--vessel-accent) 30%, transparent);
-  outline-offset: 0;
-}
-
-:root[data-ui-style='material3'] .v-switch-track {
-  width: 48px;
-  height: 28px;
-  border-radius: 9999px;
-}
-
-:root[data-ui-style='material3'] .v-switch-track::after {
-  width: 20px;
-  height: 20px;
-  top: 3px;
-  left: 3px;
-}
-
-:root[data-ui-style='material3'] .v-switch-input:checked + .v-switch-track::after {
-  transform: translateX(20px) scale(1.06);
-}
-
-:root[data-ui-style='material3'] .v-badge {
-  border-radius: 9999px;
-  padding: 0.18rem 0.7rem;
-  border-color: transparent;
-}
-
-:root[data-ui-style='material3'] .stream-modal,
-:root[data-ui-style='material3'] .automation-modal,
-:root[data-ui-style='material3'] .widget-store-modal {
-  border-radius: 28px;
-}
-
-:root[data-ui-style='material3'] .nav-item,
-:root[data-ui-style='material3'] .nav-pill {
-  border-radius: 9999px;
-}
-
-/* Prevent accidental text selection while dragging desktop tabs / split panes */
 body.is-dragging-tab,
 body.is-dragging-tab * {
   user-select: none !important;
@@ -823,7 +820,7 @@ body.is-dragging-tab * {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  margin-top: 0.55rem;
+  margin-top: 0.5rem;
   max-width: 340px;
 }
 
@@ -831,15 +828,15 @@ body.is-dragging-tab * {
   flex: 1;
   height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  overflow: hidden;
+  background: color-mix(in srgb, var(--vessel-text-primary) 16%, transparent);
+  overflow: clip;
 }
 
 .detail-overall-fill {
   height: 100%;
   border-radius: 999px;
   background: var(--vessel-accent);
-  transition: width 240ms ease;
+  transition: width 200ms var(--vessel-ease);
 }
 
 .detail-overall-label {
@@ -857,9 +854,11 @@ body.is-dragging-tab * {
   margin-top: 0.12rem;
 }
 
-/* Continue Watching customized styles — crisp proportions for landscape, portrait, and compact strip */
+/* Continue Watching customized card proportions */
 .cw-card {
-  transition: transform 160ms ease, border-color 160ms ease;
+  transition:
+    transform var(--vessel-duration-fast) var(--vessel-ease),
+    border-color var(--vessel-duration-fast) ease;
 }
 .cw-card.cw-layout-landscape_backdrop.cw-size-small {
   width: 210px !important;
@@ -897,7 +896,7 @@ body.is-dragging-tab * {
   object-position: center top !important;
 }
 .cw-card.cw-layout-portrait_poster .cw-meta {
-  padding: 0.45rem 0.5rem 0.55rem !important;
+  padding: 0.45rem 0.55rem 0.55rem !important;
 }
 .cw-card.cw-layout-compact_strip {
   width: 310px !important;
@@ -937,7 +936,7 @@ body.is-dragging-tab * {
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(8, 10, 15, 0.78);
   color: #fff;
   max-width: 112px;
   overflow: hidden;
@@ -954,8 +953,8 @@ body.is-dragging-tab * {
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--vessel-accent);
-  color: #111;
+  color: var(--vessel-btn-primary-fg);
 }
 .cw-progress-track.is-thick {
-  height: 7px !important;
+  height: 6px !important;
 }

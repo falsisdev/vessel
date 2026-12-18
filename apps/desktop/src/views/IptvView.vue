@@ -1715,6 +1715,14 @@ onActivated(() => {
   cursor: pointer;
   content-visibility: auto;
   contain-intrinsic-size: 270px 64px;
+  transition:
+    border-color var(--vessel-duration-fast) ease,
+    background-color var(--vessel-duration-fast) ease;
+}
+
+.channel-card:hover {
+  background: var(--vessel-surface-card-hover);
+  border-color: var(--vessel-border-strong);
 }
 
 .ch-logo-box {

@@ -555,12 +555,13 @@ onUnmounted(() => {
   flex-direction: column-reverse;
 }
 
-/* Full-bleed main stage so Hero banners reach every edge cleanly like Nuvio */
 .shell-main {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 0;
 }
 

@@ -1187,12 +1187,14 @@ onMounted(() => {
   gap: 0.4rem;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  transition:
+    border-color var(--vessel-duration-fast) ease,
+    background-color var(--vessel-duration-fast) ease;
 }
 
 .dl-cw-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--vessel-accent);
+  background: var(--vessel-surface-card-hover);
+  border-color: var(--vessel-border-strong);
 }
 
 .dl-cw-top {
@@ -1210,7 +1212,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   background: var(--vessel-accent);
-  color: #ffffff;
+  color: var(--vessel-btn-primary-fg);
 }
 
 .dl-cw-rem {
@@ -1242,7 +1244,7 @@ onMounted(() => {
 
 .dl-cw-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--vessel-accent-secondary), var(--vessel-accent));
+  background: var(--vessel-accent);
 }
 
 .dl-queue-row {

@@ -2090,10 +2090,10 @@ onActivated(() => {
 }
 
 .hero-skeleton-wrap {
-  padding: 2rem 2.75rem;
+  padding: 1.5rem 2rem;
   display: flex;
   flex-direction: column;
-  gap: 2.25rem;
+  gap: 1.75rem;
 }
 
 .details-sk-hero {
@@ -2195,8 +2195,8 @@ onActivated(() => {
 .detail-hero {
   position: relative;
   z-index: 1;
-  min-height: 440px;
-  padding: 1.75rem 2.75rem 1.75rem;
+  min-height: 410px;
+  padding: 1.5rem 2rem 1.5rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2321,13 +2321,12 @@ onActivated(() => {
 }
 
 .hero-poster {
-  width: 216px;
+  width: 204px;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   border-radius: var(--vessel-radius);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 28px 60px rgba(0, 0, 0, 0.78);
+  border: 1px solid var(--vessel-border-strong);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
   flex-shrink: 0;
 }
 
@@ -2433,14 +2432,14 @@ onActivated(() => {
 }
 
 .status-select {
-  height: 40px;
+  height: 38px;
   width: 205px;
   padding-left: 2.35rem;
-  border-radius: 999px;
+  border-radius: var(--vessel-radius-sm);
 }
 
 .episodes-stage {
-  padding: 0 2.75rem 3rem;
+  padding: 0 2rem 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;

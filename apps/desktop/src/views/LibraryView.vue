@@ -215,8 +215,9 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--vessel-radius-sm);
+  border: 1px solid var(--vessel-border);
   background: var(--vessel-bg-elevated);
   font-size: 0.82rem;
 }

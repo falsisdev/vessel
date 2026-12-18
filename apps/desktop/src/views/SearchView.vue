@@ -499,7 +499,8 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
 
 .search-bar {
   display: flex;
-  gap: 0.65rem;
+  align-items: center;
+  gap: 0.6rem;
   flex-wrap: wrap;
 }
 
@@ -548,6 +549,7 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
   gap: var(--vessel-gap);
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   padding-bottom: 0.45rem;
   scrollbar-width: thin;
@@ -663,9 +665,9 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
 .history-chip-trigger {
   border: 0;
   background: transparent;
-  color: var(--vessel-text);
+  color: var(--vessel-text-primary);
   padding: 0.32rem 0.55rem 0.32rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   cursor: pointer;
 }
 
