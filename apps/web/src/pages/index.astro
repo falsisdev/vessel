@@ -25,44 +25,50 @@ const featuredAddons = featuredRows.map(addonRowToItem);
 
 const features = [
   {
+    id: 'rust',
     title: 'Local-First Rust Engine',
     body: 'Plugin execution, SQLite library state, metadata cache, offline downloads, and the loopback HLS/Range proxy all run on your device. Zero telemetry.',
     tag: 'Rust + SQLite',
   },
   {
+    id: 'ts',
     title: 'JS/TS Plugins & Stremio v3',
     body: 'Sandboxed QuickJS + oxc TypeScript runtime with native Vessel repositories, full Stremio v3 addon compatibility, and Nuvio scraper shims.',
     tag: 'Extensible',
   },
   {
+    id: 'debrid',
     title: 'Hybrid Debrid & P2P Streaming',
     body: 'Instant cached playback via Real-Debrid, TorBox, AllDebrid, and Premiumize — with embedded pure-Rust sequential BitTorrent fallback.',
     tag: 'Debrid + P2P',
   },
   {
+    id: 'player',
     title: 'Cinema-Grade Player & Dual Subs',
     body: 'Simultaneous primary + secondary subtitles, multi-source Skip Intro/Recap/Credits, live source switching, and hardware-accelerated mpv/ExoPlayer/MPVKit.',
     tag: 'Playback',
   },
   {
+    id: 'livetv',
     title: 'Live TV, IPTV & EPG',
     body: 'Dedicated Live TV screen supporting Live TV plugins, M3U+ & Xtream Codes playlists, XMLTV EPG Now/Next guides, and instant FTS5 channel search.',
     tag: 'Live TV',
   },
   {
+    id: 'offline',
     title: 'Offline Downloads & Sync',
     body: '4-level offline download manager with parallel AES-128 HLS decryption, resume support, .backup.vessel exports, and Trakt/Simkl/AniList/MAL sync.',
     tag: 'Offline',
   },
-];
+] as const;
 
 const platforms = [
-  { name: 'macOS', detail: 'Apple Silicon (Tauri & Native SwiftUI)' },
-  { name: 'Windows', detail: 'Windows 10 / 11 (x64 Installer)' },
-  { name: 'Linux', detail: 'AppImage, .deb & .rpm' },
-  { name: 'Android & TV', detail: 'Jetpack Compose + D-Pad TV + mpvkit' },
-  { name: 'iOS & iPadOS', detail: 'Native SwiftUI via SideStore / AltStore' },
-];
+  { id: 'macos', name: 'macOS', detail: 'Apple Silicon (Tauri & Native SwiftUI)' },
+  { id: 'windows', name: 'Windows', detail: 'Windows 10 / 11 (x64, x86, ARM64)' },
+  { id: 'linux', name: 'Linux', detail: 'AppImage, .deb, .rpm & Flatpak' },
+  { id: 'android', name: 'Android & TV', detail: 'Jetpack Compose + D-Pad TV + mpvkit' },
+  { id: 'ios', name: 'iOS & iPadOS', detail: 'Native SwiftUI via SideStore / AltStore' },
+] as const;
 ---
 
 <BaseLayout title="Vessel — Local-First Cross-Platform Media Center">
@@ -70,19 +76,6 @@ const platforms = [
   <section class="hero-glow relative overflow-hidden border-b" style="border-color: var(--border);">
     <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
       <div class="mx-auto max-w-3xl text-center">
-        <div class="mb-5 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium" style="border-color: var(--border-strong); background-color: var(--bg-card); color: var(--text-muted);">
-          <span class="inline-block h-2 w-2 rounded-full" style="background-color: var(--emerald);"></span>
-          {
-            latestRelease ? (
-              <span>
-                Latest release <strong style="color: var(--text);">{latestRelease.tagName}</strong> — live from GitHub Releases
-              </span>
-            ) : (
-              <span>Open-source Rust media center</span>
-            )
-          }
-        </div>
-
         <h1 class="text-4xl font-extrabold tracking-tight sm:text-6xl">
           One Rust engine.<br />
           <span style="color: var(--accent);">Every screen. Zero servers.</span>
@@ -108,41 +101,61 @@ const platforms = [
             Browse Addons &amp; Shortcodes
           </a>
           <a
-            href="/changelog"
-            class="rounded-xl px-4 py-3 text-sm font-medium transition-colors"
+            href="/docs"
+            class="rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:underline"
             style="color: var(--text-muted);"
           >
-            View Changelog →
+            Read Docs →
           </a>
         </div>
       </div>
 
-      <!-- Banner preview -->
-      <div class="mx-auto mt-12 max-w-4xl">
-        <div
-          class="overflow-hidden rounded-2xl border shadow-2xl"
-          style="border-color: var(--border-strong); background-color: var(--bg-elevated);"
-        >
-          <img
-            src="/images/vessel-banner.png"
-            alt="Vessel — Local-First Streaming & Media Center"
-            class="w-full object-cover"
-            loading="eager"
-          />
-        </div>
-      </div>
-
-      <!-- Platforms strip -->
-      <div class="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <!-- Platforms strip with OS icons -->
+      <div class="mt-14 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {
           platforms.map((p) => (
             <a
-              href="/download"
-              class="vessel-surface vessel-surface-hover rounded-xl px-4 py-3 text-left"
+              href={`/download#platform-${p.id}`}
+              class="vessel-surface vessel-surface-hover flex items-start gap-3 rounded-xl px-4 py-3.5 text-left"
             >
-              <div class="text-sm font-semibold">{p.name}</div>
-              <div class="mt-0.5 text-xs" style="color: var(--text-muted);">
-                {p.detail}
+              <span
+                class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style="background-color: var(--accent-soft); color: var(--accent);"
+                aria-hidden="true"
+              >
+                {p.id === 'macos' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.09-.52 2.72-1.3z" />
+                  </svg>
+                )}
+                {p.id === 'windows' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M3 5.55 10.35 4.5v7.1H3V5.55zm0 12.9 7.35 1.05v-7.05H3v6zm8.25 1.18L21 21v-8.55h-9.75v7.18zm0-15.26v7.23H21V3l-9.75 1.37z" />
+                  </svg>
+                )}
+                {p.id === 'linux' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="4 17 10 11 4 5" />
+                    <line x1="12" y1="19" x2="20" y2="19" />
+                  </svg>
+                )}
+                {p.id === 'android' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.46 11.46 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.09 10.92 2.5 13.38 2.5 16.25h19c0-2.87-1.59-5.33-3.9-6.77zM8.5 13.75a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm7 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z" />
+                  </svg>
+                )}
+                {p.id === 'ios' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                    <line x1="11" y1="18" x2="13" y2="18" />
+                  </svg>
+                )}
+              </span>
+              <div class="min-w-0">
+                <div class="text-sm font-semibold">{p.name}</div>
+                <div class="mt-0.5 text-xs leading-snug" style="color: var(--text-muted);">
+                  {p.detail}
+                </div>
               </div>
             </a>
           ))
@@ -163,26 +176,73 @@ const platforms = [
         </h2>
       </div>
       <a
-        href="https://github.com/falsisdev/vessel/wiki"
-        target="_blank"
-        rel="noopener noreferrer"
+        href="/docs"
         class="text-sm font-medium hover:underline"
         style="color: var(--accent);"
       >
-        Read full documentation ↗
+        Read full documentation →
       </a>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {
         features.map((f) => (
-          <div class="vessel-surface rounded-2xl p-5">
-            <span
-              class="inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold"
-              style="background-color: var(--accent-soft); color: var(--accent);"
-            >
-              {f.tag}
-            </span>
+          <div class="vessel-surface relative rounded-2xl p-5">
+            <div class="flex items-start justify-between gap-3">
+              <span
+                class="inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                style="background-color: var(--accent-soft); color: var(--accent);"
+              >
+                {f.tag}
+              </span>
+
+              <span
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style="background-color: var(--accent-soft); color: var(--accent);"
+                aria-hidden="true"
+              >
+                {f.id === 'rust' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                  </svg>
+                )}
+                {f.id === 'ts' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none">
+                    <rect x="2.5" y="2.5" width="19" height="19" rx="3.5" stroke="currentColor" stroke-width="1.8" />
+                    <path d="M6.5 10.5H12.5M9.5 10.5V17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    <path d="M17.5 12c0-1-.9-1.6-2-1.6-1.1 0-2 .6-2 1.5 0 1 .8 1.3 2 1.6 1.2.3 2.1.7 2.1 1.8 0 1.1-1 1.8-2.2 1.8-1.2 0-2.1-.6-2.2-1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                  </svg>
+                )}
+                {f.id === 'debrid' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg>
+                )}
+                {f.id === 'player' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                    <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" />
+                  </svg>
+                )}
+                {f.id === 'livetv' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+                    <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+                    <circle cx="12" cy="12" r="2" fill="currentColor" />
+                    <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+                    <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+                  </svg>
+                )}
+                {f.id === 'offline' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                )}
+              </span>
+            </div>
             <h3 class="mt-3 text-base font-semibold">{f.title}</h3>
             <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--text-muted);">
               {f.body}
@@ -213,12 +273,12 @@ const platforms = [
 
         <div class="grid gap-4 md:grid-cols-2">
           {featuredAddons.map((addon) => (
-            <div class="vessel-surface vessel-surface-hover flex flex-col justify-between rounded-2xl p-5">
-              <div>
-                <div class="flex items-start justify-between gap-3">
-                  <div>
+            <div class="vessel-surface vessel-surface-hover flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div class="min-w-0">
+                <div class="flex min-w-0 items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <a href={`/addons/${addon.slug}`} class="text-base font-bold hover:underline">
+                      <a href={`/addons/${addon.slug}`} class="truncate text-base font-bold hover:underline">
                         {addon.name}
                       </a>
                       {addon.trustBadge === 'official' && (
@@ -236,7 +296,10 @@ const platforms = [
                         {SOURCE_TYPE_LABELS[addon.sourceType]}
                       </span>
                     </div>
-                    <p class="mt-1.5 line-clamp-2 text-sm" style="color: var(--text-muted);">
+                    <p
+                      class="mt-1.5 line-clamp-2 break-words text-sm leading-relaxed"
+                      style="color: var(--text-muted);"
+                    >
                       {addon.description || 'Verified source compatible with Vessel.'}
                     </p>
                   </div>
@@ -259,7 +322,7 @@ const platforms = [
                 )}
               </div>
 
-              <div class="mt-4 flex items-center justify-between gap-2 border-t pt-3.5" style="border-color: var(--border);">
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3.5" style="border-color: var(--border);">
                 <span class="text-xs" style="color: var(--text-subtle);">
                   {addon.pluginCount} {addon.pluginCount === 1 ? 'plugin' : 'plugins'} · by {addon.author}
                 </span>

@@ -17,9 +17,10 @@ const pathname = Astro.url.pathname;
 const navItems = [
   { href: '/download', label: 'Download' },
   { href: '/addons', label: 'Addons & Shortcodes' },
+  { href: '/docs', label: 'Docs' },
   { href: '/changelog', label: 'Changelog' },
   { href: '/validator', label: 'Validator' },
-  { href: '/submit', label: 'Submit Addon' },
+  { href: '/submit', label: 'Submit' },
 ];
 ---
 
@@ -62,12 +63,6 @@ const navItems = [
             class="h-7.5 w-7.5 rounded-lg object-contain"
           />
           <span class="text-base font-bold tracking-tight">Vessel</span>
-          <span
-            class="hidden rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline-block"
-            style="background-color: var(--accent-soft); color: var(--accent);"
-          >
-            Rust Core
-          </span>
         </a>
 
         <nav class="hidden items-center gap-1 md:flex" aria-label="Main navigation">
@@ -92,15 +87,6 @@ const navItems = [
         </nav>
 
         <div class="flex items-center gap-2">
-          <a
-            href="https://github.com/falsisdev/vessel/wiki"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="hidden rounded-lg px-2.5 py-1.5 text-xs font-medium sm:inline-flex"
-            style="color: var(--text-muted);"
-          >
-            Wiki ↗
-          </a>
           <a
             href="https://github.com/falsisdev/vessel"
             target="_blank"
@@ -148,13 +134,13 @@ const navItems = [
             ))
           }
           <a
-            href="https://github.com/falsisdev/vessel/wiki"
+            href="https://github.com/falsisdev/vessel"
             target="_blank"
             rel="noopener noreferrer"
             class="rounded-lg px-3 py-2 text-sm font-medium"
             style="color: var(--text-muted);"
           >
-            Documentation Wiki ↗
+            GitHub Repository ↗
           </a>
         </div>
       </div>
@@ -197,16 +183,8 @@ const navItems = [
             <ul class="space-y-1.5 text-sm" style="color: var(--text-muted);">
               <li><a href="/submit" class="hover:underline">Submit an Addon / Shortcode</a></li>
               <li><a href="/api/registry.json" class="hover:underline">Live Registry JSON</a></li>
-              <li>
-                <a
-                  href="https://github.com/falsisdev/vessel/wiki/Plugin-Development-SDK"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="hover:underline"
-                >
-                  Plugin SDK Docs ↗
-                </a>
-              </li>
+              <li><a href="/docs" class="hover:underline">Documentation</a></li>
+              <li><a href="/docs/plugin-sdk" class="hover:underline">Plugin SDK Docs</a></li>
               <li>
                 <a
                   href="https://github.com/falsisdev/vessel/issues"

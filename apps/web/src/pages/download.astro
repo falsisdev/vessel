@@ -175,23 +175,29 @@ const platformMeta: Array<{
 
                 <div class="mt-4 space-y-2">
                   {assets.length > 0 ? (
-                    assets.map((asset) => (
-                      <a
-                        href={asset.downloadUrl}
-                        data-platform={p.key}
-                        data-recommended={asset.recommended ? '1' : '0'}
-                        data-label={asset.label}
-                        data-size={formatBytes(asset.size)}
-                        class={`flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm transition-colors ${
-                          asset.recommended ? 'vessel-btn-primary' : 'vessel-btn-secondary'
-                        }`}
-                      >
-                        <span class="truncate font-medium">{asset.label}</span>
-                        <span class="shrink-0 font-mono text-xs opacity-80">
-                          {formatBytes(asset.size)}
-                        </span>
-                      </a>
-                    ))
+                    assets
+                      .slice()
+                      .sort((a, b) => Number(b.recommended) - Number(a.recommended))
+                      .map((asset) => (
+                        <a
+                          href={asset.downloadUrl}
+                          data-platform={p.key}
+                          data-recommended={asset.recommended ? '1' : '0'}
+                          data-label={asset.label}
+                          data-size={formatBytes(asset.size)}
+                          class={`flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm transition-colors ${
+                            asset.recommended ? 'vessel-btn-primary' : 'vessel-btn-secondary'
+                          }`}
+                        >
+                          <div class="min-w-0">
+                            <div class="truncate font-semibold">{asset.label}</div>
+                            <div class="truncate font-mono text-[11px] opacity-75">{asset.name}</div>
+                          </div>
+                          <span class="shrink-0 font-mono text-xs opacity-80">
+                            {formatBytes(asset.size)}
+                          </span>
+                        </a>
+                      ))
                   ) : (
                     <a
                       href={latest?.htmlUrl || 'https://github.com/falsisdev/vessel/releases/latest'}

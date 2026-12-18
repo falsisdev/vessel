@@ -1,0 +1,45 @@
+---
+import DocsLayout from '@/components/DocsLayout.astro';
+import { DOC_SECTIONS, getDocBySlug, getPrevNextDocs, renderDocMarkdown } from '@/lib/docs';
+
+const slug = Astro.params.slug;
+if (!slug) {
+  return Astro.redirect('/docs');
+}
+
+const doc = getDocBySlug(slug);
+if (!doc) {
+  return new Response('Documentation page not found', { status: 404 });
+}
+
+const sectionMeta = DOC_SECTIONS.find((s) => s.id === doc.section);
+const { html, headings } = await renderDocMarkdown(doc.markdown);
+const { prev, next } = getPrevNextDocs(doc.slug);
+---
+
+<DocsLayout
+  title={`${doc.title} — Vessel Docs`}
+  description={doc.summary}
+  activeSlug={doc.slug}
+  headings={headings}
+  prev={prev}
+  next={next}
+>
+  <article>
+    <div class="border-b pb-5" style="border-color: var(--border);">
+      <div class="flex flex-wrap items-center gap-2 text-xs" style="color: var(--text-subtle);">
+        <a href="/docs" class="hover:underline">Docs</a>
+        <span>/</span>
+        <span>{sectionMeta?.label}</span>
+        <span>·</span>
+        <span>{doc.readTime}</span>
+      </div>
+      <h1 class="mt-2 text-3xl font-extrabold tracking-tight">{doc.title}</h1>
+      <p class="mt-2 text-sm leading-relaxed sm:text-base" style="color: var(--text-muted);">
+        {doc.summary}
+      </p>
+    </div>
+
+    <div class="vessel-prose mt-6 text-[14.5px]" set:html={html} />
+  </article>
+</DocsLayout>

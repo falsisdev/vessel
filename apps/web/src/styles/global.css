@@ -109,48 +109,149 @@ code, pre, .font-mono {
     radial-gradient(40% 35% at 80% 15%, rgba(2, 132, 199, 0.08), transparent 70%);
 }
 
-/* Changelog Markdown Prose */
-.changelog-prose h1,
-.changelog-prose h2,
-.changelog-prose h3 {
+.vessel-select option {
+  background-color: var(--bg-elevated);
+  color: var(--text);
+}
+
+/* Unified Prose Styling for Changelog & Documentation */
+.vessel-prose {
+  color: var(--text-muted);
+  line-height: 1.72;
+}
+.vessel-prose > *:first-child {
+  margin-top: 0;
+}
+.vessel-prose h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+.vessel-prose h2 {
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--text);
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-.changelog-prose h2 {
-  font-size: 1.125rem;
+  letter-spacing: -0.015em;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.45rem;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 0.35rem;
+  scroll-margin-top: 5.5rem;
 }
-.changelog-prose h3 {
-  font-size: 1rem;
+.vessel-prose h3 {
+  font-size: 1.02rem;
+  font-weight: 650;
+  color: var(--text);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  scroll-margin-top: 5.5rem;
 }
-.changelog-prose p {
-  color: var(--text-muted);
-  margin-bottom: 0.65rem;
-  line-height: 1.65;
+.vessel-prose p {
+  margin-bottom: 0.9rem;
 }
-.changelog-prose ul,
-.changelog-prose ol {
-  color: var(--text-muted);
+.vessel-prose strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.vessel-prose ul,
+.vessel-prose ol {
   padding-left: 1.35rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 1rem;
+}
+.vessel-prose ul {
   list-style-type: disc;
 }
-.changelog-prose li {
-  margin-bottom: 0.3rem;
-  line-height: 1.6;
+.vessel-prose ol {
+  list-style-type: decimal;
 }
-.changelog-prose code {
+.vessel-prose li {
+  margin-bottom: 0.35rem;
+}
+.vessel-prose code {
   background-color: var(--accent-soft);
   color: var(--accent);
-  padding: 0.12rem 0.38rem;
-  border-radius: 0.3rem;
-  font-size: 0.85em;
+  padding: 0.14rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.84em;
+  word-break: break-word;
 }
-.changelog-prose a {
+.vessel-prose pre {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  margin-top: 0.75rem;
+  margin-bottom: 1.25rem;
+  line-height: 1.6;
+}
+.vessel-prose pre code {
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.82rem;
+  word-break: normal;
+}
+.vessel-prose a {
   color: var(--accent);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
+}
+.vessel-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.75rem 0;
+}
+.vessel-prose blockquote {
+  border-left: 3px solid var(--accent);
+  background-color: var(--accent-soft);
+  border-radius: 0 0.75rem 0.75rem 0;
+  padding: 0.85rem 1.1rem;
+  margin: 1rem 0 1.25rem;
+  color: var(--text);
+}
+.vessel-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+.vessel-prose table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1rem 0 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+@media (max-width: 768px) {
+  .vessel-prose table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+.vessel-prose thead {
+  background-color: var(--bg-elevated);
+}
+.vessel-prose th {
+  text-align: left;
+  font-weight: 650;
+  color: var(--text);
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+.vessel-prose td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.vessel-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+.vessel-prose tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--bg-elevated) 60%, transparent);
 }

@@ -1,0 +1,78 @@
+---
+import DocsLayout from '@/components/DocsLayout.astro';
+import { getDocsBySection } from '@/lib/docs';
+
+const sections = getDocsBySection();
+---
+
+<DocsLayout
+  title="Documentation — Vessel"
+  description="Complete English documentation for Vessel: installation, player controls, Debrid & P2P, Live TV, offline downloads, sync, and the Plugin Development SDK."
+>
+  <div class="space-y-10">
+    <div class="border-b pb-6" style="border-color: var(--border);">
+      <p class="text-xs font-semibold tracking-wider uppercase" style="color: var(--accent);">
+        Vessel Documentation
+      </p>
+      <h1 class="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Everything you need to run &amp; extend Vessel
+      </h1>
+      <p class="mt-2.5 max-w-2xl text-sm leading-relaxed sm:text-base" style="color: var(--text-muted);">
+        Concise, structured guides covering installation across all 5 platforms, playback &amp;
+        subtitles, Debrid &amp; P2P streaming, cloud sync, and building TypeScript plugins.
+      </p>
+
+      <div class="mt-5 flex flex-wrap gap-2.5">
+        <a href="/docs/overview" class="vessel-btn-primary rounded-xl px-4 py-2 text-xs">
+          Start with Overview
+        </a>
+        <a href="/docs/installation" class="vessel-btn-secondary rounded-xl px-4 py-2 text-xs">
+          Installation Guide
+        </a>
+        <a href="/docs/plugin-sdk" class="vessel-btn-secondary rounded-xl px-4 py-2 text-xs">
+          Plugin SDK Reference
+        </a>
+      </div>
+    </div>
+
+    {
+      sections.map((section) => (
+        <section class="space-y-3.5">
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">{section.label}</h2>
+            <p class="text-xs" style="color: var(--text-muted);">
+              {section.description}
+            </p>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            {section.pages.map((page) => (
+              <a
+                href={`/docs/${page.slug}`}
+                class="vessel-surface vessel-surface-hover flex flex-col justify-between rounded-2xl p-4"
+              >
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold">{page.title}</h3>
+                    <span class="shrink-0 text-[11px]" style="color: var(--text-subtle);">
+                      {page.readTime}
+                    </span>
+                  </div>
+                  <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--text-muted);">
+                    {page.summary}
+                  </p>
+                </div>
+                <span
+                  class="mt-3 text-xs font-medium"
+                  style="color: var(--accent);"
+                >
+                  Read guide →
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</DocsLayout>

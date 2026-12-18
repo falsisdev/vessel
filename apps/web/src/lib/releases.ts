@@ -47,43 +47,67 @@ let cachedReleases: { data: ReleaseInfo[]; expiresAt: number } | null = null;
 function classifyAsset(name: string): { platform: PlatformKey; label: string; recommended: boolean } {
   const lower = name.toLowerCase();
   if (lower.endsWith('.ipa')) {
-    return { platform: 'ios', label: 'iOS / iPadOS (.ipa for SideStore / AltStore)', recommended: true };
+    return { platform: 'ios', label: 'iOS / iPadOS (.ipa — SideStore / AltStore)', recommended: true };
   }
   if (lower.endsWith('.apk')) {
     if (lower.includes('arm64')) {
-      return { platform: 'android', label: 'Android / Android TV (ARM64 — Recommended)', recommended: true };
+      return { platform: 'android', label: 'Android ARM64-v8a (64-bit — Recommended)', recommended: true };
+    }
+    if (lower.includes('armeabi') || lower.includes('armv7')) {
+      return { platform: 'android', label: 'Android ARMv7 (32-bit Legacy & Budget TV)', recommended: false };
+    }
+    if (lower.includes('x86_64') || lower.includes('x86')) {
+      return { platform: 'android', label: 'Android x86_64 (Chromebooks & Emulators)', recommended: false };
     }
     if (lower.includes('universal')) {
-      return { platform: 'android', label: 'Android Universal (.apk)', recommended: true };
+      return { platform: 'android', label: 'Android Universal (All Architectures)', recommended: false };
     }
-    return { platform: 'android', label: `Android (${name})`, recommended: !lower.includes('x86') && !lower.includes('armeabi') };
+    return { platform: 'android', label: `Android (${name})`, recommended: false };
   }
   if (lower.endsWith('.dmg')) {
     if (lower.includes('macos_native') || lower.includes('swift')) {
-      return { platform: 'macos', label: 'macOS Native SwiftUI (Apple Silicon .dmg)', recommended: false };
+      return { platform: 'macos', label: 'macOS Native SwiftUI Preview (Apple Silicon)', recommended: false };
     }
     if (lower.includes('aarch64') || lower.includes('arm64')) {
-      return { platform: 'macos', label: 'macOS Apple Silicon (M1–M4 .dmg)', recommended: true };
+      return { platform: 'macos', label: 'macOS Apple Silicon (M1–M4 — Recommended)', recommended: true };
     }
     if (lower.includes('x64') || lower.includes('x86_64')) {
-      return { platform: 'macos', label: 'macOS Intel (x64 .dmg)', recommended: false };
+      return { platform: 'macos', label: 'macOS Intel (x64)', recommended: false };
     }
     return { platform: 'macos', label: `macOS (${name})`, recommended: false };
   }
-  if (lower.endsWith('-setup.exe') || lower.endsWith('.exe')) {
-    return { platform: 'windows', label: 'Windows 10/11 Installer (.exe)', recommended: true };
+  if (lower.endsWith('.exe')) {
+    if (lower.includes('x64')) {
+      return { platform: 'windows', label: 'Windows 64-bit x64 (Intel / AMD — Recommended)', recommended: true };
+    }
+    if (lower.includes('arm64')) {
+      return { platform: 'windows', label: 'Windows 11 ARM64 (Snapdragon / Surface)', recommended: false };
+    }
+    if (lower.includes('x86')) {
+      return { platform: 'windows', label: 'Windows 32-bit x86 (Legacy Systems)', recommended: false };
+    }
+    return { platform: 'windows', label: `Windows Installer (${name})`, recommended: false };
   }
   if (lower.endsWith('.msi')) {
-    return { platform: 'windows', label: 'Windows MSI Package (.msi)', recommended: false };
+    if (lower.includes('x64')) {
+      return { platform: 'windows', label: 'Windows 64-bit MSI Package (.msi)', recommended: false };
+    }
+    if (lower.includes('arm64')) {
+      return { platform: 'windows', label: 'Windows ARM64 MSI Package (.msi)', recommended: false };
+    }
+    return { platform: 'windows', label: `Windows MSI (${name})`, recommended: false };
   }
   if (lower.endsWith('.appimage')) {
-    return { platform: 'linux', label: 'Linux Universal (.AppImage)', recommended: true };
+    return { platform: 'linux', label: 'Linux Portable AppImage (x86_64 — Recommended)', recommended: true };
   }
   if (lower.endsWith('.deb')) {
-    return { platform: 'linux', label: 'Debian / Ubuntu (.deb)', recommended: false };
+    return { platform: 'linux', label: 'Debian / Ubuntu / Mint (.deb)', recommended: false };
   }
   if (lower.endsWith('.rpm')) {
-    return { platform: 'linux', label: 'Fedora / RHEL (.rpm)', recommended: false };
+    return { platform: 'linux', label: 'Fedora / RHEL / openSUSE (.rpm)', recommended: false };
+  }
+  if (lower.endsWith('.flatpak')) {
+    return { platform: 'linux', label: 'Linux Flatpak Bundle (Steam Deck / Silverblue)', recommended: false };
   }
   return { platform: 'other', label: name, recommended: false };
 }

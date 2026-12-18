@@ -9,7 +9,7 @@ export const GET: APIRoute = async ({ cookies, redirect, url }) => {
   }
 
   const state = randomBytes(20).toString('hex');
-  const origin = env.siteUrl || url.origin;
+  const origin = url.origin.replace(/\/+$/, '') || env.siteUrl;
   const callbackUrl = `${origin}/api/auth/github/callback`;
 
   cookies.set(OAUTH_STATE_COOKIE, state, {

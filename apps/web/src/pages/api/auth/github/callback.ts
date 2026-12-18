@@ -12,7 +12,7 @@ export const GET: APIRoute = async ({ cookies, redirect, url }) => {
     return redirect('/admin?error=invalid_state', 302);
   }
 
-  const origin = env.siteUrl || url.origin;
+  const origin = url.origin.replace(/\/+$/, '') || env.siteUrl;
   const callbackUrl = `${origin}/api/auth/github/callback`;
 
   try {

@@ -96,13 +96,13 @@ function healthLabel(status: AddonItem['healthStatus']): string {
   <div class="space-y-6">
     <!-- Filter & Search Bar -->
     <div class="vessel-surface rounded-2xl p-4 sm:p-5">
-      <div class="grid gap-3 md:grid-cols-12">
+      <div class="grid items-center gap-3 md:grid-cols-12">
         <div class="md:col-span-5">
           <input
             v-model="query"
             type="search"
             placeholder="Search addons, plugins, authors, or shortcodes..."
-            class="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2"
+            class="h-10.5 w-full rounded-xl border px-3.5 text-sm outline-none transition-colors focus:border-[var(--accent)]"
             style="
               border-color: var(--border-strong);
               background-color: var(--bg-elevated);
@@ -111,10 +111,10 @@ function healthLabel(status: AddonItem['healthStatus']): string {
           />
         </div>
 
-        <div class="md:col-span-3">
+        <div class="relative md:col-span-3">
           <select
             v-model="selectedType"
-            class="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+            class="vessel-select h-10.5 w-full cursor-pointer appearance-none rounded-xl border pr-9 pl-3.5 text-sm outline-none transition-colors focus:border-[var(--accent)]"
             style="
               border-color: var(--border-strong);
               background-color: var(--bg-elevated);
@@ -127,12 +127,24 @@ function healthLabel(status: AddonItem['healthStatus']): string {
             <option value="stremio_v3">Stremio v3 Addons</option>
             <option value="nuvio">Nuvio Providers</option>
           </select>
+          <svg
+            class="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
+            style="color: var(--text-muted);"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
         </div>
 
-        <div class="md:col-span-2">
+        <div class="relative md:col-span-2">
           <select
             v-model="sortBy"
-            class="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+            class="vessel-select h-10.5 w-full cursor-pointer appearance-none rounded-xl border pr-9 pl-3.5 text-sm outline-none transition-colors focus:border-[var(--accent)]"
             style="
               border-color: var(--border-strong);
               background-color: var(--bg-elevated);
@@ -143,14 +155,26 @@ function healthLabel(status: AddonItem['healthStatus']): string {
             <option value="newest">Newest</option>
             <option value="name">Name (A–Z)</option>
           </select>
+          <svg
+            class="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
+            style="color: var(--text-muted);"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
         </div>
 
         <label
-          class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium md:col-span-2"
+          class="flex h-10.5 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors md:col-span-2"
           :style="
             shortcodeOnly
               ? 'border-color: var(--accent); background-color: var(--accent-soft); color: var(--accent);'
-              : 'border-color: var(--border-strong); color: var(--text-muted);'
+              : 'border-color: var(--border-strong); background-color: var(--bg-elevated); color: var(--text-muted);'
           "
         >
           <input v-model="shortcodeOnly" type="checkbox" class="sr-only" />
@@ -216,11 +240,11 @@ function healthLabel(status: AddonItem['healthStatus']): string {
       <article
         v-for="addon in filtered"
         :key="addon.id"
-        class="vessel-surface vessel-surface-hover flex flex-col justify-between rounded-2xl p-5"
+        class="vessel-surface vessel-surface-hover flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-5"
       >
-        <div>
-          <div class="flex items-start justify-between gap-3">
-            <div class="flex items-start gap-3">
+        <div class="min-w-0">
+          <div class="flex min-w-0 items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-1 items-start gap-3">
               <img
                 v-if="addon.iconUrl"
                 :src="addon.iconUrl"
@@ -282,7 +306,7 @@ function healthLabel(status: AddonItem['healthStatus']): string {
             </span>
           </div>
 
-          <p class="mt-3 line-clamp-2 text-sm leading-relaxed" style="color: var(--text-muted);">
+          <p class="mt-3 line-clamp-2 break-words text-sm leading-relaxed" style="color: var(--text-muted);">
             {{ addon.description || 'Verified community source for Vessel.' }}
           </p>
 
