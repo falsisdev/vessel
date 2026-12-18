@@ -1663,6 +1663,16 @@ fun ExtensionsScreen(
                                 append("v${plugin.manifest.version}")
                                 append(" · ")
                                 append(if (plugin.enabled) VesselI18n.tr("common.enabled") else VesselI18n.tr("common.disabled"))
+                                plugin.lastHealthStatus?.let { st ->
+                                    append(" · ")
+                                    append(
+                                        when (st) {
+                                            "ok" -> "${plugin.lastLatencyMs ?: 0}ms"
+                                            "timeout" -> "Timeout"
+                                            else -> "Error"
+                                        },
+                                    )
+                                }
                                 if (hasUpdate) {
                                     append(" · ")
                                     append(VesselI18n.tr("common.update"))
@@ -2135,7 +2145,20 @@ fun ExtensionsScreen(
                                 }
                                 SettingsStyleRow(
                                     title = plugin.manifest.name,
-                                    subtitle = "v${plugin.manifest.version} · ${resolveGroupName(plugin)} · ${if (plugin.enabled) VesselI18n.tr("common.enabled") else VesselI18n.tr("common.disabled")}",
+                                    subtitle = buildString {
+                                        append("v${plugin.manifest.version} · ${resolveGroupName(plugin)} · ")
+                                        append(if (plugin.enabled) VesselI18n.tr("common.enabled") else VesselI18n.tr("common.disabled"))
+                                        plugin.lastHealthStatus?.let { st ->
+                                            append(" · ")
+                                            append(
+                                                when (st) {
+                                                    "ok" -> "${plugin.lastLatencyMs ?: 0}ms"
+                                                    "timeout" -> "Timeout"
+                                                    else -> "Error"
+                                                },
+                                            )
+                                        }
+                                    },
                                     leadingContent = {
                                         ExtensionLogoBox(
                                             iconUrl = plugin.manifest.icon,

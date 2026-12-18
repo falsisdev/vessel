@@ -223,7 +223,6 @@ fun VesselTheme(
     val isHardwareTv = remember(context) {
         val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
         uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
     val isHardwareTablet = configuration.smallestScreenWidthDp >= 600

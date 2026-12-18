@@ -224,6 +224,9 @@ struct PluginListEntryDto {
     enabled: bool,
     allow_dynamic_domains: bool,
     allowed_domains: Vec<String>,
+    last_latency_ms: Option<u64>,
+    last_health_status: Option<String>,
+    last_health_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -690,6 +693,7 @@ impl VesselMobileCore {
             let mut entries = Vec::with_capacity(stored.len());
             for item in stored {
                 let allowed_domains = self.engine.list_allowed_domains(&item.manifest.id).await?;
+                let health = self.engine.plugin_health(item.manifest.id.as_str());
                 entries.push(PluginListEntryDto {
                     manifest: item.manifest,
                     repo_id: item.repo_id,
@@ -701,6 +705,9 @@ impl VesselMobileCore {
                     enabled: item.enabled,
                     allow_dynamic_domains: item.allow_dynamic_domains,
                     allowed_domains,
+                    last_latency_ms: health.as_ref().map(|h| h.last_latency_ms),
+                    last_health_status: health.as_ref().map(|h| h.last_status.clone()),
+                    last_health_error: health.and_then(|h| h.last_error),
                 });
             }
             Ok::<_, VesselError>(entries)

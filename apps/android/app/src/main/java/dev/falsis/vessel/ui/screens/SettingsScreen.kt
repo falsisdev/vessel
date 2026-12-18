@@ -172,7 +172,11 @@ fun SettingsScreen(
     val tokens = LocalVesselUiTokens.current
     val nestedScrollConn = LocalVesselNestedScroll.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val settingsContext = androidx.compose.ui.platform.LocalContext.current
+    fun copyToClipboard(label: String, text: String) {
+        val cm = settingsContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    }
     val uriHandler = LocalUriHandler.current
     val themes by repo.themes.collectAsState()
     val activeTheme by repo.activeTheme.collectAsState()
@@ -488,7 +492,7 @@ fun SettingsScreen(
                             scope.launch {
                                 runCatching { repo.exportBackupJson(includeSecretsInBackup) }
                                     .onSuccess { exported ->
-                                        clipboard.setText(AnnotatedString(exported))
+                                        copyToClipboard("backup", exported)
                                         repo.notify("${VesselI18n.tr("settings.backup_exported")} (${VesselI18n.tr("common.copied")})")
                                     }
                                     .onFailure { repo.notifyError(it, "Export failed") }
@@ -993,12 +997,45 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                                 VesselSwitchRow(
+                                    title = VesselI18n.tr("v066.cw_badge_episode", "Episode"),
+                                    checked = prefs.continueWatchingStyle.showEpisodeCode,
+                                    onCheckedChange = { show ->
+                                        scope.launch {
+                                            repo.updateUiPreferences { cur ->
+                                                cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showEpisodeCode = show))
+                                            }
+                                        }
+                                    },
+                                )
+                                VesselSwitchRow(
+                                    title = VesselI18n.tr("v066.cw_badge_remaining", "Time"),
+                                    checked = prefs.continueWatchingStyle.showRemainingTime,
+                                    onCheckedChange = { show ->
+                                        scope.launch {
+                                            repo.updateUiPreferences { cur ->
+                                                cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showRemainingTime = show))
+                                            }
+                                        }
+                                    },
+                                )
+                                VesselSwitchRow(
                                     title = VesselI18n.tr("settings.cw_show_plugin_badge", "Show plugin badge"),
                                     checked = prefs.continueWatchingStyle.showPluginBadge,
                                     onCheckedChange = { show ->
                                         scope.launch {
                                             repo.updateUiPreferences { cur ->
                                                 cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showPluginBadge = show))
+                                            }
+                                        }
+                                    },
+                                )
+                                VesselSwitchRow(
+                                    title = VesselI18n.tr("v066.cw_badge_play", "Play"),
+                                    checked = prefs.continueWatchingStyle.showQuickPlayIcon,
+                                    onCheckedChange = { show ->
+                                        scope.launch {
+                                            repo.updateUiPreferences { cur ->
+                                                cur.copy(continueWatchingStyle = cur.continueWatchingStyle.copy(showQuickPlayIcon = show))
                                             }
                                         }
                                     },
@@ -1235,6 +1272,65 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                             }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = VesselI18n.tr("settings.completion_remaining_min", "Mark episode watched (remaining min)"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = VesselI18n.tr("settings.completion_remaining_min_desc", "Automatically mark an episode as completed when this many minutes remain."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0, 1, 2, 3, 5, 8, 10).forEach { mins ->
+                                        val lbl = if (mins == 0) {
+                                            VesselI18n.tr("settings.completion_remaining_off", "Off")
+                                        } else {
+                                            "$mins ${VesselI18n.tr("common.minutes_short", "m")}"
+                                        }
+                                        VesselFilterChip(
+                                            selected = prefs.playback.completionRemainingMinutes == mins,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(playback = cur.playback.copy(completionRemainingMinutes = mins))
+                                                    }
+                                                }
+                                            },
+                                            label = lbl,
+                                        )
+                                    }
+                                }
+                            }
+
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("settings.auto_delete_watched_downloads", "Auto-delete watched downloads"),
+                                subtitle = VesselI18n.tr("settings.auto_delete_watched_downloads_desc", "Automatically remove offline files once marked completed."),
+                                checked = prefs.playback.autoDeleteWatchedDownloads,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        repo.updateUiPreferences { cur ->
+                                            cur.copy(playback = cur.playback.copy(autoDeleteWatchedDownloads = enabled))
+                                        }
+                                    }
+                                },
+                            )
+
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("settings.show_search_trends", "Show trending chips in Search"),
+                                subtitle = VesselI18n.tr("settings.show_search_trends_desc", "Show quick popular suggestions when search is empty."),
+                                checked = prefs.showSearchTrends,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        repo.updateUiPreferences { cur ->
+                                            cur.copy(showSearchTrends = enabled)
+                                        }
+                                    }
+                                },
+                            )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

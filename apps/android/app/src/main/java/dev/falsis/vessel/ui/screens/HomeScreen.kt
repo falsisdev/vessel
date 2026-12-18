@@ -352,7 +352,6 @@ fun HomeScreen(
 
     var launchingHeroKey by remember { mutableStateOf<String?>(null) }
     var showFeedsModal by remember { mutableStateOf(false) }
-    var showStudioDialog by remember { mutableStateOf(false) }
     var activeHeroTrailer by remember { mutableStateOf<Pair<String, String>?>(null) }
     var recentIptvChannels by remember { mutableStateOf<List<StoredIptvChannel>>(emptyList()) }
     var libraryPool by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
@@ -770,12 +769,7 @@ fun HomeScreen(
                                 ) {
                                     items(offlineCw, key = { "${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { entry ->
                                         val matchedOfflineDl = remember(offlineDownloads, entry) {
-                                            offlineDownloads.firstOrNull { it.id == entry.progress.streamId }
-                                                ?: offlineDownloads.firstOrNull { dl ->
-                                                    dl.pluginId == entry.progress.media.pluginId &&
-                                                        dl.nativeId == entry.progress.media.nativeId &&
-                                                        (entry.progress.season <= 0 || (dl.season == entry.progress.season && dl.episode == entry.progress.episode))
-                                                }
+                                            dev.falsis.vessel.data.OfflineProgressHelper.findMatchingDownload(offlineDownloads, entry)
                                         }
                                         ContinueWatchingCard(
                                             entry = entry,
@@ -840,19 +834,10 @@ fun HomeScreen(
                         }
                         items(offlineDownloads, key = { "offline-dl:${it.id}" }) { dl ->
                             val dlProgress = remember(continueWatching, dl) {
-                                continueWatching.firstOrNull { it.progress.streamId == dl.id }
-                                    ?: continueWatching.firstOrNull { cw ->
-                                        cw.progress.media.pluginId == dl.pluginId &&
-                                            cw.progress.media.nativeId == dl.nativeId &&
-                                            ((dl.season == null && dl.episode == null) ||
-                                                (cw.progress.season == dl.season && cw.progress.episode == dl.episode))
-                                    }
+                                dev.falsis.vessel.data.OfflineProgressHelper.findProgressForDownload(continueWatching, dl)
                             }
-                            val dlPct = remember(dlProgress) {
-                                val p = dlProgress?.progress
-                                if (p != null && p.durationMs > 0L) {
-                                    ((p.positionMs.toFloat() / p.durationMs.toFloat()) * 100f).toInt().coerceIn(0, 100)
-                                } else 0
+                            val dlPct = remember(continueWatching, dl) {
+                                dev.falsis.vessel.data.OfflineProgressHelper.downloadProgressPercent(continueWatching, dl)
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),

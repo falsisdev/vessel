@@ -62,6 +62,8 @@ export function defaultUiPreferences(): UiPreferences {
       showLiveControlBar: true,
       autoNextDelaySecs: 10,
       watchedThresholdPercent: 90,
+      completionRemainingMinutes: 2,
+      autoDeleteWatchedDownloads: false,
       naturalTouchpadScroll: false,
     },
     subtitles: {
@@ -98,6 +100,7 @@ export function defaultUiPreferences(): UiPreferences {
     },
     searchPluginOrder: [],
     searchExcludedPluginIds: [],
+    showSearchTrends: true,
   }
 }
 
@@ -181,6 +184,7 @@ export function useUiPreferences() {
           },
           searchPluginOrder: [...(loaded.searchPluginOrder ?? [])],
           searchExcludedPluginIds: [...(loaded.searchExcludedPluginIds ?? [])],
+          showSearchTrends: loaded.showSearchTrends ?? true,
         }
       } finally {
         preferencesLoaded.value = true

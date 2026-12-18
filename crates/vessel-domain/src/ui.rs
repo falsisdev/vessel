@@ -694,6 +694,8 @@ pub struct PlaybackPreferences {
     pub show_live_control_bar: bool,
     pub auto_next_delay_secs: u16,
     pub watched_threshold_percent: u8,
+    pub completion_remaining_minutes: u16,
+    pub auto_delete_watched_downloads: bool,
     pub natural_touchpad_scroll: bool,
     pub use_device_brightness: bool,
 }
@@ -706,6 +708,8 @@ impl Default for PlaybackPreferences {
             show_live_control_bar: true,
             auto_next_delay_secs: 10,
             watched_threshold_percent: 90,
+            completion_remaining_minutes: 2,
+            auto_delete_watched_downloads: false,
             natural_touchpad_scroll: false,
             use_device_brightness: false,
         }
@@ -938,8 +942,12 @@ impl Default for DualSubtitlePreferences {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Declarative, portable UI customization configuration backed by SQLite `settings`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct UiPreferences {
     pub shell: ShellPreferences,
@@ -955,6 +963,29 @@ pub struct UiPreferences {
     pub search_history: Vec<String>,
     pub search_plugin_order: Vec<String>,
     pub search_excluded_plugin_ids: Vec<String>,
+    #[serde(default = "default_true")]
+    pub show_search_trends: bool,
+}
+
+impl Default for UiPreferences {
+    fn default() -> Self {
+        Self {
+            shell: ShellPreferences::default(),
+            home: HomePreferences::default(),
+            cards: CardPreferences::default(),
+            details: DetailsPreferences::default(),
+            playback: PlaybackPreferences::default(),
+            subtitles: SubtitlePreferences::default(),
+            advanced: AdvancedUiPreferences::default(),
+            live_tv: LiveTvPreferences::default(),
+            continue_watching_style: ContinueWatchingStyle::default(),
+            dual_subtitle: DualSubtitlePreferences::default(),
+            search_history: Vec::new(),
+            search_plugin_order: Vec::new(),
+            search_excluded_plugin_ids: Vec::new(),
+            show_search_trends: true,
+        }
+    }
 }
 
 impl UiPreferences {
@@ -1032,6 +1063,11 @@ impl UiPreferences {
                 && let Ok(parsed) = serde_json::from_value::<Vec<String>>(v.clone())
             {
                 prefs.search_excluded_plugin_ids = parsed;
+            }
+            if let Some(v) = obj.get("showSearchTrends")
+                && let Ok(parsed) = serde_json::from_value::<bool>(v.clone())
+            {
+                prefs.show_search_trends = parsed;
             }
         }
         Ok(prefs)

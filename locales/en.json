@@ -51,7 +51,8 @@
     "see_all": "See All",
     "show_less": "Show Less",
     "show_more": "Show More",
-    "seconds_short": "s"
+    "seconds_short": "s",
+    "minutes_short": "m"
   },
   "home": {
     "title": "Home",
@@ -138,7 +139,8 @@
     "reset_order": "Reset Default",
     "move_up": "Move Up",
     "move_down": "Move Down",
-    "include_in_search": "Include in search"
+    "include_in_search": "Include in search",
+    "trending_title": "Popular Searches"
   },
   "details": {
     "episodes": "Episodes",
@@ -200,7 +202,9 @@
     "close_selection": "Done Selecting",
     "scanning_sources_progress": "Scanning sources ({done}/{total})…",
     "scanning_all_sources": "Scanning all sources…",
-    "episodes_update_failed": "Failed to update episodes"
+    "episodes_update_failed": "Failed to update episodes",
+    "download_season": "Download Season",
+    "season_queued": "Queued {count} episodes for download"
   },
   "library": {
     "title": "Library",
@@ -214,7 +218,8 @@
     "watched_episodes": "Watched Episodes",
     "watch_time": "Watch Time",
     "emptySubtitle": "Bookmark movies, series, or anime from any detail screen.",
-    "emptyTitle": "Your Library is Empty"
+    "emptyTitle": "Your Library is Empty",
+    "new_episode": "New Episode"
   },
   "iptv": {
     "title": "Live TV & IPTV",
@@ -507,7 +512,14 @@
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",
     "play_quick_short": "Quick Play",
-    "cw_show_plugin_badge": "Show plugin badge"
+    "cw_show_plugin_badge": "Show plugin badge",
+    "completion_remaining_min": "Mark episode watched (remaining min)",
+    "completion_remaining_min_desc": "Automatically mark an episode as completed when this many minutes remain (default: 2 min).",
+    "completion_remaining_off": "Off (use %)",
+    "auto_delete_watched_downloads": "Auto-delete watched downloads",
+    "auto_delete_watched_downloads_desc": "Automatically delete offline download files once marked completed.",
+    "show_search_trends": "Show popular searches",
+    "show_search_trends_desc": "Show quick trending chips when the search screen is empty."
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",

@@ -103,6 +103,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private const val MAX_SEARCH_HISTORY = 10
+private val TRENDING_SEARCH_TERMS = listOf(
+    "Breaking Bad",
+    "Interstellar",
+    "Attack on Titan",
+    "Dune",
+    "Inception",
+    "Stranger Things",
+    "The Last of Us",
+    "One Piece",
+)
 
 @Stable
 class SearchSessionState {
@@ -442,13 +452,14 @@ fun SearchScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             if (showEmpty) {
                 val history = prefs.searchHistory.take(MAX_SEARCH_HISTORY)
-                if (history.isNotEmpty()) {
+                if (history.isNotEmpty() || prefs.showSearchTrends) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        if (history.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -508,6 +519,36 @@ fun SearchScreen(
                                                 modifier = Modifier.size(13.dp),
                                             )
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        }
+                        if (prefs.showSearchTrends) {
+                            Text(
+                                text = VesselI18n.tr("search.trending_title", "Popular Searches"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TRENDING_SEARCH_TERMS.forEach { term ->
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = palette.bgSurface,
+                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                            .clickable { triggerSearch(term) },
+                                    ) {
+                                        Text(
+                                            text = term,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
                                     }
                                 }
                             }

@@ -458,6 +458,9 @@ export interface PluginListEntry {
   enabled: boolean
   allowDynamicDomains: boolean
   allowedDomains: string[]
+  lastLatencyMs?: number | null
+  lastHealthStatus?: 'ok' | 'error' | 'timeout' | null
+  lastHealthError?: string | null
 }
 
 export interface PluginUpdateInfo {
@@ -743,6 +746,8 @@ export interface UiPreferences {
     showLiveControlBar: boolean
     autoNextDelaySecs: number
     watchedThresholdPercent: number
+    completionRemainingMinutes: number
+    autoDeleteWatchedDownloads: boolean
     naturalTouchpadScroll: boolean
   }
   subtitles: {
@@ -782,6 +787,7 @@ export interface UiPreferences {
   searchHistory?: string[]
   searchPluginOrder?: string[]
   searchExcludedPluginIds?: string[]
+  showSearchTrends?: boolean
 }
 
 export type LiveTvViewMode =

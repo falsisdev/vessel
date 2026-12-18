@@ -1107,6 +1107,53 @@ async function downloadCandidate(ep: Episode, candidate: StreamCandidate): Promi
   }
 }
 
+const downloadingSeason = shallowRef(false)
+
+async function downloadCurrentSeason(): Promise<void> {
+  if (!detail.value || downloadingSeason.value || !filteredEpisodes.value.length) return
+  downloadingSeason.value = true
+  let queued = 0
+  try {
+    const existing = await vesselApi.listDownloads().catch(() => [])
+    const existingSet = new Set(
+      existing
+        .filter((d) => d.pluginId === props.pluginId && d.nativeId === props.nativeId)
+        .map((d) => `${d.season ?? 0}:${d.episode ?? 0}`),
+    )
+    for (const ep of filteredEpisodes.value) {
+      if (existingSet.has(`${ep.season}:${ep.episode}`)) continue
+      try {
+        const res = await vesselApi.getStreams(props.pluginId, ep.streamId)
+        const best = res.streams.find((s) => s.kind !== 'torrent') ?? res.streams[0]
+        if (!best || best.kind === 'torrent') continue
+        await vesselApi.enqueueDownload({
+          pluginId: props.pluginId,
+          nativeId: props.nativeId,
+          title: `${detail.value.title} — S${ep.season}E${ep.episode}`,
+          season: ep.season,
+          episode: ep.episode,
+          streamLabel: best.label,
+          kind: best.kind === 'hls' ? 'hls' : 'direct',
+          sourceUrl: best.url,
+          headers: best.headers,
+          subtitles: [...best.subtitles, ...(res.subtitles ?? [])],
+        })
+        queued += 1
+      } catch {
+        // Skip episode if no stream resolved
+      }
+    }
+    pushToast(
+      queued > 0 ? 'info' : 'warn',
+      queued > 0
+        ? t('details.season_queued').replace('{count}', String(queued))
+        : t('details.no_streams'),
+    )
+  } finally {
+    downloadingSeason.value = false
+  }
+}
+
 onMounted(() => {
   void loadTrailerProxyBase()
   void loadDetails()
@@ -1360,6 +1407,17 @@ onActivated(() => {
             >
               <Check :size="14" aria-hidden="true" />
               {{ episodeSelectionMode ? t('details.close_selection') : t('details.select_episodes') }}
+            </button>
+            <button
+              v-if="filteredEpisodes.length && detail.type !== 'movie'"
+              type="button"
+              class="v-btn v-btn-sm"
+              :disabled="downloadingSeason"
+              @click="downloadCurrentSeason"
+            >
+              <Loader2 v-if="downloadingSeason" :size="14" class="spin" aria-hidden="true" />
+              <Download v-else :size="14" aria-hidden="true" />
+              <span>{{ t('details.download_season') }}</span>
             </button>
 
             <div class="layout-switcher" role="group" aria-label="Episode layout mode">

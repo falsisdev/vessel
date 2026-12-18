@@ -26,6 +26,16 @@ const { studioEditMode } = useStudio()
 const { isSearching, searchBuckets, startSearch, resetSearch } = useVesselEvents()
 
 const MAX_SEARCH_HISTORY = 10
+const TRENDING_SEARCH_TERMS = [
+  'Breaking Bad',
+  'Interstellar',
+  'Attack on Titan',
+  'Dune',
+  'Inception',
+  'Stranger Things',
+  'The Last of Us',
+  'One Piece',
+]
 const query = shallowRef('')
 const mediaTypeFilter = shallowRef('')
 const selectedPluginId = shallowRef('')
@@ -386,14 +396,6 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
             <Loader2 :size="13" class="spin" aria-hidden="true" />
             <span>{{ t('search.searching') }}</span>
           </span>
-          <button
-            type="button"
-            class="v-btn v-btn-sm"
-            :class="{ 'v-btn-accent': studioEditMode }"
-            @click="studioEditMode = !studioEditMode"
-          >
-            {{ t('studio.short_label') }}
-          </button>
         </div>
       </div>
     </section>
@@ -482,6 +484,25 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
             @click="removeHistoryItem(term)"
           >
             <X :size="12" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="uiPreferences.showSearchTrends !== false && !bucketEntries.length && !isSearching"
+      class="v-card history-card"
+    >
+      <div class="history-head">
+        <span class="history-title">
+          <SearchIcon :size="15" aria-hidden="true" />
+          {{ t('search.trending_title') }}
+        </span>
+      </div>
+      <div class="history-chips">
+        <div v-for="term in TRENDING_SEARCH_TERMS" :key="`trend-${term}`" class="history-chip">
+          <button type="button" class="history-chip-trigger" @click="applyHistorySearch(term)">
+            {{ term }}
           </button>
         </div>
       </div>

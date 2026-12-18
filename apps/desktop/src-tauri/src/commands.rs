@@ -71,6 +71,9 @@ pub struct PluginListEntryDto {
     pub enabled: bool,
     pub allow_dynamic_domains: bool,
     pub allowed_domains: Vec<String>,
+    pub last_latency_ms: Option<u64>,
+    pub last_health_status: Option<String>,
+    pub last_health_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -474,6 +477,7 @@ pub async fn list_plugins(state: State<'_, AppState>) -> Result<Vec<PluginListEn
     let mut out = Vec::with_capacity(stored.len());
     for item in stored {
         let allowed_domains = map_err(state.engine.list_allowed_domains(&item.manifest.id).await)?;
+        let health = state.engine.plugin_health(item.manifest.id.as_str());
         out.push(PluginListEntryDto {
             manifest: item.manifest,
             repo_id: item.repo_id,
@@ -485,6 +489,9 @@ pub async fn list_plugins(state: State<'_, AppState>) -> Result<Vec<PluginListEn
             enabled: item.enabled,
             allow_dynamic_domains: item.allow_dynamic_domains,
             allowed_domains,
+            last_latency_ms: health.as_ref().map(|h| h.last_latency_ms),
+            last_health_status: health.as_ref().map(|h| h.last_status.clone()),
+            last_health_error: health.and_then(|h| h.last_error),
         });
     }
     Ok(out)

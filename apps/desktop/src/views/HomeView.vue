@@ -36,6 +36,11 @@ import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin, isNonCatalogPlugin, resolveLiveGroupName } from '@/utils/liveTv'
+import {
+  findMatchingOfflineDownload,
+  findProgressForOfflineDownload,
+  offlineDownloadPercent,
+} from '@/utils/offlineProgress'
 import { extractYouTubeVideoId, loadTrailerProxyBase, useTrailerProxyBase, youtubeAmbientEmbedUrl } from '@/utils/trailer'
 import type {
   ContinueWatchingEntry,
@@ -553,42 +558,14 @@ async function playOfflineDownload(dl: StoredDownload, startPositionMs?: number)
   }
 }
 
-function findProgressForOfflineDownload(dl: StoredDownload): ContinueWatchingEntry | undefined {
-  const byStreamId = continueWatching.value.find((e) => e.streamId === dl.id)
-  if (byStreamId) return byStreamId
-  const sameMedia = continueWatching.value.filter(
-    (e) => e.media.pluginId === dl.pluginId && e.media.nativeId === dl.nativeId,
-  )
-  if (!sameMedia.length) return undefined
-  if (dl.season === undefined && dl.episode === undefined) return sameMedia[0]
-  return sameMedia.find((e) => e.season === dl.season && e.episode === dl.episode)
-}
-
-function offlineDownloadPercent(dl: StoredDownload): number {
-  const prog = findProgressForOfflineDownload(dl)
-  if (!prog || prog.durationMs <= 0) return 0
-  return Math.min(100, Math.max(0, Math.round((prog.positionMs / prog.durationMs) * 100)))
-}
-
 function handleOfflineDownloadClick(dl: StoredDownload): void {
-  const prog = findProgressForOfflineDownload(dl)
+  const prog = findProgressForOfflineDownload(continueWatching.value, dl)
   const startMs = prog && !prog.completed && prog.positionMs > 0 ? prog.positionMs : 0
   void playOfflineDownload(dl, startMs)
 }
 
-function findMatchingOfflineDownload(entry: ContinueWatchingEntry): StoredDownload | undefined {
-  const byStreamId = offlineDownloads.value.find((dl) => dl.id === entry.streamId)
-  if (byStreamId) return byStreamId
-  const sameMedia = offlineDownloads.value.filter(
-    (dl) => dl.pluginId === entry.media.pluginId && dl.nativeId === entry.media.nativeId,
-  )
-  if (!sameMedia.length) return undefined
-  if (entry.mediaType === 'movie') return sameMedia[0]
-  return sameMedia.find((dl) => dl.season === entry.season && dl.episode === entry.episode)
-}
-
 function handleOfflineCwClick(entry: ContinueWatchingEntry): void {
-  const match = findMatchingOfflineDownload(entry)
+  const match = findMatchingOfflineDownload(offlineDownloads.value, entry)
   if (match) {
     void playOfflineDownload(match, entry.completed ? 0 : entry.positionMs)
   } else {
@@ -1272,10 +1249,10 @@ onUnmounted(() => {
                 <strong class="offline-dl-title">{{ dl.title }}</strong>
                 <span class="v-muted offline-dl-sub">
                   {{ dl.season != null && dl.episode != null ? `S${dl.season} · E${dl.episode}` : (dl.streamLabel || t('downloads.play_offline')) }}
-                  <template v-if="offlineDownloadPercent(dl) > 0"> · {{ offlineDownloadPercent(dl) }}%</template>
+                  <template v-if="offlineDownloadPercent(continueWatching, dl) > 0"> · {{ offlineDownloadPercent(continueWatching, dl) }}%</template>
                 </span>
-                <div v-if="offlineDownloadPercent(dl) > 0" class="offline-dl-progress">
-                  <div class="offline-dl-progress-fill" :style="{ width: `${offlineDownloadPercent(dl)}%` }" />
+                <div v-if="offlineDownloadPercent(continueWatching, dl) > 0" class="offline-dl-progress">
+                  <div class="offline-dl-progress-fill" :style="{ width: `${offlineDownloadPercent(continueWatching, dl)}%` }" />
                 </div>
               </div>
               <Download :size="15" class="v-muted" aria-hidden="true" />
@@ -1292,15 +1269,6 @@ onUnmounted(() => {
           v-if="uiPreferences.home.heroBanner === 'hidden' && homeEligiblePlugins.length"
           class="home-hidden-hero-bar"
         >
-          <button
-            type="button"
-            class="v-btn v-btn-sm"
-            :class="{ 'v-btn-accent': studioEditMode }"
-            @click="studioEditMode = !studioEditMode"
-          >
-            <Pencil :size="14" aria-hidden="true" />
-            {{ t('studio.short_label') }}
-          </button>
           <button
             type="button"
             class="v-btn v-btn-icon v-btn-sm"
@@ -1321,15 +1289,6 @@ onUnmounted(() => {
           }"
         >
           <div class="hero-top-actions">
-            <button
-              type="button"
-              class="v-btn v-btn-sm hero-top-btn"
-              :class="{ 'v-btn-accent': studioEditMode }"
-              @click="studioEditMode = !studioEditMode"
-            >
-              <Pencil :size="14" aria-hidden="true" />
-              {{ t('studio.short_label') }}
-            </button>
             <button
               type="button"
               class="v-btn v-btn-icon v-btn-sm hero-top-btn"

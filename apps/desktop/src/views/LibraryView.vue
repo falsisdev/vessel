@@ -20,6 +20,7 @@ const { studioEditMode } = useStudio()
 
 const activeFilter = shallowRef<LibraryStatus | 'all'>('all')
 const items = shallowRef<LibraryItem[]>([])
+const newEpisodeKeys = shallowRef<Set<string>>(new Set())
 const libraryStats = shallowRef<import('@/types/vessel').LibraryStats | null>(null)
 const loading = shallowRef(isTauriRuntime())
 
@@ -63,6 +64,7 @@ async function loadLibrary(filter = activeFilter.value): Promise<void> {
     ])
     items.value = list
     if (stats) libraryStats.value = stats
+    void checkNewEpisodesForWatching(list)
     if (filter === 'all') {
       void refreshLibraryState()
     }
@@ -71,6 +73,39 @@ async function loadLibrary(filter = activeFilter.value): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+function hasRecentAirDate(episodes: Array<{ airDate?: string }>): boolean {
+  const now = Date.now()
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000
+  return episodes.some((ep) => {
+    if (!ep.airDate) return false
+    const ts = Date.parse(ep.airDate)
+    return Number.isFinite(ts) && ts <= now && now - ts <= fourteenDaysMs
+  })
+}
+
+async function checkNewEpisodesForWatching(list: LibraryItem[]): Promise<void> {
+  if (!isTauriRuntime() || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+  const candidates = list
+    .filter((it) => it.status === 'watching' && it.mediaType !== 'movie')
+    .slice(0, 8)
+  if (!candidates.length) return
+  const found = new Set<string>(newEpisodeKeys.value)
+  await Promise.all(
+    candidates.map(async (it) => {
+      const key = `${it.media.pluginId}:${it.media.nativeId}`
+      try {
+        const detail = await vesselApi.getDetailsWithEnrichment(it.media.pluginId, it.media.nativeId, 'en')
+        if (hasRecentAirDate(detail.episodes ?? [])) {
+          found.add(key)
+        }
+      } catch {
+        // Non-fatal background check
+      }
+    }),
+  )
+  newEpisodeKeys.value = found
 }
 
 function openDetails(pluginId: string, nativeId: string): void {
@@ -108,14 +143,6 @@ onActivated(() => {
         </div>
         <div class="tab-row">
           <button
-            type="button"
-            class="v-btn v-btn-sm"
-            :class="{ 'v-btn-accent': studioEditMode }"
-            @click="studioEditMode = !studioEditMode"
-          >
-            {{ t('studio.short_label') }}
-          </button>
-          <button
             v-for="tab in FILTERS"
             :key="tab.value"
             class="v-btn v-btn-sm"
@@ -133,7 +160,7 @@ onActivated(() => {
 
     <div v-if="libraryStats" class="v-card lib-stats-strip">
       <div class="lib-stat-pill">
-        <span class="v-muted">Toplam</span>
+        <span class="v-muted">{{ t('library.all') }}</span>
         <strong>{{ libraryStats.totalItems }}</strong>
       </div>
       <div class="lib-stat-pill">
@@ -154,7 +181,7 @@ onActivated(() => {
       </div>
       <div class="lib-stat-pill">
         <span class="v-muted">{{ t('library.watch_time') }}</span>
-        <strong>{{ Math.round((libraryStats.totalWatchTimeMs / 3_600_000) * 10) / 10 }} sa</strong>
+        <strong>{{ Math.round((libraryStats.totalWatchTimeMs / 3_600_000) * 10) / 10 }}h</strong>
       </div>
     </div>
 
@@ -179,6 +206,12 @@ onActivated(() => {
           :cards="uiPreferences.cards"
           @open="openDetails"
         />
+        <span
+          v-if="newEpisodeKeys.has(`${entry.media.pluginId}:${entry.media.nativeId}`)"
+          class="lib-new-ep-badge"
+        >
+          {{ t('library.new_episode') }}
+        </span>
         <button
           type="button"
           class="lib-remove-btn"
@@ -209,6 +242,21 @@ onActivated(() => {
 
 .lib-card-wrap {
   position: relative;
+}
+
+.lib-new-ep-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--vessel-accent);
+  color: var(--vessel-btn-primary-fg, #0a0b10);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
 }
 
 .lib-stats-strip {

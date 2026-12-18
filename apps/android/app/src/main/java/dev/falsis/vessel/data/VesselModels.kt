@@ -328,6 +328,9 @@ data class PluginListEntry(
     val enabled: Boolean = true,
     val allowDynamicDomains: Boolean = false,
     val allowedDomains: List<String> = emptyList(),
+    val lastLatencyMs: Long? = null,
+    val lastHealthStatus: String? = null,
+    val lastHealthError: String? = null,
 )
 
 @Serializable
@@ -464,6 +467,8 @@ data class PlaybackPreferences(
     val clickBehavior: String = "quick_start_best",
     val autoNextDelaySecs: Int = 10,
     val watchedThresholdPercent: Int = 90,
+    val completionRemainingMinutes: Int = 2,
+    val autoDeleteWatchedDownloads: Boolean = false,
     val androidPlayerEngine: String = "auto",
     val useDeviceBrightness: Boolean = false,
 )
@@ -647,6 +652,7 @@ data class UiPreferences(
     val searchHistory: List<String> = emptyList(),
     val searchPluginOrder: List<String> = emptyList(),
     val searchExcludedPluginIds: List<String> = emptyList(),
+    val showSearchTrends: Boolean = true,
 )
 
 @Serializable

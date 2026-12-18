@@ -73,7 +73,11 @@ fun DebridSettingsSection(repo: VesselRepository) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun copyToClipboard(label: String, text: String) {
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    }
     val uriHandler = LocalUriHandler.current
 
     var overview by remember { mutableStateOf<DebridOverview?>(null) }
@@ -408,7 +412,7 @@ fun DebridSettingsSection(repo: VesselRepository) {
                                                 VesselOutlinedButton(
                                                     height = 28.dp,
                                                     onClick = {
-                                                        clipboard.setText(AnnotatedString(auth.userCode))
+                                                        copyToClipboard("code", auth.userCode)
                                                         repo.notify(VesselI18n.tr("common.copied", "Copied"))
                                                     },
                                                 ) {
@@ -496,7 +500,7 @@ fun DebridSettingsSection(repo: VesselRepository) {
                                                 scope.launch {
                                                     runCatching { repo.unrestrictDebridCloudLink(item.target, item.links.first()) }
                                                         .onSuccess { resolved ->
-                                                            clipboard.setText(AnnotatedString(resolved.url))
+                                                            copyToClipboard("url", resolved.url)
                                                             repo.notify("Resolved & copied stream URL")
                                                         }
                                                         .onFailure { repo.notifyError(it, "Failed to unrestrict link") }

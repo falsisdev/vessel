@@ -1225,8 +1225,68 @@ fun DetailsScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.DoneAll,
-                                        contentDescription = "Sezonu İzlendi İşaretle",
+                                        contentDescription = VesselI18n.tr("detail.mark_season_watched"),
                                         tint = palette.success,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = palette.bgSurface,
+                                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .size(if (isTv) 36.dp else 32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .vesselFocusBorder(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !batchMarking) {
+                                        scope.launch {
+                                            var queued = 0
+                                            val existing = runCatching { repo.listDownloads() }.getOrDefault(emptyList())
+                                            val existingKeys = existing
+                                                .filter { it.pluginId == pluginId && it.nativeId == nativeId }
+                                                .map { "${it.season ?: 0}:${it.episode ?: 0}" }
+                                                .toSet()
+                                            for (ep in filteredEpisodes) {
+                                                if ("${ep.season}:${ep.episode}" in existingKeys) continue
+                                                runCatching {
+                                                    val sr = repo.getStreams(pluginId, ep.streamId)
+                                                    val best = sr.streams.firstOrNull { it.kind != "torrent" }
+                                                    if (best != null) {
+                                                        repo.enqueueDownload(
+                                                            EnqueueDownloadPayload(
+                                                                pluginId = pluginId,
+                                                                nativeId = nativeId,
+                                                                title = "${d.title} — S${ep.season}E${ep.episode}",
+                                                                season = ep.season,
+                                                                episode = ep.episode,
+                                                                streamLabel = best.label,
+                                                                kind = if (best.kind == "hls") "hls" else "direct",
+                                                                sourceUrl = best.url,
+                                                                headers = best.headers,
+                                                                subtitles = best.subtitles + sr.subtitles,
+                                                            ),
+                                                        )
+                                                        queued += 1
+                                                    }
+                                                }
+                                            }
+                                            if (queued > 0) {
+                                                repo.notify(
+                                                    VesselI18n.tr("details.season_queued", "Queued {count} episodes")
+                                                        .replace("{count}", "$queued"),
+                                                )
+                                            } else {
+                                                repo.notify(VesselI18n.tr("details.no_streams"))
+                                            }
+                                        }
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = VesselI18n.tr("details.download_season", "Download Season"),
+                                        tint = palette.accent,
                                         modifier = Modifier.size(17.dp),
                                     )
                                 }

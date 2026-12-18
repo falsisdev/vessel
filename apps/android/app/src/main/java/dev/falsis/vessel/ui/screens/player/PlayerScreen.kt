@@ -1265,10 +1265,16 @@ fun PlayerScreen(
         refreshSkipSegments(0L)
     }
 
+    val autoDeletedDownloadKeys = remember { mutableSetOf<String>() }
+
     fun buildProgressSnapshot(posMs: Long, durMs: Long): PlaybackProgress? {
         if (isLive || posMs < 2000L) return null
-        val threshold = (prefs.playback.watchedThresholdPercent.coerceIn(50, 99)) / 100.0
-        val completed = durMs > 0L && posMs >= (durMs * threshold).toLong()
+        val completed = dev.falsis.vessel.data.OfflineProgressHelper.isPlaybackCompleted(
+            positionMs = posMs,
+            durationMs = durMs,
+            completionRemainingMinutes = prefs.playback.completionRemainingMinutes,
+            watchedThresholdPercent = prefs.playback.watchedThresholdPercent,
+        )
         return PlaybackProgress(
             media = MediaRef(pluginId, nativeId),
             streamId = currentEpisode.streamId,
@@ -1289,6 +1295,24 @@ fun PlayerScreen(
     suspend fun persistProgress(posMs: Long, durMs: Long) {
         val snap = buildProgressSnapshot(posMs, durMs) ?: return
         runCatching { repo.recordProgress(snap) }
+        if (snap.completed && prefs.playback.autoDeleteWatchedDownloads) {
+            val key = "$pluginId:$nativeId:${currentEpisode.streamId}"
+            if (autoDeletedDownloadKeys.add(key)) {
+                runCatching {
+                    val match = repo.listDownloads().firstOrNull { dl ->
+                        dl.status == "completed" &&
+                            (dl.id == currentEpisode.streamId ||
+                                (dl.pluginId == pluginId &&
+                                    dl.nativeId == nativeId &&
+                                    ((dl.season == null && dl.episode == null) ||
+                                        (dl.season == currentEpisode.season && dl.episode == currentEpisode.episode))))
+                    }
+                    if (match != null) {
+                        repo.deleteDownload(match.id)
+                    }
+                }
+            }
+        }
     }
 
     LaunchedEffect(controller, currentEpisode) {
@@ -1385,6 +1409,23 @@ fun PlayerScreen(
         } else {
             val triggerWindowMs = (prefs.playback.autoNextDelaySecs.coerceIn(5, 30)) * 1000L
             (totalDurMs - currentPosMs) in 0..triggerWindowMs
+        }
+    }
+
+    var upNextCountdownSecs by remember { mutableStateOf(0) }
+    LaunchedEffect(showUpNext, nextEpisode?.streamId, isLocked, activeDrawer) {
+        if (!showUpNext || nextEpisode == null || isLocked || activeDrawer != null) {
+            upNextCountdownSecs = 0
+            return@LaunchedEffect
+        }
+        val start = prefs.playback.autoNextDelaySecs.coerceIn(5, 30)
+        upNextCountdownSecs = start
+        while (upNextCountdownSecs > 0) {
+            delay(1000L)
+            upNextCountdownSecs -= 1
+        }
+        if (showUpNext && !dismissUpNext) {
+            playEpisode(nextEpisode)
         }
     }
 
@@ -3203,7 +3244,11 @@ fun PlayerScreen(
                     ) {
                         Column(modifier = Modifier.widthIn(max = 175.dp)) {
                             Text(
-                                VesselI18n.tr("home.up_next", "Sıradaki"),
+                                text = if (upNextCountdownSecs > 0) {
+                                    "${VesselI18n.tr("home.up_next", "Up Next")} · ${upNextCountdownSecs}s"
+                                } else {
+                                    VesselI18n.tr("home.up_next", "Up Next")
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.accent,
                                 fontWeight = FontWeight.Bold,

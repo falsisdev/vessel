@@ -791,6 +791,45 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
 
       <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.completion_remaining_min') }}</strong>
+          <span class="v-muted">{{ t('settings.completion_remaining_min_desc') }}</span>
+        </div>
+        <select
+          v-model.number="uiPreferences.playback.completionRemainingMinutes"
+          :aria-label="t('settings.completion_remaining_min')"
+          class="v-select v-setting-control"
+        >
+          <option :value="0">{{ t('settings.completion_remaining_off') }}</option>
+          <option v-for="m in [1, 2, 3, 4, 5, 8, 10]" :key="m" :value="m">
+            {{ m }} {{ t('common.minutes_short') }}
+          </option>
+        </select>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.auto_delete_watched_downloads') }}</strong>
+          <span class="v-muted">{{ t('settings.auto_delete_watched_downloads_desc') }}</span>
+        </div>
+        <label class="v-switch">
+          <input v-model="uiPreferences.playback.autoDeleteWatchedDownloads" type="checkbox" class="v-switch-input" />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.show_search_trends') }}</strong>
+          <span class="v-muted">{{ t('settings.show_search_trends_desc') }}</span>
+        </div>
+        <label class="v-switch">
+          <input v-model="uiPreferences.showSearchTrends" type="checkbox" class="v-switch-input" />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div class="v-setting-row">
         <span class="setting-copy"><strong>{{ t('settings.show_plugin_badge') }}</strong></span>
         <label class="v-switch">
           <input v-model="uiPreferences.cards.showPluginBadge" type="checkbox" class="v-switch-input" />

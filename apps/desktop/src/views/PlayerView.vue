@@ -35,6 +35,8 @@ import {
   X,
 } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
+import UpNextOverlay from '@/components/player/UpNextOverlay.vue'
+import { isPlaybackCompleted } from '@/utils/offlineProgress'
 import { formatBytes } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
@@ -784,7 +786,13 @@ async function persistWatchProgress(forceCompleted = false): Promise<void> {
   const positionMs = Math.max(0, Math.floor(posSec * 1000))
   const durationMs = Math.max(0, Math.floor((durSec || 0) * 1000))
   const completed =
-    forceCompleted || (durationMs > 0 && positionMs / durationMs >= 0.92)
+    forceCompleted ||
+    isPlaybackCompleted(
+      positionMs,
+      durationMs,
+      uiPreferences.value.playback.completionRemainingMinutes ?? 2,
+      uiPreferences.value.playback.watchedThresholdPercent ?? 90,
+    )
   const canonicalId =
     d.externalIds.tmdb
       ? `tmdb:${d.externalIds.tmdb}`
@@ -810,10 +818,61 @@ async function persistWatchProgress(forceCompleted = false): Promise<void> {
       completed,
       lastWatchedAt: new Date().toISOString(),
     })
+    if (completed && uiPreferences.value.playback.autoDeleteWatchedDownloads) {
+      void maybeAutoDeleteWatchedDownload(props.pluginId, props.nativeId, ep)
+    }
   } catch {
     // Non-fatal background persistence
   }
 }
+
+const autoDeletedDownloadKeys = new Set<string>()
+const upNextDismissed = shallowRef(false)
+
+async function maybeAutoDeleteWatchedDownload(
+  pluginId: string,
+  nativeId: string,
+  ep: Episode,
+): Promise<void> {
+  const key = `${pluginId}:${nativeId}:${ep.streamId}`
+  if (autoDeletedDownloadKeys.has(key)) return
+  autoDeletedDownloadKeys.add(key)
+  try {
+    const downloads = await vesselApi.listDownloads()
+    const match = downloads.find(
+      (dl) =>
+        dl.status === 'completed' &&
+        (dl.id === ep.streamId ||
+          (dl.pluginId === pluginId &&
+            dl.nativeId === nativeId &&
+            ((dl.season == null && dl.episode == null) ||
+              (dl.season === ep.season && dl.episode === ep.episode)))),
+    )
+    if (match) {
+      await vesselApi.deleteDownload(match.id)
+    }
+  } catch {
+    // Non-fatal cleanup
+  }
+}
+
+const showUpNextOverlay = computed(() => {
+  if (isLive.value || isLocked.value || activeDrawer.value || upNextDismissed.value) return false
+  if (!nextEpisode.value || activeSkipSegment.value) return false
+  const dur = duration.value
+  const cur = currentTime.value
+  if (!Number.isFinite(dur) || dur <= 45) return false
+  const triggerWindow = Math.max(10, Math.min(35, (uiPreferences.value.playback.autoNextDelaySecs || 10) + 5))
+  const rem = dur - cur
+  return rem >= 0 && rem <= triggerWindow
+})
+
+watch(
+  () => currentEpisode.value?.streamId,
+  () => {
+    upNextDismissed.value = false
+  },
+)
 
 async function resolveDesiredStartSeconds(ep: Episode | null): Promise<number> {
   if (isLive.value || !ep) return 0
@@ -3331,6 +3390,14 @@ onUnmounted(() => {
         </button>
       </div>
     </Transition>
+
+    <UpNextOverlay
+      :visible="showUpNextOverlay"
+      :episode="nextEpisode"
+      :delay-seconds="uiPreferences.playback.autoNextDelaySecs || 10"
+      @play-now="nextEpisode && switchEpisode(nextEpisode)"
+      @dismiss="upNextDismissed = true"
+    />
 
     <!-- SLIDE-OVER RIGHT DRAWER (Episodes or Channels / Sources / Subtitles / Settings) -->
     <Transition name="drawer-slide">

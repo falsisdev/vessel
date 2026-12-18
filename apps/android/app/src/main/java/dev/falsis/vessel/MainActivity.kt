@@ -269,7 +269,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme == "vessel" && uri.host == "install") {
+        if (uri.scheme.equals("stremio", ignoreCase = true)) {
+            deepLinkSource = uri.toString()
+        } else if (uri.scheme == "vessel" && uri.host == "install") {
             deepLinkSource = uri.getQueryParameter("src") ?: uri.toString()
         } else if (uri.scheme == "vessel" && uri.host == "pair") {
             val pin = uri.getQueryParameter("pin").orEmpty().trim()

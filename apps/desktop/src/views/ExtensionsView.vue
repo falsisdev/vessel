@@ -851,6 +851,14 @@ onMounted(() => {
                 <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
                 <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }} · {{ resolveGroupName(entry) }}</span>
                 <span
+                  v-if="entry.lastHealthStatus"
+                  class="ext-health-pill"
+                  :class="`is-${entry.lastHealthStatus}`"
+                  :title="entry.lastHealthError || `${entry.lastLatencyMs ?? 0}ms`"
+                >
+                  {{ entry.lastHealthStatus === 'ok' ? `${entry.lastLatencyMs ?? 0}ms` : entry.lastHealthStatus === 'timeout' ? 'Timeout' : 'Error' }}
+                </span>
+                <span
                   class="status-dot"
                   :class="{ active: entry.enabled }"
                   :title="entry.enabled ? t('common.enabled') : t('common.disabled')"
@@ -952,6 +960,14 @@ onMounted(() => {
                 />
                 <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
                 <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }}</span>
+                <span
+                  v-if="entry.lastHealthStatus"
+                  class="ext-health-pill"
+                  :class="`is-${entry.lastHealthStatus}`"
+                  :title="entry.lastHealthError || `${entry.lastLatencyMs ?? 0}ms`"
+                >
+                  {{ entry.lastHealthStatus === 'ok' ? `${entry.lastLatencyMs ?? 0}ms` : entry.lastHealthStatus === 'timeout' ? 'Timeout' : 'Error' }}
+                </span>
                 <span
                   class="status-dot"
                   :class="{ active: entry.enabled }"
@@ -1357,6 +1373,29 @@ onMounted(() => {
 
 .spin {
   animation: extSpin 0.85s linear infinite;
+}
+
+.ext-health-pill {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+
+.ext-health-pill.is-ok {
+  background: color-mix(in srgb, var(--vessel-success, #22c55e) 16%, transparent);
+  color: var(--vessel-success, #22c55e);
+}
+
+.ext-health-pill.is-timeout {
+  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  color: #f59e0b;
+}
+
+.ext-health-pill.is-error {
+  background: color-mix(in srgb, var(--vessel-danger, #ef4444) 18%, transparent);
+  color: var(--vessel-danger, #ef4444);
 }
 
 @keyframes extSpin {

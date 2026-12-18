@@ -4,6 +4,7 @@ pub mod builtins;
 mod debrid_ops;
 mod download_ops;
 pub mod drive_sync;
+mod health_ops;
 mod iptv_ops;
 pub mod notifications;
 mod plugins_ops;
@@ -287,6 +288,7 @@ pub struct VesselEngine {
     active_search: Arc<Mutex<Option<(String, CancellationToken)>>>,
     home_feed_cache: Arc<Mutex<HomeFeedCacheMap>>,
     details_cache: Arc<Mutex<DetailsCacheMap>>,
+    plugin_health: health_ops::PluginHealthMap,
 }
 
 impl std::fmt::Debug for VesselEngine {
@@ -452,6 +454,7 @@ impl VesselEngine {
             active_search: Arc::new(Mutex::new(None)),
             home_feed_cache: Arc::new(Mutex::new(HashMap::new())),
             details_cache: Arc::new(Mutex::new(HashMap::new())),
+            plugin_health: Arc::new(std::sync::RwLock::new(HashMap::new())),
         })
     }
 
@@ -1036,14 +1039,22 @@ impl VesselEngine {
         plugin_id: &PluginId,
         cursor: Option<&str>,
     ) -> VesselResult<HomeFeed> {
-        Self::fetch_home_feed_cached(
+        let started = Instant::now();
+        let res = Self::fetch_home_feed_cached(
             &self.pool,
             &self.storage,
             &self.home_feed_cache,
             plugin_id,
             cursor,
         )
-        .await
+        .await;
+        health_ops::record_health(
+            &self.plugin_health,
+            plugin_id.as_str(),
+            started.elapsed(),
+            res.as_ref().map(|_| ()),
+        );
+        res
     }
 
     /// Streams home feed shelves per plugin via `EngineEvent::HomeFeedPartialResult` / `HomeFeedCompleted`.
@@ -1081,6 +1092,7 @@ impl VesselEngine {
         let pool = Arc::clone(&self.pool);
         let storage = Arc::clone(&self.storage);
         let cache = Arc::clone(&self.home_feed_cache);
+        let health = Arc::clone(&self.plugin_health);
         let sink = Arc::clone(&self.event_sink);
         let rid = request_id.clone();
 
@@ -1092,13 +1104,22 @@ impl VesselEngine {
                 let pool = Arc::clone(&pool);
                 let storage = Arc::clone(&storage);
                 let cache = Arc::clone(&cache);
+                let health = Arc::clone(&health);
                 let sink = Arc::clone(&sink);
                 let sem = Arc::clone(&sem);
                 let rid_inner = rid.clone();
 
                 set.spawn(async move {
                     let _permit = sem.acquire_owned().await;
-                    match Self::fetch_home_feed_cached(&pool, &storage, &cache, &pid, None).await {
+                    let started = Instant::now();
+                    let res = Self::fetch_home_feed_cached(&pool, &storage, &cache, &pid, None).await;
+                    health_ops::record_health(
+                        &health,
+                        pid.as_str(),
+                        started.elapsed(),
+                        res.as_ref().map(|_| ()),
+                    );
+                    match res {
                         Ok(feed) => {
                             sink.emit(EngineEvent::HomeFeedPartialResult {
                                 request_id: rid_inner,
@@ -1268,8 +1289,19 @@ impl VesselEngine {
         query: &str,
         page: u32,
     ) -> VesselResult<SearchPage> {
-        let provider = self.pool.get_or_load(plugin_id).await?;
-        provider.search(query, &BTreeMap::new(), page.max(1)).await
+        let started = Instant::now();
+        let res = async {
+            let provider = self.pool.get_or_load(plugin_id).await?;
+            provider.search(query, &BTreeMap::new(), page.max(1)).await
+        }
+        .await;
+        health_ops::record_health(
+            &self.plugin_health,
+            plugin_id.as_str(),
+            started.elapsed(),
+            res.as_ref().map(|_| ()),
+        );
+        res
     }
 
     /// Searches across TMDB, IMDb, Simkl, AniList, MyAnimeList, and Kitsu for interactive Fix Match.

@@ -176,11 +176,22 @@ pub fn parse_source_input(raw: &str) -> VesselResult<ParsedSource> {
         });
     }
 
-    if let Some(stremio_rest) = trimmed.strip_prefix("stremio://") {
-        let https_url = format!("https://{stremio_rest}");
-        let parsed = Url::parse(&https_url).map_err(|err| {
+    if let Some(stremio_rest) = trimmed
+        .strip_prefix("stremio://")
+        .or_else(|| trimmed.strip_prefix("STREMIO://"))
+    {
+        let cleaned = stremio_rest.trim().trim_start_matches('/');
+        let candidate = if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
+            cleaned.to_owned()
+        } else {
+            format!("https://{cleaned}")
+        };
+        let mut parsed = Url::parse(&candidate).map_err(|err| {
             VesselError::InvalidInput(format!("invalid stremio:// URL '{trimmed}': {err}"))
         })?;
+        if parsed.path() == "/" || parsed.path().is_empty() {
+            parsed.set_path("/manifest.json");
+        }
         return Ok(ParsedSource::DirectUrl(parsed.to_string()));
     }
 

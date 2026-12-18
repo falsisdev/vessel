@@ -89,6 +89,7 @@ fun LibraryScreen(
     var selectedFilter by remember { mutableStateOf<String?>(null) }
     var searchText by remember { mutableStateOf("") }
     var itemsList by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
+    var newEpisodeKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
 
     val customLibraryWidgets = remember(studioState, isTv) {
@@ -117,6 +118,35 @@ fun LibraryScreen(
 
     LaunchedEffect(selectedFilter) { reload() }
 
+    LaunchedEffect(itemsList) {
+        val watchingSeries = itemsList.filter { it.status == "watching" && it.mediaType != "movie" }.take(8)
+        if (watchingSeries.isEmpty()) return@LaunchedEffect
+        val nowMs = System.currentTimeMillis()
+        val fourteenDaysMs = 14L * 24L * 60L * 60L * 1000L
+        val found = newEpisodeKeys.toMutableSet()
+        watchingSeries.forEach { it ->
+            val key = "${it.media.pluginId}:${it.media.nativeId}"
+            if (key in found) return@forEach
+            runCatching {
+                val detail = repo.getDetails(it.media.pluginId, it.media.nativeId)
+                val hasNew = detail.episodes.any { ep ->
+                    val raw = ep.airDate?.trim()?.take(10) ?: return@any false
+                    runCatching {
+                        val ms = java.time.LocalDate.parse(raw)
+                            .atStartOfDay(java.time.ZoneOffset.UTC)
+                            .toInstant()
+                            .toEpochMilli()
+                        ms <= nowMs && (nowMs - ms) <= fourteenDaysMs
+                    }.getOrDefault(false)
+                }
+                if (hasNew) found.add(key)
+            }
+        }
+        if (found.size != newEpisodeKeys.size) {
+            newEpisodeKeys = found
+        }
+    }
+
     val filteredItems = remember(itemsList, searchText) {
         val q = searchText.trim().lowercase()
         if (q.isEmpty()) itemsList else itemsList.filter { it.title.lowercase().contains(q) }
@@ -125,7 +155,8 @@ fun LibraryScreen(
     val watchMins = (libraryStats.totalWatchTimeMs / 60_000L).coerceAtLeast(0L)
     val watchHours = watchMins / 60L
     val watchRemMins = watchMins % 60L
-    val watchDurationText = if (watchHours > 0L) "${watchHours}s ${watchRemMins}dk" else "${watchRemMins}dk"
+    val minShort = VesselI18n.tr("common.minutes_short", "m")
+    val watchDurationText = if (watchHours > 0L) "${watchHours}h ${watchRemMins}$minShort" else "${watchRemMins}$minShort"
 
     Column(
         modifier = Modifier
@@ -301,6 +332,23 @@ fun LibraryScreen(
                                         tint = Color.White.copy(alpha = 0.88f),
                                         modifier = Modifier.size(14.dp),
                                     )
+                                }
+                                if ("${item.media.pluginId}:${item.media.nativeId}" in newEpisodeKeys) {
+                                    Surface(
+                                        color = palette.accent,
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp),
+                                    ) {
+                                        Text(
+                                            text = VesselI18n.tr("library.new_episode", "New Episode"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

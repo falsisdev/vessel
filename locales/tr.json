@@ -51,7 +51,8 @@
     "see_all": "Tümünü Gör",
     "show_less": "Daha Az Göster",
     "show_more": "Devamını Göster",
-    "seconds_short": "sn"
+    "seconds_short": "sn",
+    "minutes_short": "dk"
   },
   "home": {
     "title": "Ana Sayfa",
@@ -138,7 +139,8 @@
     "reset_order": "Varsayılana Sıfırla",
     "move_up": "Yukarı Taşı",
     "move_down": "Aşağı Taşı",
-    "include_in_search": "Aramaya dahil et"
+    "include_in_search": "Aramaya dahil et",
+    "trending_title": "Popüler Aramalar"
   },
   "details": {
     "episodes": "Bölümler",
@@ -200,7 +202,9 @@
     "close_selection": "Seçimi Kapat",
     "scanning_sources_progress": "Kaynaklar taranıyor ({done}/{total})…",
     "scanning_all_sources": "Tüm kaynaklar taranıyor…",
-    "episodes_update_failed": "Bölümler güncellenemedi"
+    "episodes_update_failed": "Bölümler güncellenemedi",
+    "download_season": "Sezonu İndir",
+    "season_queued": "{count} bölüm indirme kuyruğuna eklendi"
   },
   "library": {
     "title": "Kütüphane",
@@ -214,7 +218,8 @@
     "watched_episodes": "İzlenen Bölüm",
     "watch_time": "İzleme Süresi",
     "emptySubtitle": "Herhangi bir içerik sayfasından film, dizi veya animeleri kütüphanenize ekleyin.",
-    "emptyTitle": "Kütüphaneniz Boş"
+    "emptyTitle": "Kütüphaneniz Boş",
+    "new_episode": "Yeni Bölüm"
   },
   "iptv": {
     "title": "Canlı TV & IPTV",
@@ -507,7 +512,14 @@
     "watched_threshold": "İzlendi Eşiği",
     "play_ask_short": "Kaynak Sor",
     "play_quick_short": "Hemen Başlat",
-    "cw_show_plugin_badge": "Eklenti rozetini göster"
+    "cw_show_plugin_badge": "Eklenti rozetini göster",
+    "completion_remaining_min": "Bölüm tamamlanma eşiği (kalan dk)",
+    "completion_remaining_min_desc": "Sondan bu kadar dakika kaldığında bölüm otomatik tamamlandı işaretlenir (varsayılan: 2 dk).",
+    "completion_remaining_off": "Kapalı (% kullan)",
+    "auto_delete_watched_downloads": "İzlenen indirmeleri otomatik sil",
+    "auto_delete_watched_downloads_desc": "Tamamlandı işaretlenen çevrimdışı indirmeleri otomatik olarak kaldırır.",
+    "show_search_trends": "Popüler aramaları göster",
+    "show_search_trends_desc": "Arama ekranı boşken hızlı trend çiplerini gösterir."
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
