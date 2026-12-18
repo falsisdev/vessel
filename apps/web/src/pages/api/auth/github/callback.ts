@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
-import { OAUTH_STATE_COOKIE, setAdminCookie } from '@/lib/auth';
+import { OAUTH_STATE_COOKIE, resolvePublicOrigin, setAdminCookie } from '@/lib/auth';
 import { env } from '@/lib/env';
 
-export const GET: APIRoute = async ({ cookies, redirect, url }) => {
+export const GET: APIRoute = async ({ cookies, redirect, request, url }) => {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const expectedState = cookies.get(OAUTH_STATE_COOKIE)?.value;
@@ -12,7 +12,7 @@ export const GET: APIRoute = async ({ cookies, redirect, url }) => {
     return redirect('/admin?error=invalid_state', 302);
   }
 
-  const origin = url.origin.replace(/\/+$/, '') || env.siteUrl;
+  const origin = resolvePublicOrigin(request, url);
   const callbackUrl = `${origin}/api/auth/github/callback`;
 
   try {

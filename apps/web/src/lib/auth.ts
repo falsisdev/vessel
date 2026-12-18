@@ -68,3 +68,23 @@ export function setAdminCookie(cookies: AstroCookies, session: Omit<AdminSession
 export function clearAdminCookie(cookies: AstroCookies) {
   cookies.delete(ADMIN_COOKIE_NAME, { path: '/' });
 }
+
+export function resolvePublicOrigin(request: Request, url: URL): string {
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || request.headers.get('host')?.split(',')[0]?.trim();
+
+  if (host) {
+    const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
+    if (!isLocalHost || !process.env.VERCEL) {
+      const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+      const proto = forwardedProto || (isLocalHost ? 'http' : 'https');
+      return `${proto}://${host}`.replace(/\/+$/, '');
+    }
+  }
+
+  if (url.origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(url.origin)) {
+    return url.origin.replace(/\/+$/, '');
+  }
+
+  return env.siteUrl;
+}
