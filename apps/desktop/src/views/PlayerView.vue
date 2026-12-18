@@ -44,6 +44,11 @@ import { useVesselEvents } from '@/composables/useVesselEvents'
 import { parseSubtitles, type SubtitleCue } from '@/utils/subtitleParser'
 import { isLiveMediaIdentifier } from '@/utils/liveTv'
 import { resolvePreferredLiveStreamIndex, savePreferredLiveStream } from '@/utils/liveStreamMemory'
+import {
+  STREAM_FILTER_ALL,
+  buildStreamRepoBadges,
+  filterStreamsByRepoBadge,
+} from '@/utils/streamGroups'
 import type {
   EmbeddedPlayerState,
   EmbeddedTrackInfo,
@@ -2666,6 +2671,37 @@ const showStatsHud = shallowRef(false)
 const statsSnapshot = ref<PlaybackStats | null>(null)
 let statsTimer: number | null = null
 
+const selectedSourceFilter = ref<string>(STREAM_FILTER_ALL)
+
+const sourceRepoBadges = computed(() =>
+  buildStreamRepoBadges(
+    streams.value,
+    loadedPlugins.value,
+    {
+      all: t('details.filter_all'),
+      torrents: t('details.filter_torrents'),
+      other: t('details.filter_other'),
+    },
+    props.pluginId,
+  ),
+)
+
+const effectiveSourceFilter = computed(() => {
+  if (selectedSourceFilter.value === STREAM_FILTER_ALL) return STREAM_FILTER_ALL
+  return sourceRepoBadges.value.some((b) => b.key === selectedSourceFilter.value)
+    ? selectedSourceFilter.value
+    : STREAM_FILTER_ALL
+})
+
+const filteredPlayerStreams = computed(() =>
+  filterStreamsByRepoBadge(
+    streams.value,
+    effectiveSourceFilter.value,
+    loadedPlugins.value,
+    props.pluginId,
+  ),
+)
+
 async function refreshStatsSnapshot(): Promise<void> {
   try {
     const s = await vesselApi.getPlaybackStats()
@@ -3366,8 +3402,23 @@ onUnmounted(() => {
 
         <!-- SOURCES / SERVERS LIST -->
         <div v-else-if="activeDrawer === 'sources'" class="cs-drawer-body">
+          <div v-if="sourceRepoBadges.length > 0" class="cs-repo-filter-bar" role="tablist" aria-label="Filter sources by repository">
+            <button
+              v-for="badge in sourceRepoBadges"
+              :key="badge.key"
+              type="button"
+              role="tab"
+              :aria-selected="effectiveSourceFilter === badge.key"
+              class="cs-repo-filter-badge"
+              :class="{ active: effectiveSourceFilter === badge.key }"
+              @click="selectedSourceFilter = badge.key"
+            >
+              <span>{{ badge.label }}</span>
+              <span class="cs-repo-filter-count">{{ badge.count }}</span>
+            </button>
+          </div>
           <button
-            v-for="(stream, idx) in streams"
+            v-for="{ stream, index: idx } in filteredPlayerStreams"
             :key="`${stream.url}-${idx}`"
             type="button"
             class="cs-drawer-item"
@@ -4699,6 +4750,45 @@ onUnmounted(() => {
   font-weight: 700;
   letter-spacing: 0.08em;
   flex-shrink: 0;
+}
+
+.cs-repo-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-bottom: 0.55rem;
+}
+
+.cs-repo-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cs-repo-filter-badge:hover {
+  border-color: var(--vessel-accent, #a78bfa);
+  color: #fff;
+}
+
+.cs-repo-filter-badge.active {
+  background: var(--vessel-accent, #a78bfa);
+  border-color: var(--vessel-accent, #a78bfa);
+  color: #fff;
+}
+
+.cs-repo-filter-count {
+  font-size: 0.68rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
 }
 
 .cs-live-dot {

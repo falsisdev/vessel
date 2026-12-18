@@ -399,7 +399,7 @@ export default definePlugin({
       sections.push({
         id: "titles-popular-movies",
         title: "Popüler Filmler",
-        layout: "carousel",
+        layout: "poster",
         items: s1,
       });
     }
@@ -408,7 +408,7 @@ export default definePlugin({
       sections.push({
         id: "titles-popular-series",
         title: "Popüler Diziler",
-        layout: "carousel",
+        layout: "poster",
         items: s2,
       });
     }
@@ -417,7 +417,7 @@ export default definePlugin({
       sections.push({
         id: "titles-top-rated-movies",
         title: "En Yüksek Puanlı Filmler",
-        layout: "carousel",
+        layout: "poster",
         items: s3,
       });
     }
@@ -426,7 +426,7 @@ export default definePlugin({
       sections.push({
         id: "titles-top-rated-series",
         title: "En Yüksek Puanlı Diziler",
-        layout: "carousel",
+        layout: "poster",
         items: s4,
       });
     }

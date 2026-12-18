@@ -730,22 +730,10 @@ fun VesselAndroidApp(
                                         }
                                     } else null
 
-                                    fun topTabKey(tab: TopTab): String = when (tab) {
-                                        TopTab.HOME -> "home"
-                                        TopTab.SEARCH -> "search"
-                                        TopTab.LIBRARY -> "library"
-                                        TopTab.LIVE_TV -> "live_tv"
-                                        TopTab.SETTINGS -> "settings"
-                                    }
-
-                                    val pinnedTopTabs = if (showMobileTopBar && topBarCfg != null) {
-                                        TopTab.entries.filter { topTabKey(it) in topBarCfg.tabs }
-                                    } else emptyList()
-                                    val bottomBarTabs = if (showMobileTopBar && topBarCfg != null && topBarCfg.tabs.isNotEmpty()) {
-                                        TopTab.entries.filterNot { topTabKey(it) in topBarCfg.tabs }.ifEmpty { listOf(TopTab.HOME) }
-                                    } else {
-                                        TopTab.entries
-                                    }
+                                    // Ignore legacy persisted topBarCfg.tabs so core tabs (e.g. Search)
+                                    // never get moved out of the bottom bar when Top Bar is enabled.
+                                    val pinnedTopTabs = emptyList<TopTab>()
+                                    val bottomBarTabs = TopTab.entries
 
                                     @Composable
                                     fun MobileTopBarHost(content: @Composable (Modifier) -> Unit) {

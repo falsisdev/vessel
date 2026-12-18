@@ -76,16 +76,20 @@ impl VesselEngine {
             .or_else(|| state.profiles.first())
             .cloned()
             .unwrap_or_default();
-        let needs_collapse = state.profiles.len() != 1 || active.id != "standard";
+        let needs_collapse = state.profiles.len() != 1
+            || active.id != "standard"
+            || !active.mobile_blueprint.top_bar.tabs.is_empty();
         active.id = "standard".into();
         active.name = "Standard".into();
         active.is_builtin = true;
-        // Strip Studio-only actions from mobile top bar & remove profile pill
+        // Strip Studio-only actions from mobile top bar, remove profile pill,
+        // and ignore legacy pinned top-bar tabs so bottom-bar tabs (e.g. Search) stay put.
         active
             .mobile_blueprint
             .top_bar
             .actions
             .retain(|a| a != "studio");
+        active.mobile_blueprint.top_bar.tabs.clear();
         active.mobile_blueprint.top_bar.show_profile_pill = false;
         // Scope Bento widgets strictly to Home, Library, Search
         let allowed = |s: StudioScreenKind| {
@@ -132,6 +136,7 @@ impl VesselEngine {
             .top_bar
             .actions
             .retain(|a| a != "studio");
+        active.mobile_blueprint.top_bar.tabs.clear();
         active.mobile_blueprint.top_bar.show_profile_pill = false;
         let allowed = |s: StudioScreenKind| {
             matches!(

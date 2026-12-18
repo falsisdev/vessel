@@ -127,6 +127,9 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _searchEvents = MutableSharedFlow<SearchResultEvent>(extraBufferCapacity = 64)
     val searchEvents: SharedFlow<SearchResultEvent> = _searchEvents.asSharedFlow()
 
+    private val _streamEvents = MutableSharedFlow<StreamsProgressEvent>(replay = 32, extraBufferCapacity = 128)
+    val streamEvents: SharedFlow<StreamsProgressEvent> = _streamEvents.asSharedFlow()
+
     private val _metadataEnriched = MutableSharedFlow<MetadataEnrichedEvent>(replay = 8, extraBufferCapacity = 32)
     val metadataEnriched: SharedFlow<MetadataEnrichedEvent> = _metadataEnriched.asSharedFlow()
 
@@ -319,6 +322,22 @@ class VesselRepository private constructor(private val appContext: Context) {
             "oauth_completed" -> {
                 runCatching { json.decodeFromJsonElement<OAuthCompletedEvent>(obj) }
                     .onSuccess { _oauthEvents.tryEmit(it) }
+            }
+            "streams_partial_result" -> {
+                runCatching { json.decodeFromJsonElement<StreamsProgressEvent>(obj) }
+                    .onSuccess { _streamEvents.tryEmit(it.copy(done = false)) }
+            }
+            "streams_completed" -> {
+                val rid = obj["requestId"]?.jsonPrimitive?.content ?: return
+                val total = obj["totalCount"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                _streamEvents.tryEmit(
+                    StreamsProgressEvent(
+                        requestId = rid,
+                        completedCount = total,
+                        totalCount = total,
+                        done = true,
+                    ),
+                )
             }
         }
     }
@@ -1294,6 +1313,29 @@ class VesselRepository private constructor(private val appContext: Context) {
     ): MediaDetail = withContext(Dispatchers.IO) {
         json.decodeFromString(
             requireCore().getVirtualMetadataDetailJson(canonicalId, titleHint, mediaTypeHint, preferredLang),
+        )
+    }
+
+    suspend fun startStreamsWithLinked(
+        pluginId: String,
+        nativeId: String,
+        episodeId: String,
+        season: Int,
+        episode: Int,
+        absoluteEpisode: Int? = null,
+        isMovie: Boolean = false,
+        externalIds: ExternalIds? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val extJson = externalIds?.let { json.encodeToString(it) }
+        requireCore().startStreamsWithLinked(
+            pluginId,
+            nativeId,
+            episodeId,
+            season.toUInt(),
+            episode.toUInt(),
+            absoluteEpisode?.toUInt(),
+            isMovie,
+            extJson,
         )
     }
 

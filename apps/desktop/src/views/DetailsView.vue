@@ -44,6 +44,11 @@ import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, subscribeEngineEvents, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaIdentifier, isLiveTvPlugin } from '@/utils/liveTv'
 import { resolvePreferredLiveStreamIndex } from '@/utils/liveStreamMemory'
+import {
+  STREAM_FILTER_ALL,
+  buildStreamRepoBadges,
+  filterStreamsByRepoBadge,
+} from '@/utils/streamGroups'
 import { extractYouTubeVideoId, loadTrailerProxyBase, useTrailerProxyBase, youtubeAmbientEmbedUrl } from '@/utils/trailer'
 import type {
   ContinueWatchingEntry,
@@ -861,11 +866,43 @@ async function bindLinkedSourceHit(plugin: PluginListEntry, item: MediaSummary):
   }
 }
 
+const selectedStreamFilter = ref<string>(STREAM_FILTER_ALL)
+
+const streamRepoBadges = computed(() =>
+  buildStreamRepoBadges(
+    streamChoices.value,
+    availablePlugins.value,
+    {
+      all: t('details.filter_all'),
+      torrents: t('details.filter_torrents'),
+      other: t('details.filter_other'),
+    },
+    props.pluginId,
+  ),
+)
+
+const effectiveStreamFilter = computed(() => {
+  if (selectedStreamFilter.value === STREAM_FILTER_ALL) return STREAM_FILTER_ALL
+  return streamRepoBadges.value.some((b) => b.key === selectedStreamFilter.value)
+    ? selectedStreamFilter.value
+    : STREAM_FILTER_ALL
+})
+
+const filteredStreamChoices = computed(() =>
+  filterStreamsByRepoBadge(
+    streamChoices.value,
+    effectiveStreamFilter.value,
+    availablePlugins.value,
+    props.pluginId,
+  ),
+)
+
 /** Opens the CloudStream-style source resolver sheet (streaming primary + linked + Stremio providers progressively). */
 async function openSourceResolver(ep: Episode): Promise<void> {
   resolverEpisode.value = ep
   resolvingStreams.value = true
   resolverError.value = ''
+  selectedStreamFilter.value = STREAM_FILTER_ALL
   streamChoices.value = []
   episodeSubtitles.value = []
   episodeSkipSegments.value = []
@@ -894,6 +931,7 @@ function closeSourceResolver(): void {
   resolverEpisode.value = null
   resolvingStreams.value = false
   resolverError.value = ''
+  selectedStreamFilter.value = STREAM_FILTER_ALL
   streamChoices.value = []
   episodeSubtitles.value = []
   episodeSkipSegments.value = []
@@ -1894,8 +1932,23 @@ onActivated(() => {
                     </template>
                   </span>
                 </div>
+                <div v-if="streamRepoBadges.length > 0" class="repo-filter-bar" role="tablist" aria-label="Filter streams by repository">
+                  <button
+                    v-for="badge in streamRepoBadges"
+                    :key="badge.key"
+                    type="button"
+                    role="tab"
+                    :aria-selected="effectiveStreamFilter === badge.key"
+                    class="repo-filter-badge"
+                    :class="{ active: effectiveStreamFilter === badge.key }"
+                    @click="selectedStreamFilter = badge.key"
+                  >
+                    <span>{{ badge.label }}</span>
+                    <span class="repo-filter-count">{{ badge.count }}</span>
+                  </button>
+                </div>
                 <div
-                  v-for="(cand, idx) in streamChoices"
+                  v-for="{ stream: cand, index: idx } in filteredStreamChoices"
                   :key="idx"
                   class="cs-source-row"
                 >
@@ -2833,6 +2886,45 @@ onActivated(() => {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.4rem;
+}
+
+.repo-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-bottom: 0.25rem;
+}
+
+.repo-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated, rgba(255, 255, 255, 0.05));
+  color: var(--vessel-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.repo-filter-badge:hover {
+  border-color: var(--vessel-accent);
+  color: var(--vessel-text);
+}
+
+.repo-filter-badge.active {
+  background: var(--vessel-accent);
+  border-color: var(--vessel-accent);
+  color: #fff;
+}
+
+.repo-filter-count {
+  font-size: 0.7rem;
+  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
 }
 
 .accent-icon {

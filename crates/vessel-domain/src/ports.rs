@@ -17,7 +17,9 @@ use crate::stream::{PlaybackStats, StreamResult, SubtitleFormat, SubtitleSource,
 #[serde(rename_all = "snake_case")]
 pub enum HomeSectionLayout {
     #[default]
+    #[serde(alias = "carousel", alias = "row", alias = "grid")]
     Poster,
+    #[serde(alias = "backdrop", alias = "wide")]
     Landscape,
 }
 

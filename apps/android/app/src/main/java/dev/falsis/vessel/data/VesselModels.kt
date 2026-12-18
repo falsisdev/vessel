@@ -719,6 +719,20 @@ data class SearchResultEvent(
 )
 
 @Serializable
+data class StreamsProgressEvent(
+    val requestId: String,
+    val pluginId: String = "",
+    val pluginName: String = "",
+    val streams: List<StreamCandidate> = emptyList(),
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val skipSegments: List<SkipSegment> = emptyList(),
+    val error: String? = null,
+    val completedCount: Int = 0,
+    val totalCount: Int = 0,
+    val done: Boolean = false,
+)
+
+@Serializable
 data class MetadataEnrichedEvent(
     val pluginId: String,
     val nativeId: String,

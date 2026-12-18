@@ -130,6 +130,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
 import dev.falsis.vessel.ui.components.vesselDpadInputEscape
+import dev.falsis.vessel.ui.components.STREAM_FILTER_ALL
+import dev.falsis.vessel.ui.components.StreamRepoFilterBar
+import dev.falsis.vessel.ui.components.buildStreamRepoBadges
+import dev.falsis.vessel.ui.components.filterStreamsByRepoBadge
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -3410,6 +3414,20 @@ fun PlayerScreen(
                             }
 
                             PlayerDrawer.SOURCES -> {
+                                var selectedSourceFilter by remember(currentEpisode.streamId) { mutableStateOf(STREAM_FILTER_ALL) }
+                                val sourceBadges = remember(activeStreamResult.streams, plugins, pluginId) {
+                                    buildStreamRepoBadges(activeStreamResult.streams, plugins, fallbackPluginId = pluginId)
+                                }
+                                val effectiveSourceFilter = remember(sourceBadges, selectedSourceFilter) {
+                                    if (selectedSourceFilter == STREAM_FILTER_ALL || sourceBadges.any { it.key == selectedSourceFilter }) {
+                                        selectedSourceFilter
+                                    } else {
+                                        STREAM_FILTER_ALL
+                                    }
+                                }
+                                val filteredDrawerStreams = remember(activeStreamResult.streams, effectiveSourceFilter, plugins, pluginId) {
+                                    filterStreamsByRepoBadge(activeStreamResult.streams, effectiveSourceFilter, plugins, fallbackPluginId = pluginId)
+                                }
                                 val srcListState = rememberLazyListState(
                                     initialFirstVisibleItemIndex = selectedIndex.coerceIn(0, (activeStreamResult.streams.size - 1).coerceAtLeast(0)),
                                 )
@@ -3419,6 +3437,17 @@ fun PlayerScreen(
                                     modifier = Modifier.fillMaxSize().padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    if (sourceBadges.isNotEmpty()) {
+                                        item(key = "sources-repo-filter-bar") {
+                                            StreamRepoFilterBar(
+                                                badges = sourceBadges,
+                                                selectedKey = effectiveSourceFilter,
+                                                onSelect = { selectedSourceFilter = it },
+                                                darkHudStyle = true,
+                                                modifier = Modifier.padding(bottom = 4.dp),
+                                            )
+                                        }
+                                    }
                                     if (isDiscoveringStreams) {
                                         item(key = "sources-discovering") {
                                             Surface(
@@ -3451,11 +3480,16 @@ fun PlayerScreen(
                                             }
                                         }
                                     }
-                                    itemsIndexed(activeStreamResult.streams) { idx, cand ->
+                                    itemsIndexed(
+                                        items = filteredDrawerStreams,
+                                        key = { _, entry -> "${entry.originalIndex}:${entry.stream.url}:${entry.stream.label}" },
+                                    ) { listPos, entry ->
+                                        val idx = entry.originalIndex
+                                        val cand = entry.stream
                                         val isCur = idx == selectedIndex
                                         val itemMod = Modifier
                                             .then(if (idx == initialFocusIdx) Modifier.focusRequester(drawerFirstFocusRequester) else Modifier)
-                                            .then(if (idx == 0) Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() } else Modifier)
+                                            .then(if (listPos == 0) Modifier.focusProperties { up = drawerCloseFocusRequester.orDefault() } else Modifier)
                                         DrawerItemCard(
                                             active = isCur,
                                             accentColor = palette.accent,

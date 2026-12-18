@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -109,6 +111,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.BatchMarkEpisodesPayload
 import dev.falsis.vessel.data.DebridResolution
@@ -128,6 +132,10 @@ import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.formatSizeBytes
+import dev.falsis.vessel.ui.components.STREAM_FILTER_ALL
+import dev.falsis.vessel.ui.components.StreamRepoFilterBar
+import dev.falsis.vessel.ui.components.buildStreamRepoBadges
+import dev.falsis.vessel.ui.components.filterStreamsByRepoBadge
 import dev.falsis.vessel.ui.components.TrailerPlayerDialog
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
@@ -211,6 +219,10 @@ fun DetailsScreen(
     var activeEpisodeForSources by remember { mutableStateOf<Episode?>(null) }
     var loadingStreams by remember { mutableStateOf(false) }
     var resolvedStreamResult by remember { mutableStateOf<StreamResult?>(null) }
+    var activeStreamsReqId by remember { mutableStateOf<String?>(null) }
+    var streamsCompletedCount by remember { mutableIntStateOf(0) }
+    var streamsTotalCount by remember { mutableIntStateOf(0) }
+    var selectedStreamFilter by remember { mutableStateOf(STREAM_FILTER_ALL) }
     var quickStartingStreamId by remember { mutableStateOf<String?>(null) }
     var resolvingTorrent by remember { mutableStateOf(false) }
     var uncachedPrompt by remember { mutableStateOf<PendingUncachedAction?>(null) }
@@ -436,7 +448,7 @@ fun DetailsScreen(
         val cand = sr.streams.getOrNull(idx) ?: return
         var targetUrl = cand.url
         var targetHeaders = cand.headers
-        var targetKind = if (cand.kind == "hls" || cand.url.contains(".m3u8")) "hls" else cand.kind.ifBlank { "auto" }
+        val targetKind = if (cand.kind.equals("hls", ignoreCase = true) || cand.url.contains(".m3u8", ignoreCase = true)) "hls" else "direct"
         if (isTorrentCandidate(cand)) {
             // Pass magnet/torrent directly to engine's `enqueue_download`, which uses Debrid if
             // configured or opens an independent P2P download session that survives playback changes.
@@ -488,13 +500,62 @@ fun DetailsScreen(
         }
     }
 
+    fun closeEpisodeSources() {
+        activeStreamsReqId = null
+        activeEpisodeForSources = null
+        loadingStreams = false
+        streamsCompletedCount = 0
+        streamsTotalCount = 0
+        selectedStreamFilter = STREAM_FILTER_ALL
+    }
+
+    LaunchedEffect(activeStreamsReqId) {
+        val reqId = activeStreamsReqId ?: return@LaunchedEffect
+        repo.streamEvents.collect { ev ->
+            if (ev.requestId != reqId) return@collect
+            if (ev.done) {
+                streamsCompletedCount = ev.totalCount
+                streamsTotalCount = ev.totalCount
+                loadingStreams = false
+                val curSr = resolvedStreamResult
+                if (curSr != null && curSr.streams.any(::isTorrentCandidate)) {
+                    scope.launch {
+                        runCatching { repo.probeTorrentCache(curSr.streams) }
+                            .onSuccess { probed ->
+                                if (activeStreamsReqId == reqId) {
+                                    resolvedStreamResult = (resolvedStreamResult ?: curSr).copy(streams = probed)
+                                }
+                            }
+                    }
+                }
+            } else {
+                streamsCompletedCount = ev.completedCount
+                streamsTotalCount = ev.totalCount
+                if (ev.streams.isNotEmpty() || ev.subtitles.isNotEmpty() || ev.skipSegments.isNotEmpty()) {
+                    val prev = resolvedStreamResult ?: StreamResult()
+                    val existingKeys = prev.streams.mapTo(HashSet(prev.streams.size)) { "${it.pluginId}:${it.url}:${it.label}" }
+                    val newStreams = ev.streams.filter { existingKeys.add("${it.pluginId}:${it.url}:${it.label}") }
+                    resolvedStreamResult = StreamResult(
+                        streams = prev.streams + newStreams,
+                        subtitles = prev.subtitles + ev.subtitles,
+                        skipSegments = prev.skipSegments + ev.skipSegments,
+                    )
+                }
+            }
+        }
+    }
+
     fun openEpisodeSources(ep: Episode) {
         activeEpisodeForSources = ep
-        resolvedStreamResult = null
+        resolvedStreamResult = StreamResult()
         loadingStreams = true
+        streamsCompletedCount = 0
+        streamsTotalCount = 0
+        selectedStreamFilter = STREAM_FILTER_ALL
+        activeStreamsReqId = null
         scope.launch {
             runCatching {
-                repo.getStreamsWithExternalIds(
+                repo.startStreamsWithLinked(
                     pluginId = pluginId,
                     nativeId = nativeId,
                     episodeId = ep.streamId,
@@ -505,21 +566,15 @@ fun DetailsScreen(
                     externalIds = detail?.externalIds,
                 )
             }
-                .onSuccess { sr ->
-                    resolvedStreamResult = sr
-                    if (sr.streams.any(::isTorrentCandidate)) {
-                        scope.launch {
-                            runCatching { repo.probeTorrentCache(sr.streams) }
-                                .onSuccess { probed ->
-                                    if (activeEpisodeForSources?.streamId == ep.streamId) {
-                                        resolvedStreamResult = sr.copy(streams = probed)
-                                    }
-                                }
-                        }
+                .onSuccess { reqId ->
+                    if (activeEpisodeForSources?.streamId == ep.streamId) {
+                        activeStreamsReqId = reqId
                     }
                 }
-                .onFailure { repo.notifyError(it, "Failed to resolve streams") }
-            loadingStreams = false
+                .onFailure {
+                    loadingStreams = false
+                    repo.notifyError(it, "Failed to resolve streams")
+                }
         }
     }
 
@@ -1741,171 +1796,408 @@ fun DetailsScreen(
         )
     }
 
-    // Source Picker Modal Bottom Sheet
+    // Full-screen Nuvio-style Source Picker Page (only dismisses on explicit Back)
     val epSheet = activeEpisodeForSources
     if (epSheet != null) {
-        ModalBottomSheet(onDismissRequest = { activeEpisodeForSources = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        val sr = resolvedStreamResult ?: StreamResult()
+        val repoBadges = remember(sr.streams, plugins, pluginId) {
+            buildStreamRepoBadges(sr.streams, plugins, fallbackPluginId = pluginId)
+        }
+        val effectiveFilter = remember(repoBadges, selectedStreamFilter) {
+            if (selectedStreamFilter == STREAM_FILTER_ALL || repoBadges.any { it.key == selectedStreamFilter }) {
+                selectedStreamFilter
+            } else {
+                STREAM_FILTER_ALL
+            }
+        }
+        val filteredStreams = remember(sr.streams, effectiveFilter, plugins, pluginId) {
+            filterStreamsByRepoBadge(sr.streams, effectiveFilter, plugins, fallbackPluginId = pluginId)
+        }
+        val isLiveMedia = isLiveMediaIdentifier(
+            mediaType = d.type,
+            pluginId = pluginId,
+            streamId = epSheet.streamId,
+            nativeId = nativeId,
+            plugin = activePlugin,
+        )
+
+        Dialog(
+            onDismissRequest = { closeEpisodeSources() },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnClickOutside = false,
+                dismissOnBackPress = true,
+            ),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = palette.bgBase,
             ) {
-                Text(VesselI18n.tr("details.select_stream"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (loadingStreams) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else {
-                    val sr = resolvedStreamResult
-                    if (sr == null || sr.streams.isEmpty()) {
-                        Text(VesselI18n.tr("details.no_streams"), color = palette.textMuted)
-                    } else {
-                        LazyColumn(
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Subtle Nuvio-style backdrop gradient at top
+                    val headerImage = epSheet.thumbnail?.takeIf { it.isNotBlank() }
+                        ?: d.backdrop?.takeIf { it.isNotBlank() }
+                        ?: d.poster?.takeIf { it.isNotBlank() }
+                    if (!headerImage.isNullOrBlank()) {
+                        AsyncImage(
+                            model = headerImage,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.22f,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = false),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp),
+                                .height(220.dp)
+                                .align(Alignment.TopCenter),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            palette.bgBase.copy(alpha = 0.45f),
+                                            palette.bgBase,
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        // Top bar with Back, Title/Episode info, and Refresh
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            itemsIndexed(sr.streams) { idx, candidate ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.bgElevated,
+                            VesselCompactIconButton(
+                                size = 40.dp,
+                                onClick = { closeEpisodeSources() },
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = VesselI18n.tr("common.back"),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = d.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val epSubtitle = if (d.type == "movie") {
+                                    VesselI18n.tr("details.select_stream")
+                                } else {
+                                    val code = "S${epSheet.season}E${epSheet.episode}"
+                                    val epName = epSheet.title?.takeIf { it.isNotBlank() }
+                                    if (epName != null) "$code · $epName" else code
+                                }
+                                Text(
+                                    text = epSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            VesselCompactIconButton(
+                                size = 40.dp,
+                                enabled = !loadingStreams,
+                                onClick = { openEpisodeSources(epSheet) },
+                            ) {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = VesselI18n.tr("common.refresh", "Refresh"),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        // Progressive search progress indicator
+                        if (loadingStreams) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(enabled = !resolvingTorrent) {
-                                        val savedPos = progressFor(epSheet)?.takeIf { !it.completed }?.positionMs ?: 0L
-                                        scope.launch {
-                                            resolveAndLaunchCandidate(d, epSheet, sr, idx, savedPos)
-                                        }
-                                    },
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(candidate.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            listOfNotNull(
-                                                candidate.pluginName ?: candidate.pluginId,
-                                                candidate.quality,
-                                                candidate.kind.uppercase(Locale.US),
-                                                candidate.audioType,
-                                            ).joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                        )
-                                        if (candidate.torrent != null || candidate.debridCache != null) {
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = palette.accent,
+                                    )
+                                    val statusText = if (streamsTotalCount > 0) {
+                                        "${VesselI18n.tr("details.searching_streams")} ($streamsCompletedCount/$streamsTotalCount · ${sr.streams.size})"
+                                    } else {
+                                        VesselI18n.tr("details.searching_streams")
+                                    }
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.textMuted,
+                                    )
+                                }
+                                if (streamsTotalCount > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { (streamsCompletedCount.toFloat() / streamsTotalCount.toFloat()).coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = palette.accent,
+                                        trackColor = palette.bgElevated,
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = palette.accent,
+                                        trackColor = palette.bgElevated,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Repository filter badges ("Tümü", repo names, "Diğer", "Torrentler")
+                        if (repoBadges.isNotEmpty()) {
+                            StreamRepoFilterBar(
+                                badges = repoBadges,
+                                selectedKey = effectiveFilter,
+                                onSelect = { selectedStreamFilter = it },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+
+                        // Progressive stream list
+                        if (sr.streams.isEmpty() && loadingStreams) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    CircularProgressIndicator(color = palette.accent)
+                                    Text(
+                                        text = VesselI18n.tr("details.searching_streams"),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.textMuted,
+                                    )
+                                }
+                            }
+                        } else if (sr.streams.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(24.dp),
+                                ) {
+                                    Text(
+                                        text = VesselI18n.tr("details.no_streams"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    VesselButton(onClick = { openEpisodeSources(epSheet) }) {
+                                        Text(VesselI18n.tr("common.retry", "Retry"))
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+                            ) {
+                                items(
+                                    items = filteredStreams,
+                                    key = { "${it.originalIndex}:${it.stream.url}:${it.stream.label}" },
+                                ) { item ->
+                                    val idx = item.originalIndex
+                                    val candidate = item.stream
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = palette.bgElevated,
+                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .vesselFocusBorder(RoundedCornerShape(12.dp))
+                                            .clickable(enabled = !resolvingTorrent) {
+                                                val savedPos = progressFor(epSheet)?.takeIf { !it.completed }?.positionMs ?: 0L
+                                                scope.launch {
+                                                    resolveAndLaunchCandidate(d, epSheet, sr, idx, savedPos)
+                                                }
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = palette.accent.copy(alpha = 0.16f),
+                                                modifier = Modifier.size(38.dp),
                                             ) {
-                                                candidate.debridCache?.let { cache ->
-                                                    val isCached = cache.state == "cached"
-                                                    val isUncached = cache.state == "uncached"
-                                                    Surface(
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        color = when {
-                                                            isCached -> Color(0x2822C55E)
-                                                            isUncached -> Color(0x28F59E0B)
-                                                            else -> palette.bgSurface
-                                                        },
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Default.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = palette.accent,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                            ) {
+                                                Text(
+                                                    text = candidate.label,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    text = listOfNotNull(
+                                                        candidate.pluginName ?: candidate.pluginId,
+                                                        candidate.quality,
+                                                        candidate.kind.uppercase(Locale.US),
+                                                        candidate.audioType,
+                                                    ).joinToString(" · "),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted,
+                                                )
+                                                if (candidate.torrent != null || candidate.debridCache != null) {
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                                     ) {
-                                                        Text(
-                                                            text = when {
-                                                                isCached -> "⚡ ${cache.label}"
-                                                                isUncached -> "☁️ ${cache.label}"
-                                                                else -> cache.label
-                                                            },
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = when {
-                                                                isCached -> Color(0xFF4ADE80)
-                                                                isUncached -> Color(0xFFFBBF24)
-                                                                else -> palette.textMuted
-                                                            },
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                }
-                                                candidate.torrent?.sizeBytes?.takeIf { it > 0L }?.let { bytes ->
-                                                    Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                        Text(
-                                                            text = formatSizeBytes(bytes),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = palette.textMuted,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                }
-                                                candidate.torrent?.seeders?.let { seeders ->
-                                                    Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                        Text(
-                                                            text = "👤 $seeders",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = palette.textMuted,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                }
-                                                candidate.torrent?.trackerSource?.takeIf { it.isNotBlank() }?.let { tr ->
-                                                    Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                        Text(
-                                                            text = tr,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = palette.textMuted,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                }
-                                                candidate.torrent?.hdr?.takeIf { it.isNotBlank() }?.let { hdr ->
-                                                    Surface(shape = RoundedCornerShape(6.dp), color = palette.accent.copy(alpha = 0.16f)) {
-                                                        Text(
-                                                            text = hdr,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = palette.accent,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
+                                                        candidate.debridCache?.let { cache ->
+                                                            val isCached = cache.state == "cached"
+                                                            val isUncached = cache.state == "uncached"
+                                                            Surface(
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                color = when {
+                                                                    isCached -> Color(0x2822C55E)
+                                                                    isUncached -> Color(0x28F59E0B)
+                                                                    else -> palette.bgSurface
+                                                                },
+                                                            ) {
+                                                                Text(
+                                                                    text = when {
+                                                                        isCached -> "⚡ ${cache.label}"
+                                                                        isUncached -> "☁️ ${cache.label}"
+                                                                        else -> cache.label
+                                                                    },
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = when {
+                                                                        isCached -> Color(0xFF4ADE80)
+                                                                        isUncached -> Color(0xFFFBBF24)
+                                                                        else -> palette.textMuted
+                                                                    },
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        candidate.torrent?.sizeBytes?.takeIf { it > 0L }?.let { bytes ->
+                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                Text(
+                                                                    text = formatSizeBytes(bytes),
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = palette.textMuted,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        candidate.torrent?.seeders?.let { seeders ->
+                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                Text(
+                                                                    text = "👤 $seeders",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = palette.textMuted,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        candidate.torrent?.trackerSource?.takeIf { it.isNotBlank() }?.let { tr ->
+                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                Text(
+                                                                    text = tr,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = palette.textMuted,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        candidate.torrent?.hdr?.takeIf { it.isNotBlank() }?.let { hdr ->
+                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.accent.copy(alpha = 0.16f)) {
+                                                                Text(
+                                                                    text = hdr,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = palette.accent,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
-                                    }
-                                    val isLiveMedia = isLiveMediaIdentifier(
-                                        mediaType = d.type,
-                                        pluginId = pluginId,
-                                        streamId = epSheet.streamId,
-                                        nativeId = nativeId,
-                                        plugin = activePlugin,
-                                    )
-                                    if (!isLiveMedia) {
-                                        VesselCompactIconButton(
-                                            size = 34.dp,
-                                            enabled = !resolvingTorrent,
-                                            onClick = {
-                                                scope.launch {
-                                                    resolveAndDownloadCandidate(d, epSheet, sr, idx)
+                                            if (!isLiveMedia) {
+                                                VesselCompactIconButton(
+                                                    size = 36.dp,
+                                                    enabled = !resolvingTorrent,
+                                                    onClick = {
+                                                        scope.launch {
+                                                            resolveAndDownloadCandidate(d, epSheet, sr, idx)
+                                                        }
+                                                    },
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Download,
+                                                        contentDescription = VesselI18n.tr("details.download_episode"),
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
                                                 }
-                                            },
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Download,
-                                                contentDescription = VesselI18n.tr("details.download_episode"),
-                                                modifier = Modifier.size(18.dp),
-                                            )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
