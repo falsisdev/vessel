@@ -395,7 +395,6 @@
     "right_click_menus_desc": "Enable quick actions on cards, episodes, library, live TV, and player",
     "touchpad_sensitivity": "Scroll Sensitivity",
     "player_engine_label": "Playback Engine",
-    "player_engine_desc_apple": "Auto uses AVPlayer and falls back to MPVKit for MKV/ASS streams",
     "auto_next_episode": "Auto-Next Episode",
     "watched_threshold": "Watched Threshold",
     "play_ask_short": "Ask Source",

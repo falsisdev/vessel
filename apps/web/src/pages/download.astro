@@ -1,8 +1,6 @@
 ---
-import QRCode from 'qrcode';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import {
-  ALTSTORE_SOURCE_URL,
   fetchLatestRelease,
   formatBytes,
   type PlatformKey,
@@ -16,7 +14,6 @@ const grouped: Record<PlatformKey, ReleaseAsset[]> = {
   windows: [],
   linux: [],
   android: [],
-  ios: [],
   other: [],
 };
 
@@ -25,15 +22,6 @@ if (latest) {
     grouped[asset.platform].push(asset);
   }
 }
-
-const sidestoreUrl = `sidestore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
-const altstoreUrl = `altstore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
-const qrSvg = await QRCode.toString(sidestoreUrl, {
-  type: 'svg',
-  margin: 1,
-  width: 148,
-  color: { dark: '#0f172a', light: '#ffffff' },
-});
 
 const platformMeta: Array<{
   key: PlatformKey;
@@ -44,39 +32,33 @@ const platformMeta: Array<{
   {
     key: 'macos',
     title: 'macOS',
-    subtitle: 'Apple Silicon (M1–M4) & Intel',
-    note: 'Includes both the Tauri Desktop build and the native SwiftUI macOS build.',
+    subtitle: 'Apple Silicon (M1–M4+)',
+    note: 'Desktop application powered by Tauri v2 and Rust. Run xattr -cr /Applications/Vessel.app once if Gatekeeper prompts.',
   },
   {
     key: 'windows',
     title: 'Windows',
-    subtitle: 'Windows 10 / 11 (64-bit)',
+    subtitle: 'Windows 10 / 11 (x64, x86, ARM64)',
     note: 'Recommended: x64-setup.exe installer with automatic updates.',
   },
   {
     key: 'linux',
     title: 'Linux',
-    subtitle: 'AppImage, Debian/Ubuntu (.deb), Fedora (.rpm)',
+    subtitle: 'AppImage, .deb, .rpm & Flatpak',
     note: 'Make AppImage executable with chmod +x before running.',
   },
   {
     key: 'android',
     title: 'Android & Android TV',
     subtitle: 'Jetpack Compose + ExoPlayer / mpvkit',
-    note: 'Full D-Pad remote navigation on Android TV. Choose ARM64 for modern devices.',
-  },
-  {
-    key: 'ios',
-    title: 'iOS & iPadOS',
-    subtitle: 'iOS 17+ Native SwiftUI + MPVKit',
-    note: 'Install via SideStore or AltStore Classic for automatic updates, or sideload the .ipa.',
+    note: 'Full D-Pad remote navigation on Android TV. Choose ARM64-v8a for modern devices.',
   },
 ];
 ---
 
 <BaseLayout
-  title="Download Vessel — Desktop, Android, Android TV & iOS"
-  description="Download the latest live release of Vessel directly from GitHub Releases for macOS, Windows, Linux, Android, Android TV, and iOS."
+  title="Download Vessel — macOS, Windows, Linux & Android"
+  description="Download the latest live release of Vessel directly from GitHub Releases for macOS, Windows, Linux, Android, and Android TV."
 >
   <section class="hero-glow border-b" style="border-color: var(--border);">
     <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
@@ -148,7 +130,7 @@ const platformMeta: Array<{
     </div>
   </section>
 
-  <!-- Platform cards -->
+  <!-- Platform cards (2x2 balanced grid) -->
   <section id="platforms" class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
     <div class="grid gap-5 md:grid-cols-2">
       {
@@ -215,62 +197,6 @@ const platformMeta: Array<{
           );
         })
       }
-
-      <!-- iOS SideStore / AltStore One-Click + QR Card -->
-      <div class="vessel-surface flex flex-col justify-between rounded-2xl p-6">
-        <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div class="space-y-2">
-            <span
-              class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-              style="background-color: var(--accent-soft); color: var(--accent);"
-            >
-              iOS &amp; iPadOS Auto-Updates
-            </span>
-            <h2 class="text-xl font-bold">SideStore &amp; AltStore Source</h2>
-            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-              Add Vessel's official source to SideStore or AltStore Classic for effortless updates.
-              On desktop? Scan the QR code with your iPhone or iPad camera.
-            </p>
-            <div class="flex flex-wrap gap-2 pt-2">
-              <a
-                href={sidestoreUrl}
-                class="vessel-btn-primary inline-flex items-center rounded-xl px-4 py-2 text-xs"
-              >
-                Add to SideStore
-              </a>
-              <a
-                href={altstoreUrl}
-                class="vessel-btn-secondary inline-flex items-center rounded-xl px-4 py-2 text-xs"
-              >
-                Add to AltStore
-              </a>
-            </div>
-          </div>
-
-          <div
-            class="shrink-0 self-start overflow-hidden rounded-xl border bg-white p-2"
-            style="border-color: var(--border);"
-            title="Scan with iPhone/iPad to add Vessel to SideStore"
-            set:html={qrSvg}
-          />
-        </div>
-
-        <div class="mt-4 border-t pt-3" style="border-color: var(--border);">
-          <div class="flex items-center justify-between gap-2">
-            <code class="truncate text-[11px]" style="color: var(--text-muted);">
-              {ALTSTORE_SOURCE_URL}
-            </code>
-            <button
-              id="copy-altstore-btn"
-              type="button"
-              data-url={ALTSTORE_SOURCE_URL}
-              class="vessel-btn-secondary shrink-0 rounded-lg px-2.5 py-1 text-[11px]"
-            >
-              Copy URL
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -278,8 +204,7 @@ const platformMeta: Array<{
     (() => {
       const ua = navigator.userAgent.toLowerCase();
       let detected = null;
-      if (/iphone|ipad|ipod/.test(ua)) detected = 'ios';
-      else if (/android/.test(ua)) detected = 'android';
+      if (/android/.test(ua)) detected = 'android';
       else if (/mac os x|macintosh/.test(ua)) detected = 'macos';
       else if (/windows/.test(ua)) detected = 'windows';
       else if (/linux/.test(ua)) detected = 'linux';
@@ -301,18 +226,6 @@ const platformMeta: Array<{
           banner.classList.add('flex', 'flex-col');
         }
       }
-
-      const copyBtn = document.getElementById('copy-altstore-btn');
-      copyBtn?.addEventListener('click', async () => {
-        const url = copyBtn.getAttribute('data-url');
-        if (!url) return;
-        await navigator.clipboard.writeText(url);
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => {
-          copyBtn.textContent = orig;
-        }, 1600);
-      });
     })();
   </script>
 </BaseLayout>

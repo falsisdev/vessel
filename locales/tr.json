@@ -477,7 +477,6 @@
     "right_click_menus_desc": "Kartlar, bölümler, kütüphane, canlı TV ve oynatıcıda hızlı menüleri etkinleştir",
     "touchpad_sensitivity": "Kaydırma Hassasiyeti",
     "player_engine_label": "Oynatıcı Motoru",
-    "player_engine_desc_apple": "Otomatik mod AVPlayer kullanır, MKV/ASS yayınlarında MPVKit'e geçer",
     "auto_next_episode": "Otomatik Sonraki Bölüm",
     "watched_threshold": "İzlendi Eşiği",
     "play_ask_short": "Kaynak Sor",

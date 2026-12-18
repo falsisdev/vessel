@@ -64,7 +64,7 @@ Unlike cloud-reliant streaming hubs or closed-source scrapers, Vessel executes *
   1. Unified OAuth (Loopback / Deep Link / TV Device Code) + `OsKeyringSecretStore` token security.
   2. SQLite deletion tombstones + Google Drive sync ↔ **Simkl / Trakt / AniList / MAL / Kitsu** library/scrobble sync + external subtitle providers (**OpenSubtitles / SubDL**).
   3. Memory/cache optimizations, **Android TV (`Compose for TV`)**, and optional Android `mpvkit` (`libass`) / Desktop embedded `libmpv` HUD.
-  4. **iOS & iPadOS** (`SwiftUI` + `vessel-ffi` + `MPVKit`), Torrent/Debrid/Magnet, and optional Desktop `ffmpeg -c copy` `.mp4` export.
+  4. **Torrent / Debrid / Magnet** and optional Desktop `ffmpeg -c copy` `.mp4` export.
 
 ---
 

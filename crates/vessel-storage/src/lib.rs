@@ -4,7 +4,7 @@ pub mod actor;
 pub mod backup;
 pub mod downloads;
 pub mod iptv;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub mod keyring_store;
 pub mod library;
 pub mod metadata;
@@ -26,7 +26,7 @@ pub use iptv::{
     NewIptvChannel, StoredEpgNowNext, StoredEpgProgram, StoredIptvChannel, StoredIptvKind,
     StoredIptvProfile,
 };
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub use keyring_store::{DEFAULT_KEYRING_SERVICE, OsKeyringSecretStore, open_desktop_secret_store};
 pub use library::ContinueWatchingEntry;
 pub use metadata::MetadataOverride;

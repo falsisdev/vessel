@@ -1,36 +1,24 @@
 //! Embedded P2P BitTorrent sequential streaming engine (`librqbit`) with ephemeral disk cleanup.
 
 use std::path::PathBuf;
-#[cfg(not(target_os = "ios"))]
 use std::sync::Arc;
-#[cfg(not(target_os = "ios"))]
 use std::time::Duration;
 
-#[cfg(not(target_os = "ios"))]
 use librqbit::api::TorrentIdOrHash;
-#[cfg(not(target_os = "ios"))]
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ManagedTorrent, Session,
     SessionOptions,
 };
-#[cfg(not(target_os = "ios"))]
 use tokio::io::AsyncReadExt;
-#[cfg(not(target_os = "ios"))]
 use tokio::sync::{Mutex, OnceCell};
-#[cfg(not(target_os = "ios"))]
 use vessel_debrid::episode_matcher::{TorrentFileCandidate, select_best_file};
-#[cfg(not(target_os = "ios"))]
 use vessel_domain::TorrentTarget;
 use vessel_domain::{VesselError, VesselResult};
-#[cfg(not(target_os = "ios"))]
-use vessel_proxy::{TorrentByteStream, TorrentStreamSource};
 use vessel_proxy::ProxyServer;
+use vessel_proxy::{TorrentByteStream, TorrentStreamSource};
 
-#[cfg(not(target_os = "ios"))]
 const METADATA_TIMEOUT: Duration = Duration::from_secs(35);
-#[cfg(not(target_os = "ios"))]
 const PREBUFFER_TIMEOUT: Duration = Duration::from_secs(25);
-#[cfg(not(target_os = "ios"))]
 const PREBUFFER_BYTES: usize = 512 * 1024;
 
 /// Whether a P2P torrent session is serving live playback or an independent offline download.
@@ -81,7 +69,6 @@ pub struct OpenedTorrentStream {
     pub content_type: String,
 }
 
-#[cfg(not(target_os = "ios"))]
 struct ActiveTorrent {
     torrent_id: usize,
     proxy_token: String,
@@ -90,7 +77,6 @@ struct ActiveTorrent {
     total_bytes: u64,
 }
 
-#[cfg(not(target_os = "ios"))]
 struct RqbitStreamSource {
     handle: Arc<ManagedTorrent>,
     file_id: usize,
@@ -99,7 +85,6 @@ struct RqbitStreamSource {
     total_bytes: u64,
 }
 
-#[cfg(not(target_os = "ios"))]
 #[async_trait::async_trait]
 impl TorrentStreamSource for RqbitStreamSource {
     fn filename(&self) -> String {
@@ -132,21 +117,15 @@ impl TorrentStreamSource for RqbitStreamSource {
 /// playback stops or a new torrent starts.
 pub struct TorrentStreamEngine {
     cache_root: PathBuf,
-    #[cfg(not(target_os = "ios"))]
     session: OnceCell<Arc<Session>>,
-    #[cfg(not(target_os = "ios"))]
     active: Mutex<Vec<ActiveTorrent>>,
 }
 
 impl std::fmt::Debug for TorrentStreamEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        #[cfg(not(target_os = "ios"))]
-        let initialized = self.session.initialized();
-        #[cfg(target_os = "ios")]
-        let initialized = false;
         f.debug_struct("TorrentStreamEngine")
             .field("cache_root", &self.cache_root)
-            .field("initialized", &initialized)
+            .field("initialized", &self.session.initialized())
             .finish()
     }
 }
@@ -155,9 +134,7 @@ impl TorrentStreamEngine {
     pub fn new(cache_root: PathBuf) -> Self {
         Self {
             cache_root,
-            #[cfg(not(target_os = "ios"))]
             session: OnceCell::new(),
-            #[cfg(not(target_os = "ios"))]
             active: Mutex::new(Vec::new()),
         }
     }
@@ -169,7 +146,6 @@ impl TorrentStreamEngine {
         }
     }
 
-    #[cfg(not(target_os = "ios"))]
     async fn get_or_init_session(&self) -> VesselResult<Arc<Session>> {
         let root = self.cache_root.clone();
         let session = self
@@ -206,97 +182,56 @@ impl TorrentStreamEngine {
     /// Stops active P2P playback sessions, unregisters their proxy tokens, and deletes ephemeral files.
     /// Independent `TorrentSessionPurpose::Download` sessions are preserved so offline downloads keep running.
     pub async fn stop_all_sessions(&self, proxy: &ProxyServer) {
-        #[cfg(not(target_os = "ios"))]
-        {
-            let to_stop: Vec<ActiveTorrent> = {
-                let mut guard = self.active.lock().await;
-                let mut remaining = Vec::with_capacity(guard.len());
-                let mut stopped = Vec::new();
-                for entry in guard.drain(..) {
-                    if entry.purpose == TorrentSessionPurpose::Playback {
-                        stopped.push(entry);
-                    } else {
-                        remaining.push(entry);
-                    }
-                }
-                *guard = remaining;
-                stopped
-            };
-            for entry in &to_stop {
-                proxy.unregister_torrent_stream(&entry.proxy_token);
-            }
-            if let Some(session) = self.session.get() {
-                for entry in to_stop {
-                    let _ = session
-                        .delete(TorrentIdOrHash::Id(entry.torrent_id), true)
-                        .await;
+        let to_stop: Vec<ActiveTorrent> = {
+            let mut guard = self.active.lock().await;
+            let mut remaining = Vec::with_capacity(guard.len());
+            let mut stopped = Vec::new();
+            for entry in guard.drain(..) {
+                if entry.purpose == TorrentSessionPurpose::Playback {
+                    stopped.push(entry);
+                } else {
+                    remaining.push(entry);
                 }
             }
+            *guard = remaining;
+            stopped
+        };
+        for entry in &to_stop {
+            proxy.unregister_torrent_stream(&entry.proxy_token);
         }
-        #[cfg(target_os = "ios")]
-        {
-            let _ = proxy;
+        if let Some(session) = self.session.get() {
+            for entry in to_stop {
+                let _ = session
+                    .delete(TorrentIdOrHash::Id(entry.torrent_id), true)
+                    .await;
+            }
         }
     }
 
     /// Returns live peer & download speed telemetry for the active P2P playback torrent, if any.
     pub async fn active_playback_stats(&self) -> Option<TorrentLiveStats> {
-        #[cfg(not(target_os = "ios"))]
-        {
-            let guard = self.active.lock().await;
-            let entry = guard
-                .iter()
-                .rev()
-                .find(|e| e.purpose == TorrentSessionPurpose::Playback)?;
-            let st = entry.handle.stats();
-            let (peers, speed_bps) = if let Some(ref live) = st.live {
-                let peer_count = live.snapshot.peer_stats.live as u32;
-                let bps = (live.download_speed.mbps * 1_000_000.0 / 8.0) as u64;
-                (peer_count, bps)
-            } else {
-                (0, 0)
-            };
-            Some(TorrentLiveStats {
-                peers,
-                download_speed_bps: speed_bps,
-                downloaded_bytes: st.progress_bytes,
-                total_bytes: entry.total_bytes,
-            })
-        }
-        #[cfg(target_os = "ios")]
-        {
-            None
-        }
+        let guard = self.active.lock().await;
+        let entry = guard
+            .iter()
+            .rev()
+            .find(|e| e.purpose == TorrentSessionPurpose::Playback)?;
+        let st = entry.handle.stats();
+        let (peers, speed_bps) = if let Some(ref live) = st.live {
+            let peer_count = live.snapshot.peer_stats.live as u32;
+            let bps = (live.download_speed.mbps * 1_000_000.0 / 8.0) as u64;
+            (peer_count, bps)
+        } else {
+            (0, 0)
+        };
+        Some(TorrentLiveStats {
+            peers,
+            download_speed_bps: speed_bps,
+            downloaded_bytes: st.progress_bytes,
+            total_bytes: entry.total_bytes,
+        })
     }
 
     /// Opens a magnet URI or info-hash for sequential P2P streaming through `proxy`.
-    #[cfg(target_os = "ios")]
-    pub async fn open_stream(
-        &self,
-        _proxy: &ProxyServer,
-        _req: &TorrentStreamRequest,
-    ) -> VesselResult<OpenedTorrentStream> {
-        Err(VesselError::InvalidInput(
-            "Embedded P2P BitTorrent streaming is not supported on iOS; configure a Debrid provider in Settings to play torrent streams on iOS."
-                .into(),
-        ))
-    }
-
-    /// Opens a magnet URI or info-hash for an independent offline download session through `proxy`.
-    #[cfg(target_os = "ios")]
-    pub async fn open_download_stream(
-        &self,
-        _proxy: &ProxyServer,
-        _req: &TorrentStreamRequest,
-    ) -> VesselResult<OpenedTorrentStream> {
-        Err(VesselError::InvalidInput(
-            "Embedded P2P BitTorrent downloads are not supported on iOS; configure a Debrid provider in Settings."
-                .into(),
-        ))
-    }
-
-    /// Opens a magnet URI or info-hash for sequential P2P streaming through `proxy`.
-    #[cfg(not(target_os = "ios"))]
     pub async fn open_stream(
         &self,
         proxy: &ProxyServer,
@@ -307,7 +242,6 @@ impl TorrentStreamEngine {
     }
 
     /// Opens a magnet URI or info-hash for an independent offline download session through `proxy`.
-    #[cfg(not(target_os = "ios"))]
     pub async fn open_download_stream(
         &self,
         proxy: &ProxyServer,
@@ -317,7 +251,6 @@ impl TorrentStreamEngine {
             .await
     }
 
-    #[cfg(not(target_os = "ios"))]
     async fn open_stream_with_purpose(
         &self,
         proxy: &ProxyServer,

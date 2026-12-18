@@ -7,7 +7,7 @@ export const GETTING_STARTED_DOCS: DocPage[] = [
     title: 'Overview & Core Principles',
     shortTitle: 'Overview',
     summary:
-      'What Vessel is, how its local-first Rust architecture works, and what ships built-in across Desktop, Android, Android TV, and iOS.',
+      'What Vessel is, how its local-first Rust architecture works, and what ships built-in across Desktop, Android, and Android TV.',
     readTime: '4 min read',
     markdown: `
 Vessel is a **local-first, open-source, cross-platform streaming and media center** built around a shared **Rust** engine (\`vessel-engine\`). Rather than depending on a central cloud backend, every critical subsystem runs directly on your device.
@@ -15,7 +15,7 @@ Vessel is a **local-first, open-source, cross-platform streaming and media cente
 ## Core Design Principles
 
 - **Local-First & Zero Server Cost:** Plugin execution, SQLite library state, watch progress, metadata caching, skip-segment lookup, offline downloads, and the local HTTP/HLS/Torrent proxy (\`127.0.0.1\`) all run locally. Zero telemetry, zero accounts required.
-- **Replaceable Shell, Permanent Brain:** Business logic lives inside UI-agnostic Rust crates, keeping platform shells thin and consistent across **Tauri v2 (Desktop)**, **Kotlin Jetpack Compose (Android & Android TV)**, and **Native SwiftUI (iOS, iPadOS & macOS)**.
+- **Replaceable Shell, Permanent Brain:** Business logic lives inside UI-agnostic Rust crates, keeping platform shells thin and consistent across **Tauri v2 (Desktop)** and **Kotlin Jetpack Compose (Android & Android TV)**.
 - **Self-Contained Plugins + Optional Enrichment:** Community TypeScript/JavaScript plugins work out of the box without requiring external IDs, while optional background enrichment adds artwork, synopses, episode stills, air dates, and skip segments.
 - **Built-in Containers:** Two first-party containers ship pre-installed (can be disabled, never uninstalled):
   - **Titles Container (\`titles-container\`):** Key-free catalog & metadata powered by Cinemeta (IMDb) with optional TMDB localization.
@@ -25,11 +25,10 @@ Vessel is a **local-first, open-source, cross-platform streaming and media cente
 
 | Platform | UI Framework | Playback Backends | Distribution |
 | :--- | :--- | :--- | :--- |
-| **macOS** | Tauri v2 (Vue 3) & Native SwiftUI | WebView (\`hls.js\`), external \`mpv\`, SwiftUI \`MPVKit\` / \`AVPlayer\` | GitHub Releases (\`.dmg\`) |
+| **macOS** | Tauri v2 (Vue 3) | WebView (\`hls.js\` / \`mpegts.js\`), external \`mpv\` | GitHub Releases (\`.dmg\`) |
 | **Windows** | Tauri v2 (Vue 3) | WebView2 (\`hls.js\` / \`mpegts.js\`), external \`mpv\` | GitHub Releases (\`-setup.exe\`) |
 | **Linux** | Tauri v2 (Vue 3) | WebKitGTK + GStreamer, external \`mpv\` | \`.AppImage\`, \`.deb\`, \`.rpm\`, \`.flatpak\` |
 | **Android & TV** | Kotlin Jetpack Compose + TV D-Pad | Media3 \`ExoPlayer\` + hardware \`mpvkit\` (\`libass\`) | GitHub Releases (\`.apk\`) |
-| **iOS & iPadOS** | Native SwiftUI (iOS 17+) | \`MPVKit\` (LGPL) & \`AVPlayer\` hybrid | SideStore / AltStore & \`.ipa\` |
 
 ## Next Steps
 
@@ -44,7 +43,7 @@ Vessel is a **local-first, open-source, cross-platform streaming and media cente
     title: 'Installation & Platform Setup',
     shortTitle: 'Installation',
     summary:
-      'Choose the right build for macOS, Windows, Linux, Android, Android TV, or iOS, resolve OS security prompts, and locate your local VesselRoot folder.',
+      'Choose the right build for macOS, Windows, Linux, Android, or Android TV, resolve OS security prompts, and locate your local VesselRoot folder.',
     readTime: '6 min read',
     markdown: `
 All official prebuilt binaries are published directly on [GitHub Releases](https://github.com/falsisdev/vessel/releases/latest) and mirrored on the [Download Page](/download).
@@ -53,11 +52,10 @@ All official prebuilt binaries are published directly on [GitHub Releases](https
 
 | Platform | Recommended File | Notes |
 | :--- | :--- | :--- |
-| **macOS (Apple Silicon M1–M4+)** | \`*_aarch64.dmg\` | Standard Desktop app. \`*_macos_native_arm64.dmg\` is the native SwiftUI preview. Intel Macs (\`x86_64\`) are no longer supported. |
+| **macOS (Apple Silicon M1–M4+)** | \`*_aarch64.dmg\` | Standard Tauri Desktop app. Intel Macs (\`x86_64\`) are no longer supported. |
 | **Windows 10 / 11 (64-bit)** | \`*_x64-setup.exe\` | Use \`*_arm64-setup.exe\` for Snapdragon/ARM laptops or \`*_x86-setup.exe\` for legacy 32-bit PCs. |
 | **Linux (x86_64)** | \`*.AppImage\` | Also available as \`.deb\` (Debian/Ubuntu), \`.rpm\` (Fedora/RHEL), and \`.flatpak\` (Steam Deck / Silverblue). |
 | **Android & Android TV** | \`*_android_arm64-v8a.apk\` | Use \`armeabi-v7a\` for 32-bit budget TV sticks, \`x86_64\` for Chromebooks, or \`universal\` if unsure. |
-| **iOS & iPadOS 17+** | SideStore / AltStore Source | Add \`altstore-source.json\` from the [Download Page](/download) for automatic updates, or sideload \`*-iOS-unsigned.ipa\`. |
 
 ## Platform-Specific Setup Notes
 

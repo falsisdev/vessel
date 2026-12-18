@@ -1,6 +1,6 @@
 import { env } from './env';
 
-export type PlatformKey = 'macos' | 'windows' | 'linux' | 'android' | 'ios' | 'other';
+export type PlatformKey = 'macos' | 'windows' | 'linux' | 'android' | 'other';
 
 export interface ReleaseAsset {
   name: string;
@@ -46,9 +46,6 @@ let cachedReleases: { data: ReleaseInfo[]; expiresAt: number } | null = null;
 
 function classifyAsset(name: string): { platform: PlatformKey; label: string; recommended: boolean } {
   const lower = name.toLowerCase();
-  if (lower.endsWith('.ipa')) {
-    return { platform: 'ios', label: 'iOS / iPadOS (.ipa — SideStore / AltStore)', recommended: true };
-  }
   if (lower.endsWith('.apk')) {
     if (lower.includes('arm64')) {
       return { platform: 'android', label: 'Android ARM64-v8a (64-bit — Recommended)', recommended: true };
@@ -65,9 +62,6 @@ function classifyAsset(name: string): { platform: PlatformKey; label: string; re
     return { platform: 'android', label: `Android (${name})`, recommended: false };
   }
   if (lower.endsWith('.dmg')) {
-    if (lower.includes('macos_native') || lower.includes('swift')) {
-      return { platform: 'macos', label: 'macOS Native SwiftUI Preview (Apple Silicon)', recommended: false };
-    }
     if (lower.includes('aarch64') || lower.includes('arm64')) {
       return { platform: 'macos', label: 'macOS Apple Silicon (M1–M4 — Recommended)', recommended: true };
     }
@@ -145,7 +139,16 @@ export async function fetchReleases(limit = 20): Promise<ReleaseInfo[]> {
         publishedAt: r.published_at,
         prerelease: r.prerelease,
         assets: r.assets
-          .filter((a) => !a.name.endsWith('.sig') && !a.name.endsWith('.json') && !a.name.endsWith('.tar.gz'))
+          .filter((a) => {
+            const lower = a.name.toLowerCase();
+            return (
+              !lower.endsWith('.sig') &&
+              !lower.endsWith('.json') &&
+              !lower.endsWith('.tar.gz') &&
+              !lower.endsWith('.ipa') &&
+              !lower.includes('macos_native')
+            );
+          })
           .map((a) => {
             const meta = classifyAsset(a.name);
             return {
@@ -181,6 +184,3 @@ export function formatBytes(bytes: number): string {
   }
   return `${val.toFixed(val >= 10 || idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
-
-export const ALTSTORE_SOURCE_URL =
-  'https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json';

@@ -10,7 +10,7 @@ export const USING_VESSEL_DOCS: DocPage[] = [
       'Navigate Vessel’s Cinema Home, Smart Continue Watching, Progressive Cross-Source Discovery, Fix Match overrides, and portable backups.',
     readTime: '5 min read',
     markdown: `
-Vessel is designed around a calm, cinema-first layout that stays consistent across Desktop, Android, Android TV, and Apple devices.
+Vessel is designed around a calm, cinema-first layout that stays consistent across Desktop, Android, and Android TV.
 
 ## Cinema Home & Smart Continue Watching
 
@@ -67,7 +67,6 @@ Vessel's full-screen player features an auto-hiding HUD, screen lock, in-player 
 
 - **Desktop:** Built-in \`hls.js\` + \`mpegts.js\` WebView player with zero-reload **Mini Preview** and **Audio-Only Bar**, plus one-click external **\`mpv\`** JSON IPC handoff.
 - **Android & Android TV:** **Media3 ExoPlayer** and hardware-accelerated **\`mpvkit\` (\`libmpv\` + \`libass\`)** for styled \`.ass\`/\`.ssa\` anime subtitles and embedded MKV fonts.
-- **iOS, iPadOS & macOS Native:** Hybrid **\`MPVKit\`** + **\`AVPlayer\`** with Picture-in-Picture (PiP).
 
 ## Dual Subtitles & Timing Sync
 
@@ -117,8 +116,6 @@ When no Debrid provider is configured (or as an automatic fallback), Vessel can 
 2. Serves the active file through the local authenticated loopback proxy (\`http://127.0.0.1:<port>/torrent/{token}/stream\`) with full HTTP \`206\` Range seeking.
 3. Supports independent **P2P Offline Downloads** alongside regular HTTP/HLS downloads.
 4. Performs **ephemeral cache cleanup** automatically when playback stops so temporary pieces never fill up your disk.
-
-> **Platform Note:** Embedded P2P streaming is available on **macOS, Windows, Linux, and Android / Android TV**. On **iOS / iPadOS**, use a configured Debrid service.
 `,
   },
   {
@@ -235,7 +232,7 @@ If you are offline while watching, scrobble updates are queued locally in SQLite
     markdown: `
 ## Themes & Live Theme Studio
 
-- **11 Built-in Themes:** Shared across Desktop, Android, and Apple apps (including *Obsidian Gold*, *Catppuccin Mocha*, *Midnight*, and *Dynamic Material You* on Android).
+- **11 Built-in Themes:** Shared across Desktop and Android apps (including *Obsidian Gold*, *Catppuccin Mocha*, *Midnight*, and *Dynamic Material You* on Android).
 - **Live Theme Studio:** Tweak surfaces, accents, and contrast with live UI preview skeletons, then export or import \`.theme.vessel\` JSON files.
 - **Desktop Vessel Studio:** Customize layout widgets and rails across **Home**, **Library**, and **Search**.
 

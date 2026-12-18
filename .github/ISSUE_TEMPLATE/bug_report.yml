@@ -16,8 +16,7 @@ body:
       options:
         - Android (Phone / Tablet)
         - Android TV
-        - macOS (Apple Silicon / Intel)
-        - iOS / iPadOS
+        - macOS (Apple Silicon)
         - Windows
         - Linux (AppImage / Deb / RPM / Flatpak)
     validations:
@@ -37,7 +36,7 @@ body:
     attributes:
       label: Affected Area
       options:
-        - Video Player (ExoPlayer / mpv / MPVKit)
+        - Video Player (ExoPlayer / mpv / WebView)
         - Torrent / Debrid / P2P Streaming
         - Stremio Addons / Nuvio / Native Plugins
         - Subtitles (Embedded / External / Stremio)

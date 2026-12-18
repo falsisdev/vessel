@@ -2,7 +2,7 @@
 
 # Architecture & Rust Crates
 
-Vessel strictly separates **core domain logic** (pure Rust) from **UI shells** (`Tauri v2` + `Vue 3` on Desktop, and `UniFFI` + **Kotlin Jetpack Compose** on Android, with iOS planned on the same `vessel-ffi` bridge). This ensures zero business-logic duplication, deterministic testing, and high performance.
+Vessel strictly separates **core domain logic** (pure Rust) from **UI shells** (`Tauri v2` + `Vue 3` on Desktop, and `UniFFI` + **Kotlin Jetpack Compose** on Android). This ensures zero business-logic duplication, deterministic testing, and high performance.
 
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
 | **`vessel-proxy`** | Ephemeral `127.0.0.1:0` `axum` + `reqwest` (`rustls`) HTTP server. Signs sub-URLs with per-session `HMAC-SHA256` keys to block open-relay abuse, rewrites `.m3u8` playlists (`#EXT-X-KEY`, `#EXT-X-MAP`, `#EXT-X-MEDIA`, `#EXT-X-STREAM-INF`), handles HTTP `206` Range requests, serves seekable P2P torrent streams (`/torrent/<token>/stream`), injects Smart Proxy headers, and serves local downloaded files (`/local/<token>/...`) with strict path-traversal guards. |
 | **`vessel-plugin-rt`** | Sandboxed `rquickjs` (`AsyncRuntime`) + `oxc` TypeScript stripper (`TsCompileCache` persisted in SQLite). Enforces device-RAM-aware heap/stack/timeout limits, `SourceResolver` (`https://`, `gh:`, `gl:`, live Gist registry, `vessel://install`, Dev Mode), `DomainPolicy` with DNS-resolved SSRF checks, full Stremio v3 (`catalog`, `meta`, `stream`, `subtitles`) & Nuvio scraper compatibility shims, and `vessel.*` host SDK bridges. |
 | **`vessel-debrid`** | Multi-provider Debrid orchestrator supporting **Real-Debrid**, **TorBox**, **AllDebrid**, **Premiumize**, and community Debrid plugins (bulk instant-cache probe, episode matching, cloud management). |
-| **`vessel-torrent`** | Lazy-initialized embedded P2P BitTorrent sequential streaming engine (`librqbit` with `rust-tls`, pre-buffering, independent playback vs. download sessions, and automatic ephemeral cleanup; cfg-gated cleanly on iOS). |
+| **`vessel-torrent`** | Lazy-initialized embedded P2P BitTorrent sequential streaming engine (`librqbit` with `rust-tls`, pre-buffering, independent playback vs. download sessions, and automatic ephemeral cleanup). |
 | **`vessel-metadata`** | Background metadata enrichment (AniList GraphQL, Cinemeta IMDb, AniZip episode stills/mappings, optional TMDB key), `(season, episode) ↔ absolute_episode` coordinate translation, placeholder title cleanup, and validated skip-segment resolution (`TheIntroDB`, `IntroDB`, `AniSkip`). |
 | **`vessel-iptv`** | M3U+ attribute parser, Xtream Codes API client, XMLTV EPG parser (timezone-aware `Now`/`Next`), deterministic channel IDs, and custom `User-Agent` stream builder. |
 | **`vessel-downloader`** | Concurrent offline media downloader. Direct streams probe HTTP `Accept-Ranges` and run parallel chunk transfers; HLS streams parse master playlists, bundle selected video + all audio `EXT-X-MEDIA` + subtitle tracks, decrypt AES-128 segments across **8 workers**, support cooperative `tokio::select!` + `join_set.abort_all()` instant Pause/Delete, and advance queued jobs automatically. |

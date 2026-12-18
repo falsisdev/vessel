@@ -2,12 +2,10 @@
 
 > Release assets are uploaded incrementally as each platform build finishes. If a file for your platform is not listed yet, refresh the page in a few minutes.
 
-### Apple (macOS, iOS & iPadOS)
+### macOS
 | File | Platform & Device |
 | --- | --- |
-| `*_aarch64.dmg` | **macOS Apple Silicon (M1 / M2 / M3 / M4+)** — standard desktop app (recommended) |
-| `*_macos_native_arm64.dmg` | **macOS Apple Silicon (M1 / M2 / M3 / M4+)** — native SwiftUI preview build |
-| `*-iOS-unsigned.ipa` | **iPhone & iPad (iOS / iPadOS 17+)** — unsigned IPA for AltStore / SideStore |
+| `*_aarch64.dmg` | **macOS Apple Silicon (M1 / M2 / M3 / M4+)** — desktop app (recommended) |
 
 > **Note:** Intel Macs (`x86_64`) are no longer supported.
 

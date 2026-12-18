@@ -225,7 +225,7 @@ Vessel separates core media engineering from platform UI shells by consolidating
 | \`vessel-downloader\` | Concurrent HTTP Range & parallel AES-128 HLS/P2P offline downloader |
 | \`vessel-player-mpv\` | Native external \`mpv\` JSON IPC controller |
 | \`vessel-engine\` | Pure-Rust \`VesselEngine\` facade orchestrating all subsystems |
-| \`vessel-ffi\` | \`UniFFI\` bridge powering Android Kotlin and Apple Swift \`XCFramework\` bindings |
+| \`vessel-ffi\` | \`UniFFI\` bridge powering Android Kotlin native bindings |
 
 ## RAM-Aware Sandbox Pool
 

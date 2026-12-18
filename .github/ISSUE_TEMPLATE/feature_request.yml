@@ -12,7 +12,6 @@ body:
         - All Platforms
         - Desktop (macOS / Windows / Linux)
         - Android / Android TV
-        - iOS / iPadOS
     validations:
       required: true
 

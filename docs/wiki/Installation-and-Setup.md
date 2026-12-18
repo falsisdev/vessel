@@ -133,32 +133,3 @@ pnpm --filter @vessel/desktop build
 pnpm --filter @vessel/desktop tauri build
 ```
 
-
----
-
-## iOS & iPadOS Installation (100% Free — No App Store / No Paid Account)
-
-Vessel is distributed for **iOS 17+** and **iPadOS 17+** completely free (\$0) via **SideStore**, **AltStore Classic**, or direct unsigned `.ipa` downloads from GitHub Releases.
-
-### Official AltStore / SideStore Source URL
-```text
-https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json
-```
-
-### Option 1: SideStore (Recommended — Automatic Wi-Fi Refresh, No PC Needed After Setup)
-1. Install **[SideStore](https://sidestore.io/)** on your iPhone or iPad (a computer is only needed once for initial setup).
-2. Enable **StosVPN / WireGuard** as instructed by SideStore.
-3. Open **SideStore → Sources → `+`** and paste the Official Source URL above.
-4. Tap **Vessel** and press **Free / Get** to download and install directly from GitHub Releases.
-5. Future updates appear automatically inside SideStore and install with one tap. Your free Apple ID 7-day signature refreshes over Wi-Fi without needing a computer.
-
-### Option 2: AltStore Classic (Free)
-1. Install **[AltStore Classic](https://altstore.io/)** with AltServer running on your Mac/PC.
-2. Open **AltStore → Browse → Sources → `+`** and paste the Official Source URL above.
-3. Install **Vessel** and keep AltServer reachable on the same Wi-Fi network every 7 days to refresh.
-
-### Option 3: Direct `.ipa` (TrollStore / Custom Certificate Signers)
-1. Download `Vessel-<version>-iOS-unsigned.ipa` from [GitHub Releases](https://github.com/falsisdev/vessel/releases).
-2. Open it in **TrollStore** (permanent, no 7-day limit on supported iOS versions) or your preferred signing tool (**Feather**, **ESign**, **Sideloadly**, etc.).
-
-> **Note:** Enable **Settings → Privacy & Security → Developer Mode** on iOS if prompted when launching a sideloaded app for the first time.

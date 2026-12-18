@@ -105,32 +105,3 @@ pnpm --filter @vessel/desktop build
 pnpm --filter @vessel/desktop tauri build
 ```
 
-
----
-
-## iOS & iPadOS Kurulumu (%100 Ücretsiz — App Store / Ücretli Hesap Gerektirmez)
-
-Vessel, cihaz içinde yerel QuickJS eklentileri çalıştırdığı için Apple App Store politikaları (Guideline 2.5.2) gereği App Store'da yayınlanamaz. Bunun yerine **iOS 17+** ve **iPadOS 17+** için **%100 ücretsiz (\$0)** olarak **SideStore**, **AltStore Classic** ve doğrudan GitHub Releases `.ipa` dosyası üzerinden sunulur.
-
-### Resmi AltStore / SideStore Kaynak Adresi
-```text
-https://raw.githubusercontent.com/falsisdev/vessel/main/altstore-source.json
-```
-
-### Yöntem 1: SideStore (Önerilen — İlk Kurulumdan Sonra Bilgisayarsız Otomatik Yenileme)
-1. iPhone veya iPad cihazına **[SideStore](https://sidestore.io/)** kur (bilgisayar yalnızca ilk kurulumda 1 kez gerekir).
-2. SideStore kurulum adımlarındaki yerel VPN (StosVPN / WireGuard) bağlantısını etkinleştir.
-3. **SideStore → Sources (Kaynaklar) → `+`** menüsünü aç ve yukarıdaki Resmi Kaynak Adresini yapıştır.
-4. Listeden **Vessel** uygulamasını seçip **Free / İndir** butonuna bas.
-5. Yeni Vessel sürümleri çıktığında SideStore içinde otomatik görünür ve tek tıkla güncellenir. Ücretsiz Apple ID'nin 7 günlük imzası Wi-Fi üzerinden bilgisayara ihtiyaç duymadan otomatik yenilenir.
-
-### Yöntem 2: AltStore Classic (Ücretsiz)
-1. Mac veya Windows bilgisayarına **[AltStore Classic](https://altstore.io/)** (AltServer) kurup telefonuna aktar.
-2. **AltStore → Browse → Sources → `+`** üzerinden yukarıdaki Resmi Kaynak Adresini ekle.
-3. **Vessel** uygulamasını kur. 7 günde bir bilgisayarın aynı Wi-Fi ağındayken tek tıkla yenileyebilirsin.
-
-### Yöntem 3: Doğrudan `.ipa` (TrollStore / Özel İmzalama Araçları)
-1. [GitHub Releases](https://github.com/falsisdev/vessel/releases) sayfasından `Vessel-<sürüm>-iOS-unsigned.ipa` dosyasını indir.
-2. Desteklenen iOS sürümlerinde **TrollStore** (7 gün sınırı olmadan kalıcı) veya **Sideloadly / Feather / ESign** gibi araçlarla cihazına kur.
-
-> **Önemli Not:** İlk kez yandan yüklenen (sideload) bir uygulamayı açarken iOS senden **Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu (Developer Mode)** seçeneğini açmanı isteyebilir; açıp cihazı yeniden başlattığında Vessel sorunsuz çalışır.
