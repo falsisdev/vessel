@@ -1,12 +1,57 @@
 //! Cross-platform new-episode subscription management and update checker.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use vessel_domain::{EpisodeSubscription, NewEpisodeAlert, PluginId, VesselResult};
 
 use crate::VesselEngine;
 
 const EPISODE_SUBSCRIPTIONS_KEY: &str = "episode_subscriptions_v1";
+const APP_NOTIFICATIONS_KEY: &str = "app_notifications_v1";
+const MAX_STORED_NOTIFICATIONS: usize = 200;
+
+static NOTIF_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Persistent notification entry stored in the in-app Notification Center.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppNotification {
+    pub id: String,
+    /// `"download_completed" | "download_failed" | "new_episode" | "plugin_update" | "app_update" | "system"`
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub read: bool,
+    pub created_at_epoch_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_url: Option<String>,
+}
+
+/// Input payload for appending a new notification entry.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewAppNotification {
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub plugin_id: Option<String>,
+    #[serde(default)]
+    pub native_id: Option<String>,
+    #[serde(default)]
+    pub download_id: Option<String>,
+    #[serde(default)]
+    pub poster_url: Option<String>,
+}
 
 fn now_epoch_ms() -> i64 {
     SystemTime::now()
@@ -141,6 +186,125 @@ impl VesselEngine {
                 .await;
         }
 
+        if !alerts.is_empty() {
+            for alert in &alerts {
+                let body = format!(
+                    "{} · S{:02}E{:02} (+{})",
+                    alert.title, alert.latest_season, alert.latest_episode, alert.new_episode_count
+                );
+                let _ = self
+                    .push_notification(NewAppNotification {
+                        kind: "new_episode".into(),
+                        title: alert.title.clone(),
+                        body,
+                        plugin_id: Some(alert.plugin_id.clone()),
+                        native_id: Some(alert.native_id.clone()),
+                        download_id: None,
+                        poster_url: alert.poster_url.clone(),
+                    })
+                    .await;
+            }
+        }
+
         Ok(alerts)
+    }
+
+    /// Lists persisted notification history ordered newest-first (capped at 200 items).
+    pub async fn list_notifications(&self) -> VesselResult<Vec<AppNotification>> {
+        let mut items = self
+            .storage
+            .get_json_setting::<Vec<AppNotification>>(APP_NOTIFICATIONS_KEY)
+            .await?
+            .unwrap_or_default();
+        items.sort_by(|a, b| b.created_at_epoch_ms.cmp(&a.created_at_epoch_ms));
+        Ok(items)
+    }
+
+    /// Appends a notification to the persistent history and prunes oldest entries above 200.
+    pub async fn push_notification(
+        &self,
+        input: NewAppNotification,
+    ) -> VesselResult<AppNotification> {
+        let mut items = self.list_notifications().await?;
+        let now = now_epoch_ms();
+        let seq = NOTIF_SEQ.fetch_add(1, Ordering::Relaxed);
+        let entry = AppNotification {
+            id: format!("ntf-{now}-{seq}"),
+            kind: input.kind,
+            title: input.title,
+            body: input.body,
+            read: false,
+            created_at_epoch_ms: now,
+            plugin_id: input.plugin_id,
+            native_id: input.native_id,
+            download_id: input.download_id,
+            poster_url: input.poster_url,
+        };
+        items.insert(0, entry.clone());
+        if items.len() > MAX_STORED_NOTIFICATIONS {
+            items.truncate(MAX_STORED_NOTIFICATIONS);
+        }
+        self.storage
+            .set_json_setting(APP_NOTIFICATIONS_KEY, &items)
+            .await?;
+        Ok(entry)
+    }
+
+    /// Sets the read state of one notification by ID.
+    pub async fn set_notification_read(&self, id: &str, read: bool) -> VesselResult<bool> {
+        let mut items = self.list_notifications().await?;
+        let mut updated = false;
+        for item in &mut items {
+            if item.id == id {
+                item.read = read;
+                updated = true;
+                break;
+            }
+        }
+        if updated {
+            self.storage
+                .set_json_setting(APP_NOTIFICATIONS_KEY, &items)
+                .await?;
+        }
+        Ok(updated)
+    }
+
+    /// Marks every stored notification as read.
+    pub async fn mark_all_notifications_read(&self) -> VesselResult<usize> {
+        let mut items = self.list_notifications().await?;
+        let mut count = 0usize;
+        for item in &mut items {
+            if !item.read {
+                item.read = true;
+                count += 1;
+            }
+        }
+        if count > 0 {
+            self.storage
+                .set_json_setting(APP_NOTIFICATIONS_KEY, &items)
+                .await?;
+        }
+        Ok(count)
+    }
+
+    /// Deletes a single notification by ID.
+    pub async fn delete_notification(&self, id: &str) -> VesselResult<bool> {
+        let mut items = self.list_notifications().await?;
+        let before = items.len();
+        items.retain(|item| item.id != id);
+        let removed = items.len() != before;
+        if removed {
+            self.storage
+                .set_json_setting(APP_NOTIFICATIONS_KEY, &items)
+                .await?;
+        }
+        Ok(removed)
+    }
+
+    /// Clears the entire notification history.
+    pub async fn clear_notifications(&self) -> VesselResult<()> {
+        self.storage
+            .set_json_setting::<Vec<AppNotification>>(APP_NOTIFICATIONS_KEY, &Vec::new())
+            .await
     }
 }

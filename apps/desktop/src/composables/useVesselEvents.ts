@@ -1,5 +1,7 @@
 import { ref, shallowRef } from 'vue'
 import { listenVesselEvents, vesselApi } from '@/api/vessel'
+import { useI18n } from '@/composables/useI18n'
+import { useUiPreferences } from '@/composables/useUiPreferences'
 import type {
   DownloadProgressSnapshot,
   EngineEvent,
@@ -32,6 +34,7 @@ const homeStreamShelves = ref<HomeShelfResult[]>([])
 const playerState = ref<PlayerStateSnapshot | null>(null)
 const pendingDomain = ref<PendingDomainPrompt | null>(null)
 const downloadProgress = ref<Record<string, DownloadProgressSnapshot>>({})
+const prevDownloadStatuses = new Map<string, string>()
 const lastEnrichedDetail = ref<{ pluginId: string; nativeId: string; detail: MediaDetail } | null>(
   null,
 )
@@ -151,17 +154,64 @@ function handleEngineEvent(event: EngineEvent): void {
       break
     }
     case 'download_progress': {
+      const prev = prevDownloadStatuses.get(event.downloadId)
+      prevDownloadStatuses.set(event.downloadId, event.status)
       downloadProgress.value = {
         ...downloadProgress.value,
         [event.downloadId]: event,
       }
+      if (prev !== event.status && (event.status === 'completed' || event.status === 'failed')) {
+        const { t } = useI18n()
+        const { uiPreferences } = useUiPreferences()
+        const enabled = uiPreferences.value.playback?.downloadNotificationsEnabled !== false
+        void vesselApi
+          .listDownloads()
+          .then((list) => {
+            const dl = list.find((d) => d.id === event.downloadId)
+            const label = dl
+              ? dl.season != null && dl.episode != null
+                ? `${dl.title} · S${String(dl.season).padStart(2, '0')}E${String(dl.episode).padStart(2, '0')}`
+                : dl.title
+              : event.downloadId
+            const isOk = event.status === 'completed'
+            const title = isOk
+              ? t('downloads.notif_completed')
+              : t('downloads.notif_failed')
+            const body = isOk
+              ? label
+              : dl?.errorMsg
+                ? `${label} — ${dl.errorMsg.slice(0, 80)}`
+                : label
+            pushToast(isOk ? 'info' : 'error', `${title}: ${body}`)
+            void vesselApi
+              .pushNotification({
+                kind: isOk ? 'download_completed' : 'download_failed',
+                title,
+                body,
+                pluginId: dl?.pluginId,
+                nativeId: dl?.nativeId,
+                downloadId: event.downloadId,
+              })
+              .catch(() => {})
+            if (enabled) {
+              void vesselApi.sendOsNotification(title, body).catch(() => {})
+            }
+          })
+          .catch(() => {})
+      }
       break
     }
     case 'plugin_update_available': {
-      pushToast(
-        'info',
-        `${event.pluginId}: update available (${event.currentVersion} → ${event.latestVersion})`,
-      )
+      const msg = `${event.pluginId}: update available (${event.currentVersion} → ${event.latestVersion})`
+      pushToast('info', msg)
+      void vesselApi
+        .pushNotification({
+          kind: 'plugin_update',
+          title: event.pluginId,
+          body: `${event.currentVersion} → ${event.latestVersion}`,
+          pluginId: event.pluginId,
+        })
+        .catch(() => {})
       break
     }
     case 'plugin_log': {

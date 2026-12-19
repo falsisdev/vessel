@@ -696,6 +696,14 @@ pub struct PlaybackPreferences {
     pub watched_threshold_percent: u8,
     pub completion_remaining_minutes: u16,
     pub auto_delete_watched_downloads: bool,
+    #[serde(default = "default_true")]
+    pub download_notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub new_episode_notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub update_notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub save_offline_metadata: bool,
     pub natural_touchpad_scroll: bool,
     pub use_device_brightness: bool,
 }
@@ -710,6 +718,10 @@ impl Default for PlaybackPreferences {
             watched_threshold_percent: 90,
             completion_remaining_minutes: 2,
             auto_delete_watched_downloads: false,
+            download_notifications_enabled: true,
+            new_episode_notifications_enabled: true,
+            update_notifications_enabled: true,
+            save_offline_metadata: true,
             natural_touchpad_scroll: false,
             use_device_brightness: false,
         }

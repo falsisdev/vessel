@@ -8,6 +8,7 @@ pub mod iptv;
 pub mod keyring_store;
 pub mod library;
 pub mod metadata;
+pub mod offline_metadata;
 pub mod plugins;
 pub mod secret;
 pub mod store;
@@ -30,6 +31,7 @@ pub use iptv::{
 pub use keyring_store::{DEFAULT_KEYRING_SERVICE, OsKeyringSecretStore, open_desktop_secret_store};
 pub use library::ContinueWatchingEntry;
 pub use metadata::MetadataOverride;
+pub use offline_metadata::{OfflineEpisodeDetail, OfflineEpisodeSkeleton, OfflineMediaMetadata};
 pub use plugins::StoredPlugin;
 pub use secret::{MigratingSecretStore, SqliteSecretStore};
 pub use store::{SqliteStorage, UI_PREFERENCES_KEY};
@@ -51,6 +53,8 @@ const MIGRATION_006_HOME_FEED_CACHE: &str = include_str!("../migrations/006_home
 const MIGRATION_007_REPOSITORY_ICON_URL: &str =
     include_str!("../migrations/007_repository_icon_url.sql");
 const MIGRATION_008_DOMAIN_SESSIONS: &str = include_str!("../migrations/008_domain_sessions.sql");
+const MIGRATION_009_OFFLINE_MEDIA_METADATA: &str =
+    include_str!("../migrations/009_offline_media_metadata.sql");
 
 /// Versioned SQL migrations embedded at compile time.
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -62,6 +66,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (6, MIGRATION_006_HOME_FEED_CACHE),
     (7, MIGRATION_007_REPOSITORY_ICON_URL),
     (8, MIGRATION_008_DOMAIN_SESSIONS),
+    (9, MIGRATION_009_OFFLINE_MEDIA_METADATA),
 ];
 
 /// Converts a SQLite driver error into a domain `VesselError::Storage`.
@@ -234,7 +239,7 @@ mod tests {
     #[test]
     fn applies_initial_migration_and_supports_fts5_triggers() {
         let db = StorageDb::open_in_memory().expect("open in-memory storage");
-        assert_eq!(db.schema_version().expect("read schema version"), 8);
+        assert_eq!(db.schema_version().expect("read schema version"), 9);
 
         let conn = &db.conn;
         conn.execute(
@@ -280,7 +285,7 @@ mod tests {
         let paths = VesselPaths::new(&temp.0).expect("valid VesselPaths");
 
         let db = StorageDb::open_with_paths(&paths).expect("open StorageDb");
-        assert_eq!(db.schema_version().expect("version"), 8);
+        assert_eq!(db.schema_version().expect("version"), 9);
         for dir in paths.required_dirs() {
             assert!(dir.is_dir(), "expected dir {} to exist", dir.display());
         }
@@ -300,6 +305,6 @@ mod tests {
         drop(db);
 
         let reopened = StorageDb::open_with_paths(&paths).expect("reopen StorageDb idempotently");
-        assert_eq!(reopened.schema_version().expect("version after reopen"), 8);
+        assert_eq!(reopened.schema_version().expect("version after reopen"), 9);
     }
 }

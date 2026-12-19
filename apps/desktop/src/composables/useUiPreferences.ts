@@ -64,6 +64,10 @@ export function defaultUiPreferences(): UiPreferences {
       watchedThresholdPercent: 90,
       completionRemainingMinutes: 2,
       autoDeleteWatchedDownloads: false,
+      downloadNotificationsEnabled: true,
+      newEpisodeNotificationsEnabled: true,
+      updateNotificationsEnabled: true,
+      saveOfflineMetadata: true,
       naturalTouchpadScroll: false,
     },
     subtitles: {

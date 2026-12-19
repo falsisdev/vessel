@@ -83,6 +83,7 @@ import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material3.AlertDialog
@@ -188,8 +189,27 @@ sealed interface OverlayRoute {
 
 class MainActivity : ComponentActivity() {
     private var deepLinkSource by mutableStateOf<String?>(null)
+    private var pendingOpenDownloads by mutableStateOf(false)
+    private var pendingOpenDetails by mutableStateOf<Pair<String, String>?>(null)
+    private var pendingPlayDownloadId by mutableStateOf<String?>(null)
     private var playerActiveForPip by mutableStateOf(false)
     private var inPipMode by mutableStateOf(false)
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { _ -> }
+
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            runCatching {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     private fun tryEnterPipMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !playerActiveForPip) return
@@ -234,11 +254,22 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
 
         val repo = VesselRepository.get(this)
+        lifecycleScope.launch {
+            repo.notificationPermissionRequests.collect {
+                maybeRequestNotificationPermission()
+            }
+        }
         setContent {
             VesselAndroidApp(
                 repo = repo,
                 deepLinkSource = deepLinkSource,
                 onClearDeepLink = { deepLinkSource = null },
+                pendingOpenDownloads = pendingOpenDownloads,
+                onClearOpenDownloads = { pendingOpenDownloads = false },
+                pendingOpenDetails = pendingOpenDetails,
+                onClearOpenDetails = { pendingOpenDetails = null },
+                pendingPlayDownloadId = pendingPlayDownloadId,
+                onClearPlayDownloadId = { pendingPlayDownloadId = null },
                 isInPipMode = inPipMode,
                 onEnterPipMode = ::tryEnterPipMode,
                 onPlayerActiveChanged = { playerActiveForPip = it },
@@ -266,6 +297,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent != null) {
+            if (intent.getBooleanExtra(dev.falsis.vessel.service.DownloadForegroundService.EXTRA_OPEN_DOWNLOADS, false)) {
+                pendingOpenDownloads = true
+            }
+            val dPlugin = intent.getStringExtra(dev.falsis.vessel.service.DownloadForegroundService.EXTRA_OPEN_DETAILS_PLUGIN)
+            val dNative = intent.getStringExtra(dev.falsis.vessel.service.DownloadForegroundService.EXTRA_OPEN_DETAILS_NATIVE)
+            if (!dPlugin.isNullOrBlank() && !dNative.isNullOrBlank()) {
+                pendingOpenDetails = dPlugin to dNative
+            }
+            val playId = intent.getStringExtra(dev.falsis.vessel.service.DownloadForegroundService.EXTRA_PLAY_DOWNLOAD_ID)
+            if (!playId.isNullOrBlank()) {
+                pendingPlayDownloadId = playId
+            }
+        }
         val uri = intent?.data ?: return
         if (uri.scheme.equals("stremio", ignoreCase = true)) {
             deepLinkSource = uri.toString()
@@ -305,6 +350,12 @@ fun VesselAndroidApp(
     repo: VesselRepository,
     deepLinkSource: String?,
     onClearDeepLink: () -> Unit,
+    pendingOpenDownloads: Boolean = false,
+    onClearOpenDownloads: () -> Unit = {},
+    pendingOpenDetails: Pair<String, String>? = null,
+    onClearOpenDetails: () -> Unit = {},
+    pendingPlayDownloadId: String? = null,
+    onClearPlayDownloadId: () -> Unit = {},
     isInPipMode: Boolean = false,
     onEnterPipMode: () -> Unit = {},
     onPlayerActiveChanged: (Boolean) -> Unit = {},
@@ -455,6 +506,62 @@ fun VesselAndroidApp(
         }
     }
 
+    LaunchedEffect(pendingOpenDownloads, isReady) {
+        if (pendingOpenDownloads && isReady) {
+            pushOverlay(OverlayRoute.Downloads)
+            onClearOpenDownloads()
+        }
+    }
+
+    LaunchedEffect(pendingOpenDetails, isReady) {
+        val target = pendingOpenDetails
+        if (target != null && isReady) {
+            pushOverlay(OverlayRoute.Details(target.first, target.second))
+            onClearOpenDetails()
+        }
+    }
+
+    LaunchedEffect(pendingPlayDownloadId, isReady) {
+        val dlId = pendingPlayDownloadId
+        if (!dlId.isNullOrBlank() && isReady) {
+            val dl = runCatching { repo.listDownloads().firstOrNull { it.id == dlId } }.getOrNull()
+            if (dl != null) {
+                val bundle = runCatching { repo.prepareLocalDownloadPlayback(dlId) }.getOrNull()
+                if (bundle != null) {
+                    val offDetail = dev.falsis.vessel.data.MediaDetail(
+                        nativeId = dl.nativeId,
+                        pluginId = dl.pluginId,
+                        type = if (dl.season != null || dl.episode != null) "series" else "movie",
+                        title = dl.title,
+                    )
+                    val offEp = dev.falsis.vessel.data.Episode(
+                        streamId = "offline:${dl.id}",
+                        season = dl.season ?: 1,
+                        episode = dl.episode ?: 1,
+                        title = dl.streamLabel ?: dl.title,
+                    )
+                    val offStreams = StreamResult(
+                        streams = listOf(
+                            StreamCandidate(
+                                label = dl.streamLabel ?: "Offline",
+                                url = bundle.url,
+                                kind = bundle.kind,
+                                subtitles = bundle.subtitles,
+                            ),
+                        ),
+                        subtitles = bundle.subtitles,
+                    )
+                    pushOverlay(
+                        OverlayRoute.Player(dl.pluginId, dl.nativeId, offDetail, offEp, offStreams, 0, 0L),
+                    )
+                } else {
+                    pushOverlay(OverlayRoute.Downloads)
+                }
+            }
+            onClearPlayDownloadId()
+        }
+    }
+
     LaunchedEffect(Unit) {
         repo.toasts.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
@@ -561,6 +668,7 @@ fun VesselAndroidApp(
                                 )
                                 is OverlayRoute.Downloads -> DownloadsScreen(
                                     repo = repo,
+                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
                                     onPlayOffline = { dl, bundle ->
                                         val offDetail = MediaDetail(
                                             nativeId = dl.nativeId,
@@ -599,6 +707,9 @@ fun VesselAndroidApp(
                                     repo = repo,
                                     section = activeOverlay.section,
                                     onBack = { popOverlay() },
+                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                    onOpenDownloads = { pushOverlay(OverlayRoute.Downloads) },
+                                    onOpenSubSection = { target -> pushOverlay(OverlayRoute.SettingsSubPage(target)) },
                                 )
                                 null -> {
                                     val palette = LocalVesselPalette.current
@@ -853,6 +964,24 @@ fun VesselAndroidApp(
                                                                     if (topBarCfg.actions.contains("downloads")) {
                                                                         IconButton(onClick = { pushOverlay(OverlayRoute.Downloads) }) {
                                                                             Icon(Icons.Default.Download, contentDescription = VesselI18n.tr("downloads.title"))
+                                                                        }
+                                                                    }
+                                                                    if (topBarCfg.actions.contains("notifications")) {
+                                                                        val notifList by repo.notifications.collectAsState()
+                                                                        val unread = notifList.count { !it.read }
+                                                                        IconButton(onClick = { pushOverlay(OverlayRoute.SettingsSubPage(SettingsSubSection.NOTIFICATIONS)) }) {
+                                                                            Box {
+                                                                                Icon(Icons.Default.Notifications, contentDescription = VesselI18n.tr("notifications.title"))
+                                                                                if (unread > 0) {
+                                                                                    Box(
+                                                                                        modifier = Modifier
+                                                                                            .align(Alignment.TopEnd)
+                                                                                            .size(8.dp)
+                                                                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                                                                            .background(LocalVesselPalette.current.accent),
+                                                                                    )
+                                                                                }
+                                                                            }
                                                                         }
                                                                     }
                                                                     if (topBarCfg.actions.contains("extensions")) {

@@ -49,7 +49,23 @@ impl VesselEngine {
                 }
             }
         }
-        self.downloader.enqueue(req).await
+        let plugin_id = req.plugin_id.clone();
+        let native_id = req.native_id.clone();
+        let season = req.season;
+        let episode = req.episode;
+        let title = req.title.clone();
+        let stored = self.downloader.enqueue(req).await?;
+        let engine_clone_storage = self.storage.clone();
+        let save_enabled = engine_clone_storage
+            .get_ui_preferences()
+            .await
+            .map(|p| p.playback.save_offline_metadata)
+            .unwrap_or(true);
+        if save_enabled {
+            self.cache_offline_media_metadata(&plugin_id, &native_id, season, episode, &title)
+                .await;
+        }
+        Ok(stored)
     }
 
     /// Pauses an active or queued download while preserving partial files / segment progress.
@@ -64,7 +80,18 @@ impl VesselEngine {
 
     /// Cancels, removes local media/subtitles folder, and deletes DB state for `download_id`.
     pub async fn delete_download(&self, download_id: &str) -> VesselResult<()> {
-        self.downloader.delete(download_id).await
+        let existing = self.downloader.get(download_id).await?;
+        self.downloader.delete(download_id).await?;
+        if let Some(rec) = existing {
+            self.cleanup_offline_metadata_after_delete(
+                &rec.plugin_id,
+                &rec.native_id,
+                rec.season,
+                rec.episode,
+            )
+            .await;
+        }
+        Ok(())
     }
 
     /// Lists all tracked offline downloads.

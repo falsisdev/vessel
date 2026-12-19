@@ -65,6 +65,7 @@ import type {
   PlaybackProgress,
   PluginListEntry,
   SkipSegment,
+  StoredDownload,
   StreamCandidate,
   SubtitleTrack,
 } from '@/types/vessel'
@@ -392,9 +393,91 @@ const seasonNumbers = computed(() => {
 
 const filteredEpisodes = computed(() => {
   if (!detail.value) return []
-  if (seasonNumbers.value.length <= 1) return detail.value.episodes
-  return detail.value.episodes.filter((ep) => ep.season === selectedSeason.value)
+  const base =
+    seasonNumbers.value.length <= 1
+      ? detail.value.episodes
+      : detail.value.episodes.filter((ep) => ep.season === selectedSeason.value)
+  if (isOfflineMode.value && offlineOnlyFilter.value) {
+    return base.filter((ep) => downloadedForEpisode(ep) != null)
+  }
+  return base
 })
+
+const completedDownloads = ref<StoredDownload[]>([])
+const isOfflineMode = shallowRef(false)
+const offlineOnlyFilter = shallowRef(false)
+const downloadedMenuTarget = ref<{ ep: Episode; dl: StoredDownload } | null>(null)
+
+async function refreshCompletedDownloads(): Promise<void> {
+  try {
+    const all = await vesselApi.listDownloads()
+    completedDownloads.value = all.filter(
+      (d) => d.status === 'completed' && d.pluginId === props.pluginId && d.nativeId === props.nativeId,
+    )
+  } catch {
+    // ignore
+  }
+}
+
+function downloadedForEpisode(ep: Episode): StoredDownload | null {
+  if (!completedDownloads.value.length) return null
+  if (detail.value?.type === 'movie') return completedDownloads.value[0] ?? null
+  return (
+    completedDownloads.value.find(
+      (d) => (d.season ?? 1) === ep.season && (d.episode ?? 1) === ep.episode,
+    ) ?? null
+  )
+}
+
+async function playLocalDownload(ep: Episode, dl: StoredDownload): Promise<void> {
+  if (!detail.value) return
+  try {
+    const bundle = await vesselApi.prepareLocalDownloadPlayback(dl.id)
+    setSession({
+      pluginId: props.pluginId,
+      nativeId: props.nativeId,
+      detail: detail.value,
+      episode: ep,
+      streams: [
+        {
+          label: dl.streamLabel || t('downloads.offline_badge'),
+          url: bundle.url,
+          kind: bundle.kind,
+          headers: {},
+          flags: [],
+          subtitles: bundle.subtitles ?? [],
+        },
+      ],
+      subtitles: bundle.subtitles ?? [],
+      activeStreamIndex: 0,
+    })
+    await router.push({
+      name: 'player',
+      params: { pluginId: props.pluginId, nativeId: props.nativeId },
+      query: { streamId: ep.streamId, streamIndex: '0', offline: dl.id },
+    })
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+async function deleteDownloadedTarget(dl: StoredDownload): Promise<void> {
+  try {
+    await vesselApi.deleteDownload(dl.id)
+    downloadedMenuTarget.value = null
+    await refreshCompletedDownloads()
+    pushToast('info', t('downloads.deleted'))
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+function chooseOnlineFromDownloadedMenu(): void {
+  const target = downloadedMenuTarget.value
+  if (!target) return
+  downloadedMenuTarget.value = null
+  void openSourceResolver(target.ep)
+}
 
 const firstEpisode = computed(() => filteredEpisodes.value[0] ?? detail.value?.episodes[0] ?? null)
 const resumeEpisode = computed(() => {
@@ -519,8 +602,23 @@ async function redirectLiveToPlayer(res: MediaDetail): Promise<void> {
 
 async function loadDetails(): Promise<void> {
   loading.value = true
+  void refreshCompletedDownloads()
+  const isVirtualMeta = props.pluginId === 'vessel.metadata' || props.nativeId.startsWith('virtual::')
+  if (!isVirtualMeta && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const off = await vesselApi.getOfflineMediaDetail(props.pluginId, props.nativeId).catch(() => null)
+    if (off) {
+      detail.value = off
+      isOfflineMode.value = true
+      detailChallenge.value = null
+      if (off.episodes.length) {
+        selectedSeason.value = off.episodes[0].season
+      }
+      await refreshResumeState()
+      loading.value = false
+      return
+    }
+  }
   try {
-    const isVirtualMeta = props.pluginId === 'vessel.metadata' || props.nativeId.startsWith('virtual::')
     const titleHint = typeof route.query.title === 'string' ? route.query.title : undefined
     const mediaTypeHint =
       route.query.mediaType === 'series' || route.query.mediaType === 'movie'
@@ -549,6 +647,7 @@ async function loadDetails(): Promise<void> {
       return
     }
     detail.value = res
+    isOfflineMode.value = false
     linkedSources.value = linked
     if (res.episodes.length) {
       const match = resumeEntry.value
@@ -559,11 +658,24 @@ async function loadDetails(): Promise<void> {
     }
     detailChallenge.value = null
   } catch (err) {
-    const challenge = parseChallengeRequiredError(err)
-    if (challenge) {
-      detailChallenge.value = challenge
+    const off = !isVirtualMeta
+      ? await vesselApi.getOfflineMediaDetail(props.pluginId, props.nativeId).catch(() => null)
+      : null
+    if (off) {
+      detail.value = off
+      isOfflineMode.value = true
+      detailChallenge.value = null
+      if (off.episodes.length) {
+        selectedSeason.value = off.episodes[0].season
+      }
+      await refreshResumeState()
     } else {
-      pushToast('error', String(err))
+      const challenge = parseChallengeRequiredError(err)
+      if (challenge) {
+        detailChallenge.value = challenge
+      } else {
+        pushToast('error', String(err))
+      }
     }
   } finally {
     loading.value = false
@@ -756,6 +868,15 @@ function handleEpisodeCardClick(ep: Episode): void {
   }
   if (episodeSelectionMode.value) {
     toggleEpisodeSelection(ep)
+    return
+  }
+  const localDl = downloadedForEpisode(ep)
+  if (localDl) {
+    void playLocalDownload(ep, localDl)
+    return
+  }
+  if (isOfflineMode.value) {
+    pushToast('warn', t('downloads.not_downloaded_offline'))
     return
   }
   void openSourceResolver(ep)
@@ -1524,6 +1645,14 @@ onActivated(() => {
               <span>{{ t('details.download_season') }}</span>
             </button>
 
+            <button
+              v-if="isOfflineMode"
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="offlineOnlyFilter = !offlineOnlyFilter"
+            >
+              <span>{{ t('downloads.offline_badge') }} · {{ offlineOnlyFilter ? t('downloads.filter_downloaded') : t('common.all') }}</span>
+            </button>
             <div class="layout-switcher" role="group" aria-label="Episode layout mode">
               <button
                 type="button"
@@ -1625,6 +1754,7 @@ onActivated(() => {
             :class="{
               'is-selection-mode': episodeSelectionMode,
               'is-selected': episodeSelectionMode && isEpisodeSelected(ep),
+              'is-offline-dimmed': isOfflineMode && !downloadedForEpisode(ep),
             }"
             @contextmenu.prevent="openEpContextMenu(ep, $event)"
             @pointerdown="onEpisodePointerDown(ep, $event)"
@@ -1686,6 +1816,16 @@ onActivated(() => {
                 </span>
                 <template v-else-if="detail.type !== 'movie'">{{ ep.episode }}. </template>
                 {{ ep.title?.trim() || (detail.type === 'movie' ? detail.title : `Episode ${ep.episode}`) }}
+                <button
+                  v-if="downloadedForEpisode(ep)"
+                  type="button"
+                  class="ep-downloaded-inline-btn"
+                  :title="t('downloads.downloaded_badge')"
+                  @click.stop="downloadedMenuTarget = { ep, dl: downloadedForEpisode(ep)! }"
+                >
+                  <CheckCircle2 :size="14" aria-hidden="true" />
+                  <span>{{ t('downloads.downloaded_badge') }}</span>
+                </button>
                 <CheckCircle2
                   v-if="findEpisodeProgress(ep)?.completed"
                   :size="15"
@@ -2384,6 +2524,44 @@ onActivated(() => {
     </div>
     </Transition>
   </section>
+  <div v-if="downloadedMenuTarget" class="offline-dl-menu-backdrop" @click.self="downloadedMenuTarget = null">
+    <div class="offline-dl-menu-card" role="dialog" aria-modal="true">
+      <h3>
+        {{
+          downloadedMenuTarget.ep.title?.trim() ||
+          `${t('downloads.episode_label')} ${downloadedMenuTarget.ep.episode}`
+        }}
+      </h3>
+      <button
+        type="button"
+        class="v-btn v-btn-primary"
+        @click="playLocalDownload(downloadedMenuTarget.ep, downloadedMenuTarget.dl); downloadedMenuTarget = null"
+      >
+        <Play :size="15" aria-hidden="true" />
+        {{ t('downloads.play_offline') }}
+      </button>
+      <button
+        v-if="!isOfflineMode"
+        type="button"
+        class="v-btn"
+        @click="chooseOnlineFromDownloadedMenu"
+      >
+        {{ t('downloads.choose_online_source') }}
+      </button>
+      <button
+        type="button"
+        class="v-btn"
+        style="color: var(--danger)"
+        @click="deleteDownloadedTarget(downloadedMenuTarget.dl)"
+      >
+        <Trash2 :size="15" aria-hidden="true" />
+        {{ t('downloads.delete_download') }}
+      </button>
+      <button type="button" class="v-btn" @click="downloadedMenuTarget = null">
+        {{ t('common.close') }}
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
@@ -3709,5 +3887,42 @@ onActivated(() => {
   width: 100%;
   height: 100%;
   border: 0;
+}
+.is-offline-dimmed {
+  opacity: 0.45;
+}
+.ep-downloaded-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.offline-dl-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.offline-dl-menu-card {
+  width: min(360px, 92vw);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 </style>

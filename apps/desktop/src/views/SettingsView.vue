@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
+import { Bell, ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
+import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
 import UiPreviewSkeleton from '@/components/settings/UiPreviewSkeleton.vue'
 import { formatBytes, useAppUpdater } from '@/composables/useAppUpdater'
@@ -23,7 +24,8 @@ const {
   setBackgroundMediaMode,
 } = useStudio()
 
-const activeSettingsTab = shallowRef<'appearance' | 'interface' | 'playback' | 'integrations' | 'system'>('appearance')
+const activeSettingsTab = shallowRef<'appearance' | 'navigation' | 'playback' | 'notifications' | 'integrations' | 'system'>('appearance')
+const unreadNotificationsCount = shallowRef(0)
 const appearanceSectionExpanded = shallowRef(true)
 const uiSectionExpanded = shallowRef(true)
 const privacySectionExpanded = shallowRef(true)
@@ -301,19 +303,19 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'appearance' }"
-            @click="activeSettingsTab = 'appearance'; appearanceSectionExpanded = true"
+            @click="activeSettingsTab = 'appearance'; appearanceSectionExpanded = true; uiSectionExpanded = true"
           >
             <Palette :size="16" aria-hidden="true" />
-            <span>{{ t('settings.appearance') }}</span>
+            <span>{{ t('v066.appearance_theme_cards') }}</span>
           </button>
           <button
             type="button"
             class="settings-tab-btn"
-            :class="{ active: activeSettingsTab === 'interface' }"
-            @click="activeSettingsTab = 'interface'; uiSectionExpanded = true"
+            :class="{ active: activeSettingsTab === 'navigation' }"
+            @click="activeSettingsTab = 'navigation'"
           >
             <Sliders :size="16" aria-hidden="true" />
-            <span>{{ t('settings.ui_customization') }}</span>
+            <span>{{ t('v066.top_bar_nav') }}</span>
           </button>
           <button
             type="button"
@@ -322,7 +324,22 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             @click="activeSettingsTab = 'playback'; privacySectionExpanded = true"
           >
             <Shield :size="16" aria-hidden="true" />
-            <span>{{ t('settings.playback_privacy') }}</span>
+            <span>{{ t('settings.playback_downloads') }}</span>
+          </button>
+          <button
+            type="button"
+            class="settings-tab-btn"
+            :class="{ active: activeSettingsTab === 'notifications' }"
+            @click="activeSettingsTab = 'notifications'"
+          >
+            <Bell :size="16" aria-hidden="true" />
+            <span>{{ t('notifications.title') }}</span>
+            <span
+              v-if="unreadNotificationsCount > 0"
+              style="margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #000; font-weight: 700;"
+            >
+              {{ unreadNotificationsCount }}
+            </span>
           </button>
           <button
             type="button"
@@ -488,7 +505,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
 
-    <div v-show="activeSettingsTab === 'interface'" class="v-card section-card">
+    <div v-show="activeSettingsTab === 'appearance'" class="v-card section-card">
       <button
         type="button"
         class="section-accordion-head"
@@ -903,6 +920,83 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
     </div>
 
+      <div v-show="activeSettingsTab === 'navigation'" class="v-card section-card">
+        <div class="section-title-row">
+          <Sliders :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('v066.top_bar_nav') }}</h3>
+        </div>
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.startup_tab') }}</strong>
+            <span class="v-muted">{{ t('settings.sub_startup_tv_desc') }}</span>
+          </div>
+          <select
+            v-model="uiPreferences.shell.startTab"
+            :aria-label="t('settings.startup_tab')"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="home">{{ t('nav.home') }}</option>
+            <option value="search">{{ t('nav.search') }}</option>
+            <option value="library">{{ t('nav.library') }}</option>
+            <option value="live_tv">{{ t('nav.live_tv') }}</option>
+            <option value="last_visited">{{ t('settings.start_tab_last_visited') }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
+        <div class="section-title-row">
+          <Download :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.sub_downloads_notifs') }}</h3>
+        </div>
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.download_notifications') }}</strong>
+            <span class="v-muted">{{ t('settings.download_notifications_desc') }}</span>
+          </div>
+          <label class="v-switch">
+            <input
+              v-model="uiPreferences.playback.downloadNotificationsEnabled"
+              type="checkbox"
+              class="v-switch-input"
+              @change="persistUi"
+            />
+            <span class="v-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.save_offline_metadata') }}</strong>
+            <span class="v-muted">{{ t('settings.save_offline_metadata_desc') }}</span>
+          </div>
+          <label class="v-switch">
+            <input
+              v-model="uiPreferences.playback.saveOfflineMetadata"
+              type="checkbox"
+              class="v-switch-input"
+              @change="persistUi"
+            />
+            <span class="v-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.auto_delete_watched_downloads') }}</strong>
+            <span class="v-muted">{{ t('settings.auto_delete_watched_downloads_desc') }}</span>
+          </div>
+          <label class="v-switch">
+            <input
+              v-model="uiPreferences.playback.autoDeleteWatchedDownloads"
+              type="checkbox"
+              class="v-switch-input"
+              @change="persistUi"
+            />
+            <span class="v-switch-track" aria-hidden="true" />
+          </label>
+        </div>
+      </div>
+
     <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
       <button
         type="button"
@@ -1032,6 +1126,10 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         <span>Proxy: <code>{{ engineInfo.proxyBaseUrl }}</code></span>
       </div>
       </div>
+    </div>
+
+    <div v-show="activeSettingsTab === 'notifications'" class="settings-stack-group">
+      <NotificationsSection @unread-change="unreadNotificationsCount = $event" />
     </div>
 
     <div v-show="activeSettingsTab === 'integrations'" class="settings-stack-group">

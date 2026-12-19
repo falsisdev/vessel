@@ -56,9 +56,11 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -102,6 +104,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
@@ -218,6 +221,54 @@ fun DetailsScreen(
     var lastSelectedEpKey by remember { mutableStateOf<String?>(null) }
     var batchMarking by remember { mutableStateOf(false) }
     var linkedSources by remember { mutableStateOf<List<LinkedMediaSource>>(emptyList()) }
+    var completedDownloads by remember { mutableStateOf<List<dev.falsis.vessel.data.StoredDownload>>(emptyList()) }
+    var isOfflineMode by remember { mutableStateOf(false) }
+    var offlineOnlyFilter by remember { mutableStateOf(false) }
+    var downloadedMenuTarget by remember { mutableStateOf<Pair<Episode, dev.falsis.vessel.data.StoredDownload>?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    suspend fun refreshCompletedDownloads() {
+        completedDownloads = runCatching {
+            repo.listDownloads().filter {
+                it.status == "completed" && it.pluginId == pluginId && it.nativeId == nativeId
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun downloadedForEpisode(ep: Episode): dev.falsis.vessel.data.StoredDownload? {
+        if (completedDownloads.isEmpty()) return null
+        val isMovie = detail?.type == "movie"
+        if (isMovie) return completedDownloads.firstOrNull()
+        return completedDownloads.firstOrNull {
+            (it.season ?: 1) == ep.season && (it.episode ?: 1) == ep.episode
+        }
+    }
+
+    fun playLocalDownload(ep: Episode, dl: dev.falsis.vessel.data.StoredDownload) {
+        val d = detail ?: return
+        scope.launch {
+            runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
+                .onSuccess { bundle ->
+                    val savedPos = progressList
+                        .firstOrNull { it.season == ep.season && it.episode == ep.episode }
+                        ?.takeIf { !it.completed }
+                        ?.positionMs ?: 0L
+                    val sr = StreamResult(
+                        streams = listOf(
+                            StreamCandidate(
+                                label = dl.streamLabel ?: VesselI18n.tr("downloads.offline_badge", "Offline"),
+                                url = bundle.url,
+                                kind = bundle.kind,
+                                subtitles = bundle.subtitles,
+                            ),
+                        ),
+                        subtitles = bundle.subtitles,
+                    )
+                    onPlayStream(d, ep, sr, 0, savedPos)
+                }
+                .onFailure { err -> repo.notifyError(err, "Failed to open offline download") }
+        }
+    }
 
     var activeEpisodeForSources by remember { mutableStateOf<Episode?>(null) }
     var loadingStreams by remember { mutableStateOf(false) }
@@ -233,13 +284,34 @@ fun DetailsScreen(
 
     suspend fun loadAll() {
         loading = true
+        refreshCompletedDownloads()
+        val offlineNow = isDeviceOffline(context)
+        val isVirtual = pluginId == "vessel.metadata"
+        if (!isVirtual && offlineNow) {
+            val off = repo.getOfflineMediaDetail(pluginId, nativeId)
+            if (off != null) {
+                detail = off
+                isOfflineMode = true
+                detailChallenge = null
+                val seasons = off.episodes.map { it.season }.distinct().sorted()
+                if (seasons.isNotEmpty() && selectedSeason !in seasons) {
+                    selectedSeason = seasons.first()
+                }
+                progressList = runCatching { repo.listMediaWatchProgress(pluginId, nativeId) }.getOrDefault(emptyList())
+                currentLibraryStatus = runCatching {
+                    repo.listLibrary().firstOrNull { it.media.pluginId == pluginId && it.media.nativeId == nativeId }?.status
+                }.getOrNull()
+                loading = false
+                return
+            }
+        }
         runCatching {
-            val isVirtual = pluginId == "vessel.metadata"
             val loaded = if (isVirtual) {
                 repo.getVirtualMetadataDetail(nativeId)
             } else {
                 repo.getDetails(pluginId, nativeId)
             }
+            isOfflineMode = false
             val isLiveRedirect = !isVirtual && isLiveMediaIdentifier(
                 mediaType = loaded.type,
                 pluginId = pluginId,
@@ -282,17 +354,33 @@ fun DetailsScreen(
                 ?.status
             runCatching { repo.listEpisodeSubscriptions() }
         }.onFailure { err ->
-            val parsed = parseChallengeRequiredError(err.message ?: err.toString())
-            if (parsed != null) {
-                detailChallenge = parsed
+            val off = if (pluginId != "vessel.metadata") repo.getOfflineMediaDetail(pluginId, nativeId) else null
+            if (off != null) {
+                detail = off
+                isOfflineMode = true
+                detailChallenge = null
+                val seasons = off.episodes.map { it.season }.distinct().sorted()
+                if (seasons.isNotEmpty() && selectedSeason !in seasons) {
+                    selectedSeason = seasons.first()
+                }
+                progressList = runCatching { repo.listMediaWatchProgress(pluginId, nativeId) }.getOrDefault(emptyList())
             } else {
-                repo.notifyError(err, "Failed to load details")
+                val parsed = parseChallengeRequiredError(err.message ?: err.toString())
+                if (parsed != null) {
+                    detailChallenge = parsed
+                } else {
+                    repo.notifyError(err, "Failed to load details")
+                }
             }
         }
         loading = false
     }
 
     LaunchedEffect(pluginId, nativeId) { loadAll() }
+
+    LaunchedEffect(pluginId, nativeId) {
+        repo.downloadsChanged.collect { refreshCompletedDownloads() }
+    }
 
     LaunchedEffect(pluginId, nativeId) {
         repo.metadataEnriched.collect { ev ->
@@ -596,6 +684,15 @@ fun DetailsScreen(
 
     fun handleEpisodePlayClick(ep: Episode) {
         val d = detail ?: return
+        val localDl = downloadedForEpisode(ep)
+        if (localDl != null) {
+            playLocalDownload(ep, localDl)
+            return
+        }
+        if (isOfflineMode) {
+            repo.notify(VesselI18n.tr("downloads.not_downloaded_offline", "This episode is not downloaded for offline playback"))
+            return
+        }
         if (prefs.playback.clickBehavior == "always_ask_source") {
             openEpisodeSources(ep)
             return
@@ -667,10 +764,15 @@ fun DetailsScreen(
     }
 
     val seasons = d.episodes.map { it.season }.distinct().sorted()
-    val filteredEpisodes = if (seasons.size > 1) {
+    val seasonFilteredEpisodes = if (seasons.size > 1) {
         d.episodes.filter { it.season == selectedSeason }
     } else {
         d.episodes
+    }
+    val filteredEpisodes = if (isOfflineMode && offlineOnlyFilter) {
+        seasonFilteredEpisodes.filter { downloadedForEpisode(it) != null }
+    } else {
+        seasonFilteredEpisodes
     }
     val resumeCandidateEp = d.episodes.firstOrNull { ep ->
         val p = progressFor(ep)
@@ -754,6 +856,32 @@ fun DetailsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (isOfflineMode) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = palette.bgElevated.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.55f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.CloudOff,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = VesselI18n.tr("downloads.offline_badge", "Offline"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.accent,
+                                    )
+                                }
+                            }
+                        }
                         if (d.type != "movie") {
                             VesselCompactIconButton(
                                 onClick = {
@@ -1292,6 +1420,17 @@ fun DetailsScreen(
                                 }
                             }
                         }
+                        if (isOfflineMode && d.episodes.size > 1) {
+                            VesselFilterChip(
+                                selected = offlineOnlyFilter,
+                                onClick = { offlineOnlyFilter = !offlineOnlyFilter },
+                                label = if (offlineOnlyFilter) {
+                                    VesselI18n.tr("downloads.filter_downloaded", "Downloaded")
+                                } else {
+                                    VesselI18n.tr("common.all", "All")
+                                },
+                            )
+                        }
                         if (d.episodes.size > 1) {
                             listOf(
                                 Triple("grid_cards", Icons.Default.GridView, VesselI18n.tr("details.layout_grid", "Grid")),
@@ -1494,6 +1633,8 @@ fun DetailsScreen(
                                         val isQuickBusy = quickStartingStreamId == ep.streamId
 
                                         val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
+                                        val localDl = downloadedForEpisode(ep)
+                                        val isDimmedOffline = isOfflineMode && localDl == null
 
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
@@ -1501,6 +1642,7 @@ fun DetailsScreen(
                                             border = if (selectionMode && isEpSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .alpha(if (isDimmedOffline) 0.45f else 1f)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .vesselFocusBorder(RoundedCornerShape(12.dp))
                                                 .vesselDpadLongPress(
@@ -1578,6 +1720,16 @@ fun DetailsScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f),
                                                         )
+                                                        if (localDl != null) {
+                                                            VesselCompactIconButton(onClick = { downloadedMenuTarget = ep to localDl }, size = 24.dp) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.DownloadDone,
+                                                                    contentDescription = VesselI18n.tr("downloads.downloaded_badge", "Downloaded"),
+                                                                    tint = palette.accent,
+                                                                    modifier = Modifier.size(15.dp),
+                                                                )
+                                                            }
+                                                        }
                                                         if (isQuickBusy) {
                                                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                                         } else {
@@ -1633,6 +1785,8 @@ fun DetailsScreen(
                         ?: "${VesselI18n.tr("downloads.episode_label")} ${ep.episode}"
                     val isQuickBusy = quickStartingStreamId == ep.streamId
                     val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
+                    val localDl = downloadedForEpisode(ep)
+                    val isDimmedOffline = isOfflineMode && localDl == null
 
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -1641,6 +1795,7 @@ fun DetailsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 3.dp)
+                            .alpha(if (isDimmedOffline) 0.45f else 1f)
                             .clip(RoundedCornerShape(10.dp))
                             .vesselFocusBorder(RoundedCornerShape(10.dp))
                             .vesselDpadLongPress(
@@ -1693,6 +1848,16 @@ fun DetailsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (localDl != null) {
+                                        VesselCompactIconButton(onClick = { downloadedMenuTarget = ep to localDl }, size = 28.dp) {
+                                            Icon(
+                                                imageVector = Icons.Default.DownloadDone,
+                                                contentDescription = VesselI18n.tr("downloads.downloaded_badge", "Downloaded"),
+                                                tint = palette.accent,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
                                     if (isQuickBusy) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     }
@@ -1735,6 +1900,8 @@ fun DetailsScreen(
                         ?: "${VesselI18n.tr("downloads.episode_label")} ${ep.episode}"
                     val isQuickBusy = quickStartingStreamId == ep.streamId
                     val isEpSelected = epSelKey(ep) in selectedEpisodeKeys
+                    val localDl = downloadedForEpisode(ep)
+                    val isDimmedOffline = isOfflineMode && localDl == null
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1743,6 +1910,7 @@ fun DetailsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .alpha(if (isDimmedOffline) 0.45f else 1f)
                             .clip(RoundedCornerShape(12.dp))
                             .vesselFocusBorder(RoundedCornerShape(12.dp))
                             .vesselDpadLongPress(
@@ -1812,6 +1980,16 @@ fun DetailsScreen(
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (localDl != null) {
+                                        VesselCompactIconButton(onClick = { downloadedMenuTarget = ep to localDl }, size = 30.dp) {
+                                            Icon(
+                                                imageVector = Icons.Default.DownloadDone,
+                                                contentDescription = VesselI18n.tr("downloads.downloaded_badge", "Downloaded"),
+                                                tint = palette.accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
                                     if (isQuickBusy) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     }
@@ -3092,5 +3270,64 @@ fun DetailsScreen(
                 }
             }
         }
+    }
+
+    val dlMenu = downloadedMenuTarget
+    if (dlMenu != null) {
+        val (dlEp, dlRecord) = dlMenu
+        AlertDialog(
+            onDismissRequest = { downloadedMenuTarget = null },
+            title = {
+                Text(
+                    dlEp.title?.takeIf { it.isNotBlank() }
+                        ?: "${VesselI18n.tr("downloads.episode_label")} ${dlEp.episode}",
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    VesselButton(
+                        onClick = {
+                            downloadedMenuTarget = null
+                            playLocalDownload(dlEp, dlRecord)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(VesselI18n.tr("downloads.play_offline", "Play Offline"))
+                    }
+                    if (!isOfflineMode) {
+                        VesselOutlinedButton(
+                            onClick = {
+                                downloadedMenuTarget = null
+                                openEpisodeSources(dlEp)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(VesselI18n.tr("downloads.choose_online_source", "Choose Online Source"))
+                        }
+                    }
+                    VesselOutlinedButton(
+                        onClick = {
+                            downloadedMenuTarget = null
+                            scope.launch {
+                                runCatching { repo.deleteDownload(dlRecord.id) }
+                                    .onSuccess {
+                                        refreshCompletedDownloads()
+                                        repo.notify(VesselI18n.tr("downloads.deleted", "Download removed"))
+                                    }
+                                    .onFailure { repo.notifyError(it, "Delete failed") }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(VesselI18n.tr("downloads.delete_download", "Delete Download"), color = palette.danger)
+                    }
+                }
+            },
+            confirmButton = {
+                VesselTextButton(onClick = { downloadedMenuTarget = null }) {
+                    Text(VesselI18n.tr("common.close", "Close"))
+                }
+            },
+        )
     }
 }

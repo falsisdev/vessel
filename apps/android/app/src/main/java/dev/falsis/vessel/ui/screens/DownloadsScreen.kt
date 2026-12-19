@@ -53,6 +53,7 @@ import dev.falsis.vessel.data.LocalPlaybackBundle
 import dev.falsis.vessel.data.StoredDownload
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
+import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -74,6 +75,7 @@ private fun formatBytes(bytes: Long): String {
 fun DownloadsScreen(
     repo: VesselRepository,
     onPlayOffline: (dl: StoredDownload, bundle: LocalPlaybackBundle) -> Unit,
+    onOpenDetails: ((pluginId: String, nativeId: String) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
@@ -272,6 +274,13 @@ fun DownloadsScreen(
                                     Column {
                                         Text(cleanTitle, fontWeight = FontWeight.Bold)
                                         Text("${items.size} ${VesselI18n.tr("downloads.streams_count")}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    }
+                                }
+                                if (onOpenDetails != null) {
+                                    VesselOutlinedButton(
+                                        onClick = { onOpenDetails(sample.pluginId, sample.nativeId) },
+                                    ) {
+                                        Text(VesselI18n.tr("downloads.open_details", "Details"), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }

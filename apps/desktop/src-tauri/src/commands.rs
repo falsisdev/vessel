@@ -1737,6 +1737,65 @@ pub async fn delete_download(
 }
 
 #[tauri::command]
+pub async fn get_offline_media_detail(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    native_id: String,
+) -> Result<Option<MediaDetail>, String> {
+    map_err(
+        state
+            .engine
+            .get_offline_media_detail(&plugin_id, &native_id)
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn send_os_notification(title: String, body: String) -> Result<(), String> {
+    let clean_title = title.trim().to_owned();
+    let clean_body = body.trim().to_owned();
+    if clean_title.is_empty() && clean_body.is_empty() {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let esc_title = clean_title.replace('\\', "\\\\").replace('"', "\\\"");
+        let esc_body = clean_body.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("display notification \"{esc_body}\" with title \"{esc_title}\"");
+        let _ = tokio::process::Command::new("osascript")
+            .arg("-e")
+            .arg(script)
+            .status()
+            .await;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = tokio::process::Command::new("notify-send")
+            .arg(&clean_title)
+            .arg(&clean_body)
+            .status()
+            .await;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let esc_title = clean_title.replace('\'', "''");
+        let esc_body = clean_body.replace('\'', "''");
+        let ps = format!(
+            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
+             $t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
+             $x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode('{esc_title}')) > $null; \
+             $x.Item(1).AppendChild($t.CreateTextNode('{esc_body}')) > $null; \
+             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Vessel').Show([Windows.UI.Notifications.ToastNotification]::new($t))"
+        );
+        let _ = tokio::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+            .status()
+            .await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn export_backup_json(
     state: State<'_, AppState>,
     include_secrets: bool,
@@ -2100,6 +2159,48 @@ pub async fn list_episode_subscriptions(
     state: State<'_, AppState>,
 ) -> Result<Vec<vessel_domain::EpisodeSubscription>, String> {
     map_err(state.engine.list_episode_subscriptions().await)
+}
+
+#[tauri::command]
+pub async fn list_notifications(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_engine::notifications::AppNotification>, String> {
+    map_err(state.engine.list_notifications().await)
+}
+
+#[tauri::command]
+pub async fn push_notification(
+    state: State<'_, AppState>,
+    payload: vessel_engine::notifications::NewAppNotification,
+) -> Result<vessel_engine::notifications::AppNotification, String> {
+    map_err(state.engine.push_notification(payload).await)
+}
+
+#[tauri::command]
+pub async fn set_notification_read(
+    state: State<'_, AppState>,
+    id: String,
+    read: bool,
+) -> Result<bool, String> {
+    map_err(state.engine.set_notification_read(&id, read).await)
+}
+
+#[tauri::command]
+pub async fn mark_all_notifications_read(state: State<'_, AppState>) -> Result<usize, String> {
+    map_err(state.engine.mark_all_notifications_read().await)
+}
+
+#[tauri::command]
+pub async fn delete_notification(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    map_err(state.engine.delete_notification(&id).await)
+}
+
+#[tauri::command]
+pub async fn clear_notifications(state: State<'_, AppState>) -> Result<(), String> {
+    map_err(state.engine.clear_notifications().await)
 }
 
 #[tauri::command]

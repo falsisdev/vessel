@@ -1815,6 +1815,17 @@ impl VesselMobileCore {
         to_json(&bundle)
     }
 
+    pub fn get_offline_media_detail_json(
+        &self,
+        plugin_id: String,
+        native_id: String,
+    ) -> Result<String, FfiError> {
+        let detail = self
+            .runtime
+            .block_on(self.engine.get_offline_media_detail(&plugin_id, &native_id))?;
+        to_json(&detail)
+    }
+
     pub fn save_oauth_client_config(
         &self,
         provider: String,

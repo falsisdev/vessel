@@ -365,6 +365,22 @@ export const vesselApi = {
   pauseDownload: (downloadId: string) => call<void>('pause_download', { downloadId }),
   resumeDownload: (downloadId: string) => call<StoredDownload>('resume_download', { downloadId }),
   deleteDownload: (downloadId: string) => call<void>('delete_download', { downloadId }),
+  getOfflineMediaDetail: (pluginId: string, nativeId: string) =>
+    call<MediaDetail | null>('get_offline_media_detail', { pluginId, nativeId }),
+  sendOsNotification: (title: string, body: string) =>
+    call<void>('send_os_notification', { title, body }),
+  listNotifications: () =>
+    call<import('@/types/vessel').AppNotification[]>('list_notifications'),
+  pushNotification: (payload: import('@/types/vessel').NewAppNotification) =>
+    call<import('@/types/vessel').AppNotification>('push_notification', { payload }),
+  setNotificationRead: (id: string, read: boolean) =>
+    call<boolean>('set_notification_read', { id, read }),
+  markAllNotificationsRead: () =>
+    call<number>('mark_all_notifications_read'),
+  deleteNotification: (id: string) =>
+    call<boolean>('delete_notification', { id }),
+  clearNotifications: () =>
+    call<void>('clear_notifications'),
 
   exportBackupJson: (includeSecrets: boolean) =>
     call<string>('export_backup_json', { includeSecrets }),

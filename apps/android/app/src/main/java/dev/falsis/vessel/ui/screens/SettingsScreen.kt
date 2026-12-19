@@ -1,5 +1,15 @@
 package dev.falsis.vessel.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -118,10 +128,26 @@ enum class SettingsSubSection {
     TOP_BAR_NAV,
     UI_CUSTOMIZATION,
     SHORTCUTS_TV,
+    PLAYBACK_MEDIA,
     PLAYBACK_PRIVACY,
+    BACKUPS_UPDATES,
+    NOTIFICATIONS,
     DEBRID,
     CLOUD_SYNC,
     WATCH_TRACKERS,
+}
+
+@Composable
+private fun SettingsGroupHeader(title: String) {
+    val palette = LocalVesselPalette.current
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = palette.accent,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp),
+    )
 }
 
 @Composable
@@ -147,6 +173,8 @@ private fun SettingsMenuRow(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         } else null,
@@ -158,6 +186,96 @@ private fun SettingsMenuRow(
             .vesselFocusBorder(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
     )
+}
+
+@Composable
+private fun ThemeSwatchesPreview() {
+    val palette = LocalVesselPalette.current
+    Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(palette.bgBase, palette.bgSurface, palette.accent, palette.success, palette.danger).forEach { c ->
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(c)
+                        .border(1.dp, palette.border.copy(alpha = 0.6f), CircleShape),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(999.dp), color = palette.accent.copy(alpha = 0.18f)) {
+                Text(
+                    text = "Aa 123",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavBarPreviewMini(isFloatingBottom: Boolean, topBarEnabled: Boolean) {
+    val palette = LocalVesselPalette.current
+    Surface(shape = RoundedCornerShape(12.dp), color = palette.bgElevated) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (topBarEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.bgSurface)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(44.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(palette.accent.copy(alpha = 0.65f)))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(3) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.5f)))
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.bgBase.copy(alpha = 0.55f)),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isFloatingBottom) 24.dp else 0.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(if (isFloatingBottom) 999.dp else 6.dp))
+                    .background(palette.bgSurface)
+                    .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(if (isFloatingBottom) 999.dp else 6.dp)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.size(width = 18.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(palette.accent))
+                    repeat(3) {
+                        Box(Modifier.size(width = 12.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(palette.textMuted.copy(alpha = 0.4f)))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -172,62 +290,53 @@ fun SettingsScreen(
     val tokens = LocalVesselUiTokens.current
     val nestedScrollConn = LocalVesselNestedScroll.current
     val scope = rememberCoroutineScope()
-    val settingsContext = androidx.compose.ui.platform.LocalContext.current
-    fun copyToClipboard(label: String, text: String) {
-        val cm = settingsContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-        cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
-    }
-    val uriHandler = LocalUriHandler.current
-    val themes by repo.themes.collectAsState()
     val activeTheme by repo.activeTheme.collectAsState()
     val activeLocale by repo.locale.collectAsState()
     val plugins by repo.plugins.collectAsState()
-    val autoCheckUpdates by repo.autoCheckUpdates.collectAsState()
+    val prefs by repo.uiPreferences.collectAsState()
     val updateInfo by repo.updateInfo.collectAsState()
-    val checkingUpdate by repo.checkingUpdate.collectAsState()
-    val downloadingUpdate by repo.downloadingUpdate.collectAsState()
-    val updatePercent by repo.updateDownloadPercent.collectAsState()
-    val updateError by repo.updateError.collectAsState()
+    val notifications by repo.notifications.collectAsState()
+    val unreadNotifCount = remember(notifications) { notifications.count { !it.read } }
+    val notifSummary = if (unreadNotifCount > 0) {
+        VesselI18n.tr("notifications.unread_count", "{count} unread").replace("{count}", "$unreadNotifCount")
+    } else {
+        VesselI18n.tr("notifications.all_read", "All caught up")
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     val q = searchQuery.trim().lowercase()
     fun matches(vararg terms: String): Boolean =
         q.isEmpty() || terms.any { it.lowercase().contains(q) }
 
-    var showThemeMenu by remember { mutableStateOf(false) }
-    var showLocaleMenu by remember { mutableStateOf(false) }
-    val localContext = androidx.compose.ui.platform.LocalContext.current
-    var pendingBackupOverwrite by remember { mutableStateOf(false) }
-    val backupFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val raw = localContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader -> reader.readText() }.orEmpty()
-                    if (raw.isNotBlank()) {
-                        repo.importBackupJson(raw, overwrite = pendingBackupOverwrite)
-                    }
-                }.onSuccess {
-                    repo.notify(
-                        if (pendingBackupOverwrite) VesselI18n.tr("settings.backup_restored")
-                        else VesselI18n.tr("settings.backup_merged"),
-                    )
-                }.onFailure { repo.notifyError(it, "Import failed") }
-            }
-        }
+    val appearanceSummary = "${activeTheme.name} • ${VesselI18n.tr("languages.$activeLocale", activeLocale)}"
+    val mediaSummary = buildString {
+        append(if (prefs.playback.clickBehavior == "always_ask_source") VesselI18n.tr("settings.play_ask") else VesselI18n.tr("settings.play_quick"))
+        if (prefs.playback.downloadNotificationsEnabled) append(" • ").append(VesselI18n.tr("settings.download_notifications"))
     }
-    var themeJsonInput by remember { mutableStateOf("") }
-    var showThemeImporter by remember { mutableStateOf(false) }
-    var backupJsonInput by remember { mutableStateOf("") }
-    var includeSecretsInBackup by remember { mutableStateOf(false) }
-    var confirmResetBackup by remember { mutableStateOf(false) }
+    val updateBadge = if (updateInfo?.updateAvailable == true) {
+        "${VesselI18n.tr("settings.update_available")} (v${updateInfo?.latestVersion})"
+    } else {
+        "v${BuildConfig.VERSION_NAME}"
+    }
 
-    LaunchedEffect(confirmResetBackup) {
-        if (!confirmResetBackup) return@LaunchedEffect
-        delay(3500)
-        confirmResetBackup = false
-    }
+    data class SearchJump(val icon: ImageVector, val title: String, val subtitle: String, val keywords: String, val action: () -> Unit)
+    val searchTargets = listOf(
+        SearchJump(Icons.Default.Extension, VesselI18n.tr("nav.extensions"), "${plugins.count { it.enabled }} / ${plugins.size}", "eklenti extension plugin repo", onOpenExtensions),
+        SearchJump(Icons.Default.Download, VesselI18n.tr("nav.downloads"), VesselI18n.tr("nav.downloads"), "indirme download offline çevrimdışı", onOpenDownloads),
+        SearchJump(Icons.Default.Notifications, VesselI18n.tr("notifications.title"), notifSummary, "bildirim geçmiş notification history okundu okunmadı unread", { onOpenSubSection(SettingsSubSection.NOTIFICATIONS) }),
+        SearchJump(Icons.Default.Palette, VesselI18n.tr("v066.appearance_theme_cards"), appearanceSummary, "görünüm tema dil theme locale material kart card devam continue altyazı subtitle hero", { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) }),
+        SearchJump(Icons.Default.Language, VesselI18n.tr("settings.sub_theme_language"), appearanceSummary, "tema dil theme language json material you", { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) }),
+        SearchJump(Icons.Default.Subtitles, VesselI18n.tr("settings.sub_subtitles"), "${prefs.subtitles.fontSizePx}px", "altyazı subtitle font renk kontur outline", { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) }),
+        SearchJump(Icons.Default.Tune, VesselI18n.tr("v066.top_bar_nav"), VesselI18n.tr("v066.top_bar_nav_desc"), "gezinme çubuk üst bar alt bar nav top bar bottom bar sekme tab tv başlangıç", { onOpenSubSection(SettingsSubSection.TOP_BAR_NAV) }),
+        SearchJump(Icons.Default.AutoAwesome, VesselI18n.tr("v066.shortcuts_title"), VesselI18n.tr("v066.shortcuts_desc"), "kestirme otomasyon shortcut automation", { onOpenSubSection(SettingsSubSection.SHORTCUTS_TV) }),
+        SearchJump(Icons.Default.PlayArrow, VesselI18n.tr("settings.playback_downloads"), mediaSummary, "oynatma indirme bildirim çevrimdışı metadata playback notification offline auto delete", { onOpenSubSection(SettingsSubSection.PLAYBACK_MEDIA) }),
+        SearchJump(Icons.Default.Notifications, VesselI18n.tr("settings.sub_downloads_notifs"), VesselI18n.tr("settings.sub_downloads_notifs_desc"), "bildirim notification indirme çevrimdışı metadata otomatik sil", { onOpenSubSection(SettingsSubSection.PLAYBACK_MEDIA) }),
+        SearchJump(Icons.Default.CloudDownload, VesselI18n.tr("debrid.title"), VesselI18n.tr("debrid.subtitle"), "debrid real-debrid torbox alldebrid torrent", { onOpenSubSection(SettingsSubSection.DEBRID) }),
+        SearchJump(Icons.Default.Cloud, VesselI18n.tr("sync.drive_title"), VesselI18n.tr("sync.drive_title"), "drive cloud sync bulut senkron", { onOpenSubSection(SettingsSubSection.CLOUD_SYNC) }),
+        SearchJump(Icons.Default.Bookmark, VesselI18n.tr("sync.trackers_title"), VesselI18n.tr("sync.trackers_title"), "trakt anilist simkl tracker izleme", { onOpenSubSection(SettingsSubSection.WATCH_TRACKERS) }),
+        SearchJump(Icons.Default.Security, VesselI18n.tr("settings.privacy_network"), VesselI18n.tr("settings.privacy_network_desc"), "gizlilik ağ proxy webview metadata tmdb simkl api önbellek cache", { onOpenSubSection(SettingsSubSection.PLAYBACK_PRIVACY) }),
+        SearchJump(Icons.Default.SystemUpdate, VesselI18n.tr("settings.backups_updates_tab"), updateBadge, "yedek güncelleme backup restore export import update apk sürüm", { onOpenSubSection(SettingsSubSection.BACKUPS_UPDATES) }),
+    )
 
     LazyColumn(
         modifier = Modifier
@@ -236,7 +345,7 @@ fun SettingsScreen(
             .vesselTopSafeInset()
             .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
         contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp + LocalVesselFloatingNavInset.current),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(
@@ -272,12 +381,42 @@ fun SettingsScreen(
             )
         }
 
-        // Quick Tools: Extensions & Downloads
-        if (matches("eklenti", "extension", "indirme", "download", VesselI18n.tr("nav.extensions"), VesselI18n.tr("nav.downloads"))) {
+        if (q.isNotEmpty()) {
+            val hits = searchTargets.filter {
+                it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.keywords.lowercase().contains(q)
+            }
             item {
                 Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (matches("eklenti", "extension", VesselI18n.tr("nav.extensions"))) {
+                        if (hits.isEmpty()) {
+                            Text(
+                                text = VesselI18n.tr("common.empty"),
+                                color = palette.textMuted,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        } else {
+                            hits.forEachIndexed { idx, hit ->
+                                SettingsMenuRow(
+                                    icon = hit.icon,
+                                    title = hit.title,
+                                    subtitle = hit.subtitle,
+                                    onClick = hit.action,
+                                )
+                                if (idx < hits.lastIndex) {
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // 1. Quick Tools
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsGroupHeader(VesselI18n.tr("settings.group_quick_tools"))
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Extension,
                                 title = VesselI18n.tr("nav.extensions"),
@@ -285,25 +424,36 @@ fun SettingsScreen(
                                 onClick = onOpenExtensions,
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("indirme", "download", VesselI18n.tr("nav.downloads"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Download,
                                 title = VesselI18n.tr("nav.downloads"),
                                 onClick = onOpenDownloads,
                             )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            SettingsMenuRow(
+                                icon = Icons.Default.Notifications,
+                                title = VesselI18n.tr("notifications.title"),
+                                subtitle = notifSummary,
+                                onClick = { onOpenSubSection(SettingsSubSection.NOTIFICATIONS) },
+                            )
                         }
                     }
                 }
             }
-        }
 
-        // Dedicated Sub-Pages Menu (UI Customization, Playback & Privacy, Debrid, Cloud Sync, Watch Trackers)
-        if (matches("studio", "arayüz", "ui", "gizlilik", "oynatma", "debrid", "drive", "cloud", "sync", "trakt", "anilist", "simkl")) {
+            // 2. Personalization
             item {
-                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        if (matches("üst bar", "top bar", "gezinme", "nav", "navigation", "sekme", "tab", "tv", VesselI18n.tr("v066.top_bar_nav"))) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsGroupHeader(VesselI18n.tr("settings.group_personalization"))
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Palette,
+                                title = VesselI18n.tr("v066.appearance_theme_cards"),
+                                subtitle = appearanceSummary,
+                                onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                             SettingsMenuRow(
                                 icon = Icons.Default.Tune,
                                 title = VesselI18n.tr("v066.top_bar_nav"),
@@ -311,34 +461,38 @@ fun SettingsScreen(
                                 onClick = { onOpenSubSection(SettingsSubSection.TOP_BAR_NAV) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("arayüz", "ui", "özelleştir", "tema", "kart", "theme", VesselI18n.tr("v066.appearance_theme_cards"))) {
-                            SettingsMenuRow(
-                                icon = Icons.Default.Palette,
-                                title = VesselI18n.tr("v066.appearance_theme_cards"),
-                                subtitle = VesselI18n.tr("v066.appearance_theme_cards_desc"),
-                                onClick = { onOpenSubSection(SettingsSubSection.UI_CUSTOMIZATION) },
-                            )
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("kestirme", "otomasyon", "shortcut", "automation", VesselI18n.tr("v066.shortcuts_title"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.AutoAwesome,
                                 title = VesselI18n.tr("v066.shortcuts_title"),
                                 subtitle = VesselI18n.tr("v066.shortcuts_desc"),
                                 onClick = { onOpenSubSection(SettingsSubSection.SHORTCUTS_TV) },
                             )
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                         }
-                        if (matches("oynatma", "gizlilik", "playback", "privacy", "mpv", "exoplayer", VesselI18n.tr("settings.playback_privacy"))) {
-                            SettingsMenuRow(
-                                icon = Icons.Default.Security,
-                                title = VesselI18n.tr("settings.playback_privacy"),
-                                onClick = { onOpenSubSection(SettingsSubSection.PLAYBACK_PRIVACY) },
-                            )
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("debrid", "real-debrid", "torbox", "alldebrid", "torrent", VesselI18n.tr("debrid.title"))) {
+                    }
+                }
+            }
+
+            // 3. Media
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsGroupHeader(VesselI18n.tr("settings.group_media"))
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        SettingsMenuRow(
+                            icon = Icons.Default.PlayArrow,
+                            title = VesselI18n.tr("settings.playback_downloads"),
+                            subtitle = mediaSummary,
+                            onClick = { onOpenSubSection(SettingsSubSection.PLAYBACK_MEDIA) },
+                        )
+                    }
+                }
+            }
+
+            // 4. Accounts & Sync
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsGroupHeader(VesselI18n.tr("settings.group_accounts"))
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             SettingsMenuRow(
                                 icon = Icons.Default.CloudDownload,
                                 title = VesselI18n.tr("debrid.title"),
@@ -346,18 +500,14 @@ fun SettingsScreen(
                                 onClick = { onOpenSubSection(SettingsSubSection.DEBRID) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("drive", "cloud", "sync", "senkron", VesselI18n.tr("sync.drive_title"))) {
                             SettingsMenuRow(
                                 icon = Icons.Default.Cloud,
                                 title = VesselI18n.tr("sync.drive_title"),
                                 onClick = { onOpenSubSection(SettingsSubSection.CLOUD_SYNC) },
                             )
                             HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                        }
-                        if (matches("trakt", "anilist", "simkl", "izleme", "tracker", VesselI18n.tr("sync.trackers_title"))) {
                             SettingsMenuRow(
-                                icon = Icons.Default.AutoAwesome,
+                                icon = Icons.Default.Bookmark,
                                 title = VesselI18n.tr("sync.trackers_title"),
                                 onClick = { onOpenSubSection(SettingsSubSection.WATCH_TRACKERS) },
                             )
@@ -365,13 +515,243 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // 5. System
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsGroupHeader(VesselI18n.tr("settings.group_system"))
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SettingsMenuRow(
+                                icon = Icons.Default.Security,
+                                title = VesselI18n.tr("settings.privacy_network"),
+                                subtitle = VesselI18n.tr("settings.privacy_network_desc"),
+                                onClick = { onOpenSubSection(SettingsSubSection.PLAYBACK_PRIVACY) },
+                            )
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            SettingsMenuRow(
+                                icon = Icons.Default.SystemUpdate,
+                                title = VesselI18n.tr("settings.backups_updates_tab"),
+                                subtitle = updateBadge,
+                                onClick = { onOpenSubSection(SettingsSubSection.BACKUPS_UPDATES) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsSubPageScreen(
+    repo: VesselRepository,
+    section: SettingsSubSection,
+    onBack: () -> Unit,
+    onOpenDetails: ((pluginId: String, nativeId: String) -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
+    onOpenSubSection: ((SettingsSubSection) -> Unit)? = null,
+) {
+    val palette = LocalVesselPalette.current
+    val tokens = LocalVesselUiTokens.current
+    val scope = rememberCoroutineScope()
+    val engineInfo by repo.engineInfo.collectAsState()
+    val prefs by repo.uiPreferences.collectAsState()
+    val themes by repo.themes.collectAsState()
+    val activeTheme by repo.activeTheme.collectAsState()
+    val activeLocale by repo.locale.collectAsState()
+    val autoCheckUpdates by repo.autoCheckUpdates.collectAsState()
+    val updateInfo by repo.updateInfo.collectAsState()
+    val checkingUpdate by repo.checkingUpdate.collectAsState()
+    val downloadingUpdate by repo.downloadingUpdate.collectAsState()
+    val updatePercent by repo.updateDownloadPercent.collectAsState()
+    val updateError by repo.updateError.collectAsState()
+    val uriHandler = LocalUriHandler.current
+    val localContext = androidx.compose.ui.platform.LocalContext.current
+
+    fun copyToClipboard(label: String, text: String) {
+        val cm = localContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    }
+
+    var localSub by remember(section) { mutableStateOf<String?>(null) }
+    BackHandler(enabled = localSub != null) { localSub = null }
+
+    var showThemeMenu by remember { mutableStateOf(false) }
+    var showLocaleMenu by remember { mutableStateOf(false) }
+    var showThemeImporter by remember { mutableStateOf(false) }
+    var themeJsonInput by remember { mutableStateOf("") }
+    var showNavLayoutMenu by remember { mutableStateOf(false) }
+    var showStartTabMenu by remember { mutableStateOf(false) }
+    var showHeroModeMenu by remember { mutableStateOf(false) }
+    var showSectionViewMenu by remember { mutableStateOf(false) }
+    var showEpisodeLayoutMenu by remember { mutableStateOf(false) }
+    var showPlayClickMenu by remember { mutableStateOf(false) }
+    var showPlayerEngineMenu by remember { mutableStateOf(false) }
+    var showAspectMenu by remember { mutableStateOf(false) }
+    var showSubOutlineMenu by remember { mutableStateOf(false) }
+    var showSubFontMenu by remember { mutableStateOf(false) }
+    var tmdbKey by remember { mutableStateOf("") }
+    var simklClientId by remember { mutableStateOf("") }
+    var includeSecretsInBackup by remember { mutableStateOf(false) }
+    var confirmResetBackup by remember { mutableStateOf(false) }
+    var pendingBackupOverwrite by remember { mutableStateOf(false) }
+    val studioState by repo.studioState.collectAsState()
+    val activeProf = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
+        ?: studioState.profiles.firstOrNull()
+    val topBar = activeProf?.mobileBlueprint?.topBar ?: dev.falsis.vessel.data.TopBarConfig()
+    fun saveTopBar(transform: (dev.falsis.vessel.data.TopBarConfig) -> dev.falsis.vessel.data.TopBarConfig) {
+        scope.launch {
+            repo.updateStudioState { st ->
+                val targetId = st.profiles.firstOrNull { it.id == st.activeProfileId }?.id
+                    ?: st.profiles.firstOrNull()?.id
+                    ?: return@updateStudioState st
+                st.copy(
+                    profiles = st.profiles.map { p ->
+                        if (p.id == targetId) {
+                            p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = transform(p.mobileBlueprint.topBar)))
+                        } else p
+                    },
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(confirmResetBackup) {
+        if (!confirmResetBackup) return@LaunchedEffect
+        delay(3500)
+        confirmResetBackup = false
+    }
+
+    val backupFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val raw = localContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader -> reader.readText() }.orEmpty()
+                    if (raw.isNotBlank()) {
+                        repo.importBackupJson(raw, overwrite = pendingBackupOverwrite)
+                    }
+                }.onSuccess {
+                    repo.notify(
+                        if (pendingBackupOverwrite) VesselI18n.tr("settings.backup_restored")
+                        else VesselI18n.tr("settings.backup_merged"),
+                    )
+                }.onFailure { repo.notifyError(it, "Import failed") }
+            }
+        }
+    }
+
+    val pageTitle = when {
+        localSub == "theme_language" -> VesselI18n.tr("settings.sub_theme_language")
+        localSub == "cards_ui" -> VesselI18n.tr("settings.sub_cards_ui")
+        localSub == "continue_watching" -> VesselI18n.tr("settings.sub_continue_watching")
+        localSub == "home_details" -> VesselI18n.tr("settings.sub_home_details")
+        localSub == "subtitles" -> VesselI18n.tr("settings.sub_subtitles")
+        localSub == "top_bar" -> VesselI18n.tr("settings.sub_top_bar")
+        localSub == "bottom_bar" -> VesselI18n.tr("settings.sub_bottom_bar")
+        localSub == "startup_tv" -> VesselI18n.tr("settings.sub_startup_tv")
+        localSub == "playback_behavior" -> VesselI18n.tr("settings.sub_playback_behavior")
+        localSub == "downloads_notifs" -> VesselI18n.tr("settings.sub_downloads_notifs")
+        localSub == "network_proxy" -> VesselI18n.tr("settings.sub_network_proxy")
+        localSub == "metadata_api" -> VesselI18n.tr("settings.sub_metadata_api")
+        localSub == "backup_restore" -> VesselI18n.tr("settings.sub_backup_restore")
+        localSub == "updates_about" -> VesselI18n.tr("settings.sub_updates_about")
+        section == SettingsSubSection.TOP_BAR_NAV -> VesselI18n.tr("v066.top_bar_nav")
+        section == SettingsSubSection.UI_CUSTOMIZATION -> VesselI18n.tr("v066.appearance_theme_cards")
+        section == SettingsSubSection.SHORTCUTS_TV -> VesselI18n.tr("v066.shortcuts_title")
+        section == SettingsSubSection.PLAYBACK_MEDIA -> VesselI18n.tr("settings.playback_downloads")
+        section == SettingsSubSection.PLAYBACK_PRIVACY -> VesselI18n.tr("settings.privacy_network")
+        section == SettingsSubSection.BACKUPS_UPDATES -> VesselI18n.tr("settings.backups_updates_tab")
+        section == SettingsSubSection.NOTIFICATIONS -> VesselI18n.tr("notifications.title")
+        section == SettingsSubSection.DEBRID -> VesselI18n.tr("debrid.title")
+        section == SettingsSubSection.CLOUD_SYNC -> VesselI18n.tr("sync.drive_title")
+        else -> VesselI18n.tr("sync.trackers_title")
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bgBase)
+            .vesselTopSafeInset(),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VesselCompactIconButton(
+                    onClick = { if (localSub != null) localSub = null else onBack() },
+                    size = 36.dp,
+                    containerColor = palette.bgSurface,
+                    borderColor = palette.border.copy(alpha = 0.6f),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = VesselI18n.tr("common.back"),
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(pageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
         }
 
-        // Appearance & Language + Theme JSON Import
-        if (matches("görünüm", "tema", "dil", "theme", "locale", "material", VesselI18n.tr("settings.appearance"))) {
-            item {
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (section) {
+            SettingsSubSection.UI_CUSTOMIZATION -> {
+                when (localSub) {
+                    null -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Language,
+                                        title = VesselI18n.tr("settings.sub_theme_language"),
+                                        subtitle = "${activeTheme.name} • ${VesselI18n.tr("languages.$activeLocale", activeLocale)}",
+                                        onClick = { localSub = "theme_language" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.GridView,
+                                        title = VesselI18n.tr("settings.sub_cards_ui"),
+                                        subtitle = "${VesselI18n.tr("settings.density_${prefs.shell.density}")} • ${prefs.cards.scalePercent}%",
+                                        onClick = { localSub = "cards_ui" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.ViewAgenda,
+                                        title = VesselI18n.tr("settings.sub_continue_watching"),
+                                        subtitle = prefs.continueWatchingStyle.layout.replace('_', ' '),
+                                        onClick = { localSub = "continue_watching" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Home,
+                                        title = VesselI18n.tr("settings.sub_home_details"),
+                                        subtitle = VesselI18n.tr("settings.sub_home_details_desc"),
+                                        onClick = { localSub = "home_details" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Subtitles,
+                                        title = VesselI18n.tr("settings.sub_subtitles"),
+                                        subtitle = "${prefs.subtitles.fontSizePx}px • ${prefs.subtitles.outlineStyle}",
+                                        onClick = { localSub = "subtitles" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "theme_language" -> {
+                        item { ThemeSwatchesPreview() }
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Palette, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                         Text(VesselI18n.tr("settings.appearance"), fontWeight = FontWeight.Bold)
@@ -460,455 +840,18 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-        }
-
-        // Backup & Restore
-        if (matches("yedek", "backup", "restore", "export", "import", VesselI18n.tr("settings.backup_title"))) {
-        item {
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Backup, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                        Text(VesselI18n.tr("settings.backup_title"), fontWeight = FontWeight.Bold)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .vesselFocusBorder(RoundedCornerShape(10.dp))
-                            .clickable { includeSecretsInBackup = !includeSecretsInBackup },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = includeSecretsInBackup, onCheckedChange = { includeSecretsInBackup = it })
-                        Text(VesselI18n.tr("settings.backup_include_secrets"), style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VesselButton(onClick = {
-                            scope.launch {
-                                runCatching { repo.exportBackupJson(includeSecretsInBackup) }
-                                    .onSuccess { exported ->
-                                        copyToClipboard("backup", exported)
-                                        repo.notify("${VesselI18n.tr("settings.backup_exported")} (${VesselI18n.tr("common.copied")})")
-                                    }
-                                    .onFailure { repo.notifyError(it, "Export failed") }
-                            }
-                        }) {
-                            Text(VesselI18n.tr("common.export"))
-                        }
-                        VesselOutlinedButton(
-                            onClick = {
-                                pendingBackupOverwrite = false
-                                backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                            },
-                        ) {
-                            Text(VesselI18n.tr("settings.backup_merge"))
-                        }
-                        VesselOutlinedButton(
-                            onClick = {
-                                if (!confirmResetBackup) {
-                                    confirmResetBackup = true
-                                } else {
-                                    confirmResetBackup = false
-                                    pendingBackupOverwrite = true
-                                    backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                                 }
-                            },
-                        ) {
-                            Text(
-                                if (confirmResetBackup) {
-                                    VesselI18n.tr("common.confirm")
-                                } else {
-                                    VesselI18n.tr("settings.backup_reset")
-                                },
+                            }
+                        }
+                    }
+                    "cards_ui" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            UiAppearancePreviewSkeleton(
+                                cornerStyle = prefs.shell.cornerStyle,
+                                density = prefs.shell.density,
                             )
-                        }
-                    }
-                }
-            }
-        }
-        }
-
-        // Updates & Release Notes
-        if (matches("güncelleme", "update", "apk", "sürüm", "github", VesselI18n.tr("settings.updates_title"))) {
-        item {
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                        Text(VesselI18n.tr("settings.updates_title"), fontWeight = FontWeight.Bold)
-                    }
-
-                    VesselSwitchRow(
-                        title = VesselI18n.tr("settings.updates_auto"),
-                        subtitle = VesselI18n.tr("settings.updates_auto_mobile_desc"),
-                        checked = autoCheckUpdates,
-                        onCheckedChange = { repo.setAutoCheckUpdates(it) },
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        VesselButton(
-                            height = 34.dp,
-                            enabled = !checkingUpdate,
-                            onClick = { scope.launch { repo.checkForAppUpdates(silent = false) } },
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (checkingUpdate) VesselI18n.tr("settings.checking_updates") else VesselI18n.tr("settings.check_updates"),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        if (updateInfo?.updateAvailable == true) {
-                            VesselOutlinedButton(
-                                height = 34.dp,
-                                onClick = { repo.openUpdateDialog() },
-                            ) {
-                                Text(
-                                    text = VesselI18n.tr("v066.open_update_modal"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                        Text(
-                            text = updateInfo?.let {
-                                VesselI18n.trf(
-                                    "settings.current_latest_ver",
-                                    "current" to "v${it.currentVersion}",
-                                    "latest" to "v${it.latestVersion}",
-                                )
-                            } ?: "v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    updateError?.let { err ->
-                        Text(err, style = MaterialTheme.typography.labelSmall, color = palette.danger)
-                    }
-
-                    updateInfo?.let { info ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = palette.bgElevated,
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = info.releaseName,
-                                        fontWeight = FontWeight.SemiBold,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (info.updateAvailable) palette.accent.copy(alpha = 0.2f) else palette.success.copy(alpha = 0.2f),
-                                    ) {
-                                        Text(
-                                            text = if (info.updateAvailable) VesselI18n.tr("settings.update_available") else VesselI18n.tr("settings.up_to_date"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (info.updateAvailable) palette.accent else palette.success,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-
-                                info.assetName?.let { asset ->
-                                    Text(
-                                        text = asset,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                    )
-                                }
-
-                                if (downloadingUpdate) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = VesselI18n.trf(
-                                                "settings.downloading_update",
-                                                "file" to (info.assetName ?: "vessel.apk"),
-                                                "percent" to (updatePercent ?: 0),
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                        )
-                                        if (updatePercent != null) {
-                                            LinearProgressIndicator(
-                                                progress = { (updatePercent ?: 0) / 100f },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (info.updateAvailable && info.downloadUrl == null) {
-                                    Text(
-                                        text = VesselI18n.tr("settings.update_asset_pending"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                    )
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (info.updateAvailable && info.downloadUrl != null) {
-                                        VesselButton(
-                                            height = tokens.compactButtonHeight,
-                                            enabled = !downloadingUpdate,
-                                            onClick = { scope.launch { repo.downloadAndInstallUpdate(info) } },
-                                        ) {
-                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = if (downloadingUpdate) {
-                                                    VesselI18n.tr("settings.downloading_short")
-                                                } else {
-                                                    VesselI18n.trf("settings.install_update", "asset" to (info.assetName ?: "APK"))
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        }
-                                    }
-                                    VesselOutlinedButton(
-                                        height = tokens.compactButtonHeight,
-                                        onClick = { runCatching { uriHandler.openUri(info.htmlUrl) } },
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(VesselI18n.tr("settings.open_releases"), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        }
-    }
-
-    // Vessel Studio dialog removed on Android
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SettingsSubPageScreen(
-    repo: VesselRepository,
-    section: SettingsSubSection,
-    onBack: () -> Unit,
-) {
-    val palette = LocalVesselPalette.current
-    val tokens = LocalVesselUiTokens.current
-    val scope = rememberCoroutineScope()
-    val engineInfo by repo.engineInfo.collectAsState()
-    val prefs by repo.uiPreferences.collectAsState()
-
-    var showNavLayoutMenu by remember { mutableStateOf(false) }
-    var showStartTabMenu by remember { mutableStateOf(false) }
-    var showHeroModeMenu by remember { mutableStateOf(false) }
-    var showSectionViewMenu by remember { mutableStateOf(false) }
-    var showEpisodeLayoutMenu by remember { mutableStateOf(false) }
-    var showPlayClickMenu by remember { mutableStateOf(false) }
-    var showPlayerEngineMenu by remember { mutableStateOf(false) }
-    var showAspectMenu by remember { mutableStateOf(false) }
-    var showSubOutlineMenu by remember { mutableStateOf(false) }
-    var showSubFontMenu by remember { mutableStateOf(false) }
-    var tmdbKey by remember { mutableStateOf("") }
-    var simklClientId by remember { mutableStateOf("") }
-
-    val pageTitle = when (section) {
-        SettingsSubSection.TOP_BAR_NAV -> VesselI18n.tr("v066.top_bar_nav")
-        SettingsSubSection.UI_CUSTOMIZATION -> VesselI18n.tr("v066.appearance_theme_cards")
-        SettingsSubSection.SHORTCUTS_TV -> VesselI18n.tr("v066.shortcuts_title")
-        SettingsSubSection.PLAYBACK_PRIVACY -> VesselI18n.tr("settings.playback_privacy")
-        SettingsSubSection.DEBRID -> VesselI18n.tr("debrid.title")
-        SettingsSubSection.CLOUD_SYNC -> VesselI18n.tr("sync.drive_title")
-        SettingsSubSection.WATCH_TRACKERS -> VesselI18n.tr("sync.trackers_title")
-    }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.bgBase)
-            .vesselTopSafeInset(),
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VesselCompactIconButton(
-                    onClick = onBack,
-                    size = 36.dp,
-                    containerColor = palette.bgSurface,
-                    borderColor = palette.border.copy(alpha = 0.6f),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = VesselI18n.tr("common.back"),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(pageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        when (section) {
-            SettingsSubSection.UI_CUSTOMIZATION -> {
-                item {
-                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(VesselI18n.tr("settings.device_mode"))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    listOf("auto", "phone", "tablet", "tv").forEach { modeKey ->
-                                        VesselFilterChip(
-                                            selected = prefs.shell.androidDeviceMode == modeKey,
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(shell = cur.shell.copy(androidDeviceMode = modeKey))
-                                                    }
-                                                }
-                                            },
-                                            label = VesselI18n.tr("settings.device_mode_$modeKey"),
-                                        )
-                                    }
-                                }
-                            }
-
-                            val isTvLayout = LocalIsTvLayout.current
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    VesselI18n.tr(if (isTvLayout) "settings.tv_nav_layout" else "settings.nav_layout"),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Box {
-                                    if (isTvLayout) {
-                                        val tvOptions = listOf(
-                                            "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
-                                            "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
-                                            "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
-                                            "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
-                                        )
-                                        val tvNavLabel = tvOptions.firstOrNull { it.first == prefs.shell.tvNavLayout }?.second
-                                            ?: VesselI18n.tr("settings.tv_layout_collapsed")
-                                        VesselOutlinedButton(onClick = { showNavLayoutMenu = true }, height = tokens.compactButtonHeight) {
-                                            Text(tvNavLabel, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                        DropdownMenu(expanded = showNavLayoutMenu, onDismissRequest = { showNavLayoutMenu = false }) {
-                                            tvOptions.forEach { (layoutKey, txt) ->
-                                                DropdownMenuItem(
-                                                    text = { Text(txt) },
-                                                    onClick = {
-                                                        showNavLayoutMenu = false
-                                                        scope.launch {
-                                                            repo.updateUiPreferences { cur ->
-                                                                cur.copy(shell = cur.shell.copy(tvNavLayout = layoutKey))
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        val navLabel = if (prefs.shell.mobileNavLayout == "floating_bottom") {
-                                            VesselI18n.tr("settings.layout_floating_bottom")
-                                        } else {
-                                            VesselI18n.tr("settings.nav_standard")
-                                        }
-                                        VesselOutlinedButton(onClick = { showNavLayoutMenu = true }, height = tokens.compactButtonHeight) {
-                                            Text(navLabel, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                        DropdownMenu(expanded = showNavLayoutMenu, onDismissRequest = { showNavLayoutMenu = false }) {
-                                            listOf(
-                                                "standard" to VesselI18n.tr("settings.nav_standard"),
-                                                "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
-                                            ).forEach { (layoutKey, txt) ->
-                                                DropdownMenuItem(
-                                                    text = { Text(txt) },
-                                                    onClick = {
-                                                        showNavLayoutMenu = false
-                                                        scope.launch {
-                                                            repo.updateUiPreferences { cur ->
-                                                                cur.copy(shell = cur.shell.copy(mobileNavLayout = layoutKey))
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.startup_tab", "Startup tab"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val startTabOptions = listOf(
-                                        "home" to VesselI18n.tr("nav.home"),
-                                        "search" to VesselI18n.tr("nav.search"),
-                                        "library" to VesselI18n.tr("nav.library"),
-                                        "live_tv" to VesselI18n.tr("nav.live_tv"),
-                                        "last_visited" to VesselI18n.tr("settings.start_tab_last_visited", "Last visited tab"),
-                                    )
-                                    val startLabel = startTabOptions.firstOrNull { it.first == prefs.shell.startTab }?.second
-                                        ?: VesselI18n.tr("nav.home")
-                                    VesselOutlinedButton(onClick = { showStartTabMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(startLabel, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showStartTabMenu, onDismissRequest = { showStartTabMenu = false }) {
-                                        startTabOptions.forEach { (tabKey, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showStartTabMenu = false
-                                                    scope.launch {
-                                                        repo.updateUiPreferences { cur ->
-                                                            cur.copy(shell = cur.shell.copy(startTab = tabKey))
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(VesselI18n.tr("settings.density"))
                                 FlowRow(
@@ -930,12 +873,170 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                             }
-
-                            UiAppearancePreviewSkeleton(
-                                cornerStyle = prefs.shell.cornerStyle,
-                                density = prefs.shell.density,
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        "${VesselI18n.tr("settings.ui_scale")}: ${prefs.shell.fontScalePercent}%",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (prefs.shell.fontScalePercent != 100) {
+                                        VesselTextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(fontScalePercent = 100))
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Text("100%")
+                                        }
+                                    }
+                                }
+                                VesselSlider(
+                                    value = prefs.shell.fontScalePercent.coerceIn(85, 130).toFloat(),
+                                    onValueChange = { raw ->
+                                        val snapped = ((raw / 5f).toInt() * 5).coerceIn(85, 130)
+                                        if (snapped != prefs.shell.fontScalePercent) {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(fontScalePercent = snapped))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    valueRange = 85f..130f,
+                                    steps = 8,
+                                    keyStep = 5f,
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(VesselI18n.tr("settings.corner_style"))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf("sharp", "rounded", "pill").forEach { cKey ->
+                                        VesselFilterChip(
+                                            selected = prefs.shell.cornerStyle == cKey,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(cornerStyle = cKey))
+                                                    }
+                                                }
+                                            },
+                                            label = VesselI18n.tr("settings.corner_$cKey"),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.card_aspect_ratio"), modifier = Modifier.weight(1f))
+                                Box {
+                                    val ratioOptions = listOf(
+                                        "poster_2x3" to VesselI18n.tr("settings.ratio_2x3"),
+                                        "portrait_3x4" to VesselI18n.tr("settings.ratio_3x4"),
+                                        "portrait_4x5" to VesselI18n.tr("settings.ratio_4x5"),
+                                        "square" to VesselI18n.tr("settings.ratio_1x1"),
+                                        "classic_4x3" to VesselI18n.tr("settings.ratio_4x3"),
+                                        "wide_16x9" to VesselI18n.tr("settings.ratio_16x9"),
+                                        "cinema_21x9" to VesselI18n.tr("settings.ratio_21x9"),
+                                    )
+                                    val activeAspectKey = when (prefs.cards.aspectRatio) {
+                                        "wide16x9" -> "wide_16x9"
+                                        "poster2x3" -> "poster_2x3"
+                                        else -> prefs.cards.aspectRatio
+                                    }
+                                    val label = ratioOptions.firstOrNull { it.first == activeAspectKey }?.second
+                                        ?: VesselI18n.tr("settings.ratio_2x3")
+                                    VesselOutlinedButton(onClick = { showAspectMenu = true }, height = tokens.compactButtonHeight) {
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    DropdownMenu(expanded = showAspectMenu, onDismissRequest = { showAspectMenu = false }) {
+                                        ratioOptions.forEach { (key, txt) ->
+                                            DropdownMenuItem(
+                                                text = { Text(txt) },
+                                                onClick = {
+                                                    showAspectMenu = false
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(aspectRatio = key)) } }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        "${VesselI18n.tr("settings.card_size", "Card size")}: ${prefs.cards.scalePercent.coerceIn(70, 150)}%",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (prefs.cards.scalePercent != 100) {
+                                        VesselTextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(cards = cur.cards.copy(scalePercent = 100))
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Text("100%")
+                                        }
+                                    }
+                                }
+                                VesselSlider(
+                                    value = prefs.cards.scalePercent.coerceIn(70, 150).toFloat(),
+                                    onValueChange = { raw ->
+                                        val snapped = ((raw / 5f).toInt() * 5).coerceIn(70, 150)
+                                        if (snapped != prefs.cards.scalePercent) {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(cards = cur.cards.copy(scalePercent = snapped))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    valueRange = 70f..150f,
+                                    steps = 15,
+                                    keyStep = 5f,
+                                )
+                            }
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("settings.show_rating_chip"),
+                                checked = prefs.cards.showRating,
+                                onCheckedChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(showRating = v)) } }
+                                },
                             )
-
+                                }
+                            }
+                        }
+                    }
+                    "continue_watching" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("home.continue_watching"),
+                                checked = prefs.home.showContinueWatching,
+                                onCheckedChange = { v ->
+                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(showContinueWatching = v)) } }
+                                },
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(VesselI18n.tr("v066.cw_style_title"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 ContinueWatchingPreviewSkeleton(style = prefs.continueWatchingStyle)
@@ -1041,71 +1142,14 @@ fun SettingsSubPageScreen(
                                     },
                                 )
                             }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        "${VesselI18n.tr("settings.ui_scale")}: ${prefs.shell.fontScalePercent}%",
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (prefs.shell.fontScalePercent != 100) {
-                                        VesselTextButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(shell = cur.shell.copy(fontScalePercent = 100))
-                                                    }
-                                                }
-                                            },
-                                        ) {
-                                            Text("100%")
-                                        }
-                                    }
-                                }
-                                VesselSlider(
-                                    value = prefs.shell.fontScalePercent.coerceIn(85, 130).toFloat(),
-                                    onValueChange = { raw ->
-                                        val snapped = ((raw / 5f).toInt() * 5).coerceIn(85, 130)
-                                        if (snapped != prefs.shell.fontScalePercent) {
-                                            scope.launch {
-                                                repo.updateUiPreferences { cur ->
-                                                    cur.copy(shell = cur.shell.copy(fontScalePercent = snapped))
-                                                }
-                                            }
-                                        }
-                                    },
-                                    valueRange = 85f..130f,
-                                    steps = 8,
-                                    keyStep = 5f,
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(VesselI18n.tr("settings.corner_style"))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    listOf("sharp", "rounded", "pill").forEach { cKey ->
-                                        VesselFilterChip(
-                                            selected = prefs.shell.cornerStyle == cKey,
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(shell = cur.shell.copy(cornerStyle = cKey))
-                                                    }
-                                                }
-                                            },
-                                            label = VesselI18n.tr("settings.corner_$cKey"),
-                                        )
-                                    }
                                 }
                             }
-
+                        }
+                    }
+                    "home_details" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1138,7 +1182,6 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                             }
-
                             VesselSwitchRow(
                                 title = VesselI18n.tr("settings.hero_trailer", "Play trailer in Hero spotlight"),
                                 checked = prefs.home.heroAutoPlayTrailer,
@@ -1146,7 +1189,6 @@ fun SettingsSubPageScreen(
                                     scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(heroAutoPlayTrailer = v)) } }
                                 },
                             )
-
                             VesselSwitchRow(
                                 title = VesselI18n.tr("settings.details_trailer", "Play background trailer on Details"),
                                 checked = prefs.details.autoPlayTrailer,
@@ -1154,7 +1196,6 @@ fun SettingsSubPageScreen(
                                     scope.launch { repo.updateUiPreferences { cur -> cur.copy(details = cur.details.copy(autoPlayTrailer = v)) } }
                                 },
                             )
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1185,7 +1226,6 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                             }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1216,85 +1256,6 @@ fun SettingsSubPageScreen(
                                     }
                                 }
                             }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.play_click"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val label = if (prefs.playback.clickBehavior == "always_ask_source") {
-                                        VesselI18n.tr("settings.play_ask")
-                                    } else {
-                                        VesselI18n.tr("settings.play_quick")
-                                    }
-                                    VesselOutlinedButton(onClick = { showPlayClickMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showPlayClickMenu, onDismissRequest = { showPlayClickMenu = false }) {
-                                        listOf(
-                                            "quick_start_best" to VesselI18n.tr("settings.play_quick"),
-                                            "always_ask_source" to VesselI18n.tr("settings.play_ask"),
-                                        ).forEach { (key, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showPlayClickMenu = false
-                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(clickBehavior = key)) } }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = VesselI18n.tr("settings.completion_remaining_min", "Mark episode watched (remaining min)"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = VesselI18n.tr("settings.completion_remaining_min_desc", "Automatically mark an episode as completed when this many minutes remain."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textMuted,
-                                )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(0, 1, 2, 3, 5, 8, 10).forEach { mins ->
-                                        val lbl = if (mins == 0) {
-                                            VesselI18n.tr("settings.completion_remaining_off", "Off")
-                                        } else {
-                                            "$mins ${VesselI18n.tr("common.minutes_short", "m")}"
-                                        }
-                                        VesselFilterChip(
-                                            selected = prefs.playback.completionRemainingMinutes == mins,
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(playback = cur.playback.copy(completionRemainingMinutes = mins))
-                                                    }
-                                                }
-                                            },
-                                            label = lbl,
-                                        )
-                                    }
-                                }
-                            }
-
-                            VesselSwitchRow(
-                                title = VesselI18n.tr("settings.auto_delete_watched_downloads", "Auto-delete watched downloads"),
-                                subtitle = VesselI18n.tr("settings.auto_delete_watched_downloads_desc", "Automatically remove offline files once marked completed."),
-                                checked = prefs.playback.autoDeleteWatchedDownloads,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        repo.updateUiPreferences { cur ->
-                                            cur.copy(playback = cur.playback.copy(autoDeleteWatchedDownloads = enabled))
-                                        }
-                                    }
-                                },
-                            )
-
                             VesselSwitchRow(
                                 title = VesselI18n.tr("settings.show_search_trends", "Show trending chips in Search"),
                                 subtitle = VesselI18n.tr("settings.show_search_trends_desc", "Show quick popular suggestions when search is empty."),
@@ -1307,56 +1268,6 @@ fun SettingsSubPageScreen(
                                     }
                                 },
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.android_player_engine"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val engineLabel = when (prefs.playback.androidPlayerEngine) {
-                                        "mpvkit" -> VesselI18n.tr("settings.engine_mpvkit")
-                                        "exoplayer" -> VesselI18n.tr("settings.engine_exoplayer")
-                                        else -> VesselI18n.tr("settings.engine_auto")
-                                    }
-                                    VesselOutlinedButton(onClick = { showPlayerEngineMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(engineLabel, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showPlayerEngineMenu, onDismissRequest = { showPlayerEngineMenu = false }) {
-                                        listOf(
-                                            "auto" to VesselI18n.tr("settings.engine_auto"),
-                                            "mpvkit" to VesselI18n.tr("settings.engine_mpvkit"),
-                                            "exoplayer" to VesselI18n.tr("settings.engine_exoplayer"),
-                                        ).forEach { (key, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showPlayerEngineMenu = false
-                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(androidPlayerEngine = key)) } }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            VesselSwitchRow(
-                                title = VesselI18n.tr("home.continue_watching"),
-                                checked = prefs.home.showContinueWatching,
-                                onCheckedChange = { v ->
-                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(home = cur.home.copy(showContinueWatching = v)) } }
-                                },
-                            )
-
-                            VesselSwitchRow(
-                                title = VesselI18n.tr("settings.show_rating_chip"),
-                                checked = prefs.cards.showRating,
-                                onCheckedChange = { v ->
-                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(showRating = v)) } }
-                                },
-                            )
-
                             VesselSwitchRow(
                                 title = VesselI18n.tr("settings.spoiler_free"),
                                 checked = prefs.details.hideEpisodeOverviews,
@@ -1368,91 +1279,14 @@ fun SettingsSubPageScreen(
                                     }
                                 },
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.card_aspect_ratio"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val ratioOptions = listOf(
-                                        "poster_2x3" to VesselI18n.tr("settings.ratio_2x3"),
-                                        "portrait_3x4" to VesselI18n.tr("settings.ratio_3x4"),
-                                        "portrait_4x5" to VesselI18n.tr("settings.ratio_4x5"),
-                                        "square" to VesselI18n.tr("settings.ratio_1x1"),
-                                        "classic_4x3" to VesselI18n.tr("settings.ratio_4x3"),
-                                        "wide_16x9" to VesselI18n.tr("settings.ratio_16x9"),
-                                        "cinema_21x9" to VesselI18n.tr("settings.ratio_21x9"),
-                                    )
-                                    val activeAspectKey = when (prefs.cards.aspectRatio) {
-                                        "wide16x9" -> "wide_16x9"
-                                        "poster2x3" -> "poster_2x3"
-                                        else -> prefs.cards.aspectRatio
-                                    }
-                                    val label = ratioOptions.firstOrNull { it.first == activeAspectKey }?.second
-                                        ?: VesselI18n.tr("settings.ratio_2x3")
-                                    VesselOutlinedButton(onClick = { showAspectMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showAspectMenu, onDismissRequest = { showAspectMenu = false }) {
-                                        ratioOptions.forEach { (key, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showAspectMenu = false
-                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(cards = cur.cards.copy(aspectRatio = key)) } }
-                                                },
-                                            )
-                                        }
-                                    }
                                 }
                             }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        "${VesselI18n.tr("settings.card_size", "Card size")}: ${prefs.cards.scalePercent.coerceIn(70, 150)}%",
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (prefs.cards.scalePercent != 100) {
-                                        VesselTextButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(cards = cur.cards.copy(scalePercent = 100))
-                                                    }
-                                                }
-                                            },
-                                        ) {
-                                            Text("100%")
-                                        }
-                                    }
-                                }
-                                VesselSlider(
-                                    value = prefs.cards.scalePercent.coerceIn(70, 150).toFloat(),
-                                    onValueChange = { raw ->
-                                        val snapped = ((raw / 5f).toInt() * 5).coerceIn(70, 150)
-                                        if (snapped != prefs.cards.scalePercent) {
-                                            scope.launch {
-                                                repo.updateUiPreferences { cur ->
-                                                    cur.copy(cards = cur.cards.copy(scalePercent = snapped))
-                                                }
-                                            }
-                                        }
-                                    },
-                                    valueRange = 70f..150f,
-                                    steps = 15,
-                                    keyStep = 5f,
-                                )
-                            }
-
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-
+                        }
+                    }
+                    "subtitles" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             // Subtitle Styling + Live Preview Box (with 1-tap Light/Dark background toggle)
                             var subPreviewLight by remember { mutableStateOf(false) }
                             Row(
@@ -1791,6 +1625,495 @@ fun SettingsSubPageScreen(
                                 valueRange = 95f..160f,
                                 keyStep = 5f,
                             )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSubSection.TOP_BAR_NAV -> {
+                when (localSub) {
+                    null -> {
+                        item {
+                            NavBarPreviewMini(
+                                isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom",
+                                topBarEnabled = topBar.enabled,
+                            )
+                        }
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Tune,
+                                        title = VesselI18n.tr("settings.sub_top_bar"),
+                                        subtitle = if (topBar.enabled) VesselI18n.tr("topbar.scroll_${topBar.scrollBehavior}", topBar.scrollBehavior) else VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
+                                        onClick = { localSub = "top_bar" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.ViewAgenda,
+                                        title = VesselI18n.tr("settings.sub_bottom_bar"),
+                                        subtitle = if (prefs.shell.mobileNavLayout == "floating_bottom") VesselI18n.tr("settings.layout_floating_bottom") else VesselI18n.tr("settings.nav_standard"),
+                                        onClick = { localSub = "bottom_bar" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Tv,
+                                        title = VesselI18n.tr("settings.sub_startup_tv"),
+                                        subtitle = VesselI18n.tr("settings.sub_startup_tv_desc"),
+                                        onClick = { localSub = "startup_tv" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "top_bar" -> {
+                        item { NavBarPreviewMini(isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom", topBarEnabled = topBar.enabled) }
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("topbar.title", "Top Bar"),
+                                subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
+                                checked = topBar.enabled,
+                                onCheckedChange = { enabled -> saveTopBar { it.copy(enabled = enabled) } },
+                            )
+                            Text(
+                                VesselI18n.tr("topbar.scroll_behavior", "Scroll Behavior"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "enter_always" to VesselI18n.tr("topbar.scroll_auto_hide", "Auto Hide"),
+                                    "pinned" to VesselI18n.tr("topbar.scroll_pinned", "Pinned"),
+                                    "hidden" to VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = topBar.scrollBehavior == key,
+                                        onClick = { saveTopBar { it.copy(scrollBehavior = key) } },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            Text(
+                                VesselI18n.tr("topbar.quick_actions", "Quick Actions"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "search" to VesselI18n.tr("nav.search"),
+                                    "feeds" to VesselI18n.tr("topbar.action_feeds", "Feeds"),
+                                    "downloads" to VesselI18n.tr("nav.downloads"),
+                                    "notifications" to VesselI18n.tr("topbar.action_notifications", "Notifications"),
+                                    "extensions" to VesselI18n.tr("nav.extensions"),
+                                    "refresh" to VesselI18n.tr("common.refresh", "Refresh"),
+                                ).forEach { (act, label) ->
+                                    val on = topBar.actions.contains(act)
+                                    VesselFilterChip(
+                                        selected = on,
+                                        onClick = {
+                                            saveTopBar { cur ->
+                                                val nextActs = if (cur.actions.contains(act)) cur.actions - act else cur.actions + act
+                                                cur.copy(actions = nextActs)
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                                }
+                            }
+                        }
+                    }
+                    "bottom_bar" -> {
+                        item { NavBarPreviewMini(isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom", topBarEnabled = topBar.enabled) }
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(VesselI18n.tr("settings.device_mode"))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf("auto", "phone", "tablet", "tv").forEach { modeKey ->
+                                        VesselFilterChip(
+                                            selected = prefs.shell.androidDeviceMode == modeKey,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(androidDeviceMode = modeKey))
+                                                    }
+                                                }
+                                            },
+                                            label = VesselI18n.tr("settings.device_mode_$modeKey"),
+                                        )
+                                    }
+                                }
+                            }
+                            Text(VesselI18n.tr("settings.nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "standard" to VesselI18n.tr("settings.nav_standard"),
+                                    "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.mobileNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(mobileNavLayout = key))
+                                                }
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            if (!LocalIsTvDevice.current && !LocalIsTvLayout.current) {
+                                Text(
+                                    VesselI18n.tr("settings.top_bar_layout", "Top Bar Layout"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(
+                                        "standard" to VesselI18n.tr("settings.nav_standard", "Standard"),
+                                        "floating" to VesselI18n.tr("settings.layout_floating_top", "Floating Top Bar"),
+                                    ).forEach { (key, label) ->
+                                        VesselFilterChip(
+                                            selected = prefs.shell.mobileTopBarLayout == key,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(shell = cur.shell.copy(mobileTopBarLayout = key))
+                                                    }
+                                                }
+                                            },
+                                            label = label,
+                                        )
+                                    }
+                                }
+                            }
+                                }
+                            }
+                        }
+                    }
+                    "startup_tv" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.startup_tab", "Startup tab"), modifier = Modifier.weight(1f))
+                                Box {
+                                    val startTabOptions = listOf(
+                                        "home" to VesselI18n.tr("nav.home"),
+                                        "search" to VesselI18n.tr("nav.search"),
+                                        "library" to VesselI18n.tr("nav.library"),
+                                        "live_tv" to VesselI18n.tr("nav.live_tv"),
+                                        "last_visited" to VesselI18n.tr("settings.start_tab_last_visited", "Last visited tab"),
+                                    )
+                                    val startLabel = startTabOptions.firstOrNull { it.first == prefs.shell.startTab }?.second
+                                        ?: VesselI18n.tr("nav.home")
+                                    VesselOutlinedButton(onClick = { showStartTabMenu = true }, height = tokens.compactButtonHeight) {
+                                        Text(startLabel, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    DropdownMenu(expanded = showStartTabMenu, onDismissRequest = { showStartTabMenu = false }) {
+                                        startTabOptions.forEach { (tabKey, txt) ->
+                                            DropdownMenuItem(
+                                                text = { Text(txt) },
+                                                onClick = {
+                                                    showStartTabMenu = false
+                                                    scope.launch {
+                                                        repo.updateUiPreferences { cur ->
+                                                            cur.copy(shell = cur.shell.copy(startTab = tabKey))
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            val isTvLayout = LocalIsTvLayout.current
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    VesselI18n.tr(if (isTvLayout) "settings.tv_nav_layout" else "settings.nav_layout"),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Box {
+                                    if (isTvLayout) {
+                                        val tvOptions = listOf(
+                                            "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
+                                            "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
+                                            "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
+                                            "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
+                                        )
+                                        val tvNavLabel = tvOptions.firstOrNull { it.first == prefs.shell.tvNavLayout }?.second
+                                            ?: VesselI18n.tr("settings.tv_layout_collapsed")
+                                        VesselOutlinedButton(onClick = { showNavLayoutMenu = true }, height = tokens.compactButtonHeight) {
+                                            Text(tvNavLabel, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        DropdownMenu(expanded = showNavLayoutMenu, onDismissRequest = { showNavLayoutMenu = false }) {
+                                            tvOptions.forEach { (layoutKey, txt) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(txt) },
+                                                    onClick = {
+                                                        showNavLayoutMenu = false
+                                                        scope.launch {
+                                                            repo.updateUiPreferences { cur ->
+                                                                cur.copy(shell = cur.shell.copy(tvNavLayout = layoutKey))
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        val navLabel = if (prefs.shell.mobileNavLayout == "floating_bottom") {
+                                            VesselI18n.tr("settings.layout_floating_bottom")
+                                        } else {
+                                            VesselI18n.tr("settings.nav_standard")
+                                        }
+                                        VesselOutlinedButton(onClick = { showNavLayoutMenu = true }, height = tokens.compactButtonHeight) {
+                                            Text(navLabel, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        DropdownMenu(expanded = showNavLayoutMenu, onDismissRequest = { showNavLayoutMenu = false }) {
+                                            listOf(
+                                                "standard" to VesselI18n.tr("settings.nav_standard"),
+                                                "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
+                                            ).forEach { (layoutKey, txt) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(txt) },
+                                                    onClick = {
+                                                        showNavLayoutMenu = false
+                                                        scope.launch {
+                                                            repo.updateUiPreferences { cur ->
+                                                                cur.copy(shell = cur.shell.copy(mobileNavLayout = layoutKey))
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text(VesselI18n.tr("settings.tv_nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
+                                    "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
+                                    "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
+                                    "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.tvNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(tvNavLayout = key))
+                                                }
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSubSection.PLAYBACK_MEDIA -> {
+                when (localSub) {
+                    null -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.PlayArrow,
+                                        title = VesselI18n.tr("settings.sub_playback_behavior"),
+                                        subtitle = if (prefs.playback.clickBehavior == "always_ask_source") VesselI18n.tr("settings.play_ask") else VesselI18n.tr("settings.play_quick"),
+                                        onClick = { localSub = "playback_behavior" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Notifications,
+                                        title = VesselI18n.tr("settings.sub_downloads_notifs"),
+                                        subtitle = VesselI18n.tr("settings.sub_downloads_notifs_desc"),
+                                        onClick = { localSub = "downloads_notifs" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "playback_behavior" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.android_player_engine"), modifier = Modifier.weight(1f))
+                                Box {
+                                    val engineLabel = when (prefs.playback.androidPlayerEngine) {
+                                        "mpvkit" -> VesselI18n.tr("settings.engine_mpvkit")
+                                        "exoplayer" -> VesselI18n.tr("settings.engine_exoplayer")
+                                        else -> VesselI18n.tr("settings.engine_auto")
+                                    }
+                                    VesselOutlinedButton(onClick = { showPlayerEngineMenu = true }, height = tokens.compactButtonHeight) {
+                                        Text(engineLabel, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    DropdownMenu(expanded = showPlayerEngineMenu, onDismissRequest = { showPlayerEngineMenu = false }) {
+                                        listOf(
+                                            "auto" to VesselI18n.tr("settings.engine_auto"),
+                                            "mpvkit" to VesselI18n.tr("settings.engine_mpvkit"),
+                                            "exoplayer" to VesselI18n.tr("settings.engine_exoplayer"),
+                                        ).forEach { (key, txt) ->
+                                            DropdownMenuItem(
+                                                text = { Text(txt) },
+                                                onClick = {
+                                                    showPlayerEngineMenu = false
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(androidPlayerEngine = key)) } }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.play_click"), modifier = Modifier.weight(1f))
+                                Box {
+                                    val label = if (prefs.playback.clickBehavior == "always_ask_source") {
+                                        VesselI18n.tr("settings.play_ask")
+                                    } else {
+                                        VesselI18n.tr("settings.play_quick")
+                                    }
+                                    VesselOutlinedButton(onClick = { showPlayClickMenu = true }, height = tokens.compactButtonHeight) {
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    DropdownMenu(expanded = showPlayClickMenu, onDismissRequest = { showPlayClickMenu = false }) {
+                                        listOf(
+                                            "quick_start_best" to VesselI18n.tr("settings.play_quick"),
+                                            "always_ask_source" to VesselI18n.tr("settings.play_ask"),
+                                        ).forEach { (key, txt) ->
+                                            DropdownMenuItem(
+                                                text = { Text(txt) },
+                                                onClick = {
+                                                    showPlayClickMenu = false
+                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(clickBehavior = key)) } }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = VesselI18n.tr("settings.completion_remaining_min", "Mark episode watched (remaining min)"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = VesselI18n.tr("settings.completion_remaining_min_desc", "Automatically mark an episode as completed when this many minutes remain."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0, 1, 2, 3, 5, 8, 10).forEach { mins ->
+                                        val lbl = if (mins == 0) {
+                                            VesselI18n.tr("settings.completion_remaining_off", "Off")
+                                        } else {
+                                            "$mins ${VesselI18n.tr("common.minutes_short", "m")}"
+                                        }
+                                        VesselFilterChip(
+                                            selected = prefs.playback.completionRemainingMinutes == mins,
+                                            onClick = {
+                                                scope.launch {
+                                                    repo.updateUiPreferences { cur ->
+                                                        cur.copy(playback = cur.playback.copy(completionRemainingMinutes = mins))
+                                                    }
+                                                }
+                                            },
+                                            label = lbl,
+                                        )
+                                    }
+                                }
+                            }
+                                }
+                            }
+                        }
+                    }
+                    "downloads_notifs" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    VesselSwitchRow(
+                                        title = VesselI18n.tr("settings.download_notifications"),
+                                        subtitle = VesselI18n.tr("settings.download_notifications_desc"),
+                                        checked = prefs.playback.downloadNotificationsEnabled,
+                                        onCheckedChange = { enabled ->
+                                            if (enabled) {
+                                                repo.requestNotificationPermissionIfNeeded()
+                                            }
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(playback = cur.playback.copy(downloadNotificationsEnabled = enabled))
+                                                }
+                                            }
+                                        },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    VesselSwitchRow(
+                                        title = VesselI18n.tr("settings.save_offline_metadata"),
+                                        subtitle = VesselI18n.tr("settings.save_offline_metadata_desc"),
+                                        checked = prefs.playback.saveOfflineMetadata,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(playback = cur.playback.copy(saveOfflineMetadata = enabled))
+                                                }
+                                            }
+                                        },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("settings.auto_delete_watched_downloads", "Auto-delete watched downloads"),
+                                subtitle = VesselI18n.tr("settings.auto_delete_watched_downloads_desc", "Automatically remove offline files once marked completed."),
+                                checked = prefs.playback.autoDeleteWatchedDownloads,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        repo.updateUiPreferences { cur ->
+                                            cur.copy(playback = cur.playback.copy(autoDeleteWatchedDownloads = enabled))
+                                        }
+                                    }
+                                },
+                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -1798,10 +2121,33 @@ fun SettingsSubPageScreen(
 
             SettingsSubSection.PLAYBACK_PRIVACY -> {
                 engineInfo?.let { info ->
-                    item {
-                        var webviewEnabled by remember { mutableStateOf(repo.isWebviewEnabled()) }
-                        Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (localSub) {
+                        null -> {
+                            item {
+                                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        SettingsMenuRow(
+                                            icon = Icons.Default.Security,
+                                            title = VesselI18n.tr("settings.sub_network_proxy"),
+                                            subtitle = VesselI18n.tr("settings.sub_network_proxy_desc"),
+                                            onClick = { localSub = "network_proxy" },
+                                        )
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                        SettingsMenuRow(
+                                            icon = Icons.Default.Tune,
+                                            title = VesselI18n.tr("settings.sub_metadata_api"),
+                                            subtitle = VesselI18n.tr("settings.sub_metadata_api_desc"),
+                                            onClick = { localSub = "metadata_api" },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        "network_proxy" -> {
+                            item {
+                                var webviewEnabled by remember { mutableStateOf(repo.isWebviewEnabled()) }
+                                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 VesselSwitchRow(
                                     title = VesselI18n.tr("settings.always_proxy"),
                                     checked = info.alwaysProxy,
@@ -1835,7 +2181,14 @@ fun SettingsSubPageScreen(
                                 }) {
                                     Text(VesselI18n.tr("settings.clear_webview_sessions"))
                                 }
-
+                                    }
+                                }
+                            }
+                        }
+                        "metadata_api" -> {
+                            item {
+                                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 VesselSwitchRow(
                                     title = VesselI18n.tr("settings.metadata_enabled"),
                                     subtitle = VesselI18n.tr("settings.metadata_desc"),
@@ -1884,158 +2237,269 @@ fun SettingsSubPageScreen(
                                 Text("${VesselI18n.tr("settings.root_label")}: ${info.rootDir}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                                 Text("${VesselI18n.tr("settings.downloads_label")}: ${info.downloadsDir}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                                 Text("${VesselI18n.tr("settings.proxy_label")}: ${info.proxyBaseUrl}", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            SettingsSubSection.TOP_BAR_NAV -> {
-                item {
-                    val studioState by repo.studioState.collectAsState()
-                    val activeProf = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
-                        ?: studioState.profiles.firstOrNull()
-                    val topBar = activeProf?.mobileBlueprint?.topBar ?: dev.falsis.vessel.data.TopBarConfig()
-                    fun saveTopBar(transform: (dev.falsis.vessel.data.TopBarConfig) -> dev.falsis.vessel.data.TopBarConfig) {
-                        scope.launch {
-                            repo.updateStudioState { st ->
-                                val targetId = st.profiles.firstOrNull { it.id == st.activeProfileId }?.id
-                                    ?: st.profiles.firstOrNull()?.id
-                                    ?: return@updateStudioState st
-                                st.copy(
-                                    profiles = st.profiles.map { p ->
-                                        if (p.id == targetId) {
-                                            p.copy(mobileBlueprint = p.mobileBlueprint.copy(topBar = transform(p.mobileBlueprint.topBar)))
-                                        } else p
-                                    },
-                                )
+            SettingsSubSection.BACKUPS_UPDATES -> {
+                when (localSub) {
+                    null -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.Backup,
+                                        title = VesselI18n.tr("settings.sub_backup_restore"),
+                                        subtitle = VesselI18n.tr("settings.sub_backup_restore_desc"),
+                                        onClick = { localSub = "backup_restore" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
+                                        icon = Icons.Default.SystemUpdate,
+                                        title = VesselI18n.tr("settings.sub_updates_about"),
+                                        subtitle = "v${BuildConfig.VERSION_NAME}",
+                                        onClick = { localSub = "updates_about" },
+                                    )
+                                }
                             }
                         }
                     }
-                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    "backup_restore" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Backup, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        Text(VesselI18n.tr("settings.backup_title"), fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .vesselFocusBorder(RoundedCornerShape(10.dp))
+                            .clickable { includeSecretsInBackup = !includeSecretsInBackup },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = includeSecretsInBackup, onCheckedChange = { includeSecretsInBackup = it })
+                        Text(VesselI18n.tr("settings.backup_include_secrets"), style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VesselButton(onClick = {
+                            scope.launch {
+                                runCatching { repo.exportBackupJson(includeSecretsInBackup) }
+                                    .onSuccess { exported ->
+                                        copyToClipboard("backup", exported)
+                                        repo.notify("${VesselI18n.tr("settings.backup_exported")} (${VesselI18n.tr("common.copied")})")
+                                    }
+                                    .onFailure { repo.notifyError(it, "Export failed") }
+                            }
+                        }) {
+                            Text(VesselI18n.tr("common.export"))
+                        }
+                        VesselOutlinedButton(
+                            onClick = {
+                                pendingBackupOverwrite = false
+                                backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                            },
                         ) {
-                            Text(VesselI18n.tr("v066.top_bar_nav"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            VesselSwitchRow(
-                                title = VesselI18n.tr("topbar.title", "Top Bar"),
-                                subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
-                                checked = topBar.enabled,
-                                onCheckedChange = { enabled -> saveTopBar { it.copy(enabled = enabled) } },
-                            )
+                            Text(VesselI18n.tr("settings.backup_merge"))
+                        }
+                        VesselOutlinedButton(
+                            onClick = {
+                                if (!confirmResetBackup) {
+                                    confirmResetBackup = true
+                                } else {
+                                    confirmResetBackup = false
+                                    pendingBackupOverwrite = true
+                                    backupFilePicker.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                                }
+                            },
+                        ) {
                             Text(
-                                VesselI18n.tr("topbar.scroll_behavior", "Scroll Behavior"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textMuted,
+                                if (confirmResetBackup) {
+                                    VesselI18n.tr("common.confirm")
+                                } else {
+                                    VesselI18n.tr("settings.backup_reset")
+                                },
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "enter_always" to VesselI18n.tr("topbar.scroll_auto_hide", "Auto Hide"),
-                                    "pinned" to VesselI18n.tr("topbar.scroll_pinned", "Pinned"),
-                                    "hidden" to VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
-                                ).forEach { (key, label) ->
-                                    VesselFilterChip(
-                                        selected = topBar.scrollBehavior == key,
-                                        onClick = { saveTopBar { it.copy(scrollBehavior = key) } },
-                                        label = label,
-                                    )
+                        }
+                    }
                                 }
                             }
+                        }
+                    }
+                    "updates_about" -> {
+                        item {
+                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        Text(VesselI18n.tr("settings.updates_title"), fontWeight = FontWeight.Bold)
+                    }
+
+                    VesselSwitchRow(
+                        title = VesselI18n.tr("settings.updates_auto"),
+                        subtitle = VesselI18n.tr("settings.updates_auto_mobile_desc"),
+                        checked = autoCheckUpdates,
+                        onCheckedChange = { repo.setAutoCheckUpdates(it) },
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VesselButton(
+                            height = 34.dp,
+                            enabled = !checkingUpdate,
+                            onClick = { scope.launch { repo.checkForAppUpdates(silent = false) } },
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                VesselI18n.tr("topbar.quick_actions", "Quick Actions"),
+                                text = if (checkingUpdate) VesselI18n.tr("settings.checking_updates") else VesselI18n.tr("settings.check_updates"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.textMuted,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "search" to VesselI18n.tr("nav.search"),
-                                    "feeds" to VesselI18n.tr("topbar.action_feeds", "Feeds"),
-                                    "downloads" to VesselI18n.tr("nav.downloads"),
-                                    "extensions" to VesselI18n.tr("nav.extensions"),
-                                    "refresh" to VesselI18n.tr("common.refresh", "Refresh"),
-                                ).forEach { (act, label) ->
-                                    val on = topBar.actions.contains(act)
-                                    VesselFilterChip(
-                                        selected = on,
-                                        onClick = {
-                                            saveTopBar { cur ->
-                                                val nextActs = if (cur.actions.contains(act)) cur.actions - act else cur.actions + act
-                                                cur.copy(actions = nextActs)
-                                            }
-                                        },
-                                        label = label,
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                            Text(VesselI18n.tr("settings.nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "standard" to VesselI18n.tr("settings.nav_standard"),
-                                    "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
-                                ).forEach { (key, label) ->
-                                    VesselFilterChip(
-                                        selected = prefs.shell.mobileNavLayout == key,
-                                        onClick = {
-                                            scope.launch {
-                                                repo.updateUiPreferences { cur ->
-                                                    cur.copy(shell = cur.shell.copy(mobileNavLayout = key))
-                                                }
-                                            }
-                                        },
-                                        label = label,
-                                    )
-                                }
-                            }
-                            if (!LocalIsTvDevice.current && !LocalIsTvLayout.current) {
+                        }
+                        if (updateInfo?.updateAvailable == true) {
+                            VesselOutlinedButton(
+                                height = 34.dp,
+                                onClick = { repo.openUpdateDialog() },
+                            ) {
                                 Text(
-                                    VesselI18n.tr("settings.top_bar_layout", "Top Bar Layout"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = VesselI18n.tr("v066.open_update_modal"),
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                            }
+                        }
+                        Text(
+                            text = updateInfo?.let {
+                                VesselI18n.trf(
+                                    "settings.current_latest_ver",
+                                    "current" to "v${it.currentVersion}",
+                                    "latest" to "v${it.latestVersion}",
+                                )
+                            } ?: "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    updateError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                    }
+
+                    updateInfo?.let { info ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.bgElevated,
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    listOf(
-                                        "standard" to VesselI18n.tr("settings.nav_standard", "Standard"),
-                                        "floating" to VesselI18n.tr("settings.layout_floating_top", "Floating Top Bar"),
-                                    ).forEach { (key, label) ->
-                                        VesselFilterChip(
-                                            selected = prefs.shell.mobileTopBarLayout == key,
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(shell = cur.shell.copy(mobileTopBarLayout = key))
-                                                    }
-                                                }
-                                            },
-                                            label = label,
+                                    Text(
+                                        text = info.releaseName,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (info.updateAvailable) palette.accent.copy(alpha = 0.2f) else palette.success.copy(alpha = 0.2f),
+                                    ) {
+                                        Text(
+                                            text = if (info.updateAvailable) VesselI18n.tr("settings.update_available") else VesselI18n.tr("settings.up_to_date"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (info.updateAvailable) palette.accent else palette.success,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
-                            }
-                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                            Text(VesselI18n.tr("settings.tv_nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
-                                    "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
-                                    "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
-                                    "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
-                                ).forEach { (key, label) ->
-                                    VesselFilterChip(
-                                        selected = prefs.shell.tvNavLayout == key,
-                                        onClick = {
-                                            scope.launch {
-                                                repo.updateUiPreferences { cur ->
-                                                    cur.copy(shell = cur.shell.copy(tvNavLayout = key))
-                                                }
-                                            }
-                                        },
-                                        label = label,
+
+                                info.assetName?.let { asset ->
+                                    Text(
+                                        text = asset,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
                                     )
+                                }
+
+                                if (downloadingUpdate) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = VesselI18n.trf(
+                                                "settings.downloading_update",
+                                                "file" to (info.assetName ?: "vessel.apk"),
+                                                "percent" to (updatePercent ?: 0),
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                        )
+                                        if (updatePercent != null) {
+                                            LinearProgressIndicator(
+                                                progress = { (updatePercent ?: 0) / 100f },
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                            )
+                                        } else {
+                                            LinearProgressIndicator(
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (info.updateAvailable && info.downloadUrl == null) {
+                                    Text(
+                                        text = VesselI18n.tr("settings.update_asset_pending"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted,
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (info.updateAvailable && info.downloadUrl != null) {
+                                        VesselButton(
+                                            height = tokens.compactButtonHeight,
+                                            enabled = !downloadingUpdate,
+                                            onClick = { scope.launch { repo.downloadAndInstallUpdate(info) } },
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = if (downloadingUpdate) {
+                                                    VesselI18n.tr("settings.downloading_short")
+                                                } else {
+                                                    VesselI18n.trf("settings.install_update", "asset" to (info.assetName ?: "APK"))
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                    }
+                                    VesselOutlinedButton(
+                                        height = tokens.compactButtonHeight,
+                                        onClick = { runCatching { uriHandler.openUri(info.htmlUrl) } },
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(VesselI18n.tr("settings.open_releases"), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
                                 }
                             }
                         }
@@ -2046,6 +2510,17 @@ fun SettingsSubPageScreen(
             SettingsSubSection.SHORTCUTS_TV -> {
                 item {
                     dev.falsis.vessel.ui.components.AutomationBuilderSection(repo = repo)
+                }
+            }
+
+            SettingsSubSection.NOTIFICATIONS -> {
+                item {
+                    dev.falsis.vessel.ui.components.NotificationsSection(
+                        repo = repo,
+                        onOpenDetails = onOpenDetails,
+                        onOpenDownloads = onOpenDownloads,
+                        onOpenUpdates = { onOpenSubSection?.invoke(SettingsSubSection.BACKUPS_UPDATES) },
+                    )
                 }
             }
 

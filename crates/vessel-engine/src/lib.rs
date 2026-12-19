@@ -7,6 +7,7 @@ pub mod drive_sync;
 mod health_ops;
 mod iptv_ops;
 pub mod notifications;
+mod offline_meta_ops;
 mod plugins_ops;
 pub mod pool;
 pub mod studio_ops;

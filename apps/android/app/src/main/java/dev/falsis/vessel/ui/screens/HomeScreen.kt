@@ -851,16 +851,7 @@ fun HomeScreen(
                                     .clip(RoundedCornerShape(14.dp))
                                     .vesselFocusBorder(RoundedCornerShape(14.dp))
                                     .clickable(enabled = launchingOfflineId == null) {
-                                        launchingOfflineId = dl.id
-                                        val resumePos = dlProgress?.progress?.let { p ->
-                                            if (!p.completed && p.positionMs > 0L) p.positionMs else 0L
-                                        } ?: 0L
-                                        scope.launch {
-                                            runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
-                                                .onSuccess { bundle -> onPlayOffline(dl, bundle, resumePos) }
-                                                .onFailure { repo.notifyError(it, "Offline playback failed") }
-                                            launchingOfflineId = null
-                                        }
+                                        onOpenDetails(dl.pluginId, dl.nativeId)
                                     },
                             ) {
                                 Row(

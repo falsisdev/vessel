@@ -142,6 +142,78 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
+    private val _notificationPermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val notificationPermissionRequests: SharedFlow<Unit> = _notificationPermissionRequests.asSharedFlow()
+
+    private val _downloadsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    val downloadsChanged: SharedFlow<Unit> = _downloadsChanged.asSharedFlow()
+
+    private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
+    val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
+
+    private val lastDownloadStatuses = mutableMapOf<String, String>()
+
+    init {
+        loadPersistedNotifications()
+    }
+
+    private fun loadPersistedNotifications() {
+        val raw = prefsStore.getString("app_notifications_v1", null) ?: return
+        runCatching {
+            val parsed = json.decodeFromString<List<AppNotification>>(raw)
+            _notifications.value = parsed.sortedByDescending { it.createdAtEpochMs }.take(200)
+        }
+    }
+
+    private fun savePersistedNotifications(list: List<AppNotification>) {
+        val trimmed = list.sortedByDescending { it.createdAtEpochMs }.take(200)
+        _notifications.value = trimmed
+        runCatching {
+            prefsStore.edit().putString("app_notifications_v1", json.encodeToString(trimmed)).apply()
+        }
+    }
+
+    fun pushNotification(
+        kind: String,
+        title: String,
+        body: String,
+        pluginId: String? = null,
+        nativeId: String? = null,
+        downloadId: String? = null,
+        posterUrl: String? = null,
+    ) {
+        val now = System.currentTimeMillis()
+        val entry = AppNotification(
+            id = "ntf-$now-${(0..9999).random()}",
+            kind = kind,
+            title = title,
+            body = body,
+            read = false,
+            createdAtEpochMs = now,
+            pluginId = pluginId,
+            nativeId = nativeId,
+            downloadId = downloadId,
+            posterUrl = posterUrl,
+        )
+        savePersistedNotifications(listOf(entry) + _notifications.value)
+    }
+
+    fun setNotificationRead(id: String, read: Boolean) {
+        savePersistedNotifications(_notifications.value.map { if (it.id == id) it.copy(read = read) else it })
+    }
+
+    fun markAllNotificationsRead() {
+        savePersistedNotifications(_notifications.value.map { it.copy(read = true) })
+    }
+
+    fun deleteNotification(id: String) {
+        savePersistedNotifications(_notifications.value.filterNot { it.id == id })
+    }
+
+    fun clearNotifications() {
+        savePersistedNotifications(emptyList())
+    }
+
     private val _oauthEvents = MutableSharedFlow<OAuthCompletedEvent>(extraBufferCapacity = 16)
     val oauthEvents: SharedFlow<OAuthCompletedEvent> = _oauthEvents.asSharedFlow()
 
@@ -304,7 +376,47 @@ class VesselRepository private constructor(private val appContext: Context) {
             "download_progress" -> {
                 runCatching { json.decodeFromJsonElement<DownloadProgressSnapshot>(obj) }
                     .onSuccess { snap ->
+                        val prev = synchronized(lastDownloadStatuses) {
+                            lastDownloadStatuses.put(snap.downloadId, snap.status)
+                        }
                         _downloadProgress.update { current -> current + (snap.downloadId to snap) }
+                        if (prev != snap.status && (snap.status == "completed" || snap.status == "failed")) {
+                            _downloadsChanged.tryEmit(Unit)
+                            scope.launch(Dispatchers.IO) {
+                                val dl = runCatching { listDownloads().firstOrNull { it.id == snap.downloadId } }.getOrNull()
+                                if (dl != null) {
+                                    val epTag = if (dl.season != null && dl.episode != null) {
+                                        " · S%02dE%02d".format(dl.season, dl.episode)
+                                    } else ""
+                                    if (snap.status == "completed") {
+                                        pushNotification(
+                                            kind = "download_completed",
+                                            title = dev.falsis.vessel.ui.i18n.VesselI18n.tr("downloads.notif_completed", "Download completed"),
+                                            body = "${dl.title}$epTag",
+                                            pluginId = dl.pluginId,
+                                            nativeId = dl.nativeId,
+                                            downloadId = dl.id,
+                                        )
+                                        if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
+                                            dev.falsis.vessel.service.DownloadForegroundService.notifyCompleted(appContext, dl)
+                                        }
+                                    } else {
+                                        val errSuffix = dl.errorMessage?.take(80)?.let { " — $it" }.orEmpty()
+                                        pushNotification(
+                                            kind = "download_failed",
+                                            title = dev.falsis.vessel.ui.i18n.VesselI18n.tr("downloads.notif_failed", "Download failed"),
+                                            body = "${dl.title}$epTag$errSuffix",
+                                            pluginId = dl.pluginId,
+                                            nativeId = dl.nativeId,
+                                            downloadId = dl.id,
+                                        )
+                                        if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
+                                            dev.falsis.vessel.service.DownloadForegroundService.notifyFailed(appContext, dl, dl.errorMessage)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
             }
             "domain_permission_requested" -> {
@@ -1006,9 +1118,17 @@ class VesselRepository private constructor(private val appContext: Context) {
         json.decodeFromString(c.listDownloadsJson())
     }
 
+    fun requestNotificationPermissionIfNeeded() {
+        _notificationPermissionRequests.tryEmit(Unit)
+    }
+
     suspend fun enqueueDownload(payload: EnqueueDownloadPayload): StoredDownload = withContext(Dispatchers.IO) {
+        if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
+            requestNotificationPermissionIfNeeded()
+        }
         val dl = json.decodeFromString<StoredDownload>(requireCore().enqueueDownloadJson(json.encodeToString(payload)))
         runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
+        _downloadsChanged.tryEmit(Unit)
         dl
     }
 
@@ -1024,7 +1144,41 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun deleteDownload(downloadId: String) = withContext(Dispatchers.IO) {
         requireCore().deleteDownload(downloadId)
+        synchronized(lastDownloadStatuses) { lastDownloadStatuses.remove(downloadId) }
         _downloadProgress.value = _downloadProgress.value - downloadId
+        _downloadsChanged.tryEmit(Unit)
+    }
+
+    suspend fun getOfflineMediaDetail(pluginId: String, nativeId: String): MediaDetail? = withContext(Dispatchers.IO) {
+        val c = core ?: return@withContext null
+        val fromCore = runCatching {
+            val method = c.javaClass.getMethod("getOfflineMediaDetailJson", String::class.java, String::class.java)
+            val raw = method.invoke(c, pluginId, nativeId) as? String ?: return@runCatching null
+            if (raw.isBlank() || raw == "null") null
+            else json.decodeFromString<MediaDetail>(raw)
+        }.getOrNull()
+        if (fromCore != null) return@withContext fromCore
+        val matched = runCatching {
+            listDownloads().filter { it.status == "completed" && it.pluginId == pluginId && it.nativeId == nativeId }
+        }.getOrDefault(emptyList())
+        if (matched.isEmpty()) return@withContext null
+        val sample = matched.first()
+        val cleanTitle = sample.title.replace(Regex("\\s+—\\s+S\\d+E\\d+$", RegexOption.IGNORE_CASE), "")
+        val isMovie = matched.all { it.season == null && it.episode == null }
+        MediaDetail(
+            nativeId = nativeId,
+            pluginId = pluginId,
+            type = if (isMovie) "movie" else "series",
+            title = cleanTitle,
+            episodes = matched.mapIndexed { idx, dl ->
+                Episode(
+                    streamId = "offline:${dl.id}",
+                    season = dl.season ?: 1,
+                    episode = dl.episode ?: (idx + 1),
+                    title = dl.streamLabel ?: dl.title,
+                )
+            },
+        )
     }
 
     suspend fun reorderDownloads(orderedIds: List<String>) = withContext(Dispatchers.IO) {

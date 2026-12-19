@@ -748,6 +748,10 @@ export interface UiPreferences {
     watchedThresholdPercent: number
     completionRemainingMinutes: number
     autoDeleteWatchedDownloads: boolean
+    downloadNotificationsEnabled: boolean
+    newEpisodeNotificationsEnabled: boolean
+    updateNotificationsEnabled: boolean
+    saveOfflineMetadata: boolean
     naturalTouchpadScroll: boolean
   }
   subtitles: {
@@ -831,6 +835,29 @@ export interface PlayerStateSnapshot {
   durationMs: number
   currentStreamUrl?: string
   subtitleDelayMs: number
+}
+
+export interface AppNotification {
+  id: string
+  kind: 'download_completed' | 'download_failed' | 'new_episode' | 'plugin_update' | 'app_update' | 'system' | string
+  title: string
+  body: string
+  read: boolean
+  createdAtEpochMs: number
+  pluginId?: string
+  nativeId?: string
+  downloadId?: string
+  posterUrl?: string
+}
+
+export interface NewAppNotification {
+  kind: string
+  title: string
+  body: string
+  pluginId?: string
+  nativeId?: string
+  downloadId?: string
+  posterUrl?: string
 }
 
 export interface DownloadProgressSnapshot {

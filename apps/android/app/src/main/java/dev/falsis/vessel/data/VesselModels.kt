@@ -473,6 +473,10 @@ data class PlaybackPreferences(
     val watchedThresholdPercent: Int = 90,
     val completionRemainingMinutes: Int = 2,
     val autoDeleteWatchedDownloads: Boolean = false,
+    val downloadNotificationsEnabled: Boolean = true,
+    val newEpisodeNotificationsEnabled: Boolean = true,
+    val updateNotificationsEnabled: Boolean = true,
+    val saveOfflineMetadata: Boolean = true,
     val androidPlayerEngine: String = "auto",
     val useDeviceBrightness: Boolean = false,
 )
@@ -749,6 +753,20 @@ data class MetadataEnrichedEvent(
     val pluginId: String,
     val nativeId: String,
     val detail: MediaDetail,
+)
+
+@Serializable
+data class AppNotification(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val body: String,
+    val read: Boolean = false,
+    val createdAtEpochMs: Long = 0L,
+    val pluginId: String? = null,
+    val nativeId: String? = null,
+    val downloadId: String? = null,
+    val posterUrl: String? = null,
 )
 
 @Serializable
