@@ -657,6 +657,21 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceEngineEventListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`eventJson`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceFfiChallengeResolverMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceFfiChallengeResolverMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceFfiChallengeResolverMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`timeoutMs`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceFfiChallengeResolverMethod3 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`timeoutMs`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceFfiChallengeResolverMethod4 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceNativeSecretBridgeMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -681,6 +696,34 @@ internal open class UniffiVTableCallbackInterfaceEngineEventListener(
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceEngineEventListener) {
         `onEventJson` = other.`onEventJson`
+        `uniffiFree` = other.`uniffiFree`
+    }
+
+}
+@Structure.FieldOrder("isAvailable", "supportsInteractive", "resolveSilent", "resolveInteractive", "clearCookies", "uniffiFree")
+internal open class UniffiVTableCallbackInterfaceFfiChallengeResolver(
+    @JvmField internal var `isAvailable`: UniffiCallbackInterfaceFfiChallengeResolverMethod0? = null,
+    @JvmField internal var `supportsInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod1? = null,
+    @JvmField internal var `resolveSilent`: UniffiCallbackInterfaceFfiChallengeResolverMethod2? = null,
+    @JvmField internal var `resolveInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod3? = null,
+    @JvmField internal var `clearCookies`: UniffiCallbackInterfaceFfiChallengeResolverMethod4? = null,
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+) : Structure() {
+    class UniffiByValue(
+        `isAvailable`: UniffiCallbackInterfaceFfiChallengeResolverMethod0? = null,
+        `supportsInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod1? = null,
+        `resolveSilent`: UniffiCallbackInterfaceFfiChallengeResolverMethod2? = null,
+        `resolveInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod3? = null,
+        `clearCookies`: UniffiCallbackInterfaceFfiChallengeResolverMethod4? = null,
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    ): UniffiVTableCallbackInterfaceFfiChallengeResolver(`isAvailable`,`supportsInteractive`,`resolveSilent`,`resolveInteractive`,`clearCookies`,`uniffiFree`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceFfiChallengeResolver) {
+        `isAvailable` = other.`isAvailable`
+        `supportsInteractive` = other.`supportsInteractive`
+        `resolveSilent` = other.`resolveSilent`
+        `resolveInteractive` = other.`resolveInteractive`
+        `clearCookies` = other.`clearCookies`
         `uniffiFree` = other.`uniffiFree`
     }
 
@@ -1037,6 +1080,22 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -1063,6 +1122,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_new_episodes_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_plugin_updates_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_runtime_caches(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_webview_sessions(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_complete_oauth_callback_uri(
 ): Short
@@ -1142,6 +1203,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_theme_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_install_source_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_is_webview_enabled(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_list_all_watch_progress_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_list_continue_watching_json(
@@ -1193,6 +1256,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_probe_torrent_cache_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_proxy_base_url(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_record_progress_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_register_challenge_resolver(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_remove_debrid_credentials(
 ): Short
@@ -1258,7 +1323,11 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_tracker_preferences(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_ui_preferences_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_webview_enabled(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_shutdown(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_solve_challenge_interactive_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_cross_source_discovery(
 ): Short
@@ -1314,6 +1383,16 @@ fun uniffi_vessel_ffi_checksum_constructor_vesselmobilecore_open(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_engineeventlistener_on_event_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_ffichallengeresolver_is_available(
+): Short
+fun uniffi_vessel_ffi_checksum_method_ffichallengeresolver_supports_interactive(
+): Short
+fun uniffi_vessel_ffi_checksum_method_ffichallengeresolver_resolve_silent(
+): Short
+fun uniffi_vessel_ffi_checksum_method_ffichallengeresolver_resolve_interactive(
+): Short
+fun uniffi_vessel_ffi_checksum_method_ffichallengeresolver_clear_cookies(
+): Short
 fun uniffi_vessel_ffi_checksum_method_nativesecretbridge_get_secret(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_nativesecretbridge_set_secret(
@@ -1361,6 +1440,7 @@ internal interface UniffiLib : Library {
             // No need to check the contract version and checksums, since 
             // we already did that with `IntegrityCheckingUniffiLib` above.
             uniffiCallbackInterfaceEngineEventListener.register(lib)
+            uniffiCallbackInterfaceFfiChallengeResolver.register(lib)
             uniffiCallbackInterfaceNativeSecretBridge.register(lib)
             // Loading of library with integrity check done.
             lib
@@ -1391,6 +1471,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugin_updates_json(`ptr`
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_clear_runtime_caches(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_clear_webview_sessions(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): Long
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_complete_oauth_callback_uri(`ptr`: Pointer,`callbackUri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_configure_device_memory(`ptr`: Pointer,`ramMb`: Long,`isTv`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1469,6 +1551,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_import_theme_json(`ptr`: Pointe
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_install_source_json(`ptr`: Pointer,`rawInput`: RustBuffer.ByValue,`repoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_is_webview_enabled(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_list_all_watch_progress_json(`ptr`: Pointer,`limit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_list_continue_watching_json(`ptr`: Pointer,`limit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1520,6 +1604,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_probe_torrent_cache_json(`ptr`:
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_proxy_base_url(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_record_progress_json(`ptr`: Pointer,`progressJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_register_challenge_resolver(`ptr`: Pointer,`resolver`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_remove_debrid_credentials(`ptr`: Pointer,`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1585,8 +1671,12 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_set_tracker_preferences(`ptr`: 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_set_ui_preferences_json(`ptr`: Pointer,`prefsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_set_webview_enabled(`ptr`: Pointer,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_solve_challenge_interactive_json(`ptr`: Pointer,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_start_cross_source_discovery(`ptr`: Pointer,`excludePluginId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`originalTitle`: RustBuffer.ByValue,`year`: RustBuffer.ByValue,`mediaType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_start_home_feeds_stream(`ptr`: Pointer,`pluginIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1638,6 +1728,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_start_pairing_json
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_vessel_cloud_sync_now_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_init_callback_vtable_engineeventlistener(`vtable`: UniffiVTableCallbackInterfaceEngineEventListener,
+): Unit
+fun uniffi_vessel_ffi_fn_init_callback_vtable_ffichallengeresolver(`vtable`: UniffiVTableCallbackInterfaceFfiChallengeResolver,
 ): Unit
 fun uniffi_vessel_ffi_fn_init_callback_vtable_nativesecretbridge(`vtable`: UniffiVTableCallbackInterfaceNativeSecretBridge,
 ): Unit
@@ -1785,6 +1877,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_runtime_caches() != 40244.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_webview_sessions() != 46143.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_complete_oauth_callback_uri() != 13873.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1902,6 +1997,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_install_source_json() != 63881.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_is_webview_enabled() != 14782.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_list_all_watch_progress_json() != 12609.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1978,6 +2076,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_record_progress_json() != 31017.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_register_challenge_resolver() != 65231.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_remove_debrid_credentials() != 65478.toShort()) {
@@ -2076,7 +2177,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_ui_preferences_json() != 25154.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_set_webview_enabled() != 10639.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_shutdown() != 33844.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_solve_challenge_interactive_json() != 2277.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_start_cross_source_discovery() != 11319.toShort()) {
@@ -2158,6 +2265,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_engineeventlistener_on_event_json() != 26.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_ffichallengeresolver_is_available() != 9857.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_ffichallengeresolver_supports_interactive() != 40810.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_ffichallengeresolver_resolve_silent() != 31171.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_ffichallengeresolver_resolve_interactive() != 32646.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_ffichallengeresolver_clear_cookies() != 2881.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_nativesecretbridge_get_secret() != 56586.toShort()) {
@@ -2518,6 +2640,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a Pointer/Arc<T>
 // to the live Rust struct on the other side of the FFI.
@@ -2634,6 +2775,11 @@ public interface VesselMobileCoreInterface {
     
     fun `clearRuntimeCaches`()
     
+    /**
+     * Clears persisted SQLite domain sessions and flushes Android WebView cookies.
+     */
+    fun `clearWebviewSessions`(): kotlin.ULong
+    
     fun `completeOauthCallbackUri`(`callbackUri`: kotlin.String): kotlin.String
     
     fun `configureDeviceMemory`(`ramMb`: kotlin.ULong, `isTv`: kotlin.Boolean)
@@ -2712,6 +2858,11 @@ public interface VesselMobileCoreInterface {
     
     fun `installSourceJson`(`rawInput`: kotlin.String, `repoId`: kotlin.String?): kotlin.String
     
+    /**
+     * Returns whether WebView Cloudflare verification is enabled.
+     */
+    fun `isWebviewEnabled`(): kotlin.Boolean
+    
     fun `listAllWatchProgressJson`(`limit`: kotlin.UInt?): kotlin.String
     
     fun `listContinueWatchingJson`(`limit`: kotlin.UInt?): kotlin.String
@@ -2763,6 +2914,11 @@ public interface VesselMobileCoreInterface {
     fun `proxyBaseUrl`(): kotlin.String
     
     fun `recordProgressJson`(`progressJson`: kotlin.String)
+    
+    /**
+     * Registers the Kotlin-backed Android WebView `ChallengeResolver`.
+     */
+    fun `registerChallengeResolver`(`resolver`: FfiChallengeResolver)
     
     fun `removeDebridCredentials`(`provider`: kotlin.String)
     
@@ -2828,7 +2984,17 @@ public interface VesselMobileCoreInterface {
     
     fun `setUiPreferencesJson`(`prefsJson`: kotlin.String)
     
+    /**
+     * Updates and persists the `webview.enabled` setting.
+     */
+    fun `setWebviewEnabled`(`enabled`: kotlin.Boolean)
+    
     fun `shutdown`()
+    
+    /**
+     * Launches interactive WebView verification for `url` on phone/tablet and persists the session.
+     */
+    fun `solveChallengeInteractiveJson`(`url`: kotlin.String): kotlin.String
     
     fun `startCrossSourceDiscovery`(`excludePluginId`: kotlin.String?, `title`: kotlin.String, `originalTitle`: kotlin.String?, `year`: kotlin.UShort?, `mediaType`: kotlin.String): kotlin.String
     
@@ -3039,6 +3205,22 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
 }
     }
     
+    
+
+    
+    /**
+     * Clears persisted SQLite domain sessions and flushes Android WebView cookies.
+     */
+    @Throws(FfiException::class)override fun `clearWebviewSessions`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_clear_webview_sessions(
+        it, _status)
+}
+    }
+    )
+    }
     
 
     
@@ -3538,6 +3720,21 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    /**
+     * Returns whether WebView Cloudflare verification is enabled.
+     */override fun `isWebviewEnabled`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_is_webview_enabled(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `listAllWatchProgressJson`(`limit`: kotlin.UInt?): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -3867,6 +4064,20 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_record_progress_json(
         it, FfiConverterString.lower(`progressJson`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Registers the Kotlin-backed Android WebView `ChallengeResolver`.
+     */override fun `registerChallengeResolver`(`resolver`: FfiChallengeResolver)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_register_challenge_resolver(
+        it, FfiConverterTypeFfiChallengeResolver.lower(`resolver`),_status)
 }
     }
     
@@ -4271,6 +4482,21 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
     
 
+    
+    /**
+     * Updates and persists the `webview.enabled` setting.
+     */
+    @Throws(FfiException::class)override fun `setWebviewEnabled`(`enabled`: kotlin.Boolean)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_set_webview_enabled(
+        it, FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    
+    
+
     override fun `shutdown`()
         = 
     callWithPointer {
@@ -4280,6 +4506,22 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
 }
     }
     
+    
+
+    
+    /**
+     * Launches interactive WebView verification for `url` on phone/tablet and persists the session.
+     */
+    @Throws(FfiException::class)override fun `solveChallengeInteractiveJson`(`url`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_solve_challenge_interactive_json(
+        it, FfiConverterString.lower(`url`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -4654,6 +4896,53 @@ public object FfiConverterTypeVesselMobileCore: FfiConverter<VesselMobileCore, P
 
 
 
+/**
+ * UniFFI record describing a persisted browser session (`Cookie` header + `User-Agent`).
+ */
+data class FfiDomainSession (
+    var `host`: kotlin.String, 
+    var `cookieHeader`: kotlin.String, 
+    var `userAgent`: kotlin.String, 
+    var `createdAt`: kotlin.String, 
+    var `expiresAt`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiDomainSession: FfiConverterRustBuffer<FfiDomainSession> {
+    override fun read(buf: ByteBuffer): FfiDomainSession {
+        return FfiDomainSession(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiDomainSession) = (
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterString.allocationSize(value.`cookieHeader`) +
+            FfiConverterString.allocationSize(value.`userAgent`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterString.allocationSize(value.`expiresAt`)
+    )
+
+    override fun write(value: FfiDomainSession, buf: ByteBuffer) {
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterString.write(value.`cookieHeader`, buf)
+            FfiConverterString.write(value.`userAgent`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterString.write(value.`expiresAt`, buf)
+    }
+}
+
+
+
 
 
 /**
@@ -4716,6 +5005,89 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 
+/**
+ * UniFFI outcome returned by a silent Android WebView challenge attempt.
+ */
+sealed class FfiWebViewFetchOutcome {
+    
+    data class Solved(
+        val `session`: FfiDomainSession, 
+        val `status`: kotlin.UShort, 
+        val `finalUrl`: kotlin.String, 
+        val `body`: kotlin.ByteArray, 
+        val `contentType`: kotlin.String?) : FfiWebViewFetchOutcome() {
+        companion object
+    }
+    
+    object NeedsInteractive : FfiWebViewFetchOutcome()
+    
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiWebViewFetchOutcome : FfiConverterRustBuffer<FfiWebViewFetchOutcome>{
+    override fun read(buf: ByteBuffer): FfiWebViewFetchOutcome {
+        return when(buf.getInt()) {
+            1 -> FfiWebViewFetchOutcome.Solved(
+                FfiConverterTypeFfiDomainSession.read(buf),
+                FfiConverterUShort.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterByteArray.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            2 -> FfiWebViewFetchOutcome.NeedsInteractive
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiWebViewFetchOutcome) = when(value) {
+        is FfiWebViewFetchOutcome.Solved -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeFfiDomainSession.allocationSize(value.`session`)
+                + FfiConverterUShort.allocationSize(value.`status`)
+                + FfiConverterString.allocationSize(value.`finalUrl`)
+                + FfiConverterByteArray.allocationSize(value.`body`)
+                + FfiConverterOptionalString.allocationSize(value.`contentType`)
+            )
+        }
+        is FfiWebViewFetchOutcome.NeedsInteractive -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: FfiWebViewFetchOutcome, buf: ByteBuffer) {
+        when(value) {
+            is FfiWebViewFetchOutcome.Solved -> {
+                buf.putInt(1)
+                FfiConverterTypeFfiDomainSession.write(value.`session`, buf)
+                FfiConverterUShort.write(value.`status`, buf)
+                FfiConverterString.write(value.`finalUrl`, buf)
+                FfiConverterByteArray.write(value.`body`, buf)
+                FfiConverterOptionalString.write(value.`contentType`, buf)
+                Unit
+            }
+            is FfiWebViewFetchOutcome.NeedsInteractive -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -4769,6 +5141,136 @@ internal object uniffiCallbackInterfaceEngineEventListener {
  * @suppress
  */
 public object FfiConverterTypeEngineEventListener: FfiConverterCallbackInterface<EngineEventListener>()
+
+
+
+
+
+/**
+ * Callback implemented in Kotlin backed by Android System WebView + `CookieManager`.
+ */
+public interface FfiChallengeResolver {
+    
+    fun `isAvailable`(): kotlin.Boolean
+    
+    fun `supportsInteractive`(): kotlin.Boolean
+    
+    fun `resolveSilent`(`url`: kotlin.String, `timeoutMs`: kotlin.ULong): FfiWebViewFetchOutcome
+    
+    fun `resolveInteractive`(`url`: kotlin.String, `timeoutMs`: kotlin.ULong): FfiDomainSession
+    
+    fun `clearCookies`()
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceFfiChallengeResolver {
+    internal object `isAvailable`: UniffiCallbackInterfaceFfiChallengeResolverMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiChallengeResolver.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`isAvailable`(
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `supportsInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod1 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiChallengeResolver.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`supportsInteractive`(
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `resolveSilent`: UniffiCallbackInterfaceFfiChallengeResolverMethod2 {
+        override fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`timeoutMs`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiChallengeResolver.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`resolveSilent`(
+                    FfiConverterString.lift(`url`),
+                    FfiConverterULong.lift(`timeoutMs`),
+                )
+            }
+            val writeReturn = { value: FfiWebViewFetchOutcome -> uniffiOutReturn.setValue(FfiConverterTypeFfiWebViewFetchOutcome.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: FfiException -> FfiConverterTypeFfiError.lower(e) }
+            )
+        }
+    }
+    internal object `resolveInteractive`: UniffiCallbackInterfaceFfiChallengeResolverMethod3 {
+        override fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`timeoutMs`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiChallengeResolver.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`resolveInteractive`(
+                    FfiConverterString.lift(`url`),
+                    FfiConverterULong.lift(`timeoutMs`),
+                )
+            }
+            val writeReturn = { value: FfiDomainSession -> uniffiOutReturn.setValue(FfiConverterTypeFfiDomainSession.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: FfiException -> FfiConverterTypeFfiError.lower(e) }
+            )
+        }
+    }
+    internal object `clearCookies`: UniffiCallbackInterfaceFfiChallengeResolverMethod4 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiChallengeResolver.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`clearCookies`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: FfiException -> FfiConverterTypeFfiError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeFfiChallengeResolver.handleMap.remove(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceFfiChallengeResolver.UniffiByValue(
+        `isAvailable`,
+        `supportsInteractive`,
+        `resolveSilent`,
+        `resolveInteractive`,
+        `clearCookies`,
+        uniffiFree,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_vessel_ffi_fn_init_callback_vtable_ffichallengeresolver(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeFfiChallengeResolver: FfiConverterCallbackInterface<FfiChallengeResolver>()
 
 
 

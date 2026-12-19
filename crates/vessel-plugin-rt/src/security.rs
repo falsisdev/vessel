@@ -10,6 +10,8 @@ use vessel_domain::{PluginId, VesselError, VesselResult, is_forbidden_hostname};
 
 const DOMAIN_BLOCKED_PREFIX: &str = "[VesselDomainBlockedError]: plugin '";
 const DOMAIN_BLOCKED_MIDDLE: &str = "' requires permission for domain '";
+const CHALLENGE_REQUIRED_PREFIX: &str = "[VesselChallengeRequiredError]: plugin '";
+const CHALLENGE_REQUIRED_MIDDLE: &str = "' requires browser verification for '";
 
 /// Parses a formatted `[VesselDomainBlockedError]` string back into `VesselError::DomainBlocked`.
 pub(crate) fn parse_domain_blocked_message(message: &str) -> Option<VesselError> {
@@ -26,6 +28,28 @@ pub(crate) fn parse_domain_blocked_message(message: &str) -> Option<VesselError>
     Some(VesselError::DomainBlocked {
         plugin_id: plugin_id.to_owned(),
         domain: domain.to_owned(),
+    })
+}
+
+/// Parses a formatted `[VesselChallengeRequiredError]` string back into `VesselError::ChallengeRequired`.
+pub(crate) fn parse_challenge_required_message(message: &str) -> Option<VesselError> {
+    let start = message.find(CHALLENGE_REQUIRED_PREFIX)?;
+    let rest = &message[start + CHALLENGE_REQUIRED_PREFIX.len()..];
+    let mid = rest.find(CHALLENGE_REQUIRED_MIDDLE)?;
+    let plugin_id = &rest[..mid];
+    let after_mid = &rest[mid + CHALLENGE_REQUIRED_MIDDLE.len()..];
+    let host_end = after_mid.find('\'')?;
+    let host = &after_mid[..host_end];
+    let url_start_part = after_mid[host_end + 1..].strip_prefix(" (")?;
+    let url_end = url_start_part.rfind(')')?;
+    let url = &url_start_part[..url_end];
+    if plugin_id.is_empty() || host.is_empty() || url.is_empty() {
+        return None;
+    }
+    Some(VesselError::ChallengeRequired {
+        plugin_id: plugin_id.to_owned(),
+        host: host.to_owned(),
+        url: url.to_owned(),
     })
 }
 
@@ -206,7 +230,10 @@ mod tests {
 
     use vessel_domain::{PluginId, VesselError};
 
-    use super::{DomainPolicy, is_forbidden_ip, parse_domain_blocked_message};
+    use super::{
+        DomainPolicy, is_forbidden_ip, parse_challenge_required_message,
+        parse_domain_blocked_message,
+    };
 
     fn anthology_id() -> PluginId {
         PluginId::new("anthology").expect("valid plugin id")
@@ -288,6 +315,17 @@ mod tests {
         // Parse helper reconstructs typed DomainBlocked from formatted JS exception messages.
         let msg = format!("Error: {err}");
         assert_eq!(parse_domain_blocked_message(&msg), Some(err));
+
+        let challenge_err = VesselError::ChallengeRequired {
+            plugin_id: "anthology".into(),
+            host: "cf.anthology.example".into(),
+            url: "https://cf.anthology.example/watch?id=1".into(),
+        };
+        let challenge_msg = format!("Error: {challenge_err}");
+        assert_eq!(
+            parse_challenge_required_message(&challenge_msg),
+            Some(challenge_err)
+        );
 
         policy
             .allow_domain("mirror.anthology.example")

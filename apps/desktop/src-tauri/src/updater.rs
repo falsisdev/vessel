@@ -220,7 +220,8 @@ fn select_best_asset<'a>(
                     return -1;
                 }
                 let is_arm = lower.contains("aarch64") || lower.contains("arm64");
-                let is_x64 = lower.contains("x64") || lower.contains("x86_64") || lower.contains("intel");
+                let is_x64 =
+                    lower.contains("x64") || lower.contains("x86_64") || lower.contains("intel");
                 let is_universal = lower.contains("universal");
                 match target_arch {
                     "aarch64" => {
@@ -259,7 +260,8 @@ fn select_best_asset<'a>(
                     return -1;
                 };
                 let is_arm64 = lower.contains("arm64") || lower.contains("aarch64");
-                let is_x64 = lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64");
+                let is_x64 =
+                    lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64");
                 let is_x86 = (lower.contains("x86") && !lower.contains("x86_64"))
                     || lower.contains("i686")
                     || lower.contains("win32");

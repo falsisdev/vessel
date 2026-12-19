@@ -238,6 +238,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                 listener = listener,
                 secretBridge = secretBridge,
             )
+            instance.registerChallengeResolver(WebViewChallengeResolver(appContext))
             core = instance
             refreshCoreState()
             _initError.value = null
@@ -1084,6 +1085,22 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun clearRuntimeCaches() = withContext(Dispatchers.IO) {
         core?.clearRuntimeCaches()
+    }
+
+    suspend fun solveChallengeInteractive(url: String): String = withContext(Dispatchers.IO) {
+        requireCore().solveChallengeInteractiveJson(url)
+    }
+
+    suspend fun clearWebviewSessions(): ULong = withContext(Dispatchers.IO) {
+        core?.clearWebviewSessions() ?: 0uL
+    }
+
+    fun isWebviewEnabled(): Boolean {
+        return core?.isWebviewEnabled() ?: true
+    }
+
+    suspend fun setWebviewEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        requireCore().setWebviewEnabled(enabled)
     }
 
     /**

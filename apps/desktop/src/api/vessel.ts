@@ -515,6 +515,36 @@ export const vesselApi = {
     }),
   fetchCompanionTvBlueprint: (url: string) =>
     call<import('@/types/vessel').WorkspaceProfile>('fetch_companion_tv_blueprint', { url }),
+  solveChallengeInteractive: (url: string) =>
+    call<{ host: string; cookieHeader: string; userAgent: string; createdAt: string; expiresAt: string }>(
+      'solve_challenge_interactive',
+      { url },
+    ),
+  clearWebviewSessions: () => call<number>('clear_webview_sessions'),
+  getWebviewEnabled: () => call<boolean>('get_webview_enabled'),
+  setWebviewEnabled: (enabled: boolean) => call<void>('set_webview_enabled', { enabled }),
+}
+
+export interface ParsedChallengeError {
+  pluginId: string
+  host: string
+  url: string
+}
+
+const CHALLENGE_ERR_RE =
+  /\[VesselChallengeRequiredError\]: plugin '([^']+)' requires browser verification for '([^']+)' \((.+)\)/
+
+export function parseChallengeRequiredError(err: unknown): ParsedChallengeError | null {
+  const msg = String(err ?? '')
+  const match = CHALLENGE_ERR_RE.exec(msg)
+  if (!match || !match[1] || !match[2] || !match[3]) {
+    return null
+  }
+  return {
+    pluginId: match[1],
+    host: match[2],
+    url: match[3],
+  }
 }
 
 export async function listenUpdateProgress(

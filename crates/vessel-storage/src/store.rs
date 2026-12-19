@@ -5,8 +5,9 @@ use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vessel_domain::{
-    DomainGrantSource, HomeFeed, LibraryItem, LibraryStatus, MediaRef, PlaybackProgress, PluginId,
-    StoragePort, UiPreferences, VesselError, VesselResult,
+    DomainGrantSource, DomainSession, HomeFeed, LibraryItem, LibraryStatus, MediaRef,
+    PlaybackProgress, PluginId, StoragePort, UiPreferences, VesselError, VesselResult,
+    normalize_session_host,
 };
 
 use crate::{StorageActor, map_sql_err};
@@ -331,6 +332,128 @@ impl SqliteStorage {
             })
             .await
     }
+
+    /// Reads a non-expired WebView session for `host`. Deletes the row if expired.
+    pub async fn get_domain_session(&self, host: &str) -> VesselResult<Option<DomainSession>> {
+        let norm_host = normalize_session_host(host);
+        if norm_host.is_empty() {
+            return Ok(None);
+        }
+        let maybe = self
+            .actor
+            .execute_read(move |db| {
+                db.conn()
+                    .query_row(
+                        "SELECT host, cookie_header, user_agent, created_at, expires_at,
+                                (expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) AS expired
+                         FROM domain_sessions
+                         WHERE host = ?1",
+                        [&norm_host],
+                        |r| {
+                            Ok((
+                                DomainSession {
+                                    host: r.get(0)?,
+                                    cookie_header: r.get(1)?,
+                                    user_agent: r.get(2)?,
+                                    created_at: r.get(3)?,
+                                    expires_at: r.get(4)?,
+                                },
+                                r.get::<_, i64>(5)? != 0,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(map_sql_err)
+            })
+            .await?;
+
+        match maybe {
+            Some((session, false)) => Ok(Some(session)),
+            Some((session, true)) => {
+                let _ = self.delete_domain_session(&session.host).await;
+                Ok(None)
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Persists or updates a WebView session for `session.host`.
+    pub async fn upsert_domain_session(&self, session: &DomainSession) -> VesselResult<()> {
+        let norm_host = normalize_session_host(&session.host);
+        if norm_host.is_empty() {
+            return Err(VesselError::InvalidInput(
+                "domain session host cannot be empty".into(),
+            ));
+        }
+        let cookie_header = session.cookie_header.clone();
+        let user_agent = session.user_agent.clone();
+        let created_at = session.created_at.clone();
+        let expires_at = session.expires_at.clone();
+        self.actor
+            .execute(move |db| {
+                db.conn()
+                    .execute(
+                        "INSERT INTO domain_sessions (host, cookie_header, user_agent, created_at, expires_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                         ON CONFLICT(host) DO UPDATE SET
+                             cookie_header = excluded.cookie_header,
+                             user_agent = excluded.user_agent,
+                             created_at = excluded.created_at,
+                             expires_at = excluded.expires_at,
+                             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+                        rusqlite::params![norm_host, cookie_header, user_agent, created_at, expires_at],
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Deletes a stored WebView session for `host`.
+    pub async fn delete_domain_session(&self, host: &str) -> VesselResult<()> {
+        let norm_host = normalize_session_host(host);
+        if norm_host.is_empty() {
+            return Ok(());
+        }
+        self.actor
+            .execute(move |db| {
+                db.conn()
+                    .execute("DELETE FROM domain_sessions WHERE host = ?1", [&norm_host])
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Removes all stored WebView sessions and returns the deleted row count.
+    pub async fn clear_domain_sessions(&self) -> VesselResult<u64> {
+        self.actor
+            .execute(|db| {
+                let count = db
+                    .conn()
+                    .execute("DELETE FROM domain_sessions", [])
+                    .map_err(map_sql_err)?;
+                Ok(count as u64)
+            })
+            .await
+    }
+
+    /// Removes expired WebView sessions and returns the deleted row count.
+    pub async fn prune_expired_domain_sessions(&self) -> VesselResult<u64> {
+        self.actor
+            .execute(|db| {
+                let count = db
+                    .conn()
+                    .execute(
+                        "DELETE FROM domain_sessions
+                         WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+                        [],
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(count as u64)
+            })
+            .await
+    }
 }
 
 #[async_trait]
@@ -405,6 +528,26 @@ impl StoragePort for SqliteStorage {
     ) -> VesselResult<()> {
         SqliteStorage::upsert_ts_compile_cache(self, source_hash, compiled_js).await
     }
+
+    async fn get_domain_session(&self, host: &str) -> VesselResult<Option<DomainSession>> {
+        SqliteStorage::get_domain_session(self, host).await
+    }
+
+    async fn upsert_domain_session(&self, session: &DomainSession) -> VesselResult<()> {
+        SqliteStorage::upsert_domain_session(self, session).await
+    }
+
+    async fn delete_domain_session(&self, host: &str) -> VesselResult<()> {
+        SqliteStorage::delete_domain_session(self, host).await
+    }
+
+    async fn clear_domain_sessions(&self) -> VesselResult<u64> {
+        SqliteStorage::clear_domain_sessions(self).await
+    }
+
+    async fn prune_expired_domain_sessions(&self) -> VesselResult<u64> {
+        SqliteStorage::prune_expired_domain_sessions(self).await
+    }
 }
 
 #[cfg(test)]
@@ -476,6 +619,70 @@ mod tests {
 
         let res = storage.get_ui_preferences().await;
         assert!(matches!(res, Err(VesselError::Storage(_))));
+    }
+
+    #[tokio::test]
+    async fn round_trips_expires_and_clears_domain_sessions() {
+        let actor = StorageActor::open_in_memory().await.expect("open actor");
+        let storage = SqliteStorage::new(actor);
+
+        let active = vessel_domain::DomainSession {
+            host: "CF.Example.COM.".into(),
+            cookie_header: "cf_clearance=abc123; path=/".into(),
+            user_agent: "Mozilla/5.0 TestAgent".into(),
+            created_at: "2020-01-01T00:00:00Z".into(),
+            expires_at: "2099-01-01T00:00:00Z".into(),
+        };
+        storage
+            .upsert_domain_session(&active)
+            .await
+            .expect("upsert active session");
+
+        let loaded = storage
+            .get_domain_session("cf.example.com")
+            .await
+            .expect("get active session")
+            .expect("session should exist");
+        assert_eq!(loaded.host, "cf.example.com");
+        assert_eq!(loaded.cookie_header, "cf_clearance=abc123; path=/");
+        assert_eq!(loaded.user_agent, "Mozilla/5.0 TestAgent");
+
+        let expired = vessel_domain::DomainSession {
+            host: "old.example.com".into(),
+            cookie_header: "cf_clearance=expired".into(),
+            user_agent: "Mozilla/5.0 Old".into(),
+            created_at: "2020-01-01T00:00:00Z".into(),
+            expires_at: "2020-01-02T00:00:00Z".into(),
+        };
+        storage
+            .upsert_domain_session(&expired)
+            .await
+            .expect("upsert expired session");
+
+        assert_eq!(
+            storage
+                .prune_expired_domain_sessions()
+                .await
+                .expect("prune expired"),
+            1
+        );
+        assert!(
+            storage
+                .get_domain_session("old.example.com")
+                .await
+                .expect("get pruned")
+                .is_none()
+        );
+
+        let cleared = storage.clear_domain_sessions().await.expect("clear all");
+        assert_eq!(cleared, 1);
+        assert!(
+            storage
+                .get_domain_session("cf.example.com")
+                .await
+                .expect("get after clear")
+                .is_none()
+        );
     }
 
     #[tokio::test]

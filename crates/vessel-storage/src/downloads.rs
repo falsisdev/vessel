@@ -12,7 +12,14 @@ use crate::{SqliteStorage, map_sql_err};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadKind {
-    #[serde(alias = "mp4", alias = "mkv", alias = "webm", alias = "auto", alias = "dash", alias = "torrent")]
+    #[serde(
+        alias = "mp4",
+        alias = "mkv",
+        alias = "webm",
+        alias = "auto",
+        alias = "dash",
+        alias = "torrent"
+    )]
     Direct,
     #[serde(alias = "m3u8")]
     Hls,

@@ -137,7 +137,10 @@ import dev.falsis.vessel.ui.components.buildStreamRepoBadges
 import dev.falsis.vessel.ui.components.filterStreamsByRepoBadge
 import dev.falsis.vessel.ui.components.TrailerPlayerDialog
 import dev.falsis.vessel.ui.components.VesselButton
+import dev.falsis.vessel.ui.components.ChallengePromptBanner
+import dev.falsis.vessel.ui.components.ParsedChallengeError
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
+import dev.falsis.vessel.ui.components.parseChallengeRequiredError
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselOutlinedTextField
@@ -200,6 +203,8 @@ fun DetailsScreen(
 
     var loading by remember { mutableStateOf(true) }
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
+    var detailChallenge by remember { mutableStateOf<ParsedChallengeError?>(null) }
+    var streamChallenge by remember { mutableStateOf<ParsedChallengeError?>(null) }
     var progressList by remember { mutableStateOf<List<PlaybackProgress>>(emptyList()) }
     var currentLibraryStatus by remember { mutableStateOf<String?>(null) }
     var selectedSeason by remember { mutableIntStateOf(1) }
@@ -265,6 +270,7 @@ fun DetailsScreen(
                 return@runCatching
             }
             detail = loaded
+            detailChallenge = null
             linkedSources = if (isVirtual) emptyList() else runCatching { repo.getLinkedSources(pluginId, nativeId) }.getOrDefault(emptyList())
             val seasons = loaded.episodes.map { it.season }.distinct().sorted()
             if (seasons.isNotEmpty() && selectedSeason !in seasons) {
@@ -275,8 +281,13 @@ fun DetailsScreen(
                 .firstOrNull { it.media.pluginId == pluginId && it.media.nativeId == nativeId }
                 ?.status
             runCatching { repo.listEpisodeSubscriptions() }
-        }.onFailure {
-            repo.notifyError(it, "Failed to load details")
+        }.onFailure { err ->
+            val parsed = parseChallengeRequiredError(err.message ?: err.toString())
+            if (parsed != null) {
+                detailChallenge = parsed
+            } else {
+                repo.notifyError(err, "Failed to load details")
+            }
         }
         loading = false
     }
@@ -500,6 +511,7 @@ fun DetailsScreen(
 
     fun closeEpisodeSources() {
         activeStreamsReqId = null
+        streamChallenge = null
         activeEpisodeForSources = null
         loadingStreams = false
         streamsCompletedCount = 0
@@ -551,6 +563,7 @@ fun DetailsScreen(
         streamsTotalCount = 0
         selectedStreamFilter = STREAM_FILTER_ALL
         activeStreamsReqId = null
+        streamChallenge = null
         scope.launch {
             runCatching {
                 repo.startStreamsWithLinked(
@@ -569,9 +582,14 @@ fun DetailsScreen(
                         activeStreamsReqId = reqId
                     }
                 }
-                .onFailure {
+                .onFailure { err ->
                     loadingStreams = false
-                    repo.notifyError(it, "Failed to resolve streams")
+                    val parsed = parseChallengeRequiredError(err.message ?: err.toString())
+                    if (parsed != null) {
+                        streamChallenge = parsed
+                    } else {
+                        repo.notifyError(err, "Failed to resolve streams")
+                    }
                 }
         }
     }
@@ -624,9 +642,25 @@ fun DetailsScreen(
 
     val d = detail ?: run {
         Box(modifier = Modifier.fillMaxSize().background(palette.bgBase), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(VesselI18n.tr("common.empty"))
-                VesselButton(onClick = onBack) { Text(VesselI18n.tr("common.back")) }
+            val ch = detailChallenge
+            if (ch != null) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(24.dp),
+                ) {
+                    ChallengePromptBanner(
+                        challenge = ch,
+                        repo = repo,
+                        onVerified = { scope.launch { loadAll() } },
+                    )
+                    VesselButton(onClick = onBack) { Text(VesselI18n.tr("common.back")) }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(VesselI18n.tr("common.empty"))
+                    VesselButton(onClick = onBack) { Text(VesselI18n.tr("common.back")) }
+                }
             }
         }
         return
@@ -2043,18 +2077,28 @@ fun DetailsScreen(
                                     .weight(1f),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(24.dp),
-                                ) {
-                                    Text(
-                                        text = VesselI18n.tr("details.no_streams"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                val sch = streamChallenge
+                                if (sch != null) {
+                                    ChallengePromptBanner(
+                                        challenge = sch,
+                                        repo = repo,
+                                        onVerified = { openEpisodeSources(epSheet) },
+                                        modifier = Modifier.padding(24.dp),
                                     )
-                                    VesselButton(onClick = { openEpisodeSources(epSheet) }) {
-                                        Text(VesselI18n.tr("common.retry", "Retry"))
+                                } else {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(24.dp),
+                                    ) {
+                                        Text(
+                                            text = VesselI18n.tr("details.no_streams"),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        VesselButton(onClick = { openEpisodeSources(epSheet) }) {
+                                            Text(VesselI18n.tr("common.retry", "Retry"))
+                                        }
                                     }
                                 }
                             }

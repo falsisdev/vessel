@@ -27,19 +27,22 @@ use tokio_util::sync::CancellationToken;
 use vessel_auth::OAuthManager;
 use vessel_debrid::DebridManager;
 use vessel_domain::{
-    ContentProvider, DebridResolution, EngineEvent, EpisodeProgressBatchItem, EventSink,
-    ExternalIds, HomeFeed, HomeSection, LibraryItem, LibraryStats, LibraryStatus,
-    LinkedMediaSource, LogLevel, MediaDetail, MediaRef, MediaType, PlaybackProgress,
-    PlaybackRequest, PlaybackStats, PlayerBackend, PluginCapability, PluginId,
+    ChallengeResolver, ContentProvider, DebridResolution, DomainSession, EngineEvent,
+    EpisodeProgressBatchItem, EventSink, ExternalIds, HomeFeed, HomeSection, LibraryItem,
+    LibraryStats, LibraryStatus, LinkedMediaSource, LogLevel, MediaDetail, MediaRef, MediaType,
+    PlaybackProgress, PlaybackRequest, PlaybackStats, PlayerBackend, PluginCapability, PluginId,
     ResolveDebridRequest, SearchPage, SecretStore, SkipSegment, StoragePort, StreamCandidate,
     StreamKind, StreamResult, SubtitleCandidate, SubtitleFormat, SubtitleProvider, SubtitleQuery,
     SubtitleSource, SubtitleTrack, UiPreferences, VesselError, VesselPaths, VesselResult,
+    is_forbidden_hostname, is_forbidden_ip, normalize_session_host,
 };
 use vessel_iptv::IptvClient;
 use vessel_metadata::{
     CanonicalMetadata, MetaEndpoints, MetadataService, merge_detail_with_override,
 };
-use vessel_plugin_rt::{SourceResolver, TsCompileCache};
+use vessel_plugin_rt::{
+    INTERACTIVE_CHALLENGE_TIMEOUT_MS, SourceResolver, TsCompileCache, WebViewCoordinator,
+};
 use vessel_proxy::ProxyServer;
 use vessel_storage::{
     BackupImportMode, ContinueWatchingEntry, SqliteSecretStore, SqliteStorage, StorageActor,
@@ -281,6 +284,7 @@ pub struct VesselEngine {
     cloud_sync_notify: Arc<tokio::sync::Notify>,
     auto_sync_task: Option<JoinHandle<()>>,
     pool: Arc<PluginPool>,
+    webview_coordinator: Arc<WebViewCoordinator>,
     always_proxy: AtomicBool,
     metadata_enabled: AtomicBool,
     last_stream_is_debrid: AtomicBool,
@@ -334,7 +338,8 @@ impl VesselEngine {
         always_proxy: bool,
     ) -> VesselResult<Self> {
         let storage = Arc::new(SqliteStorage::new(actor));
-        let proxy = Arc::new(ProxyServer::start().await?);
+        let storage_port: Arc<dyn StoragePort> = storage.clone();
+        let proxy = Arc::new(ProxyServer::start_with_storage(Some(storage_port)).await?);
         Self::from_parts_with_downloads(
             storage,
             secrets,
@@ -392,6 +397,10 @@ impl VesselEngine {
             Some(Arc::clone(&event_sink)),
             Arc::clone(&ts_cache),
         ));
+        let webview_coordinator = pool.webview_coordinator();
+        if let Ok(Some(enabled)) = storage.get_json_setting::<bool>("webview.enabled").await {
+            webview_coordinator.set_enabled(enabled);
+        }
         let torrent_cache_dir = downloads_dir
             .parent()
             .unwrap_or(downloads_dir.as_path())
@@ -425,6 +434,7 @@ impl VesselEngine {
         let prune_storage = Arc::clone(&storage);
         tokio::spawn(async move {
             let _ = prune_storage.prune_stale_caches().await;
+            let _ = prune_storage.prune_expired_domain_sessions().await;
         });
 
         Ok(Self {
@@ -447,6 +457,7 @@ impl VesselEngine {
             cloud_sync_notify,
             auto_sync_task,
             pool,
+            webview_coordinator,
             always_proxy: AtomicBool::new(always_proxy),
             metadata_enabled: AtomicBool::new(true),
             last_stream_is_debrid: AtomicBool::new(false),
@@ -461,6 +472,89 @@ impl VesselEngine {
     /// Replaces metadata service endpoints (useful for tests or mirror overrides).
     pub fn set_metadata_endpoints(&mut self, endpoints: MetaEndpoints) {
         self.metadata = MetadataService::new(endpoints);
+    }
+
+    /// Binds a platform `ChallengeResolver` (Tauri desktop WebView / Android WebView) into the engine.
+    pub async fn set_challenge_resolver(&self, resolver: Arc<dyn ChallengeResolver>) {
+        self.webview_coordinator.set_resolver(resolver).await;
+    }
+
+    /// Returns whether WebView challenge resolution is enabled in settings.
+    pub fn is_webview_enabled(&self) -> bool {
+        self.webview_coordinator.is_enabled()
+    }
+
+    /// Updates and persists the global `webview.enabled` setting.
+    pub async fn set_webview_enabled(&self, enabled: bool) -> VesselResult<()> {
+        self.webview_coordinator.set_enabled(enabled);
+        self.storage
+            .set_json_setting("webview.enabled", &enabled)
+            .await
+    }
+
+    /// Returns whether interactive browser verification is available on this device.
+    pub async fn supports_interactive_challenge(&self) -> bool {
+        self.webview_coordinator.supports_interactive().await
+    }
+
+    /// Validates `url` against SSRF rules and opens interactive WebView verification on user request.
+    pub async fn solve_challenge_interactive(&self, url_raw: &str) -> VesselResult<DomainSession> {
+        let parsed = url::Url::parse(url_raw.trim())
+            .map_err(|err| VesselError::InvalidInput(format!("invalid challenge URL: {err}")))?;
+        if !matches!(parsed.scheme(), "https" | "http") {
+            return Err(VesselError::InvalidInput(
+                "challenge URL must use http or https".into(),
+            ));
+        }
+        let Some(raw_host) = parsed.host_str() else {
+            return Err(VesselError::InvalidInput(
+                "challenge URL missing host".into(),
+            ));
+        };
+        if is_forbidden_hostname(raw_host) {
+            return Err(VesselError::InvalidInput(format!(
+                "blocked internal host '{raw_host}' for browser verification"
+            )));
+        }
+        let port = parsed.port_or_known_default().unwrap_or(443);
+        if let Ok(ip) = raw_host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<std::net::IpAddr>()
+        {
+            if is_forbidden_ip(ip) {
+                return Err(VesselError::InvalidInput(format!(
+                    "blocked private/loopback IP '{ip}' for browser verification"
+                )));
+            }
+        } else if let Ok(addrs) = tokio::net::lookup_host((raw_host, port)).await {
+            for addr in addrs {
+                if is_forbidden_ip(addr.ip()) {
+                    return Err(VesselError::InvalidInput(format!(
+                        "challenge host '{raw_host}' resolves to forbidden IP '{}'",
+                        addr.ip()
+                    )));
+                }
+            }
+        }
+        let host = normalize_session_host(raw_host);
+        let storage_port: Arc<dyn StoragePort> = self.storage.clone();
+        self.webview_coordinator
+            .resolve_interactive(
+                &storage_port,
+                &host,
+                parsed.as_str(),
+                INTERACTIVE_CHALLENGE_TIMEOUT_MS,
+            )
+            .await
+    }
+
+    /// Clears persisted SQLite domain sessions and flushes platform WebView cookies.
+    pub async fn clear_webview_sessions(&self) -> VesselResult<u64> {
+        let storage_port: Arc<dyn StoragePort> = self.storage.clone();
+        self.webview_coordinator
+            .clear_all_sessions(&storage_port)
+            .await
     }
 
     /// Returns whether background external metadata enrichment (AniList/TMDB/Cinemeta) is active.
@@ -1671,8 +1765,8 @@ impl VesselEngine {
             .map(|p| (p.manifest.id.as_str().to_owned(), p.manifest.name.clone()))
             .collect();
 
-        let is_virtual = media.plugin_id.as_str() == "vessel.metadata"
-            || episode_id.starts_with("virtual::");
+        let is_virtual =
+            media.plugin_id.as_str() == "vessel.metadata" || episode_id.starts_with("virtual::");
 
         let mut resolved_imdb = external_ids
             .as_ref()

@@ -10,12 +10,13 @@ use serde::{Deserialize, Serialize};
 use tokio::runtime::{Builder, Runtime};
 use tokio::task::JoinSet;
 use vessel_domain::{
-    CloudSyncStatus, DebridPreferences, DebridProviderKind, EngineEvent, EventSink, ExternalIds,
-    HomeSection, LibraryItem, LibraryStatus, LinkedMediaSource, MediaType, OAuthClientConfig,
-    OAuthFlowKind, OAuthProviderKind, PlaybackProgress, PlaybackRequest, PlayerBackend, PluginId,
-    PluginManifest, RepoIndex, ResolveDebridRequest, SecretStore, SkipSegment, StreamCandidate,
-    SubtitleQuery, SubtitleTrack, ThemeSpec, TrackerProviderKind, UiPreferences,
-    VesselCloudPairingPrompt, VesselError, VesselPaths, VesselResult,
+    ChallengeResolver, CloudSyncStatus, DebridPreferences, DebridProviderKind, DomainSession,
+    EngineEvent, EventSink, ExternalIds, HomeSection, LibraryItem, LibraryStatus,
+    LinkedMediaSource, MediaType, OAuthClientConfig, OAuthFlowKind, OAuthProviderKind,
+    PlaybackProgress, PlaybackRequest, PlayerBackend, PluginId, PluginManifest, RepoIndex,
+    ResolveDebridRequest, SecretStore, SkipSegment, StreamCandidate, SubtitleQuery, SubtitleTrack,
+    ThemeSpec, TrackerProviderKind, UiPreferences, VesselCloudPairingPrompt, VesselError,
+    VesselPaths, VesselResult, WebViewFetchOutcome,
 };
 use vessel_engine::{
     DownloadRequest, IptvKind, IptvProfile, MetadataProviderFilter, PlayCandidateRequest,
@@ -95,6 +96,141 @@ pub trait NativeSecretBridge: Send + Sync {
     fn set_secret(&self, key: String, value: String);
     fn delete_secret(&self, key: String);
     fn list_secret_keys(&self) -> Vec<String>;
+}
+
+/// UniFFI record describing a persisted browser session (`Cookie` header + `User-Agent`).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiDomainSession {
+    pub host: String,
+    pub cookie_header: String,
+    pub user_agent: String,
+    pub created_at: String,
+    pub expires_at: String,
+}
+
+impl From<FfiDomainSession> for DomainSession {
+    fn from(s: FfiDomainSession) -> Self {
+        Self {
+            host: s.host,
+            cookie_header: s.cookie_header,
+            user_agent: s.user_agent,
+            created_at: s.created_at,
+            expires_at: s.expires_at,
+        }
+    }
+}
+
+/// UniFFI outcome returned by a silent Android WebView challenge attempt.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum FfiWebViewFetchOutcome {
+    Solved {
+        session: FfiDomainSession,
+        status: u16,
+        final_url: String,
+        body: Vec<u8>,
+        content_type: Option<String>,
+    },
+    NeedsInteractive,
+}
+
+/// Callback implemented in Kotlin backed by Android System WebView + `CookieManager`.
+#[uniffi::export(callback_interface)]
+pub trait FfiChallengeResolver: Send + Sync {
+    fn is_available(&self) -> bool;
+    fn supports_interactive(&self) -> bool;
+    fn resolve_silent(
+        &self,
+        url: String,
+        timeout_ms: u64,
+    ) -> Result<FfiWebViewFetchOutcome, FfiError>;
+    fn resolve_interactive(
+        &self,
+        url: String,
+        timeout_ms: u64,
+    ) -> Result<FfiDomainSession, FfiError>;
+    fn clear_cookies(&self) -> Result<(), FfiError>;
+}
+
+struct AsyncFfiChallengeResolver {
+    bridge: Arc<Box<dyn FfiChallengeResolver>>,
+}
+
+#[async_trait]
+impl ChallengeResolver for AsyncFfiChallengeResolver {
+    fn is_available(&self) -> bool {
+        self.bridge.is_available()
+    }
+
+    fn supports_interactive(&self) -> bool {
+        self.bridge.supports_interactive()
+    }
+
+    async fn resolve_silent(
+        &self,
+        url: &str,
+        timeout_ms: u64,
+    ) -> VesselResult<WebViewFetchOutcome> {
+        let bridge = Arc::clone(&self.bridge);
+        let url = url.to_owned();
+        let res = tokio::task::spawn_blocking(move || bridge.resolve_silent(url, timeout_ms))
+            .await
+            .map_err(|err| VesselError::Network(format!("android webview join error: {err}")))?;
+        match res {
+            Ok(FfiWebViewFetchOutcome::Solved {
+                session,
+                status,
+                final_url,
+                body,
+                content_type,
+            }) => Ok(WebViewFetchOutcome::Solved {
+                session: session.into(),
+                status,
+                final_url,
+                body,
+                content_type,
+            }),
+            Ok(FfiWebViewFetchOutcome::NeedsInteractive) => {
+                Ok(WebViewFetchOutcome::NeedsInteractive)
+            }
+            Err(FfiError::Vessel { reason }) => {
+                if reason.contains("[VesselCancelledError]") {
+                    Err(VesselError::Cancelled)
+                } else if reason.contains("[VesselTimeoutError]") {
+                    Err(VesselError::Timeout)
+                } else {
+                    Err(VesselError::Network(reason))
+                }
+            }
+        }
+    }
+
+    async fn resolve_interactive(&self, url: &str, timeout_ms: u64) -> VesselResult<DomainSession> {
+        let bridge = Arc::clone(&self.bridge);
+        let url = url.to_owned();
+        let res = tokio::task::spawn_blocking(move || bridge.resolve_interactive(url, timeout_ms))
+            .await
+            .map_err(|err| VesselError::Network(format!("android webview join error: {err}")))?;
+        match res {
+            Ok(session) => Ok(session.into()),
+            Err(FfiError::Vessel { reason }) => {
+                if reason.contains("[VesselCancelledError]") {
+                    Err(VesselError::Cancelled)
+                } else if reason.contains("[VesselTimeoutError]") {
+                    Err(VesselError::Timeout)
+                } else {
+                    Err(VesselError::Network(reason))
+                }
+            }
+        }
+    }
+
+    async fn clear_cookies(&self) -> VesselResult<()> {
+        let bridge = Arc::clone(&self.bridge);
+        tokio::task::spawn_blocking(move || bridge.clear_cookies())
+            .await
+            .map_err(|err| VesselError::Network(format!("android cookie clear join error: {err}")))?
+            .map_err(|FfiError::Vessel { reason }| VesselError::Network(reason))
+    }
 }
 
 struct FfiSecretStore {
@@ -1020,15 +1156,17 @@ impl VesselMobileCore {
             Some(ref s) if !s.trim().is_empty() => Some(from_json(s, "ExternalIds")?),
             _ => None,
         };
-        let req_id = self.runtime.block_on(self.engine.start_streams_with_linked(
-            media,
-            episode_id,
-            season,
-            episode,
-            absolute_episode,
-            is_movie,
-            ext,
-        ))?;
+        let req_id = self
+            .runtime
+            .block_on(self.engine.start_streams_with_linked(
+                media,
+                episode_id,
+                season,
+                episode,
+                absolute_episode,
+                is_movie,
+                ext,
+            ))?;
         Ok(req_id)
     }
 
@@ -1938,6 +2076,42 @@ impl VesselMobileCore {
         to_json(&alerts)
     }
 
+    /// Registers the Kotlin-backed Android WebView `ChallengeResolver`.
+    pub fn register_challenge_resolver(&self, resolver: Box<dyn FfiChallengeResolver>) {
+        let adapter: Arc<dyn ChallengeResolver> = Arc::new(AsyncFfiChallengeResolver {
+            bridge: Arc::new(resolver),
+        });
+        self.runtime
+            .block_on(self.engine.set_challenge_resolver(adapter));
+    }
+
+    /// Launches interactive WebView verification for `url` on phone/tablet and persists the session.
+    pub fn solve_challenge_interactive_json(&self, url: String) -> Result<String, FfiError> {
+        let session = self
+            .runtime
+            .block_on(self.engine.solve_challenge_interactive(&url))?;
+        to_json(&session)
+    }
+
+    /// Clears persisted SQLite domain sessions and flushes Android WebView cookies.
+    pub fn clear_webview_sessions(&self) -> Result<u64, FfiError> {
+        Ok(self
+            .runtime
+            .block_on(self.engine.clear_webview_sessions())?)
+    }
+
+    /// Returns whether WebView Cloudflare verification is enabled.
+    pub fn is_webview_enabled(&self) -> bool {
+        self.engine.is_webview_enabled()
+    }
+
+    /// Updates and persists the `webview.enabled` setting.
+    pub fn set_webview_enabled(&self, enabled: bool) -> Result<(), FfiError> {
+        Ok(self
+            .runtime
+            .block_on(self.engine.set_webview_enabled(enabled))?)
+    }
+
     pub fn shutdown(&self) {
         self.runtime.block_on(self.engine.shutdown());
     }
@@ -2050,7 +2224,7 @@ mod tests {
 
         let themes: serde_json::Value =
             serde_json::from_str(&core.list_themes_json().expect("themes")).expect("parse themes");
-        assert_eq!(themes.as_array().map(Vec::len), Some(5));
+        assert_eq!(themes.as_array().map(Vec::len), Some(11));
 
         let install: serde_json::Value = serde_json::from_str(
             &core

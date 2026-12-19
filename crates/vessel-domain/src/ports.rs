@@ -139,6 +139,57 @@ pub enum DomainGrantSource {
     UserPermanent,
 }
 
+/// Persisted browser session (`Cookie` header + `User-Agent`) acquired for a single host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainSession {
+    pub host: String,
+    pub cookie_header: String,
+    pub user_agent: String,
+    pub created_at: String,
+    pub expires_at: String,
+}
+
+/// Normalizes a hostname for consistent `domain_sessions` lookups.
+pub fn normalize_session_host(host: &str) -> String {
+    host.trim().trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Outcome of a silent background WebView navigation/challenge attempt.
+#[derive(Debug, Clone)]
+pub enum WebViewFetchOutcome {
+    /// Challenge passed (or no challenge present); session and rendered response are ready.
+    Solved {
+        session: DomainSession,
+        status: u16,
+        final_url: String,
+        body: Vec<u8>,
+        content_type: Option<String>,
+    },
+    /// Interactive user verification (e.g. Turnstile / CAPTCHA) is required.
+    NeedsInteractive,
+}
+
+/// Platform-implemented WebView bridge for Cloudflare challenges and JS-rendered fetches.
+#[async_trait]
+pub trait ChallengeResolver: Send + Sync {
+    /// Whether WebView is available on the current device (e.g. package feature + TV RAM floor).
+    fn is_available(&self) -> bool;
+
+    /// Whether interactive visible WebView verification is supported (false on Android TV Phase 1).
+    fn supports_interactive(&self) -> bool;
+
+    /// Attempts to load `url` in a hidden WebView and capture session cookies + final HTML/body.
+    async fn resolve_silent(&self, url: &str, timeout_ms: u64)
+    -> VesselResult<WebViewFetchOutcome>;
+
+    /// Opens a visible WebView window/screen so the user can complete verification manually.
+    async fn resolve_interactive(&self, url: &str, timeout_ms: u64) -> VesselResult<DomainSession>;
+
+    /// Clears cookies held in the platform WebView cookie store.
+    async fn clear_cookies(&self) -> VesselResult<()>;
+}
+
 /// Normalized playback request passed to a platform `PlayerBackend`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -218,6 +269,31 @@ pub trait StoragePort: Send + Sync {
         _compiled_js: &str,
     ) -> VesselResult<()> {
         Ok(())
+    }
+
+    /// Reads a non-expired WebView session for `host`.
+    async fn get_domain_session(&self, _host: &str) -> VesselResult<Option<DomainSession>> {
+        Ok(None)
+    }
+
+    /// Persists or updates a WebView session for `session.host`.
+    async fn upsert_domain_session(&self, _session: &DomainSession) -> VesselResult<()> {
+        Ok(())
+    }
+
+    /// Deletes a stored WebView session for `host`.
+    async fn delete_domain_session(&self, _host: &str) -> VesselResult<()> {
+        Ok(())
+    }
+
+    /// Removes all stored WebView sessions and returns the count deleted.
+    async fn clear_domain_sessions(&self) -> VesselResult<u64> {
+        Ok(0)
+    }
+
+    /// Removes expired WebView sessions and returns the count deleted.
+    async fn prune_expired_domain_sessions(&self) -> VesselResult<u64> {
+        Ok(0)
     }
 }
 

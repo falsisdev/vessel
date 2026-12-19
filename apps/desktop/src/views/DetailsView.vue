@@ -35,7 +35,8 @@ import {
   X,
   Zap,
 } from 'lucide-vue-next'
-import { vesselApi } from '@/api/vessel'
+import { parseChallengeRequiredError, vesselApi, type ParsedChallengeError } from '@/api/vessel'
+import ChallengePromptBanner from '@/components/overlays/ChallengePromptBanner.vue'
 import { formatBytes } from '@/composables/useAppUpdater'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
@@ -352,6 +353,7 @@ const savingLinkedSources = shallowRef(false)
 const resolverEpisode = ref<Episode | null>(null)
 const resolvingStreams = shallowRef(false)
 const resolverError = shallowRef<string>('')
+const detailChallenge = shallowRef<ParsedChallengeError | null>(null)
 const streamChoices = ref<StreamCandidate[]>([])
 const episodeSubtitles = ref<SubtitleTrack[]>([])
 const episodeSkipSegments = ref<SkipSegment[]>([])
@@ -555,8 +557,14 @@ async function loadDetails(): Promise<void> {
           ? match.season
           : res.episodes[0].season
     }
+    detailChallenge.value = null
   } catch (err) {
-    pushToast('error', String(err))
+    const challenge = parseChallengeRequiredError(err)
+    if (challenge) {
+      detailChallenge.value = challenge
+    } else {
+      pushToast('error', String(err))
+    }
   } finally {
     loading.value = false
   }
@@ -2137,6 +2145,12 @@ onActivated(() => {
                 </div>
 
                 <div v-else-if="!resolvingStreams && (resolverError || !streamChoices.length)" class="resolver-state fullpage-center-state">
+                  <ChallengePromptBanner
+                    v-if="resolverError && parseChallengeRequiredError(resolverError)"
+                    :challenge="parseChallengeRequiredError(resolverError)!"
+                    @verified="resolverEpisode && openSourceResolver(resolverEpisode)"
+                  />
+                  <template v-else>
                   <AlertTriangle :size="28" class="warn-icon" aria-hidden="true" />
                   <strong>{{ t('details.no_streams') }}</strong>
                   <p class="v-muted resolver-err-msg">
@@ -2154,6 +2168,7 @@ onActivated(() => {
                       {{ t('common.cancel') }}
                     </button>
                   </div>
+                  </template>
                 </div>
 
                 <div v-else class="fullpage-list">
@@ -2363,6 +2378,9 @@ onActivated(() => {
           </div>
         </Transition>
       </Teleport>
+    </div>
+    <div v-else-if="detailChallenge" key="details-challenge" style="padding: 2rem 1.5rem;">
+      <ChallengePromptBanner :challenge="detailChallenge" @verified="loadDetails()" />
     </div>
     </Transition>
   </section>

@@ -55,9 +55,10 @@ pub use plugin::{
     ShortcodeStoreEntry, ShortcodeStorePluginPreview,
 };
 pub use ports::{
-    ContentProvider, DomainGrantSource, EventSink, HomeFeed, HomeSection, HomeSectionLayout,
-    LibraryItem, LibraryStatus, PlaybackRequest, PlayerBackend, ResolvedSubtitle, SearchPage,
-    SecretStore, StoragePort, SubtitleCandidate, SubtitleProvider, SubtitleQuery,
+    ChallengeResolver, ContentProvider, DomainGrantSource, DomainSession, EventSink, HomeFeed,
+    HomeSection, HomeSectionLayout, LibraryItem, LibraryStatus, PlaybackRequest, PlayerBackend,
+    ResolvedSubtitle, SearchPage, SecretStore, StoragePort, SubtitleCandidate, SubtitleProvider,
+    SubtitleQuery, WebViewFetchOutcome, normalize_session_host,
 };
 pub use stream::{
     AudioPriority, AudioType, PlaybackStats, SkipSegment, SkipSegmentType, StreamCandidate,

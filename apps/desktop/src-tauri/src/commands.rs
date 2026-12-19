@@ -1941,9 +1941,13 @@ pub async fn open_downloads_folder(state: State<'_, AppState>) -> Result<(), Str
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("open").arg(&path_str).spawn();
     #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("explorer").arg(&path_str).spawn();
+    let status = std::process::Command::new("explorer")
+        .arg(&path_str)
+        .spawn();
     #[cfg(target_os = "linux")]
-    let status = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+    let status = std::process::Command::new("xdg-open")
+        .arg(&path_str)
+        .spawn();
 
     status.map_err(|err| format!("[VesselSystemError]: failed to open downloads folder: {err}"))?;
     Ok(())
@@ -2291,4 +2295,27 @@ pub async fn fetch_companion_tv_blueprint(
     url: String,
 ) -> Result<WorkspaceProfile, String> {
     map_err(state.engine.fetch_companion_tv_blueprint(&url).await)
+}
+
+#[tauri::command]
+pub async fn solve_challenge_interactive(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<vessel_domain::DomainSession, String> {
+    map_err(state.engine.solve_challenge_interactive(&url).await)
+}
+
+#[tauri::command]
+pub async fn clear_webview_sessions(state: State<'_, AppState>) -> Result<u64, String> {
+    map_err(state.engine.clear_webview_sessions().await)
+}
+
+#[tauri::command]
+pub async fn get_webview_enabled(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(state.engine.is_webview_enabled())
+}
+
+#[tauri::command]
+pub async fn set_webview_enabled(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    map_err(state.engine.set_webview_enabled(enabled).await)
 }

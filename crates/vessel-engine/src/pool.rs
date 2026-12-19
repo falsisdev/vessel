@@ -9,7 +9,8 @@ use vessel_domain::{
     EventSink, PluginCapability, PluginId, PluginManifest, StoragePort, VesselError, VesselResult,
 };
 use vessel_plugin_rt::{
-    DomainPolicy, HostServices, PluginBundle, QuickJsContentProvider, SandboxLimits, TsCompileCache,
+    DomainPolicy, HostServices, PluginBundle, QuickJsContentProvider, SandboxLimits,
+    TsCompileCache, WebViewCoordinator,
 };
 
 /// Default number of warm isolated QuickJS runtimes kept in RAM simultaneously.
@@ -62,6 +63,7 @@ pub struct PluginPool {
     storage: Arc<dyn StoragePort>,
     event_sink: Option<Arc<dyn EventSink>>,
     ts_cache: Arc<TsCompileCache>,
+    webview: Arc<WebViewCoordinator>,
     inner: Mutex<PoolInner>,
 }
 
@@ -147,6 +149,7 @@ impl PluginPool {
             storage,
             event_sink,
             ts_cache,
+            webview: Arc::new(WebViewCoordinator::new()),
             inner: Mutex::new(PoolInner {
                 max_warm: max_warm.max(1),
                 idle_ttl,
@@ -155,6 +158,11 @@ impl PluginPool {
                 warm: HashMap::new(),
             }),
         }
+    }
+
+    /// Returns the shared `WebViewCoordinator` bound into every registered plugin's `HostServices`.
+    pub fn webview_coordinator(&self) -> Arc<WebViewCoordinator> {
+        Arc::clone(&self.webview)
     }
 
     /// Creates a pool with `PLAN.md` defaults (`6` plugins, `3 min` idle eviction).
@@ -192,13 +200,16 @@ impl PluginPool {
             manifest.allow_any_https,
         ));
 
-        let host = Arc::new(HostServices::new(
-            plugin_id.clone(),
-            Arc::clone(&domain_policy),
-            Arc::clone(&self.storage),
-            self.event_sink.clone(),
-            Arc::clone(&self.ts_cache),
-        )?);
+        let host = Arc::new(
+            HostServices::new(
+                plugin_id.clone(),
+                Arc::clone(&domain_policy),
+                Arc::clone(&self.storage),
+                self.event_sink.clone(),
+                Arc::clone(&self.ts_cache),
+            )?
+            .with_webview(Arc::clone(&self.webview)),
+        );
 
         let subtitle_search_supported =
             if manifest.capabilities.contains(&PluginCapability::Subtitles) {

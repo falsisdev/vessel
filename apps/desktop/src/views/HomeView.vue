@@ -23,11 +23,12 @@ import {
   WifiOff,
   X,
 } from 'lucide-vue-next'
-import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { isTauriRuntime, parseChallengeRequiredError, vesselApi } from '@/api/vessel'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import MediaCard from '@/components/media/MediaCard.vue'
 import ContinueWatchingEditModal from '@/components/home/ContinueWatchingEditModal.vue'
 import HomeFeedsModal from '@/components/home/HomeFeedsModal.vue'
+import ChallengePromptBanner from '@/components/overlays/ChallengePromptBanner.vue'
 import { useHomeCache } from '@/composables/useHomeCache'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
@@ -1648,7 +1649,13 @@ onUnmounted(() => {
       <div v-else class="shelf-stack">
 
         <template v-for="shelf in orderedShelves" :key="`err-${shelf.pluginId}`">
-          <div v-if="shelf.error" class="v-card error-shelf">
+          <ChallengePromptBanner
+            v-if="shelf.error && parseChallengeRequiredError(shelf.error)"
+            :challenge="parseChallengeRequiredError(shelf.error)!"
+            :title="shelf.pluginName"
+            @verified="loadHome(true)"
+          />
+          <div v-else-if="shelf.error" class="v-card error-shelf">
             <strong>{{ shelf.pluginName }}</strong> — {{ t('home.plugin_error') }}:
             <span class="v-muted">{{ shelf.error }}</span>
           </div>

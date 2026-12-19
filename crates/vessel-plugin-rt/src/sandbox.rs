@@ -373,6 +373,10 @@ impl PluginSandbox {
                     crate::security::parse_domain_blocked_message(&message)
                 {
                     Err(domain_err)
+                } else if let Some(challenge_err) =
+                    crate::security::parse_challenge_required_message(&message)
+                {
+                    Err(challenge_err)
                 } else {
                     Err(VesselError::PluginRuntime {
                         plugin_id: self.plugin_id.to_string(),

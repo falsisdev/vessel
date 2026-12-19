@@ -203,7 +203,7 @@ mod tests {
         let actor = StorageActor::open_in_memory()
             .await
             .expect("spawn in-memory actor");
-        assert_eq!(actor.schema_version().await.expect("schema version"), 6);
+        assert_eq!(actor.schema_version().await.expect("schema version"), 8);
 
         let mut tasks = JoinSet::new();
         for idx in 0..16_u32 {
@@ -252,6 +252,6 @@ mod tests {
             .await
             .expect_err("duplicate PK must error cleanly without killing actor");
         assert!(matches!(dup_err, VesselError::Storage(_)));
-        assert_eq!(actor.schema_version().await.expect("actor still alive"), 6);
+        assert_eq!(actor.schema_version().await.expect("actor still alive"), 8);
     }
 }

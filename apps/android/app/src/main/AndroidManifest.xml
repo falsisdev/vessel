@@ -75,6 +75,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ChallengeWebViewActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.Vessel" />
+
         <receiver
             android:name=".data.UpdateInstallReceiver"
             android:exported="false" />

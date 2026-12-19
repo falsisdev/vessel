@@ -1799,6 +1799,7 @@ fun SettingsSubPageScreen(
             SettingsSubSection.PLAYBACK_PRIVACY -> {
                 engineInfo?.let { info ->
                     item {
+                        var webviewEnabled by remember { mutableStateOf(repo.isWebviewEnabled()) }
                         Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 VesselSwitchRow(
@@ -1806,6 +1807,34 @@ fun SettingsSubPageScreen(
                                     checked = info.alwaysProxy,
                                     onCheckedChange = { scope.launch { repo.setAlwaysProxy(it) } },
                                 )
+
+                                VesselSwitchRow(
+                                    title = VesselI18n.tr("settings.webview_verification"),
+                                    subtitle = VesselI18n.tr("settings.webview_verification_desc"),
+                                    checked = webviewEnabled,
+                                    onCheckedChange = { next ->
+                                        webviewEnabled = next
+                                        scope.launch {
+                                            runCatching { repo.setWebviewEnabled(next) }
+                                                .onFailure {
+                                                    webviewEnabled = !next
+                                                    repo.notify(it.message ?: it.toString())
+                                                }
+                                        }
+                                    },
+                                )
+
+                                VesselOutlinedButton(onClick = {
+                                    scope.launch {
+                                        val count = runCatching { repo.clearWebviewSessions() }.getOrDefault(0uL)
+                                        repo.notify(
+                                            VesselI18n.tr("settings.webview_sessions_cleared")
+                                                .replace("{count}", count.toString()),
+                                        )
+                                    }
+                                }) {
+                                    Text(VesselI18n.tr("settings.clear_webview_sessions"))
+                                }
 
                                 VesselSwitchRow(
                                     title = VesselI18n.tr("settings.metadata_enabled"),

@@ -663,7 +663,10 @@ mod tests {
         storage
             .upsert_repository_icon(
                 vec!["Anthology (Vessel)".into(), "anthology-vessel".into()],
-                Some("https://raw.githubusercontent.com/falsisdev/anthology-vessel/main/repo.json".into()),
+                Some(
+                    "https://raw.githubusercontent.com/falsisdev/anthology-vessel/main/repo.json"
+                        .into(),
+                ),
                 "https://cdn.example/repo-logo.png",
             )
             .await

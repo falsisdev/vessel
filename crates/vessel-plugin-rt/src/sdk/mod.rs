@@ -17,6 +17,7 @@ use vessel_domain::{
     EngineEvent, EventSink, LogLevel, PluginId, StoragePort, VesselError, VesselResult,
 };
 
+use crate::cloudflare::WebViewCoordinator;
 use crate::security::DomainPolicy;
 use crate::ts_strip::TsCompileCache;
 
@@ -238,6 +239,7 @@ pub struct HostServices {
     pub settings: RwLock<BTreeMap<String, serde_json::Value>>,
     pub http_client: reqwest::Client,
     pub ts_cache: Arc<TsCompileCache>,
+    pub webview: Option<Arc<WebViewCoordinator>>,
 }
 
 impl std::fmt::Debug for HostServices {
@@ -277,7 +279,14 @@ impl HostServices {
             settings: RwLock::new(BTreeMap::new()),
             http_client,
             ts_cache,
+            webview: None,
         })
+    }
+
+    /// Attaches a shared `WebViewCoordinator` for transparent Cloudflare bypass and `{ webview: true }` fetches.
+    pub fn with_webview(mut self, coordinator: Arc<WebViewCoordinator>) -> Self {
+        self.webview = Some(coordinator);
+        self
     }
 
     /// Replaces user-configured plugin settings readable via `vessel.storage.getSetting`.

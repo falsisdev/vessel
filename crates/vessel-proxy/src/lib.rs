@@ -17,7 +17,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::header::{
     ACCEPT, ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS, CONTENT_LENGTH, CONTENT_RANGE,
-    CONTENT_TYPE, IF_RANGE, RANGE, USER_AGENT,
+    CONTENT_TYPE, COOKIE, IF_RANGE, RANGE, USER_AGENT,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware;
@@ -33,8 +33,8 @@ use tokio::sync::oneshot;
 use tokio_util::io::ReaderStream;
 use url::{Host, Url};
 use vessel_domain::{
-    StreamCandidate, StreamFlag, StreamKind, VesselError, VesselResult, is_forbidden_hostname,
-    is_forbidden_ip,
+    StoragePort, StreamCandidate, StreamFlag, StreamKind, VesselError, VesselResult,
+    is_forbidden_hostname, is_forbidden_ip, normalize_session_host,
 };
 
 use hls::{decode_signed_seg_url, is_hls_playlist, rewrite_m3u8_playlist};
@@ -163,11 +163,7 @@ struct TorrentStreamStore {
 
 impl std::fmt::Debug for TorrentStreamStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let len = self
-            .streams
-            .read()
-            .map(|g| g.len())
-            .unwrap_or(0);
+        let len = self.streams.read().map(|g| g.len()).unwrap_or(0);
         f.debug_struct("TorrentStreamStore")
             .field("active_streams", &len)
             .finish()
@@ -299,6 +295,7 @@ struct AppState {
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
     trailer_cache: Arc<RwLock<HashMap<String, (Instant, String)>>>,
+    domain_storage: Option<Arc<dyn StoragePort>>,
 }
 
 async fn health_handler() -> Json<HealthResponse> {
@@ -886,17 +883,40 @@ async fn stream_upstream_target(
     };
     let mut has_ua = false;
     let mut has_accept = false;
+    let mut has_cookie = false;
     for (name, value) in session_headers {
         if name.eq_ignore_ascii_case("user-agent") {
             has_ua = true;
         } else if name.eq_ignore_ascii_case("accept") {
             has_accept = true;
+        } else if name.eq_ignore_ascii_case("cookie") {
+            has_cookie = true;
         }
         if let (Ok(header_name), Ok(header_val)) = (
             HeaderName::from_bytes(name.as_bytes()),
             HeaderValue::from_str(value),
         ) {
             upstream_req = upstream_req.header(header_name, header_val);
+        }
+    }
+    if !has_cookie
+        && let Some(ref storage) = state.domain_storage
+        && let Ok(parsed_target) = Url::parse(target_url)
+        && let Some(raw_host) = parsed_target.host_str()
+    {
+        let host = normalize_session_host(raw_host);
+        if let Ok(Some(session)) = storage.get_domain_session(&host).await {
+            if !session.cookie_header.trim().is_empty()
+                && let Ok(cookie_val) = HeaderValue::from_str(session.cookie_header.trim())
+            {
+                upstream_req = upstream_req.header(COOKIE, cookie_val);
+            }
+            if !session.user_agent.trim().is_empty()
+                && let Ok(ua_val) = HeaderValue::from_str(session.user_agent.trim())
+            {
+                upstream_req = upstream_req.header(USER_AGENT, ua_val);
+                has_ua = true;
+            }
         }
     }
     if !has_ua {
@@ -1103,9 +1123,7 @@ async fn torrent_stream_handler(
     let content_type_val = HeaderValue::from_str(&content_type)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
 
-    let range_bounds = if let Some(range_val) = req_headers
-        .get(RANGE)
-        .and_then(|v| v.to_str().ok())
+    let range_bounds = if let Some(range_val) = req_headers.get(RANGE).and_then(|v| v.to_str().ok())
     {
         match parse_byte_range(range_val, total_len) {
             Some(Ok(bounds)) => Some(bounds),
@@ -1205,6 +1223,13 @@ pub struct ProxyServer {
 impl ProxyServer {
     /// Binds to `127.0.0.1:0` and starts serving routes on a background Tokio task.
     pub async fn start() -> VesselResult<Self> {
+        Self::start_with_storage(None).await
+    }
+
+    /// Binds to `127.0.0.1:0` and injects persisted WebView `DomainSession` headers when available.
+    pub async fn start_with_storage(
+        domain_storage: Option<Arc<dyn StoragePort>>,
+    ) -> VesselResult<Self> {
         let signer = Arc::new(HmacSigner::generate()?);
         let sessions = Arc::new(ProxySessionStore::default());
         let local_dirs = Arc::new(LocalDirStore::default());
@@ -1260,6 +1285,7 @@ impl ProxyServer {
             client: client.clone(),
             throughput: Arc::clone(&throughput),
             trailer_cache: Arc::new(RwLock::new(HashMap::new())),
+            domain_storage,
         };
 
         let router = Router::new()
@@ -1930,5 +1956,138 @@ mod tests {
             .expect("signed seg line");
         let resp = server.client().get(seg_line).send().await.expect("request");
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn injects_domain_session_cookie_and_user_agent_when_present() {
+        use std::sync::Arc;
+
+        use async_trait::async_trait;
+        use axum::http::header::{COOKIE, USER_AGENT};
+        use vessel_domain::{
+            DomainGrantSource, DomainSession, LibraryItem, LibraryStatus, MediaRef,
+            PlaybackProgress, PluginId, StoragePort, VesselResult,
+        };
+
+        struct SingleSessionStorage {
+            session: tokio::sync::Mutex<Option<DomainSession>>,
+        }
+
+        #[async_trait]
+        impl StoragePort for SingleSessionStorage {
+            async fn get_setting(&self, _: &str) -> VesselResult<Option<String>> {
+                Ok(None)
+            }
+            async fn set_setting(&self, _: &str, _: &str) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn get_plugin_kv(&self, _: &PluginId, _: &str) -> VesselResult<Option<String>> {
+                Ok(None)
+            }
+            async fn set_plugin_kv(&self, _: &PluginId, _: &str, _: &str) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn remove_plugin_kv(&self, _: &PluginId, _: &str) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn is_domain_allowed(&self, _: &PluginId, _: &str) -> VesselResult<bool> {
+                Ok(true)
+            }
+            async fn grant_domain(
+                &self,
+                _: &PluginId,
+                _: &str,
+                _: DomainGrantSource,
+            ) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn get_progress(
+                &self,
+                _: &MediaRef,
+                _: u32,
+                _: u32,
+            ) -> VesselResult<Option<PlaybackProgress>> {
+                Ok(None)
+            }
+            async fn upsert_progress(&self, _: &PlaybackProgress) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn list_library(
+                &self,
+                _: Option<LibraryStatus>,
+            ) -> VesselResult<Vec<LibraryItem>> {
+                Ok(Vec::new())
+            }
+            async fn upsert_library_item(&self, _: &LibraryItem) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn remove_library_item(&self, _: &MediaRef) -> VesselResult<()> {
+                Ok(())
+            }
+            async fn get_domain_session(&self, host: &str) -> VesselResult<Option<DomainSession>> {
+                let guard = self.session.lock().await;
+                Ok(guard.as_ref().filter(|s| s.host == host).cloned())
+            }
+        }
+
+        let upstream = Router::new().route(
+            "/echo",
+            get(|headers: HeaderMap| async move {
+                let cookie = headers
+                    .get(COOKIE)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                let ua = headers
+                    .get(USER_AGENT)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                format!("{cookie}|{ua}")
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let _task = tokio::spawn(async move {
+            let _ = axum::serve(listener, upstream).await;
+        });
+
+        let storage = Arc::new(SingleSessionStorage {
+            session: tokio::sync::Mutex::new(Some(DomainSession {
+                host: "127.0.0.1".into(),
+                cookie_header: "cf_clearance=proxy_ok".into(),
+                user_agent: "VesselProxyAgent/1.0".into(),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                expires_at: "2099-01-01T00:00:00Z".into(),
+            })),
+        });
+        let server = ProxyServer::start_with_storage(Some(storage.clone()))
+            .await
+            .expect("start proxy");
+        let proxied = server
+            .register_stream(format!("http://{addr}/echo"), BTreeMap::new())
+            .expect("register");
+        let body = server
+            .client()
+            .get(&proxied)
+            .send()
+            .await
+            .expect("send")
+            .text()
+            .await
+            .expect("text");
+        assert_eq!(body, "cf_clearance=proxy_ok|VesselProxyAgent/1.0");
+
+        // After session removal, neither cookie nor custom UA is injected.
+        *storage.session.lock().await = None;
+        let body_after = server
+            .client()
+            .get(&proxied)
+            .send()
+            .await
+            .expect("send after clear")
+            .text()
+            .await
+            .expect("text after clear");
+        assert!(body_after.starts_with('|'));
+        assert!(!body_after.contains("VesselProxyAgent/1.0"));
     }
 }

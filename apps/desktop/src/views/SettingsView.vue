@@ -66,6 +66,7 @@ const {
 
 const engineInfo = shallowRef<EngineInfo | null>(null)
 const alwaysProxy = shallowRef(false)
+const webviewEnabled = shallowRef(true)
 const metadataEnabled = shallowRef(true)
 const tmdbApiKey = shallowRef('')
 const simklClientId = shallowRef('')
@@ -111,9 +112,14 @@ const subtitlePreviewStageOffset = computed(() => {
 onMounted(async () => {
   if (!isTauriRuntime()) return
   try {
-    const [info] = await Promise.all([vesselApi.getEngineInfo(), loadUpdatePreferences()])
+    const [info, wvEnabled] = await Promise.all([
+      vesselApi.getEngineInfo(),
+      vesselApi.getWebviewEnabled().catch(() => true),
+      loadUpdatePreferences(),
+    ])
     engineInfo.value = info
     alwaysProxy.value = info.alwaysProxy
+    webviewEnabled.value = wvEnabled
     metadataEnabled.value = info.metadataEnabled
     downloadDirInput.value = info.downloadsDir
   } catch (err) {
@@ -153,6 +159,25 @@ async function applyDownloadFolder(reset = false): Promise<void> {
 async function toggleAlwaysProxy(): Promise<void> {
   alwaysProxy.value = !alwaysProxy.value
   await vesselApi.setAlwaysProxy(alwaysProxy.value)
+}
+
+async function toggleWebviewEnabled(): Promise<void> {
+  webviewEnabled.value = !webviewEnabled.value
+  try {
+    await vesselApi.setWebviewEnabled(webviewEnabled.value)
+  } catch (err) {
+    webviewEnabled.value = !webviewEnabled.value
+    pushToast('error', String(err))
+  }
+}
+
+async function clearWebviewSessions(): Promise<void> {
+  try {
+    const count = await vesselApi.clearWebviewSessions()
+    pushToast('info', t('settings.webview_sessions_cleared', { count: String(count) }))
+  } catch (err) {
+    pushToast('error', String(err))
+  }
 }
 
 async function toggleMetadataEnabled(): Promise<void> {
@@ -911,6 +936,27 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
           />
           <span class="v-switch-track" aria-hidden="true" />
         </label>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.webview_verification') }}</strong>
+          <span class="v-muted">{{ t('settings.webview_verification_desc') }}</span>
+        </div>
+        <div class="inline-row">
+          <button type="button" class="v-btn" @click="clearWebviewSessions">
+            {{ t('settings.clear_webview_sessions') }}
+          </button>
+          <label class="v-switch">
+            <input
+              :checked="webviewEnabled"
+              type="checkbox"
+              class="v-switch-input"
+              @change="toggleWebviewEnabled"
+            />
+            <span class="v-switch-track" aria-hidden="true" />
+          </label>
+        </div>
       </div>
 
       <div class="v-setting-row">

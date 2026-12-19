@@ -736,7 +736,7 @@ function sanitizeHeaders(rawHeaders) {{
 
 function isDomainError(err) {{
     const msg = String(err || "");
-    return msg.includes("DomainBlocked") || msg.includes("AccessDenied");
+    return msg.includes("DomainBlocked") || msg.includes("AccessDenied") || msg.includes("ChallengeRequired");
 }}
 
 function mapMediaType(rawType, rawId) {{
@@ -2371,23 +2371,25 @@ mod tests {
 
         let app = Router::new().route(
             "/subtitles/series/{id}",
-            get(|axum::extract::Path(id): axum::extract::Path<String>| async move {
-                assert_eq!(id, "tt0903747:1:3.json");
-                axum::Json(serde_json::json!({
-                    "subtitles": [
-                        {
-                            "id": "os-tr-1",
-                            "lang": "tur",
-                            "url": "https://subs.example/bb-s01e03-tr.srt"
-                        },
-                        {
-                            "id": "os-en-1",
-                            "lang": "eng",
-                            "url": "https://subs.example/bb-s01e03-en.vtt"
-                        }
-                    ]
-                }))
-            }),
+            get(
+                |axum::extract::Path(id): axum::extract::Path<String>| async move {
+                    assert_eq!(id, "tt0903747:1:3.json");
+                    axum::Json(serde_json::json!({
+                        "subtitles": [
+                            {
+                                "id": "os-tr-1",
+                                "lang": "tur",
+                                "url": "https://subs.example/bb-s01e03-tr.srt"
+                            },
+                            {
+                                "id": "os-en-1",
+                                "lang": "eng",
+                                "url": "https://subs.example/bb-s01e03-en.vtt"
+                            }
+                        ]
+                    }))
+                },
+            ),
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let addr = listener.local_addr().expect("addr");
@@ -2414,8 +2416,16 @@ mod tests {
             _ => panic!("expected StremioAddon"),
         };
 
-        assert!(pkg.manifest.capabilities.contains(&vessel_domain::PluginCapability::Subtitles));
-        assert!(!pkg.manifest.capabilities.contains(&vessel_domain::PluginCapability::Vod));
+        assert!(
+            pkg.manifest
+                .capabilities
+                .contains(&vessel_domain::PluginCapability::Subtitles)
+        );
+        assert!(
+            !pkg.manifest
+                .capabilities
+                .contains(&vessel_domain::PluginCapability::Vod)
+        );
 
         let policy = DomainPolicy::new(pkg.manifest.id.clone(), vec!["127.0.0.1".into()], false)
             .with_loopback_for_tests();
@@ -2453,7 +2463,10 @@ mod tests {
             },
             preferred_languages: vec!["tr".into(), "en".into()],
         };
-        let hits = provider.search_subtitles(&query).await.expect("search subs");
+        let hits = provider
+            .search_subtitles(&query)
+            .await
+            .expect("search subs");
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].lang, "tr");
         assert_eq!(hits[1].lang, "en");

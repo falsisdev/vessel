@@ -1,5 +1,6 @@
 //! Sandboxed QuickJS plugin runtime (`oxc` TS stripping, `ModuleLoader`, `.plugin.vessel`, `SourceResolver`, `vessel.*` SDK).
 
+pub mod cloudflare;
 pub mod compat;
 pub mod module_loader;
 pub mod package;
@@ -10,6 +11,12 @@ pub mod security;
 pub mod source_resolver;
 pub mod ts_strip;
 
+pub use cloudflare::{
+    CoordinatedSilentResult, DEFAULT_SESSION_TTL_SECS, INTERACTIVE_CHALLENGE_TIMEOUT_MS,
+    MAX_SESSION_TTL_SECS, SILENT_CHALLENGE_TIMEOUT_MS, WEBVIEW_FETCH_TIMEOUT_MS,
+    WebViewCoordinator, build_domain_session, format_utc_iso8601, is_cloudflare_challenge,
+    merge_cookie_headers,
+};
 pub use module_loader::{PluginBundle, VESSEL_SDK_MODULE_ID};
 pub use package::{
     LoadedPackage, MAX_PACKAGE_ENTRY_BYTES, MAX_PACKAGE_UNCOMPRESSED_BYTES,

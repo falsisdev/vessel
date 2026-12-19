@@ -491,18 +491,18 @@ impl SourceResolver {
             let mut req = self.client.get(current.clone());
             if no_cache {
                 req = req
-                    .header(reqwest::header::CACHE_CONTROL, "no-cache, no-store, max-age=0")
+                    .header(
+                        reqwest::header::CACHE_CONTROL,
+                        "no-cache, no-store, max-age=0",
+                    )
                     .header(reqwest::header::PRAGMA, "no-cache");
             }
-            let resp = req
-                .send()
-                .await
-                .map_err(|err| {
-                    VesselError::Network(format!(
-                        "fetch {current}: {}",
-                        vessel_domain::format_error_chain(&err)
-                    ))
-                })?;
+            let resp = req.send().await.map_err(|err| {
+                VesselError::Network(format!(
+                    "fetch {current}: {}",
+                    vessel_domain::format_error_chain(&err)
+                ))
+            })?;
 
             if resp.status().is_redirection() {
                 if hop == MAX_REDIRECTS {
@@ -759,9 +759,7 @@ impl SourceResolver {
             }
         }
 
-        if !fetched_any_remote
-            && let Some(target) = builtin_shortcode(&needle)
-        {
+        if !fetched_any_remote && let Some(target) = builtin_shortcode(&needle) {
             return Ok(target.to_owned());
         }
 
@@ -1553,19 +1551,16 @@ mod tests {
         );
         assert!(resolver.lookup_shortcode("unknown-code").await.is_err());
 
-        assert!(
-            super::DEFAULT_REGISTRY_URL
-                .starts_with("https://gist.githubusercontent.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0/raw")
-        );
+        assert!(super::DEFAULT_REGISTRY_URL.starts_with(
+            "https://gist.githubusercontent.com/falsisdev/d0926b19aef13683263c4a0ff5fea9e0/raw"
+        ));
     }
 
     #[tokio::test]
     async fn remote_registry_is_single_source_of_truth_when_reachable() {
         let app = Router::new().route(
             "/gist/raw",
-            get(|| async {
-                r#"{"schemaVersion":1,"codes":{"custom":"gh:someone/custom-repo"}}"#
-            }),
+            get(|| async { r#"{"schemaVersion":1,"codes":{"custom":"gh:someone/custom-repo"}}"# }),
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let base_url = format!("http://{}", listener.local_addr().expect("addr"));

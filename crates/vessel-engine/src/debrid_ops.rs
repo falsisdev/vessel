@@ -133,8 +133,12 @@ impl VesselEngine {
             magnet_or_hash,
             file_index: req.torrent.as_ref().and_then(|t| t.file_index),
             filename: req.torrent.as_ref().and_then(|t| t.filename.clone()),
-            season: req.season.or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
-            episode: req.episode.or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
+            season: req
+                .season
+                .or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
+            episode: req
+                .episode
+                .or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
             trackers: req
                 .torrent
                 .as_ref()
@@ -179,8 +183,12 @@ impl VesselEngine {
             magnet_or_hash,
             file_index: req.torrent.as_ref().and_then(|t| t.file_index),
             filename: req.torrent.as_ref().and_then(|t| t.filename.clone()),
-            season: req.season.or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
-            episode: req.episode.or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
+            season: req
+                .season
+                .or_else(|| req.torrent.as_ref().and_then(|t| t.season)),
+            episode: req
+                .episode
+                .or_else(|| req.torrent.as_ref().and_then(|t| t.episode)),
             trackers: req
                 .torrent
                 .as_ref()

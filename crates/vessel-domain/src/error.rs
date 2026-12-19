@@ -30,6 +30,16 @@ pub enum VesselError {
     )]
     DomainBlocked { plugin_id: String, domain: String },
 
+    /// Outbound request hit an interactive bot/Cloudflare challenge requiring user verification.
+    #[error(
+        "[VesselChallengeRequiredError]: plugin '{plugin_id}' requires browser verification for '{host}' ({url})"
+    )]
+    ChallengeRequired {
+        plugin_id: String,
+        host: String,
+        url: String,
+    },
+
     /// Media playback backend failure.
     #[error("[VesselPlayerError]: {0}")]
     Player(String),
@@ -107,6 +117,14 @@ mod tests {
                     domain: "mirror.anthology.example".into(),
                 },
                 "[VesselDomainBlockedError]: plugin 'anthology' requires permission for domain 'mirror.anthology.example'",
+            ),
+            (
+                VesselError::ChallengeRequired {
+                    plugin_id: "anthology".into(),
+                    host: "cf.anthology.example".into(),
+                    url: "https://cf.anthology.example/watch".into(),
+                },
+                "[VesselChallengeRequiredError]: plugin 'anthology' requires browser verification for 'cf.anthology.example' (https://cf.anthology.example/watch)",
             ),
             (
                 VesselError::Player("mpv exited unexpectedly".into()),

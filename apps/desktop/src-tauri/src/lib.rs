@@ -4,6 +4,7 @@ mod commands;
 mod embedded_player;
 mod events;
 mod updater;
+mod webview_resolver;
 
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use vessel_storage::{StorageActor, open_desktop_secret_store};
 use commands::AppState;
 use embedded_player::EmbeddedPlayerHost;
 use events::TauriEventSink;
+use webview_resolver::TauriChallengeResolver;
 
 /// Runs the Vessel Tauri desktop shell.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -48,6 +50,9 @@ pub fn run() {
                     &paths, actor, secrets, player, event_sink, false,
                 )
                 .await?;
+                let resolver: Arc<dyn vessel_domain::ChallengeResolver> =
+                    Arc::new(TauriChallengeResolver::new(app.handle().clone()));
+                eng.set_challenge_resolver(resolver).await;
                 if let Ok(Some(always_proxy)) =
                     eng.storage().get_json_setting::<bool>("always_proxy").await
                 {
@@ -246,6 +251,10 @@ pub fn run() {
             commands::dispatch_plugin_ui_action,
             commands::publish_companion_tv_blueprint,
             commands::fetch_companion_tv_blueprint,
+            commands::solve_challenge_interactive,
+            commands::clear_webview_sessions,
+            commands::get_webview_enabled,
+            commands::set_webview_enabled,
             commands::open_external_url,
             commands::open_downloads_folder,
             updater::get_update_preferences,

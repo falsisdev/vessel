@@ -96,6 +96,8 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import dev.falsis.vessel.data.PlaybackProgress
+import dev.falsis.vessel.ui.components.ChallengePromptBanner
+import dev.falsis.vessel.ui.components.parseChallengeRequiredError
 import dev.falsis.vessel.ui.isNonCatalogPlugin
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalIsTvLayout
@@ -1886,22 +1888,33 @@ fun HomeScreen(
                     } else if (hasEnabledPlugins) {
                         orderedShelves.forEach { result ->
                             if (!result.error.isNullOrBlank()) {
+                                val challenge = parseChallengeRequiredError(result.error)
                                 item(key = "${result.pluginId}:err") {
-                                    Surface(
-                                        color = palette.danger.copy(alpha = 0.12f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                text = "${result.pluginName} • ${VesselI18n.tr("home.plugin_error", "Feed error")}",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.danger,
-                                            )
-                                            Text(result.error, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                                    if (challenge != null) {
+                                        ChallengePromptBanner(
+                                            challenge = challenge,
+                                            repo = repo,
+                                            title = result.pluginName,
+                                            onVerified = { scope.launch { loadHome(forceRefresh = true) } },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    } else {
+                                        Surface(
+                                            color = palette.danger.copy(alpha = 0.12f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp),
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = "${result.pluginName} • ${VesselI18n.tr("home.plugin_error", "Feed error")}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.danger,
+                                                )
+                                                Text(result.error, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                                            }
                                         }
                                     }
                                 }

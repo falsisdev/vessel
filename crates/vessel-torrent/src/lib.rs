@@ -217,7 +217,7 @@ impl TorrentStreamEngine {
             .find(|e| e.purpose == TorrentSessionPurpose::Playback)?;
         let st = entry.handle.stats();
         let (peers, speed_bps) = if let Some(ref live) = st.live {
-            let peer_count = live.snapshot.peer_stats.live as u32;
+            let peer_count = live.snapshot.peer_stats.live;
             let bps = (live.download_speed.mbps * 1_000_000.0 / 8.0) as u64;
             (peer_count, bps)
         } else {
@@ -261,7 +261,8 @@ impl TorrentStreamEngine {
             self.stop_all_sessions(proxy).await;
         }
 
-        let magnet = normalize_magnet_uri(&req.magnet_or_hash, req.filename.as_deref(), &req.trackers)?;
+        let magnet =
+            normalize_magnet_uri(&req.magnet_or_hash, req.filename.as_deref(), &req.trackers)?;
         let session = self.get_or_init_session().await?;
 
         let add_opts = AddTorrentOptions {
