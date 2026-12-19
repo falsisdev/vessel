@@ -153,6 +153,7 @@ impl StorageDb {
 fn configure_connection(conn: &Connection) -> VesselResult<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
+         PRAGMA journal_size_limit = 8388608;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
          PRAGMA busy_timeout = 5000;

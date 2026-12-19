@@ -419,7 +419,7 @@ private fun TrailerWebView(
                     javaScriptEnabled = true
                     domStorageEnabled = true
                     mediaPlaybackRequiresUserGesture = false
-                    cacheMode = WebSettings.LOAD_DEFAULT
+                    cacheMode = WebSettings.LOAD_NO_CACHE
                     userAgentString =
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                 }
@@ -447,6 +447,7 @@ private fun TrailerWebView(
             runCatching {
                 view.stopLoading()
                 view.loadUrl("about:blank")
+                view.clearCache(true)
                 view.destroy()
             }
         },

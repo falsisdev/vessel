@@ -167,7 +167,8 @@ impl SqliteStorage {
             .await
     }
 
-    /// Prunes stale (>30 days) `ts_compile_cache` entries, expired `metadata_cache` rows, and runs `PRAGMA optimize`.
+    /// Prunes stale (>7 days) `ts_compile_cache` and `home_feed_cache` entries, expired
+    /// `metadata_cache` rows, checkpoints WAL, and reclaims disk space when freelist grows large.
     pub async fn prune_stale_caches(&self) -> VesselResult<(usize, usize)> {
         self.actor
             .execute(|db| {
@@ -175,7 +176,7 @@ impl SqliteStorage {
                     .conn()
                     .execute(
                         "DELETE FROM ts_compile_cache
-                         WHERE updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')",
+                         WHERE updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')",
                         [],
                     )
                     .map_err(map_sql_err)?;
@@ -187,7 +188,24 @@ impl SqliteStorage {
                         [],
                     )
                     .map_err(map_sql_err)?;
+                let _ = db.conn().execute(
+                    "DELETE FROM home_feed_cache
+                     WHERE cached_at_epoch_ms < (CAST(strftime('%s', 'now') AS INTEGER) - 604800) * 1000",
+                    [],
+                );
                 let _ = db.conn().execute_batch("PRAGMA optimize;");
+                let _ = db.conn().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                let freelist_bytes: i64 = db
+                    .conn()
+                    .query_row(
+                        "SELECT (SELECT freelist_count FROM pragma_freelist_count) * (SELECT page_size FROM pragma_page_size)",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(0);
+                if freelist_bytes >= 2 * 1024 * 1024 {
+                    let _ = db.conn().execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+                }
                 Ok((pruned_ts, pruned_meta))
             })
             .await

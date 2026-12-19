@@ -52,6 +52,10 @@ class VesselRepository private constructor(private val appContext: Context) {
         encodeDefaults = true
     }
 
+    private val prefsStore by lazy {
+        appContext.getSharedPreferences("vessel_mobile_prefs", Context.MODE_PRIVATE)
+    }
+
     private var core: VesselMobileCore? = null
 
     private val _initError = MutableStateFlow<String?>(null)
@@ -153,13 +157,9 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private val lastDownloadStatuses = mutableMapOf<String, String>()
 
-    init {
-        loadPersistedNotifications()
-    }
-
     private fun loadPersistedNotifications() {
-        val raw = prefsStore.getString("app_notifications_v1", null) ?: return
         runCatching {
+            val raw = prefsStore.getString("app_notifications_v1", null) ?: return
             val parsed = json.decodeFromString<List<AppNotification>>(raw)
             _notifications.value = parsed.sortedByDescending { it.createdAtEpochMs }.take(200)
         }
@@ -241,9 +241,6 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
-    private val prefsStore by lazy {
-        appContext.getSharedPreferences("vessel_mobile_prefs", Context.MODE_PRIVATE)
-    }
     private val uiPrefsMutex = Mutex()
     private val studioStateMutex = Mutex()
     private val automationRulesMutex = Mutex()
@@ -258,6 +255,8 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun initialize(): Unit = withContext(Dispatchers.IO) {
         if (core != null) return@withContext
+        loadPersistedNotifications()
+        pruneAndroidUserDataBloat()
         val savedLocale = prefsStore.getString("locale", "en") ?: "en"
         _autoCheckUpdates.value = prefsStore.getBoolean("auto_check_updates", true)
         _skippedUpdateVersion.value = prefsStore.getString("skipped_update_version", null)
@@ -322,6 +321,33 @@ class VesselRepository private constructor(private val appContext: Context) {
         } catch (err: Throwable) {
             _initError.value = err.message ?: err.toString()
             _isReady.value = true
+        }
+    }
+
+    private fun pruneAndroidUserDataBloat() {
+        runCatching {
+            val appDataDir = appContext.filesDir.parentFile ?: return
+            val webViewDefault = File(appDataDir, "app_webview/Default")
+            if (webViewDefault.isDirectory) {
+                listOf(
+                    "Cache",
+                    "Code Cache",
+                    "GPUCache",
+                    "Service Worker/CacheStorage",
+                    "Service Worker/ScriptCache",
+                ).forEach { rel ->
+                    val dir = File(webViewDefault, rel)
+                    if (dir.exists()) {
+                        dir.deleteRecursively()
+                    }
+                }
+            }
+            val updatesDir = File(appContext.cacheDir, "updates")
+            if (updatesDir.isDirectory) {
+                updatesDir.listFiles()?.forEach { f ->
+                    runCatching { f.deleteRecursively() }
+                }
+            }
         }
     }
 
