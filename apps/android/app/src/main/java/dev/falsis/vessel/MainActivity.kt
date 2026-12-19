@@ -129,10 +129,8 @@ import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
-import dev.falsis.vessel.data.TabEntry
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.DomainPromptDialog
-import dev.falsis.vessel.ui.components.TabletWorkspaceTabBar
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
@@ -745,9 +743,6 @@ fun VesselAndroidApp(
                                         }
                                     }
 
-                                    val isTvDevice = LocalIsTvDevice.current
-                                    val isTabletScreen = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
-                                    val showTabletTabs = !isTvDevice && isTabletScreen && (activeStudioProfile?.tabSession?.tabsEnabled == true)
                                     val activeMobileBp = activeStudioProfile?.mobileBlueprint
                                     val topBarCfg = activeMobileBp?.topBar
                                     val showMobileTopBar = !isTvLayout && topBarCfg != null && topBarCfg.enabled && topBarCfg.scrollBehavior != "hidden"
@@ -895,7 +890,7 @@ fun VesselAndroidApp(
                                         }
                                     }
 
-                                    if (isTvLayout && !showTabletTabs) {
+                                    if (isTvLayout) {
                                         CompositionLocalProvider(LocalTopBarEnabled provides false) {
                                             val tvLayout = prefs.shell.tvNavLayout
                                         if (tvLayout == "top_navbar") {
@@ -1258,81 +1253,6 @@ fun VesselAndroidApp(
                                         ) {
                                             MobileTopBarHost { hostMod ->
                                                 Column(modifier = hostMod) {
-                                                    if (showTabletTabs) {
-                                                        val profileForTabs = activeStudioProfile
-                                                        TabletWorkspaceTabBar(
-                                                            tabs = profileForTabs.tabSession.tabs.ifEmpty {
-                                                                listOf(TabEntry(id = "tab-home", title = VesselI18n.tr("nav.home"), route = "/"))
-                                                            },
-                                                            activeTabId = profileForTabs.tabSession.activeTabId ?: "tab-home",
-                                                            onSelectTab = { tab ->
-                                                                selectedTab = when {
-                                                                    tab.route.startsWith("/search") -> TopTab.SEARCH.ordinal
-                                                                    tab.route.startsWith("/library") -> TopTab.LIBRARY.ordinal
-                                                                    tab.route.startsWith("/iptv") -> TopTab.LIVE_TV.ordinal
-                                                                    tab.route.startsWith("/settings") -> TopTab.SETTINGS.ordinal
-                                                                    else -> TopTab.HOME.ordinal
-                                                                }
-                                                                scope.launch {
-                                                                    val updated = studioState.copy(
-                                                                        profiles = studioState.profiles.map { p ->
-                                                                            if (p.id != profileForTabs.id) p
-                                                                            else p.copy(tabSession = p.tabSession.copy(activeTabId = tab.id))
-                                                                        },
-                                                                    )
-                                                                    repo.saveStudioState(updated)
-                                                                }
-                                                            },
-                                                            onAddTab = {
-                                                                val curTab = TopTab.entries.getOrNull(selectedTab) ?: TopTab.HOME
-                                                                val routePath = when (curTab) {
-                                                                    TopTab.SEARCH -> "/search"
-                                                                    TopTab.LIBRARY -> "/library"
-                                                                    TopTab.LIVE_TV -> "/iptv"
-                                                                    TopTab.SETTINGS -> "/settings"
-                                                                    else -> "/"
-                                                                }
-                                                                val nextTab = TabEntry(
-                                                                    id = "tab-${System.currentTimeMillis()}",
-                                                                    title = VesselI18n.tr(curTab.key),
-                                                                    route = routePath,
-                                                                )
-                                                                scope.launch {
-                                                                    val updated = studioState.copy(
-                                                                        profiles = studioState.profiles.map { p ->
-                                                                            if (p.id != profileForTabs.id) p
-                                                                            else p.copy(
-                                                                                tabSession = p.tabSession.copy(
-                                                                                    activeTabId = nextTab.id,
-                                                                                    tabs = p.tabSession.tabs + nextTab,
-                                                                                ),
-                                                                            )
-                                                                        },
-                                                                    )
-                                                                    repo.saveStudioState(updated)
-                                                                }
-                                                            },
-                                                            onCloseTab = { id ->
-                                                                scope.launch {
-                                                                    val updated = studioState.copy(
-                                                                        profiles = studioState.profiles.map { p ->
-                                                                            if (p.id != profileForTabs.id) p
-                                                                            else {
-                                                                                val remaining = p.tabSession.tabs.filterNot { it.id == id }
-                                                                                p.copy(
-                                                                                    tabSession = p.tabSession.copy(
-                                                                                        tabs = remaining,
-                                                                                        activeTabId = remaining.firstOrNull()?.id,
-                                                                                    ),
-                                                                                )
-                                                                            }
-                                                                        },
-                                                                    )
-                                                                    repo.saveStudioState(updated)
-                                                                }
-                                                            },
-                                                        )
-                                                    }
                                                     tabBody(Modifier.weight(1f).fillMaxWidth())
                                                 }
                                             }

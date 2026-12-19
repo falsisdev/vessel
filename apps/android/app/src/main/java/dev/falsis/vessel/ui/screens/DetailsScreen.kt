@@ -66,7 +66,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
@@ -207,7 +206,6 @@ fun DetailsScreen(
     var expandSynopsis by remember { mutableStateOf(false) }
     var showFixMatch by remember { mutableStateOf(false) }
     var showStatusMenu by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
     var showIncludeSources by remember { mutableStateOf(false) }
     var showTrailerDialog by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -722,45 +720,6 @@ fun DetailsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.48f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.18f),
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .then(
-                                    if (resumeCandidateEp != null) {
-                                        Modifier.focusProperties { down = watchButtonFocus.orDefault() }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                .clickable { showIncludeSources = true },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.Layers,
-                                    contentDescription = VesselI18n.tr("details.include_sources"),
-                                    tint = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = if (linkedSources.isNotEmpty()) "+${linkedSources.size}" else VesselI18n.tr("details.sources"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
-                                )
-                            }
-                        }
-
                         if (d.type != "movie") {
                             VesselCompactIconButton(
                                 onClick = {
@@ -800,35 +759,42 @@ fun DetailsScreen(
                             }
                         }
 
-                        Box {
-                            VesselCompactIconButton(
-                                onClick = { showMoreMenu = true },
-                                size = 34.dp,
-                                containerColor = Color.Black.copy(alpha = 0.45f),
-                                borderColor = Color.White.copy(alpha = 0.16f),
-                                modifier = if (resumeCandidateEp != null) {
-                                    Modifier.focusProperties { down = watchButtonFocus.orDefault() }
-                                } else {
-                                    Modifier
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Default.MoreVert,
-                                    contentDescription = VesselI18n.tr("details.more_actions"),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(VesselI18n.tr("details.fix_match")) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showFixMatch = true
-                                    },
-                                )
-                            }
+                        VesselCompactIconButton(
+                            onClick = { showIncludeSources = true },
+                            size = 34.dp,
+                            containerColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.45f),
+                            borderColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
+                            modifier = if (resumeCandidateEp != null) {
+                                Modifier.focusProperties { down = watchButtonFocus.orDefault() }
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.Layers,
+                                contentDescription = VesselI18n.tr("details.include_sources"),
+                                tint = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        VesselCompactIconButton(
+                            onClick = { showFixMatch = true },
+                            size = 34.dp,
+                            containerColor = Color.Black.copy(alpha = 0.45f),
+                            borderColor = Color.White.copy(alpha = 0.16f),
+                            modifier = if (resumeCandidateEp != null) {
+                                Modifier.focusProperties { down = watchButtonFocus.orDefault() }
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = VesselI18n.tr("details.fix_match"),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
@@ -2643,100 +2609,284 @@ fun DetailsScreen(
             runAutoDiscovery()
         }
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showIncludeSources = false },
-            title = { Text(VesselI18n.tr("details.include_sources"), style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Tüm etkin kaynaklarda başlık otomatik aranır; yalnızca eşleşen kaynaklar seçilebilir.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        VesselOutlinedTextField(
-                            value = targetQuery,
-                            onValueChange = { targetQuery = it },
-                            placeholder = { Text(VesselI18n.tr("details.include_search_placeholder")) },
-                            singleLine = true,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnClickOutside = false,
+                dismissOnBackPress = true,
+            ),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = palette.bgBase,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val headerImage = d.backdrop?.takeIf { it.isNotBlank() }
+                        ?: d.poster?.takeIf { it.isNotBlank() }
+                    if (!headerImage.isNullOrBlank()) {
+                        AsyncImage(
+                            model = headerImage,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.22f,
                             modifier = Modifier
-                                .weight(1f)
-                                .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .align(Alignment.TopCenter),
                         )
-                        VesselCompactIconButton(size = 40.dp, onClick = { runAutoDiscovery() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Tara", modifier = Modifier.size(18.dp))
-                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            palette.bgBase.copy(alpha = 0.45f),
+                                            palette.bgBase,
+                                        ),
+                                    ),
+                                ),
+                        )
                     }
 
-                    if (discovering) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            val (done, total) = discoveryProgress
-                            val progressLabel = if (total > 0) {
-                                VesselI18n.tr("details.scanning_sources_progress")
-                                    .replace("{done}", "$done")
-                                    .replace("{total}", "$total")
-                            } else {
-                                VesselI18n.tr("details.scanning_all_sources")
+                            VesselCompactIconButton(
+                                size = 40.dp,
+                                onClick = { showIncludeSources = false },
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = VesselI18n.tr("common.back"),
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
-                            Text(progressLabel, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = d.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = VesselI18n.tr("details.include_sources"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            VesselCompactIconButton(
+                                size = 40.dp,
+                                onClick = { runAutoDiscovery() },
+                            ) {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = VesselI18n.tr("common.retry"),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
-                    }
-                    if (!discovering && discoveredMatches.isEmpty()) {
-                        Text("Başka hiçbir kaynakta eşleşen başlık bulunamadı.", color = palette.textMuted, style = MaterialTheme.typography.bodySmall)
-                    } else if (discoveredMatches.isNotEmpty()) {
-                        discoveredMatches.forEach { m ->
-                            val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
-                            Surface(shape = RoundedCornerShape(10.dp), color = palette.bgElevated) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                VesselI18n.tr(
+                                    "details.include_sources_desc",
+                                    "Tüm etkin kaynaklarda başlık otomatik aranır; yalnızca eşleşen kaynaklar seçilebilir.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VesselOutlinedTextField(
+                                    value = targetQuery,
+                                    onValueChange = { targetQuery = it },
+                                    placeholder = { Text(VesselI18n.tr("details.include_search_placeholder")) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
+                                )
+                                VesselCompactIconButton(size = 44.dp, onClick = { runAutoDiscovery() }) {
+                                    Icon(Icons.Default.Search, contentDescription = "Tara", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        if (discovering && discoveredMatches.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(m.pluginName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · %${m.score}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (linked != null) palette.accent else palette.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                    val (done, total) = discoveryProgress
+                                    val progressLabel = if (total > 0) {
+                                        VesselI18n.tr("details.scanning_sources_progress")
+                                            .replace("{done}", "$done")
+                                            .replace("{total}", "$total")
+                                    } else {
+                                        VesselI18n.tr("details.scanning_all_sources")
                                     }
-                                    VesselCompactIconButton(
-                                        size = 32.dp,
-                                        containerColor = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
-                                        onClick = {
-                                            scope.launch {
-                                                val next = if (linked != null) {
-                                                    linkedSources.filterNot { it.pluginId == m.pluginId }
-                                                } else {
-                                                    linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
-                                                        pluginId = m.pluginId,
-                                                        pluginName = m.pluginName,
-                                                        nativeId = m.nativeId,
-                                                        title = m.matchedTitle,
-                                                        poster = m.poster,
-                                                    )
-                                                }
-                                                linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
+                                    Text(progressLabel, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+                                }
+                            }
+                        } else if (!discovering && discoveredMatches.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "Başka hiçbir kaynakta eşleşen başlık bulunamadı.",
+                                    color = palette.textMuted,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (discovering) {
+                                    item(key = "discovering-header") {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            val (done, total) = discoveryProgress
+                                            val progressLabel = if (total > 0) {
+                                                VesselI18n.tr("details.scanning_sources_progress")
+                                                    .replace("{done}", "$done")
+                                                    .replace("{total}", "$total")
+                                            } else {
+                                                VesselI18n.tr("details.scanning_all_sources")
                                             }
-                                        },
+                                            Text(progressLabel, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                        }
+                                    }
+                                }
+                                items(discoveredMatches, key = { "${it.pluginId}:${it.nativeId}" }) { m ->
+                                    val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = palette.bgSurface,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (linked != null) palette.accent.copy(alpha = 0.55f) else palette.border,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    val next = if (linked != null) {
+                                                        linkedSources.filterNot { it.pluginId == m.pluginId }
+                                                    } else {
+                                                        linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
+                                                            pluginId = m.pluginId,
+                                                            pluginName = m.pluginName,
+                                                            nativeId = m.nativeId,
+                                                            title = m.matchedTitle,
+                                                            poster = m.poster,
+                                                        )
+                                                    }
+                                                    linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
+                                                }
+                                            },
                                     ) {
-                                        if (linked != null) {
-                                            Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(15.dp))
-                                        } else {
-                                            Icon(Icons.Default.Check, contentDescription = VesselI18n.tr("details.include_btn"), tint = palette.accent, modifier = Modifier.size(15.dp))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            ) {
+                                                Text(
+                                                    m.pluginName,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · %${m.score}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (linked != null) palette.accent else palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            VesselCompactIconButton(
+                                                size = 36.dp,
+                                                containerColor = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
+                                                onClick = {
+                                                    scope.launch {
+                                                        val next = if (linked != null) {
+                                                            linkedSources.filterNot { it.pluginId == m.pluginId }
+                                                        } else {
+                                                            linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
+                                                                pluginId = m.pluginId,
+                                                                pluginName = m.pluginName,
+                                                                nativeId = m.nativeId,
+                                                                title = m.matchedTitle,
+                                                                poster = m.poster,
+                                                            )
+                                                        }
+                                                        linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
+                                                    }
+                                                },
+                                            ) {
+                                                if (linked != null) {
+                                                    Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(16.dp))
+                                                } else {
+                                                    Icon(Icons.Default.Check, contentDescription = VesselI18n.tr("details.include_btn"), tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2744,13 +2894,8 @@ fun DetailsScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                VesselButton(onClick = { showIncludeSources = false }) {
-                    Text(VesselI18n.tr("common.close"))
-                }
-            },
-        )
+            }
+        }
     }
 
     // CloudStream-style Episode Long-Press Action ModalBottomSheet (Görsel 3 — full D-pad support!)

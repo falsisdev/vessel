@@ -1155,30 +1155,6 @@ fun SettingsSubPageScreen(
                                 },
                             )
 
-                            val studioState by repo.studioState.collectAsState()
-                            val isTvForTabs = LocalIsTvDevice.current
-                            val isTabletForTabs = LocalConfiguration.current.smallestScreenWidthDp >= 600
-                            val activeProfile = studioState.profiles.firstOrNull { it.id == studioState.activeProfileId }
-                            if (!isTvForTabs && isTabletForTabs && activeProfile != null) {
-                                VesselSwitchRow(
-                                    title = VesselI18n.tr("topbar.tablet_tabs", "Tablet Browser Tabs"),
-                                    subtitle = VesselI18n.tr("topbar.tablet_tabs_desc", "Multi-tab strip on large tablet screens"),
-                                    checked = activeProfile.tabSession.tabsEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            repo.updateStudioState { st ->
-                                                st.copy(
-                                                    profiles = st.profiles.map { p ->
-                                                        if (p.id != st.activeProfileId) p
-                                                        else p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled))
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2032,28 +2008,6 @@ fun SettingsSubPageScreen(
                                         label = label,
                                     )
                                 }
-                            }
-                            if (activeProf != null) {
-                                HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                                VesselSwitchRow(
-                                    title = VesselI18n.tr("topbar.tablet_tabs", "Tablet Browser Tabs"),
-                                    subtitle = VesselI18n.tr("topbar.tablet_tabs_desc", "Multi-tab strip on large tablet screens"),
-                                    checked = activeProf.tabSession.tabsEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            repo.updateStudioState { st ->
-                                                val targetId = st.profiles.firstOrNull { it.id == st.activeProfileId }?.id
-                                                    ?: st.profiles.firstOrNull()?.id
-                                                    ?: return@updateStudioState st
-                                                st.copy(
-                                                    profiles = st.profiles.map { p ->
-                                                        if (p.id == targetId) p.copy(tabSession = p.tabSession.copy(tabsEnabled = enabled)) else p
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
                             }
                         }
                     }

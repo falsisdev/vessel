@@ -1932,6 +1932,23 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn open_downloads_folder(state: State<'_, AppState>) -> Result<(), String> {
+    let dir = state.engine.downloads_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path_str = dir.to_string_lossy().to_string();
+
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(&path_str).spawn();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("explorer").arg(&path_str).spawn();
+    #[cfg(target_os = "linux")]
+    let status = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+
+    status.map_err(|err| format!("[VesselSystemError]: failed to open downloads folder: {err}"))?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddedCapabilitiesDto {

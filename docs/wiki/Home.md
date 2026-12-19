@@ -35,7 +35,7 @@ Unlike cloud-reliant streaming hubs or closed-source scrapers, Vessel executes *
 | **[Complete Plugin API Reference](Plugin-API-Reference)** | Full `manifest.json` spec, every enum & lifecycle hook, `vessel.*` (`http`, `html`, `crypto`, `storage`, `archive`, `unpack`), UI DSL, and copy-paste `vessel.d.ts` ([TR](Plugin-API-Reference-tr)) |
 | **[Architecture & Crates](Architecture-and-Crates)** | All 10 Rust workspace crates, Mermaid dataflow diagram, SQLite actor, Proxy HMAC signing, `[Vessel<Variant>Error]` taxonomy |
 | **[Themes, i18n & Privacy](Themes-Localization-and-Privacy)** | 5 built-in themes, `.theme.vessel` tokens, Modular Nav layouts, Custom CSS, 12 Languages, Privacy switches |
-| **[Vessel Studio, Widgets & Tabs](Studio-Customization-and-Widgets)** | 12-col Bento grids, Widget Store, 5 Workspace Profiles, Live Theme Studio, Browser Tabs + 4-Pane Split View, Automations, and LAN PIN TV Sync |
+| **[Themes, Appearance & Automations](Studio-Customization-and-Widgets)** | Live Theme Studio (with hex input), Continue Watching card styles, Collapsible Sidebar, Command Palette (`Cmd/Ctrl+K`), and Event-Driven Automations |
 | **[OAuth, Cloud Sync & Trackers](OAuth-Sync-and-Trackers-Setup)** | Google Drive `appDataFolder`, Loopback/App Link Redirect URIs, Trakt, AniList, Simkl, MyAnimeList & Kitsu setup guides |
 
 ---

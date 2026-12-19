@@ -170,7 +170,56 @@ async function readSetting(key: string): Promise<string> {
   return "";
 }
 
-async function fetchJson<T>(url: string, timeoutMs = 10000): Promise<T | null> {
+const POSTER_CACHE_KEY = "poster_cache_v1";
+const POSTER_CACHE_MAX = 500;
+let memPosterCache: Record<string, string> | null = null;
+
+async function loadPosterCache(): Promise<Record<string, string>> {
+  if (memPosterCache) return memPosterCache;
+  try {
+    const s = storage as unknown as {
+      get?: (k: string) => Promise<string | null | undefined>;
+    };
+    if (typeof s.get === "function") {
+      const raw = await s.get(POSTER_CACHE_KEY);
+      if (raw && typeof raw === "string") {
+        const parsed = JSON.parse(raw) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          memPosterCache = parsed as Record<string, string>;
+          return memPosterCache;
+        }
+      }
+    }
+  } catch {
+    // Ignore cache read failures
+  }
+  memPosterCache = {};
+  return memPosterCache;
+}
+
+async function savePosterCache(cache: Record<string, string>): Promise<void> {
+  try {
+    const keys = Object.keys(cache);
+    if (keys.length > POSTER_CACHE_MAX) {
+      const trimmed: Record<string, string> = {};
+      for (const k of keys.slice(keys.length - POSTER_CACHE_MAX)) {
+        trimmed[k] = cache[k]!;
+      }
+      memPosterCache = trimmed;
+      cache = trimmed;
+    }
+    const s = storage as unknown as {
+      set?: (k: string, v: string) => Promise<void>;
+    };
+    if (typeof s.set === "function") {
+      await s.set(POSTER_CACHE_KEY, JSON.stringify(cache));
+    }
+  } catch {
+    // Ignore cache write failures
+  }
+}
+
+async function fetchJson<T>(url: string, timeoutMs = 8000): Promise<T | null> {
   try {
     const res = await http.get(url, {
       headers: { Accept: "application/json" },
@@ -190,27 +239,28 @@ async function fetchCatalog(
   kind: "movie" | "series",
   catalogId: string,
   extra?: string,
+  timeoutMs = 6000,
 ): Promise<CinemetaMeta[]> {
   const path = extra
     ? `${CINEMETA_BASE}/catalog/${kind}/${catalogId}/${extra}.json`
     : `${CINEMETA_BASE}/catalog/${kind}/${catalogId}.json`;
-  const data = await fetchJson<{ metas?: CinemetaMeta[] }>(path);
+  const data = await fetchJson<{ metas?: CinemetaMeta[] }>(path, timeoutMs);
   return Array.isArray(data?.metas) ? data.metas : [];
 }
 
-async function fetchImdbSuggestByQuery(query: string): Promise<ImdbSuggestItem[]> {
+async function fetchImdbSuggestByQuery(query: string, timeoutMs = 5000): Promise<ImdbSuggestItem[]> {
   const clean = query.trim().toLowerCase();
   if (!clean) return [];
   const firstCh = clean.match(/[a-z0-9]/)?.[0] ?? "a";
   const url = `${IMDB_SUGGEST_BASE}/${firstCh}/${encodeURIComponent(clean)}.json`;
-  const data = await fetchJson<{ d?: ImdbSuggestItem[] }>(url, 7000);
+  const data = await fetchJson<{ d?: ImdbSuggestItem[] }>(url, timeoutMs);
   return Array.isArray(data?.d) ? data.d : [];
 }
 
-async function fetchImdbPoster(imdbId: string): Promise<string | undefined> {
+async function fetchImdbPoster(imdbId: string, timeoutMs = 2500): Promise<string | undefined> {
   const id = imdbId.trim().toLowerCase();
   if (!id.startsWith("tt")) return undefined;
-  const items = await fetchImdbSuggestByQuery(id);
+  const items = await fetchImdbSuggestByQuery(id, timeoutMs);
   const hit = items.find((it) => String(it.id ?? "").toLowerCase() === id) ?? items[0];
   return cleanImageUrl(hit?.i?.imageUrl);
 }
@@ -248,15 +298,43 @@ function mapSummary(meta: CinemetaMeta, fallbackType: "movie" | "series"): Media
   };
 }
 
-async function fillMissingPosters(items: MediaSummaryItem[]): Promise<MediaSummaryItem[]> {
-  await runWithConcurrency(items, 8, async (item) => {
-    if (item.poster) return;
+async function fillMissingPosters(
+  items: MediaSummaryItem[],
+  deadlineEpochMs: number,
+): Promise<MediaSummaryItem[]> {
+  const cache = await loadPosterCache();
+  const missing: MediaSummaryItem[] = [];
+  for (const item of items) {
+    if (item.poster) continue;
     const { imdbId } = parseNativeId(item.nativeId);
-    const poster = await fetchImdbPoster(imdbId);
+    const cached = cache[imdbId.toLowerCase()];
+    if (cached) {
+      item.poster = cached;
+    } else {
+      missing.push(item);
+    }
+  }
+  if (missing.length === 0) return items;
+
+  // Hard stop launching new requests 1.6s before deadline so in-flight HTTP calls
+  // always finish well under the engine's home-feed timeout.
+  const launchCutoff = deadlineEpochMs - 1600;
+  let dirty = false;
+  await runWithConcurrency(missing, 16, async (item) => {
+    const now = Date.now();
+    if (now >= launchCutoff) return;
+    const reqTimeout = Math.min(1600, Math.max(500, deadlineEpochMs - now));
+    const { imdbId } = parseNativeId(item.nativeId);
+    const poster = await fetchImdbPoster(imdbId, reqTimeout);
     if (poster) {
       item.poster = poster;
+      cache[imdbId.toLowerCase()] = poster;
+      dirty = true;
     }
   });
+  if (dirty) {
+    await savePosterCache(cache);
+  }
   return items;
 }
 
@@ -446,18 +524,19 @@ function getCatalogTitles(rawLang: string): CatalogTitleSet {
 
 export default definePlugin({
   async getHomeFeed() {
+    const startedAt = Date.now();
     const lang = (await readSetting("language")) || "en-US";
     const titles = getCatalogTitles(lang);
     const [topMovies, topSeries, ratedMovies, ratedSeries] = await Promise.all([
-      fetchCatalog("movie", "top"),
-      fetchCatalog("series", "top"),
-      fetchCatalog("movie", "imdbRating"),
-      fetchCatalog("series", "imdbRating"),
+      fetchCatalog("movie", "top", undefined, 4500),
+      fetchCatalog("series", "top", undefined, 4500),
+      fetchCatalog("movie", "imdbRating", undefined, 4500),
+      fetchCatalog("series", "imdbRating", undefined, 4500),
     ]);
 
     const mapList = (list: CinemetaMeta[], kind: "movie" | "series") =>
       list
-        .slice(0, 18)
+        .slice(0, 16)
         .map((m) => mapSummary(m, kind))
         .filter((x): x is MediaSummaryItem => x !== null);
 
@@ -466,15 +545,21 @@ export default definePlugin({
     const topRatedMovies = mapList(ratedMovies, "movie");
     const topRatedSeries = mapList(ratedSeries, "series");
 
-    // Resolve working IMDb posters in parallel (deduped by nativeId) because metahub.space is dead/blocked.
+    // Interleave shelves so the first visible cards of every shelf resolve posters first,
+    // backed by persistent poster cache + strict time budget so getHomeFeed never times out.
     const uniqueByKey = new Map<string, MediaSummaryItem>();
-    for (const item of [...popMovies, ...popSeries, ...topRatedMovies, ...topRatedSeries]) {
-      if (!uniqueByKey.has(item.nativeId)) {
-        uniqueByKey.set(item.nativeId, item);
+    const shelves = [popMovies, popSeries, topRatedMovies, topRatedSeries];
+    const maxLen = Math.max(...shelves.map((s) => s.length));
+    for (let i = 0; i < maxLen; i += 1) {
+      for (const shelf of shelves) {
+        const item = shelf[i];
+        if (item && !uniqueByKey.has(item.nativeId)) {
+          uniqueByKey.set(item.nativeId, item);
+        }
       }
     }
     const uniqueItems = Array.from(uniqueByKey.values());
-    await fillMissingPosters(uniqueItems);
+    await fillMissingPosters(uniqueItems, startedAt + 7500);
     const posterMap = new Map<string, string>();
     for (const item of uniqueItems) {
       if (item.poster) posterMap.set(item.nativeId, item.poster);
@@ -583,7 +668,7 @@ export default definePlugin({
       }
     }
 
-    await fillMissingPosters(items.slice(0, 18));
+    await fillMissingPosters(items.slice(0, 18), Date.now() + 3500);
     return { items: items.slice(0, 30), hasMore: false };
   },
 

@@ -74,6 +74,40 @@ const activeSettingsManifest = ref<PluginManifest | null>(null)
 const checkingHealth = shallowRef(false)
 const healthMap = ref<Record<string, { ok: boolean; latencyMs: number; sectionCount: number; error?: string | null }>>({})
 
+function resolveHealthBadge(entry: PluginListEntry): { status: 'ok' | 'slow' | 'timeout' | 'error'; label: string; title: string } | null {
+  const live = healthMap.value[entry.manifest.id]
+  if (live) {
+    if (live.ok) {
+      const status = live.latencyMs >= 900 ? 'slow' : 'ok'
+      return {
+        status,
+        label: live.latencyMs >= 1000 ? `${(live.latencyMs / 1000).toFixed(1)}s` : `${live.latencyMs}ms`,
+        title: `${live.latencyMs}ms · ${live.sectionCount} sections`,
+      }
+    }
+    const isTimeout = String(live.error ?? '').toLowerCase().includes('timeout')
+    return {
+      status: isTimeout ? 'timeout' : 'error',
+      label: isTimeout ? 'Timeout' : 'Error',
+      title: live.error || 'Health check failed',
+    }
+  }
+  if (!entry.lastHealthStatus) return null
+  if (entry.lastHealthStatus === 'ok') {
+    const ms = entry.lastLatencyMs ?? 0
+    return {
+      status: ms >= 900 ? 'slow' : 'ok',
+      label: ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`,
+      title: `${ms}ms`,
+    }
+  }
+  return {
+    status: entry.lastHealthStatus === 'timeout' ? 'timeout' : 'error',
+    label: entry.lastHealthStatus === 'timeout' ? 'Timeout' : 'Error',
+    title: entry.lastHealthError || entry.lastHealthStatus,
+  }
+}
+
 async function runHealthCheck(): Promise<void> {
   if (!isTauriRuntime() || checkingHealth.value || !plugins.value.length) return
   checkingHealth.value = true
@@ -851,12 +885,12 @@ onMounted(() => {
                 <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
                 <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }} · {{ resolveGroupName(entry) }}</span>
                 <span
-                  v-if="entry.lastHealthStatus"
+                  v-if="resolveHealthBadge(entry)"
                   class="ext-health-pill"
-                  :class="`is-${entry.lastHealthStatus}`"
-                  :title="entry.lastHealthError || `${entry.lastLatencyMs ?? 0}ms`"
+                  :class="`is-${resolveHealthBadge(entry)!.status}`"
+                  :title="resolveHealthBadge(entry)!.title"
                 >
-                  {{ entry.lastHealthStatus === 'ok' ? `${entry.lastLatencyMs ?? 0}ms` : entry.lastHealthStatus === 'timeout' ? 'Timeout' : 'Error' }}
+                  {{ resolveHealthBadge(entry)!.label }}
                 </span>
                 <span
                   class="status-dot"
@@ -961,12 +995,12 @@ onMounted(() => {
                 <strong class="ext-truncate-name" :title="entry.manifest.name">{{ entry.manifest.name }}</strong>
                 <span class="sub-ver v-muted" style="flex-shrink: 0;">v{{ entry.manifest.version }}</span>
                 <span
-                  v-if="entry.lastHealthStatus"
+                  v-if="resolveHealthBadge(entry)"
                   class="ext-health-pill"
-                  :class="`is-${entry.lastHealthStatus}`"
-                  :title="entry.lastHealthError || `${entry.lastLatencyMs ?? 0}ms`"
+                  :class="`is-${resolveHealthBadge(entry)!.status}`"
+                  :title="resolveHealthBadge(entry)!.title"
                 >
-                  {{ entry.lastHealthStatus === 'ok' ? `${entry.lastLatencyMs ?? 0}ms` : entry.lastHealthStatus === 'timeout' ? 'Timeout' : 'Error' }}
+                  {{ resolveHealthBadge(entry)!.label }}
                 </span>
                 <span
                   class="status-dot"
@@ -1386,6 +1420,11 @@ onMounted(() => {
 .ext-health-pill.is-ok {
   background: color-mix(in srgb, var(--vessel-success, #22c55e) 16%, transparent);
   color: var(--vessel-success, #22c55e);
+}
+
+.ext-health-pill.is-slow {
+  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  color: #f59e0b;
 }
 
 .ext-health-pill.is-timeout {

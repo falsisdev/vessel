@@ -14,7 +14,6 @@ import {
 } from 'lucide-vue-next'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
-import { useStudio } from '@/composables/useStudio'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { CardPreferences, LibraryStatus, MediaSummary } from '@/types/vessel'
 
@@ -29,7 +28,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { getMediaStatus, setMediaStatus, removeMediaStatus } = useLibraryState()
-const { tabsEnabled, openInNewTab } = useStudio()
 
 const imgRef = ref<HTMLImageElement | null>(null)
 const cardRootRef = ref<HTMLElement | null>(null)
@@ -44,18 +42,24 @@ watch(
 )
 
 function handleDocPointerDown(ev: PointerEvent): void {
-  if (!menuOpen.value) return
   const target = ev.target as Node | null
   if (cardRootRef.value && target && !cardRootRef.value.contains(target)) {
     menuOpen.value = false
   }
 }
 
+watch(menuOpen, (open) => {
+  if (open) {
+    window.addEventListener('pointerdown', handleDocPointerDown)
+  } else {
+    window.removeEventListener('pointerdown', handleDocPointerDown)
+  }
+})
+
 onMounted(() => {
   if (imgRef.value?.complete && imgRef.value.naturalWidth > 0) {
     imgLoaded.value = true
   }
-  window.addEventListener('pointerdown', handleDocPointerDown)
 })
 
 onUnmounted(() => {
@@ -97,28 +101,18 @@ const STATUS_OPTIONS: Array<{ value: LibraryStatus; key: string }> = [
   { value: 'dropped', key: 'library.dropped' },
 ]
 
-function handleOpen(ev?: MouseEvent): void {
+function handleOpen(): void {
   menuOpen.value = false
   if (!props.item.pluginId) return
-  if (ev && (ev.metaKey || ev.ctrlKey) && tabsEnabled.value && props.item.type !== 'live') {
-    const path = `/details/${encodeURIComponent(props.item.pluginId)}/${encodeURIComponent(props.item.nativeId)}`
-    openInNewTab(path, props.item.title, 'film', false)
-    pushToast('info', `${props.item.title} yeni sekmede açıldı`)
-    return
-  }
   emit('open', props.item.pluginId, props.item.nativeId)
 }
 
 function handleMiddleClick(): void {
-  if (!props.item.pluginId || !tabsEnabled.value || props.item.type === 'live') return
-  menuOpen.value = false
-  const path = `/details/${encodeURIComponent(props.item.pluginId)}/${encodeURIComponent(props.item.nativeId)}`
-  openInNewTab(path, props.item.title, 'film', false)
-  pushToast('info', `${props.item.title} yeni sekmede açıldı`)
+  // Tab strip removed; middle-click no longer opens background tabs.
 }
 
 function toggleStatusMenu(): void {
-  if (!props.item.pluginId) return
+  if (!props.item.pluginId || props.item.type === 'live') return
   menuOpen.value = !menuOpen.value
 }
 
@@ -161,7 +155,8 @@ async function clearStatus(): Promise<void> {
     class="nuvio-card"
     :class="{ 'has-open-menu': menuOpen }"
     :aria-label="`Open ${item.title}`"
-    @click="handleOpen($event)"
+    @click="handleOpen()"
+    @contextmenu.prevent="toggleStatusMenu"
     @auxclick.middle.prevent="handleMiddleClick"
     @keydown.enter.self="handleOpen()"
     @keydown.space.prevent.self="handleOpen()"
@@ -398,8 +393,9 @@ async function clearStatus(): Promise<void> {
 
 .nuvio-card:hover .poster-frame,
 .nuvio-card:focus-visible .poster-frame {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--vessel-accent) 65%, var(--vessel-border-strong));
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--vessel-accent) 72%, var(--vessel-border-strong));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
 }
 
 .poster-sheen {

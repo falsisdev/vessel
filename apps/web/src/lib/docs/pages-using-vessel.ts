@@ -224,17 +224,17 @@ If you are offline while watching, scrobble updates are queued locally in SQLite
   {
     slug: 'customization-and-privacy',
     section: 'using-vessel',
-    title: 'Themes, Vessel Studio & Privacy',
+    title: 'Themes, Shortcuts & Privacy',
     shortTitle: 'Themes & Privacy',
     summary:
-      'Customize appearance with 11 built-in themes, Live Theme Studio, 12 built-in languages, and understand Vessel’s zero-telemetry security guarantees.',
+      'Customize appearance with 11 built-in themes, Live Theme Studio, 12 built-in languages, Desktop Command Palette, and zero-telemetry privacy.',
     readTime: '4 min read',
     markdown: `
 ## Themes & Live Theme Studio
 
 - **11 Built-in Themes:** Shared across Desktop and Android apps (including *Obsidian Gold*, *Catppuccin Mocha*, *Midnight*, and *Dynamic Material You* on Android).
-- **Live Theme Studio:** Tweak surfaces, accents, and contrast with live UI preview skeletons, then export or import \`.theme.vessel\` JSON files.
-- **Desktop Vessel Studio:** Customize layout widgets and rails across **Home**, **Library**, and **Search**.
+- **Live Theme Studio:** Tweak surfaces, accents, and contrast with color pickers or direct hex input (\`#RRGGBB\`), then export or import \`.theme.vessel\` JSON files.
+- **Streamlined Desktop UX:** Persisted collapsible left sidebar (\`Cmd/Ctrl + B\`), global **Command Palette** (\`Cmd/Ctrl + K\`), **2-column Live TV Quick Preview**, full-page **Sources** & **Include Other Sources** views, **drag-and-drop local subtitles**, OS **MediaSession** media keys, plugin health/latency badges, and independent **Shortcuts & Automations**.
 
 ## Localization (12 Built-in Languages)
 

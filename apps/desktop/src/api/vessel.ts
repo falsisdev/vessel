@@ -431,6 +431,8 @@ export const vesselApi = {
     isTauriRuntime()
       ? call<void>('open_external_url', { url })
       : Promise.resolve(void window.open(url, '_blank', 'noopener,noreferrer')),
+  openDownloadsFolder: () =>
+    isTauriRuntime() ? call<void>('open_downloads_folder') : Promise.resolve(),
 
   getStudioState: () => call<import('@/types/vessel').StudioState>('get_studio_state'),
   saveStudioState: (studio: import('@/types/vessel').StudioState) =>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { Palette, Save, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { applyThemeCssVars, useTheme } from '@/composables/useTheme'
@@ -14,10 +14,36 @@ const themeName = ref('Özel Temam')
 const isDark = ref(true)
 const colors = reactive<ThemeColors>({ ...activeTheme.value.colors })
 
+const savedOnSave = ref(false)
+
+function closeWithoutSaving(): void {
+  if (!savedOnSave.value) {
+    // Restore active persisted theme so unsaved live color tweaks don't leak.
+    applyThemeCssVars(activeTheme.value)
+  }
+  themeStudioOpen.value = false
+}
+
+function handleThemeStudioKeydown(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && themeStudioOpen.value) {
+    ev.stopPropagation()
+    closeWithoutSaving()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleThemeStudioKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleThemeStudioKeydown)
+})
+
 watch(
   themeStudioOpen,
   (open) => {
     if (!open) return
+    savedOnSave.value = false
     themeName.value = `${activeTheme.value.name} (Özel)`
     isDark.value = activeTheme.value.isDark
     Object.assign(colors, activeTheme.value.colors)
@@ -34,6 +60,19 @@ function previewLive(): void {
     isDark: isDark.value,
     colors: { ...colors },
   })
+}
+
+function handleHexInput(key: keyof ThemeColors, raw: string): void {
+  const trimmed = raw.trim()
+  const withHash = trimmed.startsWith('#') ? trimmed : `#${trimmed}`
+  if (/^#[0-9a-fA-F]{6}$/.test(withHash)) {
+    colors[key] = withHash.toLowerCase()
+    previewLive()
+  } else if (/^#[0-9a-fA-F]{3}$/.test(withHash)) {
+    const [, r, g, b] = withHash
+    colors[key] = `#${r}${r}${g}${g}${b}${b}`.toLowerCase()
+    previewLive()
+  }
 }
 
 async function saveAsTheme(): Promise<void> {
@@ -59,6 +98,7 @@ async function saveAsTheme(): Promise<void> {
     selectTheme(spec.id)
     mutateActiveProfile((p) => ({ ...p, themeId: spec.id }))
     pushToast('info', `Tema kaydedildi: ${spec.name}`)
+    savedOnSave.value = true
     themeStudioOpen.value = false
   } catch (err) {
     pushToast('error', String(err))
@@ -83,14 +123,14 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
 <template>
   <Teleport to="body">
     <Transition name="modal-pop">
-      <div v-if="themeStudioOpen" class="studio-backdrop" @click.self="themeStudioOpen = false">
+      <div v-if="themeStudioOpen" class="studio-backdrop" @click.self="closeWithoutSaving">
         <div class="v-card theme-studio-modal">
           <div class="ts-head">
             <div class="ts-title">
               <Palette :size="18" />
               <strong>Canlı Tema Stüdyosu</strong>
             </div>
-            <button type="button" class="v-btn v-btn-sm" @click="themeStudioOpen = false">
+            <button type="button" class="v-btn v-btn-sm" @click="closeWithoutSaving">
               <X :size="14" /> Kapat
             </button>
           </div>
@@ -108,7 +148,15 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
               <span>{{ item.label }}</span>
               <div class="color-pair">
                 <input v-model="colors[item.key]" type="color" @input="previewLive" />
-                <code>{{ colors[item.key] }}</code>
+                <input
+                  :value="colors[item.key]"
+                  type="text"
+                  maxlength="7"
+                  spellcheck="false"
+                  class="v-input ts-hex-input"
+                  placeholder="#000000"
+                  @input="handleHexInput(item.key, ($event.target as HTMLInputElement).value)"
+                />
               </div>
             </label>
           </div>
@@ -233,7 +281,15 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
 .color-pair {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
+}
+.ts-hex-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 0.45rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
 }
 .ts-appearance-box {
   display: flex;

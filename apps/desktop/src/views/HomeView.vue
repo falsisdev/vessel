@@ -27,7 +27,7 @@ import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import MediaCard from '@/components/media/MediaCard.vue'
 import ContinueWatchingEditModal from '@/components/home/ContinueWatchingEditModal.vue'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
+import HomeFeedsModal from '@/components/home/HomeFeedsModal.vue'
 import { useHomeCache } from '@/composables/useHomeCache'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
@@ -61,12 +61,10 @@ const { refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
 const { uiPreferences, preferencesLoaded, loadPreferences, savePreferences } = useUiPreferences()
 const {
-  studioEditMode,
-  widgetStoreOpen,
   getScreenWidgets,
-  setScreenWidgets,
   extractAdaptiveAccentFromUrl,
 } = useStudio()
+const showHomeFeedsModal = shallowRef(false)
 const {
   cachedShelves: shelves,
   cachedContinueWatching: continueWatching,
@@ -396,25 +394,8 @@ const heroVisibleButtons = computed<string[]>(() => {
   return ['watch', 'details']
 })
 
-function toggleHeroButton(btnKey: string): void {
-  const list = getScreenWidgets('home')
-  const updated = list.map((w) => {
-    if (w.widgetId !== 'core.home.hero') return w
-    const current = Array.isArray(w.config?.buttons)
-      ? w.config.buttons.map(String)
-      : ['watch', 'details']
-    const next = current.includes(btnKey)
-      ? current.filter((k) => k !== btnKey)
-      : [...current, btnKey]
-    return {
-      ...w,
-      config: { ...w.config, buttons: next.length ? next : ['watch'] },
-    }
-  })
-  setScreenWidgets('home', updated)
-}
-
 function showHeroButton(btnKey: string): boolean {
+  if (btnKey === 'trailer') return true
   return heroVisibleButtons.value.includes(btnKey)
 }
 
@@ -1103,6 +1084,17 @@ function scrollRail(railId: string, dir: -1 | 1): void {
   }
 }
 
+function handleRailWheel(ev: WheelEvent): void {
+  if (!ev.shiftKey) return
+  const el = ev.currentTarget as HTMLElement | null
+  if (!el) return
+  const delta = Math.abs(ev.deltaY) > Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX
+  if (delta !== 0) {
+    ev.preventDefault()
+    el.scrollLeft += delta
+  }
+}
+
 function startHeroTimer(): void {
   if (heroAutoTimer !== null) window.clearInterval(heroAutoTimer)
   const intervalMs = featuredTrailerEmbedUrl.value ? 15000 : 7000
@@ -1262,13 +1254,21 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <BentoGridHost v-else screen="home">
-      <template #['core.home.hero']>
+    <div v-else class="home-content-stack">
         <!-- Full-bleed Netflix-style Cinema Spotlight Hero with Ken Burns Zoom & Crossfade -->
         <div
           v-if="uiPreferences.home.heroBanner === 'hidden' && homeEligiblePlugins.length"
           class="home-hidden-hero-bar"
         >
+          <button
+            type="button"
+            class="v-btn v-btn-icon v-btn-sm"
+            :aria-label="t('home.select_sources')"
+            :title="t('home.select_sources')"
+            @click="showHomeFeedsModal = true"
+          >
+            <SlidersHorizontal :size="14" aria-hidden="true" />
+          </button>
           <button
             type="button"
             class="v-btn v-btn-icon v-btn-sm"
@@ -1289,6 +1289,16 @@ onUnmounted(() => {
           }"
         >
           <div class="hero-top-actions">
+            <button
+              v-if="homeEligiblePlugins.length"
+              type="button"
+              class="v-btn v-btn-icon v-btn-sm hero-top-btn"
+              :aria-label="t('home.select_sources')"
+              :title="t('home.select_sources')"
+              @click="showHomeFeedsModal = true"
+            >
+              <SlidersHorizontal :size="14" aria-hidden="true" />
+            </button>
             <button
               type="button"
               class="v-btn v-btn-icon v-btn-sm hero-top-btn"
@@ -1373,20 +1383,8 @@ onUnmounted(() => {
                   class="v-btn"
                   @click="showHeroTrailerModal = true"
                 >
-                  <Play :size="16" aria-hidden="true" /> Fragman
+                  <Play :size="16" aria-hidden="true" /> {{ t('details.trailer') }}
                 </button>
-                <template v-if="studioEditMode">
-                  <button
-                    v-for="bKey in ['watch', 'details', 'trailer']"
-                    :key="`hero-cfg-${bKey}`"
-                    type="button"
-                    class="v-btn v-btn-sm"
-                    :class="{ 'v-btn-accent': showHeroButton(bKey) }"
-                    @click="toggleHeroButton(bKey)"
-                  >
-                    {{ showHeroButton(bKey) ? '✓' : '+' }} {{ bKey === 'watch' ? t('home.watch_now') : bKey === 'details' ? t('home.details') : t('details.trailer') }}
-                  </button>
-                </template>
               </div>
             </div>
           </div>
@@ -1454,57 +1452,7 @@ onUnmounted(() => {
         </div>
       </div>
     </header>
-        <div v-if="studioEditMode" class="v-card studio-inline-panel" style="margin: 0.65rem 2.5rem 0">
-          <div class="studio-inline-row">
-            <strong>Hero Stüdyo Ayarları</strong>
-            <div class="studio-inline-chips">
-              <button
-                v-for="modeOpt in (['full', 'compact', 'hidden'] as const)"
-                :key="`hero-m-${modeOpt}`"
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': uiPreferences.home.heroBanner === modeOpt }"
-                @click="setHeroBannerMode(modeOpt)"
-              >
-                {{ t(`settings.hero_${modeOpt}`) }}
-              </button>
-              <button
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': uiPreferences.home.heroAutoPlayTrailer !== false }"
-                @click="toggleHeroTrailer"
-              >
-                {{ t('home.trailer_label') }}: {{ uiPreferences.home.heroAutoPlayTrailer === false ? t('home.trailer_off') : t('home.trailer_on') }}
-              </button>
-            </div>
-          </div>
-          <div v-if="homeEligiblePlugins.length" class="studio-inline-row">
-            <span class="v-muted" style="font-size: 0.78rem">{{ t('home.hero_sources_label') }}</span>
-            <div class="studio-inline-chips">
-              <button
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': !activeHeroPluginIds.length }"
-                @click="clearHeroPlugins"
-              >
-                {{ t('home.hero_source_auto') }}
-              </button>
-              <button
-                v-for="p in homeEligiblePlugins"
-                :key="`hsrc-${p.manifest.id}`"
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': isHeroSelected(p.manifest.id) }"
-                @click="toggleHeroPlugin(p.manifest.id)"
-              >
-                {{ p.manifest.name }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </template>
 
-      <template #['core.home.continue_watching']>
         <!-- Continue Watching Rail -->
         <div
           v-if="uiPreferences.home.showContinueWatching && visibleContinueWatching.length"
@@ -1536,7 +1484,16 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div id="rail-continue-watching" class="rail-track">
+        <div class="rail-carousel-wrap">
+          <button
+            type="button"
+            class="rail-edge-arrow is-left"
+            aria-label="Scroll continue watching left"
+            @click="scrollRail('rail-continue-watching', -1)"
+          >
+            <ChevronLeft :size="22" aria-hidden="true" />
+          </button>
+          <div id="rail-continue-watching" class="rail-track" @wheel="handleRailWheel">
           <article
             v-for="entry in visibleContinueWatching"
             :key="`${entry.media.pluginId}:${entry.media.nativeId}`"
@@ -1636,13 +1593,20 @@ onUnmounted(() => {
               </div>
             </div>
           </article>
+          </div>
+          <button
+            type="button"
+            class="rail-edge-arrow is-right"
+            aria-label="Scroll continue watching right"
+            @click="scrollRail('rail-continue-watching', 1)"
+          >
+            <ChevronRight :size="22" aria-hidden="true" />
+          </button>
         </div>
       </section>
         </div>
-      </template>
 
-      <template #['core.home.plugin_catalogs']>
-        <div class="home-rails-body is-bento-slot">
+        <div class="home-rails-body">
       <div v-if="loading && !shelves.length" class="shelf-stack">
         <div v-for="rowIdx in 3" :key="rowIdx" class="nuvio-rail">
           <div class="rail-head">
@@ -1671,7 +1635,7 @@ onUnmounted(() => {
             v-if="homeEligiblePlugins.length"
             type="button"
             class="v-btn v-btn-primary"
-            @click="studioEditMode = true; widgetStoreOpen = true"
+            @click="showHomeFeedsModal = true"
           >
             <Layers :size="15" /> {{ t('home.select_sources') }}
           </button>
@@ -1682,44 +1646,6 @@ onUnmounted(() => {
       </div>
 
       <div v-else class="shelf-stack">
-        <div v-if="studioEditMode" class="v-card studio-inline-panel">
-          <div class="studio-inline-row">
-            <strong>Katalog &amp; Kaynak Stüdyosu</strong>
-            <div class="studio-inline-chips">
-              <button
-                v-for="vm in (['rail', 'grid', 'compact_list'] as const)"
-                :key="`vm-${vm}`"
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': uiPreferences.home.sectionViewMode === vm }"
-                @click="setHomeSectionViewMode(vm)"
-              >
-                {{ vm === 'rail' ? 'Şerit' : vm === 'grid' ? 'Izgara' : 'Kompakt Liste' }}
-              </button>
-              <button type="button" class="v-btn v-btn-sm v-btn-primary" @click="widgetStoreOpen = true">
-                + Ayrı Katalog Widget’ı Ekle
-              </button>
-              <button v-if="hiddenCatalogCount" type="button" class="v-btn v-btn-sm" @click="restoreHiddenCatalogs">
-                Gizlenenleri Göster ({{ hiddenCatalogCount }})
-              </button>
-            </div>
-          </div>
-          <div v-if="homeEligiblePlugins.length" class="studio-inline-row">
-            <span class="v-muted" style="font-size: 0.78rem">Ana Sayfa Eklentileri:</span>
-            <div class="studio-inline-chips">
-              <button
-                v-for="p in homeEligiblePlugins"
-                :key="`catplug-${p.manifest.id}`"
-                type="button"
-                class="v-btn v-btn-sm"
-                :class="{ 'v-btn-accent': isHomeSelected(p.manifest.id) }"
-                @click="toggleHomePlugin(p.manifest.id).then(() => loadHome(true))"
-              >
-                {{ isHomeSelected(p.manifest.id) ? '✓' : '+' }} {{ p.manifest.name }}
-              </button>
-            </div>
-          </div>
-        </div>
 
         <template v-for="shelf in orderedShelves" :key="`err-${shelf.pluginId}`">
           <div v-if="shelf.error" class="v-card error-shelf">
@@ -1739,17 +1665,6 @@ onUnmounted(() => {
               <span class="rail-source v-muted">{{ cat.pluginName }}</span>
             </div>
             <div class="rail-arrows">
-              <template v-if="studioEditMode">
-                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Yukarı Taşı" @click="moveCatalogItem(cat.key, -1)">
-                  <ArrowUp :size="14" aria-hidden="true" />
-                </button>
-                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Aşağı Taşı" @click="moveCatalogItem(cat.key, 1)">
-                  <ArrowDown :size="14" aria-hidden="true" />
-                </button>
-                <button type="button" class="v-btn v-btn-icon v-btn-sm" title="Kataloğu Gizle" @click="toggleCatalogHidden(cat)">
-                  <EyeOff :size="14" aria-hidden="true" />
-                </button>
-              </template>
               <button
                 type="button"
                 class="v-btn v-btn-icon"
@@ -1807,24 +1722,54 @@ onUnmounted(() => {
               </div>
             </button>
           </div>
-          <div v-else :id="`rail-${cat.pluginId}-${cat.section.id}`" class="rail-track">
-            <div
-              v-for="item in cat.section.items"
-              :key="`${cat.pluginId}:${item.nativeId}`"
-              class="rail-card-slot"
+          <div v-else class="rail-carousel-wrap">
+            <button
+              type="button"
+              class="rail-edge-arrow is-left"
+              aria-label="Scroll shelf left"
+              @click="scrollRail(`rail-${cat.pluginId}-${cat.section.id}`, -1)"
             >
-              <MediaCard
-                :item="item"
-                :cards="uiPreferences.cards"
-                @open="openDetails"
-              />
+              <ChevronLeft :size="22" aria-hidden="true" />
+            </button>
+            <div :id="`rail-${cat.pluginId}-${cat.section.id}`" class="rail-track" @wheel="handleRailWheel">
+              <div
+                v-for="item in cat.section.items"
+                :key="`${cat.pluginId}:${item.nativeId}`"
+                class="rail-card-slot"
+              >
+                <MediaCard
+                  :item="item"
+                  :cards="uiPreferences.cards"
+                  @open="openDetails"
+                />
+              </div>
             </div>
+            <button
+              type="button"
+              class="rail-edge-arrow is-right"
+              aria-label="Scroll shelf right"
+              @click="scrollRail(`rail-${cat.pluginId}-${cat.section.id}`, 1)"
+            >
+              <ChevronRight :size="22" aria-hidden="true" />
+            </button>
           </div>
         </section>
       </div>
         </div>
-      </template>
-    </BentoGridHost>
+    </div>
+
+    <HomeFeedsModal
+      :open="showHomeFeedsModal"
+      :eligible-plugins="homeEligiblePlugins"
+      :active-home-plugin-ids="activeHomePluginIds"
+      :active-hero-plugin-ids="activeHeroPluginIds"
+      :shelves="shelves"
+      :live-plugin-id-set="livePluginIdSet"
+      @close="showHomeFeedsModal = false"
+      @apply="showHomeFeedsModal = false; void loadHome(true)"
+      @soft-refresh="void loadHome(false)"
+      @reset-hero-index="heroIndex = 0"
+    />
 
     <!-- Hero Quick Source Resolver Modal -->
     <Teleport to="body">
@@ -2094,8 +2039,7 @@ onUnmounted(() => {
 
 .home-hidden-hero-bar {
   width: 100%;
-  max-width: 1360px;
-  margin-inline: auto;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -2293,8 +2237,7 @@ onUnmounted(() => {
 
 .home-rails-body {
   width: 100%;
-  max-width: 1360px;
-  margin-inline: auto;
+  box-sizing: border-box;
   padding: 0.25rem 2rem 2.5rem;
   display: flex;
   flex-direction: column;
@@ -2353,6 +2296,46 @@ onUnmounted(() => {
 .rail-arrows {
   display: flex;
   gap: 0.4rem;
+}
+
+.rail-carousel-wrap {
+  position: relative;
+}
+
+.rail-edge-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0.9rem;
+  z-index: 8;
+  width: 48px;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.rail-edge-arrow.is-left {
+  left: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--vessel-bg-base) 92%, transparent), transparent);
+}
+
+.rail-edge-arrow.is-right {
+  right: 0;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--vessel-bg-base) 92%, transparent), transparent);
+}
+
+.rail-carousel-wrap:hover .rail-edge-arrow {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rail-head .rail-arrows {
+  display: none;
 }
 
 .rail-track {
@@ -2436,7 +2419,10 @@ onUnmounted(() => {
 
 /* Continue Watching Landscape Cards */
 .cw-card {
-  flex: 0 0 calc(280px * var(--vessel-card-scale, 1));
+  width: var(--cw-width, calc(264px * var(--vessel-card-scale, 1)));
+  flex: 0 0 var(--cw-width, calc(264px * var(--vessel-card-scale, 1)));
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -2455,8 +2441,9 @@ onUnmounted(() => {
 
 .cw-thumb {
   position: relative;
-  width: 280px;
-  height: 158px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
   flex-shrink: 0;
   border-radius: var(--vessel-radius);
   overflow: hidden;

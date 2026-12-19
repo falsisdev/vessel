@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
+import PlayerOsd from '@/components/player/PlayerOsd.vue'
 import UpNextOverlay from '@/components/player/UpNextOverlay.vue'
 import { isPlaybackCompleted } from '@/utils/offlineProgress'
 import { formatBytes } from '@/composables/useAppUpdater'
@@ -144,7 +145,7 @@ function seekToLiveEdge(): void {
   const el = videoRef.value
   if (isEmbeddedMpv.value) {
     void vesselApi.embeddedMpvSeek(999999).catch(() => {})
-    pushToast('info', 'Canlı akış noktasına alındı.')
+    pushToast('info', t('player.live_synced'))
     return
   }
   if (!el) return
@@ -867,13 +868,6 @@ const showUpNextOverlay = computed(() => {
   return rem >= 0 && rem <= triggerWindow
 })
 
-watch(
-  () => currentEpisode.value?.streamId,
-  () => {
-    upNextDismissed.value = false
-  },
-)
-
 async function resolveDesiredStartSeconds(ep: Episode | null): Promise<number> {
   if (isLive.value || !ep) return 0
   if (session.value?.startPositionMs && session.value.startPositionMs > 2000) {
@@ -953,6 +947,12 @@ function handleTouchpadWheel(ev: WheelEvent): void {
 const session = computed(() => activeSession.value)
 const detail = computed(() => session.value?.detail ?? null)
 const currentEpisode = computed(() => session.value?.episode ?? null)
+watch(
+  () => currentEpisode.value?.streamId,
+  () => {
+    upNextDismissed.value = false
+  },
+)
 const isLive = computed(() => {
   const activePlugin = loadedPlugins.value.find((p) => p.manifest.id === props.pluginId) ?? null
   return isLiveMediaIdentifier(
@@ -1300,7 +1300,7 @@ watch(
       if (!cancelled) secondaryCues.value = []
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 const activeSubtitleLines = computed<string[]>(() => {
@@ -1348,7 +1348,7 @@ watch(
       }
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 watch(
@@ -1393,7 +1393,7 @@ watch(
       }
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 const allEpisodes = computed<Episode[]>(() => detail.value?.episodes ?? [])
@@ -1474,7 +1474,7 @@ watch(
     lastFetchedSkipDurationMs = 0
     void refreshSkipSegments()
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 const validSkipSegments = computed<SkipSegment[]>(() => {
@@ -1675,6 +1675,162 @@ function seekFromBar(ev: MouseEvent): void {
   currentTime.value = target
   scheduleHideControls()
 }
+
+const hoverSegmentLabel = computed<string>(() => {
+  if (hoverTime.value === null || !validSkipSegments.value.length) return ''
+  const ms = hoverTime.value * 1000
+  const hit = validSkipSegments.value.find(
+    (seg) => ms >= seg.startMs && (seg.endMs === undefined || ms <= seg.endMs),
+  )
+  if (!hit) return ''
+  switch (hit.type) {
+    case 'recap':
+      return t('player.seg_recap')
+    case 'credits':
+      return t('player.seg_credits')
+    case 'preview':
+      return t('player.seg_preview')
+    default:
+      return t('player.seg_intro')
+  }
+})
+
+// Local subtitle drag-and-drop (.srt / .vtt / .ass / .ssa)
+const subtitleDragActive = shallowRef(false)
+let subtitleDragDepth = 0
+
+function onSubtitleDragEnter(ev: DragEvent): void {
+  if (isLive.value) return
+  if (!ev.dataTransfer?.types?.includes('Files')) return
+  subtitleDragDepth += 1
+  subtitleDragActive.value = true
+}
+
+function onSubtitleDragLeave(): void {
+  subtitleDragDepth = Math.max(0, subtitleDragDepth - 1)
+  if (subtitleDragDepth === 0) subtitleDragActive.value = false
+}
+
+async function onSubtitleDrop(ev: DragEvent): Promise<void> {
+  subtitleDragDepth = 0
+  subtitleDragActive.value = false
+  if (isLive.value) return
+  const files = Array.from(ev.dataTransfer?.files ?? [])
+  const subFile = files.find((f) => /\.(srt|vtt|ass|ssa)$/i.test(f.name))
+  if (!subFile) return
+  try {
+    const content = await subFile.text()
+    const ext = subFile.name.split('.').pop()?.toLowerCase() ?? 'srt'
+    const format: SubtitleTrack['format'] =
+      ext === 'vtt' ? 'vtt' : ext === 'ass' || ext === 'ssa' ? 'ass' : 'srt'
+    const track: SubtitleTrack = {
+      id: `local-drop-${Date.now()}`,
+      label: subFile.name,
+      lang: 'custom',
+      format,
+      source: { kind: 'inline_content', content },
+    }
+    extraExternalSubtitles.value = [...extraExternalSubtitles.value, track]
+    await nextTick()
+    activeSubtitleIndex.value = availableSubtitles.value.length - 1
+    showGestureHud(`CC · ${subFile.name}`)
+    pushToast('info', t('player.subtitle_dropped', { name: subFile.name }))
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+// OS Media Keys & Now Playing integration (macOS Control Center / Windows SMTC)
+function syncMediaSessionMetadata(): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  const d = detail.value
+  const ep = currentEpisode.value
+  if (!d) return
+  const epLabel =
+    !isLive.value && d.type !== 'movie' && ep
+      ? `S${ep.season}·E${ep.episode}${ep.title ? ` — ${ep.title}` : ''}`
+      : (ep?.overview || d.genres?.[0] || 'Vessel')
+  const art = d.poster || d.backdrop
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: d.title,
+      artist: epLabel,
+      album: 'Vessel',
+      artwork: art ? [{ src: art, sizes: '512x512', type: 'image/jpeg' }] : [],
+    })
+  } catch {
+    // Non-fatal in WebViews without MediaMetadata
+  }
+}
+
+function registerMediaSessionHandlers(): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  const ms = navigator.mediaSession
+  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+    try {
+      ms.setActionHandler(action, handler)
+    } catch {
+      // Unsupported action on this platform
+    }
+  }
+  safeSet('play', () => {
+    if (!isPlaying.value) togglePlay()
+  })
+  safeSet('pause', () => {
+    if (isPlaying.value) togglePlay()
+  })
+  safeSet('seekbackward', (det) => {
+    seekBy(-(det.seekOffset ?? 10))
+  })
+  safeSet('seekforward', (det) => {
+    seekBy(det.seekOffset ?? 10)
+  })
+  safeSet('previoustrack', () => {
+    if (prevEpisode.value) void switchEpisode(prevEpisode.value)
+  })
+  safeSet('nexttrack', () => {
+    if (nextEpisode.value) void switchEpisode(nextEpisode.value)
+  })
+  safeSet('seekto', (det) => {
+    if (typeof det.seekTime === 'number' && !isLive.value) {
+      seekBy(det.seekTime - currentTime.value)
+    }
+  })
+}
+
+function clearMediaSession(): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  try {
+    navigator.mediaSession.metadata = null
+    navigator.mediaSession.playbackState = 'none'
+    const actions: MediaSessionAction[] = [
+      'play', 'pause', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'seekto',
+    ]
+    for (const act of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(act, null)
+      } catch {
+        // Ignore
+      }
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+watch([detail, currentEpisode, isLive], () => {
+  syncMediaSessionMetadata()
+}, { immediate: true })
+
+watch(isPlaying, (playing) => {
+  if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
+    } catch {
+      // Ignore
+    }
+  }
+})
 
 function updateHoverTime(ev: MouseEvent): void {
   const bar = progressBarRef.value
@@ -2273,23 +2429,45 @@ function handleKeydown(ev: KeyboardEvent): void {
     case 'j':
       ev.preventDefault()
       seekBy(-10)
+      showGestureHud('« -10s')
       break
     case 'arrowright':
     case 'l':
       ev.preventDefault()
       seekBy(10)
+      showGestureHud('+10s »')
       break
-    case 'arrowup':
+    case 'arrowup': {
       ev.preventDefault()
-      setVolumeLevel(volume.value + 0.05)
+      const nextVol = Math.min(1, volume.value + 0.05)
+      setVolumeLevel(nextVol)
+      showGestureHud(`🔊 ${Math.round(nextVol * 100)}%`)
       break
-    case 'arrowdown':
+    }
+    case 'arrowdown': {
       ev.preventDefault()
-      setVolumeLevel(volume.value - 0.05)
+      const nextVol = Math.max(0, volume.value - 0.05)
+      setVolumeLevel(nextVol)
+      showGestureHud(nextVol === 0 ? '🔇 0%' : `🔊 ${Math.round(nextVol * 100)}%`)
       break
+    }
     case 'm':
       ev.preventDefault()
       toggleMute()
+      showGestureHud(isMuted.value ? '🔇' : `🔊 ${Math.round(volume.value * 100)}%`)
+      break
+    case 's':
+      if (!isLive.value) {
+        ev.preventDefault()
+        toggleDrawer('subtitles')
+      }
+      break
+    case 'n':
+      if (!isLive.value && nextEpisode.value) {
+        ev.preventDefault()
+        showGestureHud(`S${nextEpisode.value.season}·E${nextEpisode.value.episode}`)
+        void switchEpisode(nextEpisode.value)
+      }
       break
     case 'f':
       ev.preventDefault()
@@ -2393,7 +2571,12 @@ async function attachMediaSource(
   skipExternalAuto = false,
 ): Promise<void> {
   await nextTick()
-  const el = videoRef.value
+  let el = videoRef.value
+  if (!el) {
+    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)))
+    await nextTick()
+    el = videoRef.value
+  }
   if (!el || !src) return
   activePlayableUrl.value = src
 
@@ -2665,7 +2848,7 @@ watch(
     playableSrc.value = resolved
     await attachMediaSource(resolved, effectiveStream, false, startSec)
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 onMounted(async () => {
@@ -2674,6 +2857,8 @@ onMounted(async () => {
   window.addEventListener('pointercancel', endHoldSpeedBoost)
   window.addEventListener('blur', endHoldSpeedBoost)
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  registerMediaSessionHandlers()
+  syncMediaSessionMetadata()
   void vesselApi
     .embeddedMpvCapabilities()
     .then((caps) => {
@@ -2804,6 +2989,7 @@ onUnmounted(() => {
   window.removeEventListener('pointercancel', endHoldSpeedBoost)
   window.removeEventListener('blur', endHoldSpeedBoost)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  clearMediaSession()
   if (hideTimer !== null) window.clearTimeout(hideTimer)
   if (progressTimer !== null) window.clearInterval(progressTimer)
   if (statsTimer !== null) window.clearInterval(statsTimer)
@@ -2832,7 +3018,18 @@ onUnmounted(() => {
     @mousemove="handleStagePointerMove"
     @mousedown="scheduleHideControls"
     @wheel="handleTouchpadWheel"
+    @dragenter.prevent="onSubtitleDragEnter"
+    @dragover.prevent
+    @dragleave="onSubtitleDragLeave"
+    @drop.prevent="onSubtitleDrop"
   >
+    <Transition name="fade-fast">
+      <div v-if="subtitleDragActive" class="cs-sub-drop-overlay" aria-live="polite">
+        <Captions :size="36" aria-hidden="true" />
+        <strong>{{ t('player.drop_subtitle_title') }}</strong>
+        <span>.srt · .vtt · .ass · .ssa</span>
+      </div>
+    </Transition>
     <!-- Seamless Mini-Preview / Audio-Only Control Bar -->
     <div v-if="isMiniPreview || isAudioOnlyBar" class="cs-mini-bar" @pointerdown="startMiniDrag">
       <span class="cs-mini-title">{{ detail?.title || activeSession?.detail?.title || 'Oynatıcı' }}</span>
@@ -2845,7 +3042,7 @@ onUnmounted(() => {
           <VolumeX v-if="isMuted || volume === 0" :size="14" />
           <Volume2 v-else :size="14" />
         </button>
-        <button type="button" class="cs-mini-btn" title="Tam Ekrana Dön" @click="expandFromMini">
+        <button type="button" class="cs-mini-btn" :title="t('player.return_fullscreen')" @click="expandFromMini">
           <Maximize :size="14" />
         </button>
         <button type="button" class="cs-mini-btn" title="Kapat" @click="emit('close-mini')">
@@ -2887,12 +3084,8 @@ onUnmounted(() => {
       @error="onVideoError"
     />
 
-    <!-- Touchpad Gesture Feedback Pill -->
-    <Transition name="fade-fast">
-      <div v-if="holdSpeedBoostActive || gestureLabel" class="cs-gesture-pill" aria-live="polite">
-        {{ holdSpeedBoostActive ? '2x »' : gestureLabel }}
-      </div>
-    </Transition>
+    <!-- Touchpad & Keyboard OSD Feedback Pill -->
+    <PlayerOsd :label="holdSpeedBoostActive ? '2x »' : gestureLabel" />
 
     <!-- Live Stream & Debrid Stats HUD -->
     <Transition name="fade-fast">
@@ -3052,20 +3245,11 @@ onUnmounted(() => {
     <!-- HUD Overlay (Hidden automatically when playing & idle) -->
     <Transition name="fade-fast">
       <div v-if="controlsVisible && !isLocked" class="cs-hud">
-        <!-- TOP BAR -->
+        <!-- TOP BAR (Clean Android-matched minimal header) -->
         <header class="cs-top-bar">
           <div class="cs-top-left">
-            <button type="button" class="cs-icon-btn" title="Back" @click="goBack">
-              <ArrowLeft :size="20" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="cs-icon-btn"
-              title="Mini Oynatıcıda Oynat"
-              aria-label="Mini Oynatıcı"
-              @click="enterMiniPlayer"
-            >
-              <PictureInPicture2 :size="18" aria-hidden="true" />
+            <button type="button" class="cs-hud-circle" :title="t('common.back')" @click="goBack">
+              <ArrowLeft :size="18" aria-hidden="true" />
             </button>
             <div class="cs-title-meta">
               <div class="cs-show-title-row">
@@ -3098,106 +3282,75 @@ onUnmounted(() => {
                   S{{ currentEpisode.season }} · E{{ currentEpisode.episode }}
                   <template v-if="currentEpisode.title"> — {{ currentEpisode.title }}</template>
                 </span>
-                <span v-if="activeStream" class="cs-source-pill">
-                  {{ activeStream.label }} · {{ activeStream.quality ?? activeStream.kind.toUpperCase() }}
-                </span>
               </div>
             </div>
           </div>
 
           <div class="cs-top-actions">
             <button
-              v-if="!isLive && isHudPillVisible('details')"
-              type="button"
-              class="cs-pill-btn"
-              :title="t('player.go_to_details')"
-              @click="goToDetails"
-            >
-              <Info :size="15" aria-hidden="true" />
-              <span>{{ t('player.go_to_details') }}</span>
-            </button>
-            <button
               v-if="isHudPillVisible('lock')"
               type="button"
-              class="cs-pill-btn"
-              title="Lock screen"
+              class="cs-hud-circle"
+              :title="t('player.hud_lock')"
+              :aria-label="t('player.hud_lock')"
               @click="toggleLock"
             >
-              <Lock :size="15" aria-hidden="true" />
-              <span>Lock</span>
+              <Lock :size="17" aria-hidden="true" />
             </button>
             <button
               v-if="isHudPillVisible('episodes') && (!isLive || allEpisodes.length > 1)"
               type="button"
-              class="cs-pill-btn"
+              class="cs-hud-circle"
               :class="{ active: activeDrawer === 'episodes' }"
+              :title="isLive ? `Channels (${allEpisodes.length})` : t('details.episodes')"
+              :aria-label="isLive ? 'Channels' : t('details.episodes')"
               @click="toggleDrawer('episodes')"
             >
-              <ListVideo :size="15" aria-hidden="true" />
-              <span>{{ isLive ? `Channels (${allEpisodes.length})` : 'Episodes' }}</span>
+              <ListVideo :size="17" aria-hidden="true" />
             </button>
             <button
               v-if="isHudPillVisible('sources')"
               type="button"
-              class="cs-pill-btn"
+              class="cs-hud-circle"
               :class="{ active: activeDrawer === 'sources' }"
+              :title="`${t('details.sources')} (${streams.length})`"
+              :aria-label="t('details.sources')"
               @click="toggleDrawer('sources')"
             >
-              <Layers :size="15" aria-hidden="true" />
-              <span>Sources ({{ streams.length }})</span>
-            </button>
-            <button
-              v-if="!isLive && isHudPillVisible('audio')"
-              type="button"
-              class="cs-pill-btn"
-              :class="{ active: activeDrawer === 'audio' }"
-              @click="toggleDrawer('audio')"
-            >
-              <AudioLines :size="15" aria-hidden="true" />
-              <span>
-                {{ t('player.audio') }}<template v-if="audioTracks.length > 1"> ({{ audioTracks.length }})</template>
-              </span>
+              <Layers :size="17" aria-hidden="true" />
             </button>
             <button
               v-if="!isLive && isHudPillVisible('subtitles')"
               type="button"
-              class="cs-pill-btn"
+              class="cs-hud-circle"
               :class="{ active: activeDrawer === 'subtitles' || autoSubSearching || extSubSearching }"
+              :title="t('player.hud_subtitles')"
+              :aria-label="t('player.hud_subtitles')"
               @click="toggleDrawer('subtitles')"
             >
-              <Loader2 v-if="autoSubSearching || extSubSearching" :size="15" class="spin" aria-hidden="true" />
-              <Captions v-else :size="15" aria-hidden="true" />
-              <span>Subtitles</span>
+              <Loader2 v-if="autoSubSearching || extSubSearching" :size="17" class="spin" aria-hidden="true" />
+              <Captions v-else :size="17" aria-hidden="true" />
+            </button>
+            <button
+              v-if="!isLive && audioTracks.length > 1 && isHudPillVisible('audio')"
+              type="button"
+              class="cs-hud-circle"
+              :class="{ active: activeDrawer === 'audio' }"
+              :title="t('player.audio')"
+              :aria-label="t('player.audio')"
+              @click="toggleDrawer('audio')"
+            >
+              <AudioLines :size="17" aria-hidden="true" />
             </button>
             <button
               type="button"
-              class="cs-pill-btn"
+              class="cs-hud-circle"
               :class="{ active: activeDrawer === 'settings' }"
+              :title="t('nav.settings')"
+              :aria-label="t('nav.settings')"
               @click="toggleDrawer('settings')"
             >
-              <Settings :size="15" aria-hidden="true" />
-              <span>Settings</span>
-            </button>
-            <button
-              v-if="isHudPillVisible('stats')"
-              type="button"
-              class="cs-pill-btn"
-              :class="{ active: showStatsHud }"
-              :title="t('stats.title')"
-              @click="toggleStatsHud"
-            >
-              <Activity :size="15" aria-hidden="true" />
-              <span>Stats</span>
-            </button>
-            <button
-              v-if="isHudPillVisible('mpv')"
-              type="button"
-              class="cs-pill-btn"
-              title="Open in external mpv (if installed)"
-              @click="() => void openInExternalMpv()"
-            >
-              <ExternalLink :size="15" aria-hidden="true" />
-              <span>MPV</span>
+              <Settings :size="17" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -3283,7 +3436,8 @@ onUnmounted(() => {
                 class="cs-hover-tooltip"
                 :style="{ left: `${hoverPercent}%` }"
               >
-                {{ formatClock(hoverTime) }}
+                <span>{{ formatClock(hoverTime) }}</span>
+                <span v-if="hoverSegmentLabel" class="cs-hover-seg">· {{ hoverSegmentLabel }}</span>
               </div>
             </div>
 
@@ -3343,6 +3497,15 @@ onUnmounted(() => {
               </button>
               <button type="button" class="cs-mini-pill" title="Resize / Aspect Ratio" @click="cycleFitMode">
                 {{ fitLabel }}
+              </button>
+              <button
+                type="button"
+                class="cs-icon-btn"
+                title="Mini Oynatıcı"
+                aria-label="Mini Oynatıcı"
+                @click="enterMiniPlayer"
+              >
+                <PictureInPicture2 :size="16" aria-hidden="true" />
               </button>
               <button
                 v-if="nextEpisode && !isLive"
@@ -4043,6 +4206,34 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.cs-sub-drop-overlay {
+  position: absolute;
+  inset: 1.25rem;
+  z-index: 60;
+  border-radius: 18px;
+  border: 2px dashed var(--vessel-accent);
+  background: rgba(10, 11, 18, 0.84);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: #fff;
+  pointer-events: none;
+}
+
+.cs-sub-drop-overlay span {
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+
+.cs-hover-seg {
+  margin-left: 0.35rem;
+  color: var(--vessel-accent);
+  font-weight: 700;
+}
+
 .cs-player {
   position: fixed;
   inset: 0;
@@ -4116,6 +4307,34 @@ onUnmounted(() => {
 .cs-center-controls,
 .cs-bottom-bar {
   pointer-events: auto;
+}
+
+.cs-hud-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 18, 28, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.cs-hud-circle:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.cs-hud-circle.active {
+  background: color-mix(in srgb, var(--vessel-accent) 28%, rgba(18, 18, 28, 0.72));
+  border-color: color-mix(in srgb, var(--vessel-accent) 70%, transparent);
+  color: var(--vessel-accent);
 }
 
 .cs-top-bar {
@@ -4509,17 +4728,18 @@ onUnmounted(() => {
 /* Right Drawer */
 .cs-drawer {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
-  bottom: 1rem;
-  width: min(370px, calc(100vw - 2rem));
+  top: 0.9rem;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  width: min(390px, calc(100vw - 1.8rem));
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
-  background: rgba(16, 16, 26, 0.94);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--vessel-bg-surface) 92%, rgba(10, 11, 18, 0.95));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in srgb, var(--vessel-border-strong) 80%, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.65);
   z-index: 15;
   overflow: hidden;
 }

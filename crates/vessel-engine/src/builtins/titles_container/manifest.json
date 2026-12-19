@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "titles-container",
   "name": "Titles Container",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "author": "Vessel",
   "description": "Built-in key-free catalog and metadata provider powered by Cinemeta, IMDb, and TVMaze with optional TMDB localization.",
   "entry": "index.ts",

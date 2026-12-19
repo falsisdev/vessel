@@ -247,6 +247,7 @@ pub fn run() {
             commands::publish_companion_tv_blueprint,
             commands::fetch_companion_tv_blueprint,
             commands::open_external_url,
+            commands::open_downloads_folder,
             updater::get_update_preferences,
             updater::set_auto_check_updates,
             updater::skip_app_update_version,

@@ -4,10 +4,8 @@ import { useRouter } from 'vue-router'
 import { X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
-import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { LibraryItem, LibraryStatus, MediaSummary } from '@/types/vessel'
@@ -16,16 +14,34 @@ const router = useRouter()
 const { t } = useI18n()
 const { uiPreferences } = useUiPreferences()
 const { refreshLibraryState } = useLibraryState()
-const { studioEditMode } = useStudio()
 
 const activeFilter = shallowRef<LibraryStatus | 'all'>('all')
+const libraryQuery = shallowRef('')
+const librarySort = shallowRef<'recent' | 'title' | 'year'>('recent')
 const items = shallowRef<LibraryItem[]>([])
 const newEpisodeKeys = shallowRef<Set<string>>(new Set())
 const libraryStats = shallowRef<import('@/types/vessel').LibraryStats | null>(null)
 const loading = shallowRef(isTauriRuntime())
 
-const mappedEntries = computed<Array<{ entry: LibraryItem; card: MediaSummary }>>(() =>
-  items.value.map((entry) => ({
+const mappedEntries = computed<Array<{ entry: LibraryItem; card: MediaSummary }>>(() => {
+  const q = libraryQuery.value.trim().toLowerCase()
+  const filtered = q
+    ? items.value.filter(
+        (entry) =>
+          entry.title.toLowerCase().includes(q) ||
+          entry.media.pluginId.toLowerCase().includes(q),
+      )
+    : items.value
+  const sorted = [...filtered].sort((a, b) => {
+    if (librarySort.value === 'title') {
+      return a.title.localeCompare(b.title)
+    }
+    if (librarySort.value === 'year') {
+      return (b.year ?? 0) - (a.year ?? 0)
+    }
+    return 0
+  })
+  return sorted.map((entry) => ({
     entry,
     card: {
       pluginId: entry.media.pluginId,
@@ -36,8 +52,8 @@ const mappedEntries = computed<Array<{ entry: LibraryItem; card: MediaSummary }>
       poster: entry.posterUrl,
       year: entry.year,
     },
-  })),
-)
+  }))
+})
 
 defineOptions({ name: 'LibraryView' })
 
@@ -141,22 +157,41 @@ onActivated(() => {
           <p class="vessel-eyebrow">{{ t('page_hero.library_eyebrow') }}</p>
           <h1 class="v-page-title">{{ t('library.title') }}</h1>
         </div>
-        <div class="tab-row">
-          <button
-            v-for="tab in FILTERS"
-            :key="tab.value"
-            class="v-btn v-btn-sm"
-            :class="{ 'v-btn-primary': activeFilter === tab.value }"
-            @click="loadLibrary(tab.value)"
-          >
-            {{ t(tab.key) }}
-          </button>
+        <div class="library-toolbar-controls">
+          <div class="tab-row">
+            <button
+              v-for="tab in FILTERS"
+              :key="tab.value"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-primary': activeFilter === tab.value }"
+              @click="loadLibrary(tab.value)"
+            >
+              {{ t(tab.key) }}
+            </button>
+          </div>
+          <div class="library-filter-row">
+            <input
+              v-model="libraryQuery"
+              type="search"
+              class="v-input library-search-input"
+              :placeholder="t('search.placeholder')"
+              :aria-label="t('search.placeholder')"
+            />
+            <select
+              v-model="librarySort"
+              class="v-select library-sort-select"
+              :aria-label="t('library.sort_label')"
+            >
+              <option value="recent">{{ t('library.sort_recent') }}</option>
+              <option value="title">{{ t('library.sort_title') }}</option>
+              <option value="year">{{ t('library.sort_year') }}</option>
+            </select>
+          </div>
         </div>
       </div>
     </section>
 
     <section class="library-view v-page-container">
-    <BentoGridHost screen="library" />
 
     <div v-if="libraryStats" class="v-card lib-stats-strip">
       <div class="lib-stat-pill">
@@ -232,6 +267,32 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
+}
+
+.library-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.library-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.library-search-input {
+  width: 210px;
+  height: 34px;
+  font-size: 0.85rem;
+  padding-inline: 0.7rem;
+}
+
+.library-sort-select {
+  height: 34px;
+  font-size: 0.84rem;
+  padding-block: 0;
 }
 
 .tab-row {

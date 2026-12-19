@@ -10,7 +10,9 @@
     "live_tv": "Live TV",
     "downloads": "Downloads",
     "extensions": "Extensions",
-    "settings": "Settings"
+    "settings": "Settings",
+    "collapse": "Collapse",
+    "expand": "Expand"
   },
   "common": {
     "refresh": "Refresh",
@@ -143,6 +145,16 @@
     "trending_title": "Popular Searches"
   },
   "details": {
+    "scan": "Scan",
+    "watched_percent": "{pct}% watched",
+    "loading_other_sources": "Loading other sources…",
+    "no_cross_matches": "No matching titles found in any other enabled source.",
+    "mark_watched": "Mark as watched",
+    "mark_unwatched": "Mark as unwatched",
+    "select_multiple": "Select multiple",
+    "new_episode_bell": "New episode notifications",
+    "subscribed": "New episode alerts enabled",
+    "unsubscribed": "New episode alerts disabled",
     "episodes": "Episodes",
     "sources": "Streams",
     "watch": "Watch",
@@ -219,7 +231,11 @@
     "watch_time": "Watch Time",
     "emptySubtitle": "Bookmark movies, series, or anime from any detail screen.",
     "emptyTitle": "Your Library is Empty",
-    "new_episode": "New Episode"
+    "new_episode": "New Episode",
+    "sort_label": "Sort library",
+    "sort_recent": "Recently Added",
+    "sort_title": "Title (A–Z)",
+    "sort_year": "Release Year"
   },
   "iptv": {
     "title": "Live TV & IPTV",
@@ -227,6 +243,9 @@
     "tab_plugins": "Live TV Plugins",
     "no_live_plugins": "No enabled Live TV plugins found. Install a Live TV plugin or repository from Extensions.",
     "filter_channels": "Filter plugin channels…",
+    "inline_preview_toggle": "Quick Preview",
+    "open_fullscreen_player": "Full Player",
+    "preview_error": "Preview unavailable for this stream.",
     "add_profile": "Add IPTV Profile",
     "sync_channels": "Sync Channels",
     "sync_epg": "Sync EPG",
@@ -288,6 +307,9 @@
     "appearance_modal_title": "Live TV View Settings"
   },
   "downloads": {
+    "open_folder": "Open Folder",
+    "clear_finished": "Clear Finished",
+    "cleared_count": "Cleared {count} downloads",
     "title": "Downloads",
     "empty": "Your offline queue is empty.",
     "segments": "Segments",
@@ -352,6 +374,7 @@
     "info_domains": "Info & Allowed Domains"
   },
   "settings": {
+    "backups_updates_tab": "Backups & Updates",
     "title": "Settings",
     "appearance": "Appearance & Theme",
     "language": "Language & Locales",
@@ -555,6 +578,16 @@
   },
   "player": {
     "audio": "Audio",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "return_fullscreen": "Return to Fullscreen",
+    "live_synced": "Synced to live edge.",
+    "drop_subtitle_title": "Drop subtitle file to load",
+    "subtitle_dropped": "Loaded subtitle: {name}",
+    "seg_intro": "Intro",
+    "seg_recap": "Recap",
+    "seg_credits": "Credits",
+    "seg_preview": "Preview",
     "audio_tracks": "Audio Tracks",
     "audio_default_only": "Default audio stream active. Check Sources for alternate dubbed servers.",
     "audio_single_note": "Only one embedded audio track is exposed in this stream.",
@@ -802,7 +835,12 @@
     "desktop_tabs_desc": "Optional multi-tab, pinning, groups, and 4-pane split-view support.",
     "tabs_on": "Tabs: On",
     "tabs_off": "Tabs: Off",
-    "snap_drop_label": "Drop to Create Split View"
+    "snap_drop_label": "Drop to Create Split View",
+    "background_media_mode": "Background Playback Mode",
+    "background_media_mode_desc": "What happens when navigating away from the player while media is playing.",
+    "bg_mode_mini": "Mini Preview",
+    "bg_mode_audio": "Audio Bar Only",
+    "bg_mode_pause": "Pause & Close"
   },
   "v066": {
     "shortcode_store": "Shortcode Store",
@@ -929,6 +967,8 @@
   "notifications": {
     "channel_name": "New Episodes",
     "new_episode_bell": "New episode notifications",
+    "subscribed": "New episode alerts enabled",
+    "unsubscribed": "New episode alerts disabled",
     "subscribed": "New episode alerts enabled",
     "unsubscribed": "New episode alerts disabled",
     "new_episodes_body": "{count} new episodes (latest S{season}:E{episode})",

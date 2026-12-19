@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, LayoutPanelLeft, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
@@ -11,20 +11,15 @@ import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
-import type { EngineInfo, NavPosition } from '@/types/vessel'
+import type { EngineInfo } from '@/types/vessel'
 
 const { t, currentLang, availableLocales, getLocaleLabel, setLocale } = useI18n()
 const { themes, activeThemeId, selectTheme, importTheme } = useTheme()
-const { uiPreferences, navCustomizeMode, savePreferences, resetAllPreferences } = useUiPreferences()
+const { uiPreferences, savePreferences, resetAllPreferences } = useUiPreferences()
 const {
-  studioEditMode,
-  widgetStoreOpen,
   themeStudioOpen,
   automationModalOpen,
-  tabsEnabled,
   tabSession,
-  setTabsEnabled,
-  setTabBarPosition,
   setBackgroundMediaMode,
 } = useStudio()
 
@@ -54,44 +49,6 @@ function patchCwStyle(patch: Partial<import('@/types/vessel').ContinueWatchingSt
   void persistUi()
 }
 
-const effectiveNavPosition = computed<NavPosition>({
-  get() {
-    if (uiPreferences.value.shell.navPosition) return uiPreferences.value.shell.navPosition
-    if (uiPreferences.value.shell.layout === 'top_navbar') return 'top'
-    if (uiPreferences.value.shell.layout === 'floating_bottom') return 'bottom'
-    return 'left'
-  },
-  set(pos: NavPosition) {
-    uiPreferences.value.shell.navPosition = pos
-    const curLayout = uiPreferences.value.shell.layout
-    if ((pos === 'left' || pos === 'right') && (curLayout === 'top_navbar' || curLayout === 'floating_bottom')) {
-      uiPreferences.value.shell.layout = 'expanded_sidebar'
-    } else if (pos === 'top' && curLayout !== 'floating_bottom' && curLayout !== 'hidden') {
-      uiPreferences.value.shell.layout = 'top_navbar'
-    } else if (pos === 'bottom' && curLayout !== 'floating_bottom' && curLayout !== 'hidden') {
-      uiPreferences.value.shell.layout = 'top_navbar'
-    }
-    void persistUi()
-  },
-})
-
-function onNavLayoutChange(): void {
-  const lay = uiPreferences.value.shell.layout
-  if (lay === 'top_navbar') {
-    if (effectiveNavPosition.value !== 'bottom') {
-      uiPreferences.value.shell.navPosition = 'top'
-    }
-  } else if (lay === 'floating_bottom') {
-    if (effectiveNavPosition.value !== 'top') {
-      uiPreferences.value.shell.navPosition = 'bottom'
-    }
-  } else if (lay === 'expanded_sidebar' || lay === 'pinned_sidebar' || lay === 'collapsed_rail') {
-    if (effectiveNavPosition.value !== 'right') {
-      uiPreferences.value.shell.navPosition = 'left'
-    }
-  }
-  void persistUi()
-}
 const {
   updateInfo,
   parsedNotes,
@@ -358,7 +315,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             @click="activeSettingsTab = 'system'"
           >
             <Download :size="16" aria-hidden="true" />
-            <span>{{ t('settings.backup') }} &amp; {{ t('settings.updates_title') }}</span>
+            <span>{{ t('settings.backups_updates_tab') }}</span>
           </button>
         </aside>
 
@@ -503,24 +460,6 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         </div>
       </div>
 
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.ui_style') }}</strong>
-          <span class="v-muted">{{ t('settings.ui_style_desc') }}</span>
-        </div>
-        <select
-          :value="uiPreferences.shell.uiStyle || 'material3'"
-          :aria-label="t('settings.ui_style')"
-          class="v-select v-setting-control"
-          @change="
-            uiPreferences.shell.uiStyle = ($event.target as HTMLSelectElement).value as 'material3' | 'classic';
-            persistUi()
-          "
-        >
-          <option value="material3">{{ t('settings.ui_style_material3') }}</option>
-          <option value="classic">{{ t('settings.ui_style_classic') }}</option>
-        </select>
-      </div>
       </div>
     </div>
 
@@ -622,114 +561,8 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>{{ t('settings.nav_position') }}</strong>
-          <span class="v-muted">{{ t('settings.nav_position_desc') }}</span>
-        </div>
-        <select
-          v-model="effectiveNavPosition"
-          :aria-label="t('settings.nav_position')"
-          class="v-select v-setting-control"
-        >
-          <option value="left">{{ t('settings.pos_left') }}</option>
-          <option value="right">{{ t('settings.pos_right') }}</option>
-          <option value="top">{{ t('settings.pos_top') }}</option>
-          <option value="bottom">{{ t('settings.pos_bottom') }}</option>
-        </select>
-      </div>
-
-      <UiPreviewSkeleton
-        mode="navigation"
-        :nav-position="effectiveNavPosition"
-        :corner-style="uiPreferences.shell.cornerStyle"
-      />
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.nav_layout') }}</strong>
-          <span class="v-muted">{{ t('settings.nav_layout_desc') }}</span>
-        </div>
-        <select
-          v-model="uiPreferences.shell.layout"
-          :aria-label="t('settings.nav_layout')"
-          class="v-select v-setting-control"
-          @change="onNavLayoutChange"
-        >
-          <option value="expanded_sidebar">{{ t('settings.layout_floating') }}</option>
-          <option value="pinned_sidebar">{{ t('settings.layout_pinned') }}</option>
-          <option value="floating_bottom">{{ t('settings.layout_floating_bottom') }}</option>
-          <option value="collapsed_rail">{{ t('settings.layout_compact') }}</option>
-          <option value="top_navbar">{{ t('settings.layout_top') }}</option>
-          <option value="hidden">{{ t('settings.layout_hidden') }}</option>
-        </select>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.customize_navbar') }}</strong>
-          <span class="v-muted">{{ t('settings.customize_navbar_desc') }}</span>
-        </div>
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="navCustomizeMode ? 'v-btn-primary' : ''"
-          @click="navCustomizeMode = !navCustomizeMode"
-        >
-          <LayoutPanelLeft :size="14" aria-hidden="true" />
-          {{ navCustomizeMode ? t('settings.customize_navbar_done') : t('settings.customize_navbar') }}
-        </button>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('studio.bento_studio') }}</strong>
-          <span class="v-muted">{{ t('studio.bento_studio_desc') }}</span>
-        </div>
-        <button
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="studioEditMode ? 'v-btn-primary' : ''"
-          @click="studioEditMode = !studioEditMode"
-        >
-          {{ studioEditMode ? t('studio.edit_mode_on') : t('studio.edit_mode_off') }}
-        </button>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('studio.desktop_tabs') }}</strong>
-          <span class="v-muted">{{ t('studio.desktop_tabs_desc') }}</span>
-        </div>
-        <label class="v-switch">
-          <input
-            :checked="tabsEnabled"
-            type="checkbox"
-            class="v-switch-input"
-            @change="setTabsEnabled(($event.target as HTMLInputElement).checked)"
-          />
-          <span class="v-switch-track" aria-hidden="true" />
-        </label>
-      </div>
-
-      <div v-if="tabsEnabled" class="v-setting-row">
-        <div class="setting-copy">
-          <strong>Sekme Çubuğu Konumu</strong>
-          <span class="v-muted">Üst sekme şeridi veya dikey sol çubuk içi yerleşim.</span>
-        </div>
-        <select
-          :value="tabSession.tabBarPosition"
-          aria-label="Tab bar position"
-          class="v-select v-setting-control"
-          @change="setTabBarPosition(($event.target as HTMLSelectElement).value as 'top' | 'vertical_in_nav')"
-        >
-          <option value="top">Üst Sekme Çubuğu</option>
-          <option value="vertical_in_nav">Sol Çubuk İçi (Dikey)</option>
-        </select>
-      </div>
-
-      <div v-if="tabsEnabled" class="v-setting-row">
-        <div class="setting-copy">
-          <strong>Arka Plan Sekme Medya Modu</strong>
-          <span class="v-muted">Oynatıcıdan başka sekmeye geçildiğinde videonun davranışı.</span>
+          <strong>{{ t('studio.background_media_mode') }}</strong>
+          <span class="v-muted">{{ t('studio.background_media_mode_desc') }}</span>
         </div>
         <select
           :value="tabSession.backgroundMediaMode"
@@ -737,9 +570,9 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
           class="v-select v-setting-control"
           @change="setBackgroundMediaMode(($event.target as HTMLSelectElement).value as 'mini_preview' | 'music_bar' | 'pause')"
         >
-          <option value="mini_preview">Sürüklenebilir Mini Önizleme</option>
-          <option value="music_bar">Sadece Ses Yönetim Çubuğu</option>
-          <option value="pause">Sekmeden Çıkınca Duraklat</option>
+          <option value="mini_preview">{{ t('studio.bg_mode_mini') }}</option>
+          <option value="music_bar">{{ t('studio.bg_mode_audio') }}</option>
+          <option value="pause">{{ t('studio.bg_mode_pause') }}</option>
         </select>
       </div>
 

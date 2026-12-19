@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onActivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ChevronDown, ChevronUp, History, Loader2, RefreshCw, RotateCcw, Search as SearchIcon, SlidersHorizontal, Trash2, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import MediaCard from '@/components/media/MediaCard.vue'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { usePlayerSession } from '@/composables/usePlayerSession'
-import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import { isLiveMediaSummary, isLiveTvPlugin, isNonCatalogPlugin } from '@/utils/liveTv'
@@ -17,12 +15,12 @@ import type { MediaSummary, PluginListEntry } from '@/types/vessel'
 
 defineOptions({ name: 'SearchView' })
 
+const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { refreshLibraryState } = useLibraryState()
 const { setSession } = usePlayerSession()
-const { studioEditMode } = useStudio()
 const { isSearching, searchBuckets, startSearch, resetSearch } = useVesselEvents()
 
 const MAX_SEARCH_HISTORY = 10
@@ -269,9 +267,22 @@ async function runSearch(): Promise<void> {
   }
 }
 
+function applyRouteQuerySearch(): void {
+  const qParam = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  if (qParam && qParam !== query.value.trim()) {
+    query.value = qParam
+    void runSearch()
+  }
+}
+
+watch(() => route.query.q, () => {
+  applyRouteQuerySearch()
+})
+
 onMounted(() => {
   void refreshPlugins()
   void refreshLibraryState()
+  applyRouteQuerySearch()
   window.addEventListener('online', handleSearchOnline)
   window.addEventListener('offline', handleSearchOffline)
 })
@@ -280,6 +291,7 @@ onActivated(() => {
   isOffline.value = typeof navigator !== 'undefined' ? !navigator.onLine : false
   void refreshPlugins()
   void refreshLibraryState()
+  applyRouteQuerySearch()
 })
 
 onUnmounted(() => {
@@ -401,7 +413,6 @@ function cardItemFor(pluginId: string, item: MediaSummary): MediaSummary {
     </section>
 
     <section class="search-view v-page-container">
-    <BentoGridHost screen="search" />
 
     <form class="v-card search-bar" @submit.prevent="runSearch">
       <button

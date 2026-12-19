@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { Download, Play, Plus, QrCode, Trash2, Upload, X, Zap } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { useStudio } from '@/composables/useStudio'
@@ -28,6 +28,21 @@ const {
   savePlayerProfiles,
   evaluateAutomationTrigger,
 } = useStudio()
+
+function handleAutomationKeydown(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && automationModalOpen.value) {
+    ev.stopPropagation()
+    automationModalOpen.value = false
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleAutomationKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleAutomationKeydown)
+})
 
 const activeModalTab = ref<'rules' | 'profiles'>('rules')
 

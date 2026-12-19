@@ -242,7 +242,7 @@ pub struct SearchHandle {
 
 const HOME_FEED_CACHE_TTL: Duration = Duration::from_secs(180);
 const DETAILS_CACHE_TTL: Duration = Duration::from_secs(300);
-const HOME_FEED_PLUGIN_TIMEOUT: Duration = Duration::from_secs(10);
+const HOME_FEED_PLUGIN_TIMEOUT: Duration = Duration::from_secs(15);
 const SEARCH_PLUGIN_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HOME_FEED_CACHE_ENTRIES: usize = 24;
 const MAX_DETAILS_CACHE_ENTRIES: usize = 32;

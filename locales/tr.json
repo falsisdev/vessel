@@ -10,7 +10,9 @@
     "live_tv": "Canlı TV",
     "downloads": "İndirilenler",
     "extensions": "Eklentiler",
-    "settings": "Ayarlar"
+    "settings": "Ayarlar",
+    "collapse": "Daralt",
+    "expand": "Genişlet"
   },
   "common": {
     "refresh": "Yenile",
@@ -143,6 +145,16 @@
     "trending_title": "Popüler Aramalar"
   },
   "details": {
+    "scan": "Tara",
+    "watched_percent": "%{pct} izlendi",
+    "loading_other_sources": "Diğer kaynaklar yükleniyor…",
+    "no_cross_matches": "Bu başlık için başka hiçbir etkin kaynakta eşleşme bulunamadı.",
+    "mark_watched": "İzlendi işaretle",
+    "mark_unwatched": "İzlenmedi yap",
+    "select_multiple": "Çoklu seç",
+    "new_episode_bell": "Yeni bölüm bildirimleri",
+    "subscribed": "Yeni bölüm bildirimleri açıldı",
+    "unsubscribed": "Yeni bölüm bildirimleri kapatıldı",
     "episodes": "Bölümler",
     "sources": "Kaynaklar",
     "watch": "İzle",
@@ -219,7 +231,11 @@
     "watch_time": "İzleme Süresi",
     "emptySubtitle": "Herhangi bir içerik sayfasından film, dizi veya animeleri kütüphanenize ekleyin.",
     "emptyTitle": "Kütüphaneniz Boş",
-    "new_episode": "Yeni Bölüm"
+    "new_episode": "Yeni Bölüm",
+    "sort_label": "Kütüphaneyi sırala",
+    "sort_recent": "Son Eklenen",
+    "sort_title": "Ad (A–Z)",
+    "sort_year": "Yıl"
   },
   "iptv": {
     "title": "Canlı TV & IPTV",
@@ -227,6 +243,9 @@
     "tab_plugins": "Canlı TV Eklentileri",
     "no_live_plugins": "Etkin Canlı TV eklentisi bulunamadı. Eklentiler üzerinden bir Canlı TV eklentisi veya depo kurun.",
     "filter_channels": "Eklenti kanallarında ara…",
+    "inline_preview_toggle": "Hızlı Önizleme",
+    "open_fullscreen_player": "Tam Oynatıcı",
+    "preview_error": "Bu akış için önizleme açılamadı.",
     "add_profile": "IPTV Profili Ekle",
     "sync_channels": "Kanalları Eşitle",
     "sync_epg": "EPG Eşitle",
@@ -288,6 +307,9 @@
     "appearance_modal_title": "Canlı TV Görünüm Ayarları"
   },
   "downloads": {
+    "open_folder": "Klasörü Aç",
+    "clear_finished": "Bitenleri Temizle",
+    "cleared_count": "{count} indirme temizlendi",
     "title": "İndirilenler",
     "empty": "Çevrimdışı indirme kuyruğunuz boş.",
     "segments": "Parçalar",
@@ -352,6 +374,7 @@
     "info_domains": "Bilgi & İzinli Alan Adları"
   },
   "settings": {
+    "backups_updates_tab": "Yedeklemeler & Güncelleme",
     "title": "Ayarlar",
     "appearance": "Görünüm ve Tema",
     "language": "Dil ve Yerelleştirme",
@@ -555,6 +578,16 @@
   },
   "player": {
     "audio": "Ses",
+    "mute": "Sessize Al",
+    "unmute": "Sesi Aç",
+    "return_fullscreen": "Tam Ekrana Dön",
+    "live_synced": "Canlı akış noktasına alındı.",
+    "drop_subtitle_title": "Yüklemek için altyazı dosyasını bırakın",
+    "subtitle_dropped": "Altyazı yüklendi: {name}",
+    "seg_intro": "İntro",
+    "seg_recap": "Özet",
+    "seg_credits": "Jenerik",
+    "seg_preview": "Önizleme",
     "audio_tracks": "Ses Parçaları",
     "audio_default_only": "Varsayılan ses akışı etkin. Farklı dublajlar için Kaynaklar sekmesine de göz atabilirsiniz.",
     "audio_single_note": "Bu yayında yalnızca tek bir gömülü ses parçası bulunuyor.",
@@ -802,7 +835,12 @@
     "desktop_tabs_desc": "İsteğe bağlı çoklu sekme, sabitleme, grup ve 4 bölmeli split-view desteği.",
     "tabs_on": "Sekmeler: Açık",
     "tabs_off": "Sekmeler: Kapalı",
-    "snap_drop_label": "Bırakarak Bölünmüş Görünüm Oluştur"
+    "snap_drop_label": "Bırakarak Bölünmüş Görünüm Oluştur",
+    "background_media_mode": "Arka Plan Oynatma Modu",
+    "background_media_mode_desc": "Oynatıcıdan başka sayfaya geçildiğinde videonun davranışı.",
+    "bg_mode_mini": "Mini Önizleme",
+    "bg_mode_audio": "Sadece Ses Çubuğu",
+    "bg_mode_pause": "Duraklat ve Kapat"
   },
   "v066": {
     "shortcode_store": "Kısa Kod Mağazası",
@@ -929,6 +967,8 @@
   "notifications": {
     "channel_name": "Yeni Bölümler",
     "new_episode_bell": "Yeni bölüm bildirimleri",
+    "subscribed": "Yeni bölüm bildirimleri açıldı",
+    "unsubscribed": "Yeni bölüm bildirimleri kapatıldı",
     "subscribed": "Yeni bölüm bildirimleri açıldı",
     "unsubscribed": "Yeni bölüm bildirimleri kapatıldı",
     "new_episodes_body": "{count} yeni bölüm (son S{season}:B{episode})",

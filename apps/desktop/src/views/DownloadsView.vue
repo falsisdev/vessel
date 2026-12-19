@@ -17,10 +17,8 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
-import BentoGridHost from '@/components/studio/BentoGridHost.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
-import { useStudio } from '@/composables/useStudio'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import type { MediaDetail, PlaybackProgress, StoredDownload } from '@/types/vessel'
 
@@ -68,7 +66,6 @@ interface ContentGroup {
 const router = useRouter()
 const { t } = useI18n()
 const { setSession } = usePlayerSession()
-const { studioEditMode } = useStudio()
 const {
   downloadProgress,
   setDownloadSnapshot,
@@ -651,6 +648,37 @@ async function deleteItem(id: string): Promise<void> {
   }
 }
 
+async function openDownloadsDirInOs(): Promise<void> {
+  try {
+    await vesselApi.openDownloadsFolder()
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+const finishedCount = computed(
+  () => downloads.value.filter((d) => d.status === 'completed' || d.status === 'failed').length,
+)
+
+async function clearFinishedDownloads(): Promise<void> {
+  const targets = downloads.value.filter((d) => d.status === 'completed' || d.status === 'failed')
+  if (!targets.length) return
+  let removed = 0
+  for (const dl of targets) {
+    try {
+      await vesselApi.deleteDownload(dl.id)
+      clearDownloadProgress(dl.id)
+      removed += 1
+    } catch {
+      // Skip locked download
+    }
+  }
+  await refresh()
+  if (removed > 0) {
+    pushToast('info', t('downloads.cleared_count', { count: removed }))
+  }
+}
+
 onMounted(() => {
   void refresh()
 })
@@ -667,8 +695,25 @@ onMounted(() => {
             {{ t('settings.download_dir') }}: <code>{{ downloadDir }}</code>
           </p>
         </div>
-        <div style="display: flex; align-items: center; gap: 0.45rem">
-          <button type="button" class="v-btn" @click="refresh">
+        <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+          <button
+            v-if="downloadDir"
+            type="button"
+            class="v-btn v-btn-sm"
+            :title="downloadDir"
+            @click="openDownloadsDirInOs"
+          >
+            <FolderOpen :size="15" aria-hidden="true" /> {{ t('downloads.open_folder') }}
+          </button>
+          <button
+            v-if="finishedCount > 0"
+            type="button"
+            class="v-btn v-btn-sm"
+            @click="clearFinishedDownloads"
+          >
+            <Trash2 :size="15" aria-hidden="true" /> {{ t('downloads.clear_finished') }} ({{ finishedCount }})
+          </button>
+          <button type="button" class="v-btn v-btn-sm" @click="refresh">
             <RefreshCw :size="15" aria-hidden="true" /> {{ t('common.refresh') }}
           </button>
         </div>

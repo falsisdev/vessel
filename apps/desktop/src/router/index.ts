@@ -1,30 +1,24 @@
 import { defineComponent } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import DetailsView from '@/views/DetailsView.vue'
-import DownloadsView from '@/views/DownloadsView.vue'
-import ExtensionsView from '@/views/ExtensionsView.vue'
-import HomeView from '@/views/HomeView.vue'
-import IptvView from '@/views/IptvView.vue'
-import LibraryView from '@/views/LibraryView.vue'
-import SearchView from '@/views/SearchView.vue'
-import SettingsView from '@/views/SettingsView.vue'
 
-// PlayerView is mounted persistently in App.vue so switching to mini-preview or
-// audio-only bar never tears down or reloads the active video/HLS stream.
+// PlayerView is mounted in App.vue only while active (or in mini-player mode)
+// so leaving playback cleanly unmounts it unless mini-player is running.
 const PersistentPlayerPlaceholder = defineComponent({
   name: 'PersistentPlayerPlaceholder',
   render: () => null,
 })
 
+const scrollPositions = new Map<string, number>()
+
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', name: 'home', component: HomeView },
-    { path: '/search', name: 'search', component: SearchView },
+    { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
+    { path: '/search', name: 'search', component: () => import('@/views/SearchView.vue') },
     {
       path: '/details/:pluginId/:nativeId',
       name: 'details',
-      component: DetailsView,
+      component: () => import('@/views/DetailsView.vue'),
       props: true,
     },
     {
@@ -33,10 +27,30 @@ export const router = createRouter({
       component: PersistentPlayerPlaceholder,
       props: true,
     },
-    { path: '/library', name: 'library', component: LibraryView },
-    { path: '/iptv', name: 'iptv', component: IptvView },
-    { path: '/downloads', name: 'downloads', component: DownloadsView },
-    { path: '/extensions', name: 'extensions', component: ExtensionsView },
-    { path: '/settings', name: 'settings', component: SettingsView },
+    { path: '/library', name: 'library', component: () => import('@/views/LibraryView.vue') },
+    { path: '/iptv', name: 'iptv', component: () => import('@/views/IptvView.vue') },
+    { path: '/downloads', name: 'downloads', component: () => import('@/views/DownloadsView.vue') },
+    { path: '/extensions', name: 'extensions', component: () => import('@/views/ExtensionsView.vue') },
+    { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
   ],
+})
+
+// Save and restore scroll position on the `.shell-main` scroll container so
+// navigating back from Details returns Home / Search / Library to where you were.
+router.beforeEach((_to, from) => {
+  const mainEl = typeof document !== 'undefined' ? document.getElementById('main-content') : null
+  if (mainEl && from.fullPath) {
+    scrollPositions.set(from.fullPath, mainEl.scrollTop)
+  }
+})
+
+router.afterEach((to) => {
+  if (typeof window === 'undefined') return
+  const savedTop = to.name === 'details' ? 0 : (scrollPositions.get(to.fullPath) ?? 0)
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      const mainEl = document.getElementById('main-content')
+      if (mainEl) mainEl.scrollTop = savedTop
+    })
+  })
 })

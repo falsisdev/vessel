@@ -19,9 +19,9 @@ import {
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import IptvProfileForm from '@/components/iptv/IptvProfileForm.vue'
+import LivePreviewPane from '@/components/iptv/LivePreviewPane.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePlayerSession } from '@/composables/usePlayerSession'
-import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
 import { isLiveTvPlugin, resolveLiveGroupName } from '@/utils/liveTv'
@@ -279,6 +279,43 @@ async function removeFavoritePluginEntry(fav: FavoriteLiveChannel): Promise<void
     (f) => !(f.pluginId === fav.pluginId && f.nativeId === fav.nativeId),
   )
   await patchLivePrefs({ favoriteChannels: current })
+}
+
+const inlinePreviewEnabled = shallowRef(true)
+const inlinePreview = ref<{
+  pluginId: string
+  nativeId: string
+  streamId: string
+  title: string
+  category?: string
+  logo?: string
+  streams: StreamCandidate[]
+  activeStreamIndex: number
+  detail: import('@/types/vessel').MediaDetail
+  episode: Episode
+  subtitles: import('@/types/vessel').SubtitleTrack[]
+  channelStreams?: Record<string, StreamCandidate>
+} | null>(null)
+
+async function openInlinePreviewInFullPlayer(): Promise<void> {
+  const p = inlinePreview.value
+  if (!p) return
+  setSession({
+    pluginId: p.pluginId,
+    nativeId: p.nativeId,
+    detail: p.detail,
+    episode: p.episode,
+    streams: p.streams,
+    subtitles: p.subtitles,
+    activeStreamIndex: p.activeStreamIndex,
+    channelStreams: p.channelStreams,
+  })
+  inlinePreview.value = null
+  await router.push({
+    name: 'player',
+    params: { pluginId: p.pluginId, nativeId: p.nativeId },
+    query: { streamId: p.streamId, streamIndex: String(p.activeStreamIndex) },
+  })
 }
 
 async function playFavoritePluginEntry(fav: FavoriteLiveChannel): Promise<void> {
@@ -544,17 +581,34 @@ async function playPluginLiveItem(
       ep.streamId,
       streamRes.streams,
     )
+    const liveDetail = {
+      ...detail,
+      type: 'live' as const,
+      title: detail.title || item.title,
+      poster: detail.poster ?? item.poster,
+      backdrop: detail.backdrop ?? item.poster,
+      episodes: finalEpisodes,
+    }
+    if (inlinePreviewEnabled.value && window.innerWidth >= 1080) {
+      inlinePreview.value = {
+        pluginId,
+        nativeId: item.nativeId,
+        streamId: ep.streamId,
+        title: liveDetail.title,
+        category: sectionTitle,
+        logo: item.poster,
+        streams: streamRes.streams,
+        activeStreamIndex: preferredIdx,
+        detail: liveDetail,
+        episode: ep,
+        subtitles: streamRes.subtitles ?? [],
+      }
+      return
+    }
     setSession({
       pluginId,
       nativeId: item.nativeId,
-      detail: {
-        ...detail,
-        type: 'live',
-        title: detail.title || item.title,
-        poster: detail.poster ?? item.poster,
-        backdrop: detail.backdrop ?? item.poster,
-        episodes: finalEpisodes,
-      },
+      detail: liveDetail,
       episode: ep,
       streams: streamRes.streams,
       subtitles: streamRes.subtitles ?? [],
@@ -781,22 +835,40 @@ async function playChannel(ch: StoredIptvChannel): Promise<void> {
     ch.streamId,
     activeCandidates,
   )
+  const chDetail = {
+    nativeId: ch.streamId,
+    pluginId: 'iptv',
+    type: 'live' as const,
+    isAnime: false,
+    title: ch.name,
+    poster: ch.logoUrl || undefined,
+    backdrop: ch.logoUrl || undefined,
+    synopsis: epg.value?.now ? `Now: ${epg.value.now.title}` : ch.groupTitle || undefined,
+    genres: ch.groupTitle ? [ch.groupTitle] : ['Live TV'],
+    externalIds: {},
+    episodes,
+  }
+  if (inlinePreviewEnabled.value && window.innerWidth >= 1080) {
+    inlinePreview.value = {
+      pluginId: 'iptv',
+      nativeId: ch.streamId,
+      streamId: ch.streamId,
+      title: ch.name,
+      category: ch.groupTitle || undefined,
+      logo: ch.logoUrl || undefined,
+      streams: activeCandidates,
+      activeStreamIndex: preferredIdx,
+      detail: chDetail,
+      episode: activeEp,
+      subtitles: [],
+      channelStreams,
+    }
+    return
+  }
   setSession({
     pluginId: 'iptv',
     nativeId: ch.streamId,
-    detail: {
-      nativeId: ch.streamId,
-      pluginId: 'iptv',
-      type: 'live',
-      isAnime: false,
-      title: ch.name,
-      poster: ch.logoUrl || undefined,
-      backdrop: ch.logoUrl || undefined,
-      synopsis: epg.value?.now ? `Now: ${epg.value.now.title}` : ch.groupTitle || undefined,
-      genres: ch.groupTitle ? [ch.groupTitle] : ['Live TV'],
-      externalIds: {},
-      episodes,
-    },
+    detail: chDetail,
     episode: activeEp,
     streams: activeCandidates,
     subtitles: [],
@@ -887,6 +959,14 @@ onUnmounted(() => {
           <button
             type="button"
             class="v-btn v-btn-sm"
+            :class="{ 'v-btn-accent': inlinePreviewEnabled }"
+            @click="inlinePreviewEnabled = !inlinePreviewEnabled; if (!inlinePreviewEnabled) inlinePreview = null"
+          >
+            {{ t('iptv.inline_preview_toggle') }}
+          </button>
+          <button
+            type="button"
+            class="v-btn v-btn-sm"
             :class="{ 'v-btn-accent': liveCustomizerOpen }"
             @click="liveCustomizerOpen = !liveCustomizerOpen"
           >
@@ -896,7 +976,8 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section class="iptv-view v-page-container">
+    <section class="iptv-view v-page-container" :class="{ 'has-inline-preview': Boolean(inlinePreview) }">
+    <div class="iptv-main-col">
 
     <section v-if="livePrefs.showFavoritesBar" class="v-card live-favorites-box">
       <div class="live-section-head" style="justify-content: space-between;">
@@ -1529,6 +1610,19 @@ onUnmounted(() => {
         </div>
       </template>
     </template>
+    </div>
+
+    <LivePreviewPane
+      v-if="inlinePreview"
+      :title="inlinePreview.title"
+      :category="inlinePreview.category"
+      :logo="inlinePreview.logo"
+      :streams="inlinePreview.streams"
+      :active-stream-index="inlinePreview.activeStreamIndex"
+      @select-stream="(idx) => { if (inlinePreview) inlinePreview.activeStreamIndex = idx }"
+      @open-full="openInlinePreviewInFullPlayer"
+      @close="inlinePreview = null"
+    />
   </section>
 
   <!-- Live TV Appearance Modal (Pop-up) -->
@@ -1732,6 +1826,27 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--vessel-gap);
+}
+
+.iptv-view.has-inline-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  align-items: start;
+  gap: 1.1rem;
+}
+
+.iptv-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vessel-gap);
+  min-width: 0;
+}
+
+@media (max-width: 1079px) {
+  .iptv-view.has-inline-preview {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .iptv-modal-backdrop {
@@ -2001,19 +2116,36 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
+.reorder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 540px;
+}
+
 .reorder-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.35rem 0.55rem;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
   border-radius: 10px;
   background: var(--vessel-surface-input);
   border: 1px solid var(--vessel-border);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.reorder-row:hover {
+  border-color: var(--vessel-border-strong);
+  background: var(--vessel-surface-elevated);
 }
 
 .reorder-label {
-  font-size: 0.84rem;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 0.88rem;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

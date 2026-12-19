@@ -29,7 +29,7 @@ Merkezi sunuculara yaslanan uygulamaların aksine Vessel tüm bileşenleri doğr
 | **[Eklentiler, IPTV & SDK](Extensions-and-SDK-tr)** | `gh:`, `gl:`, kısa kodlar, Dev Mode kurulumu, Alan adı izinleri, M3U+/Xtream & XMLTV EPG ve Canlı TV Eklentileri |
 | **[Adım Adım Eklenti Kılavuzu](Plugin-Development-Guide-tr)** | Boş klasörden Dev Mode canlı testine, `.plugin.vessel` paketlemeye ve `repo.json` yayınlamaya kadar uçtan uca geliştirme rehberi |
 | **[Tam Eklenti API Referansı](Plugin-API-Reference-tr)** | Tüm `manifest.json` alanları, enum'lar, yaşam döngüsü metotları, `vessel.*` (`http`, `html`, `crypto`, `storage`, `archive`, `unpack`), UI DSL ve `vessel.d.ts` |
-| **[Vessel Studio, Widget'lar & Sekmeler](Studio-Customization-and-Widgets)** | 12 sütunlu Bento düzeni, Widget Store + Eklenti UI DSL, Çalışma Alanı Profilleri, Canlı Tema Stüdyosu, Masaüstü Tarayıcı Sekmeleri + 4'lü Split View, Otomasyonlar ve LAN PIN TV Eşleme |
+| **[Temalar, Görünüm & Kestirmeler](Studio-Customization-and-Widgets)** | Canlı Tema Stüdyosu (hex renk girişi), İzlemeye Devam Et kart stilleri, Daraltılabilir Sol Kenar Çubuğu, Komut Paleti (`Cmd/Ctrl+K`) ve Akıllı Kestirmeler |
 | **[OAuth, Bulut & Takipçiler](OAuth-Sync-and-Trackers-Setup)** | Google Drive `appDataFolder`, Redirect URI kopyalama ve Trakt, AniList, Simkl, MyAnimeList, Kitsu kurulum rehberi |
 
 > Daha derin iç mimari ve API ayrıntıları için ana İngilizce teknik sayfalara da göz atabilirsiniz: [Architecture & Crates](Architecture-and-Crates) · [Plugin Development SDK](Plugin-Development-SDK) · [Metadata & Episode Sync](Metadata-and-Episode-Sync) · [Themes, i18n & Privacy](Themes-Localization-and-Privacy)

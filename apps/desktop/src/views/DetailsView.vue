@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpToLine,
+  Bell,
+  BellOff,
   BookmarkPlus,
   Calendar,
   Check,
@@ -22,7 +24,6 @@ import {
   List,
   ListChecks,
   Loader2,
-  MoreVertical,
   Play,
   RefreshCw,
   Search,
@@ -239,6 +240,91 @@ function episodeProgressPercent(ep: Episode): number {
   return Math.min(99, Math.max(4, Math.round((prog.positionMs / prog.durationMs) * 100)))
 }
 
+// New episode notification subscription state & episode right-click context menu
+const isSubscribedNewEp = shallowRef(false)
+const epContextMenu = ref<{ ep: Episode; x: number; y: number } | null>(null)
+
+async function refreshSubscriptionState(): Promise<void> {
+  if (!detail.value || detail.value.type === 'movie') {
+    isSubscribedNewEp.value = false
+    return
+  }
+  try {
+    const subs = await vesselApi.listEpisodeSubscriptions()
+    isSubscribedNewEp.value = subs.some(
+      (s) => s.pluginId === props.pluginId && s.nativeId === props.nativeId,
+    )
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function toggleNewEpisodeSubscription(): Promise<void> {
+  if (!detail.value || detail.value.type === 'movie') return
+  const eps = detail.value.episodes ?? []
+  const latest = [...eps].sort((a, b) => b.season - a.season || b.episode - a.episode)[0]
+  try {
+    const on = await vesselApi.toggleEpisodeSubscription({
+      pluginId: props.pluginId,
+      nativeId: props.nativeId,
+      title: detail.value.title,
+      posterUrl: detail.value.poster,
+      knownEpisodeCount: eps.length,
+      lastSeason: latest?.season ?? 1,
+      lastEpisode: latest?.episode ?? 0,
+      lastCheckedEpochMs: Date.now(),
+      enabled: true,
+    })
+    isSubscribedNewEp.value = on
+    pushToast(
+      'info',
+      on ? t('details.subscribed') : t('details.unsubscribed'),
+    )
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+function openEpContextMenu(ep: Episode, ev: MouseEvent): void {
+  const menuW = 210
+  const menuH = 140
+  const x = Math.min(ev.clientX, window.innerWidth - menuW - 8)
+  const y = Math.min(ev.clientY, window.innerHeight - menuH - 8)
+  epContextMenu.value = { ep, x: Math.max(8, x), y: Math.max(8, y) }
+}
+
+function closeEpContextMenu(): void {
+  epContextMenu.value = null
+}
+
+function handleDetailsKeydown(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape') {
+    if (epContextMenu.value) {
+      closeEpContextMenu()
+    } else if (showFixMatchModal.value) {
+      showFixMatchModal.value = false
+    } else if (showIncludeSourcesModal.value) {
+      showIncludeSourcesModal.value = false
+    } else if (resolverEpisode.value) {
+      closeSourceResolver()
+    }
+  }
+}
+
+watch(detail, () => {
+  void refreshSubscriptionState()
+}, { immediate: true })
+
+onMounted(() => {
+  window.addEventListener('keydown', handleDetailsKeydown)
+  window.addEventListener('pointerdown', closeEpContextMenu)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleDetailsKeydown)
+  window.removeEventListener('pointerdown', closeEpContextMenu)
+})
+
 // Fix Match Modal state (interactive 6-provider search + manual ID fallback)
 const showFixMatchModal = shallowRef(false)
 const fixProvider = shallowRef<'tmdb_tv' | 'tmdb_movie' | 'imdb' | 'simkl' | 'anilist' | 'mal' | 'kitsu'>('tmdb_tv')
@@ -253,7 +339,6 @@ const fixSearchNotes = ref<string[]>([])
 const showManualFixId = shallowRef(false)
 
 // Top-right 3-dot menu & linked external stream sources ("Include Other Sources")
-const showMoreMenu = shallowRef(false)
 const showIncludeSourcesModal = shallowRef(false)
 const linkedSources = ref<LinkedMediaSource[]>([])
 const availablePlugins = ref<PluginListEntry[]>([])
@@ -321,7 +406,10 @@ const resumeEpisode = computed(() => {
   )
 })
 const ctaEpisode = computed(() => (resumeEntry.value ? resumeEpisode.value : firstEpisode.value))
-const episodeLayout = computed(() => uiPreferences.value.details.episodeLayout)
+const localEpisodeLayout = shallowRef<EpisodeListLayout | null>(null)
+const episodeLayout = computed<EpisodeListLayout>(
+  () => localEpisodeLayout.value ?? uiPreferences.value.details.episodeLayout ?? 'grid_cards',
+)
 
 watch(lastEnrichedDetail, (enriched) => {
   if (
@@ -346,6 +434,7 @@ const detailsTrailerModalUrl = computed(() => {
 })
 
 async function setEpisodeLayout(layout: EpisodeListLayout): Promise<void> {
+  localEpisodeLayout.value = layout
   const next = {
     ...uiPreferences.value,
     details: { ...uiPreferences.value.details, episodeLayout: layout },
@@ -787,7 +876,6 @@ function findLinkedFor(pluginId: string): LinkedMediaSource | undefined {
 }
 
 async function openIncludeSourcesModal(): Promise<void> {
-  showMoreMenu.value = false
   includeSearchQuery.value = detail.value?.title ?? ''
   activeTargetSearchPlugin.value = null
   showIncludeSourcesModal.value = true
@@ -1234,44 +1322,41 @@ onActivated(() => {
 
           <div class="hero-top-actions">
             <button
+              v-if="detail && detail.type !== 'movie'"
               type="button"
-              class="v-btn v-btn-sm"
-              :class="{ 'v-btn-accent': linkedSources.length > 0 }"
-              @click="openIncludeSourcesModal"
+              class="v-btn v-btn-icon v-btn-sm"
+              :class="isSubscribedNewEp ? 'v-btn-primary' : ''"
+              :title="t('details.new_episode_bell')"
+              :aria-label="t('details.new_episode_bell')"
+              :aria-pressed="isSubscribedNewEp"
+              @click.stop="toggleNewEpisodeSubscription"
             >
-              <Layers :size="14" aria-hidden="true" />
-              {{ linkedSources.length ? `+${linkedSources.length} ${t('details.linked_sources_badge')}` : t('details.include_sources') }}
+              <Bell v-if="isSubscribedNewEp" :size="16" aria-hidden="true" />
+              <BellOff v-else :size="16" aria-hidden="true" />
             </button>
 
-            <div class="more-menu-wrap">
-              <button
-                type="button"
-                class="v-btn v-btn-icon v-btn-sm"
-                :aria-label="t('details.more_actions')"
-                @click="showMoreMenu = !showMoreMenu"
-              >
-                <MoreVertical :size="16" aria-hidden="true" />
-              </button>
-              <div v-if="showMoreMenu" class="v-card hero-more-dropdown">
-                <button
-                  v-if="uiPreferences.details.showFixMatch"
-                  type="button"
-                  class="hero-menu-item"
-                  @click="showMoreMenu = false; openFixMatchModal()"
-                >
-                  <Wrench :size="14" aria-hidden="true" />
-                  <span>{{ t('details.fix_match') }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+            <button
+              type="button"
+              class="v-btn v-btn-icon v-btn-sm"
+              :class="{ 'v-btn-accent': linkedSources.length > 0 }"
+              :title="linkedSources.length ? `${t('details.include_sources')} (+${linkedSources.length})` : t('details.include_sources')"
+              :aria-label="t('details.include_sources')"
+              @click="openIncludeSourcesModal"
+            >
+              <Layers :size="16" aria-hidden="true" />
+            </button>
 
-        <div v-if="detail && overallWatchPercent > 0" class="detail-overall-progress" :title="`%${overallWatchPercent} izlendi`">
-          <div class="detail-overall-track">
-            <div class="detail-overall-fill" :style="{ width: `${overallWatchPercent}%` }" />
+            <button
+              v-if="uiPreferences.details.showFixMatch"
+              type="button"
+              class="v-btn v-btn-icon v-btn-sm"
+              :title="t('details.fix_match')"
+              :aria-label="t('details.fix_match')"
+              @click="openFixMatchModal()"
+            >
+              <Wrench :size="16" aria-hidden="true" />
+            </button>
           </div>
-          <span class="detail-overall-label">%{{ overallWatchPercent }} izlendi</span>
         </div>
 
         <div class="hero-stage">
@@ -1360,6 +1445,17 @@ onActivated(() => {
               >
                 <Play :size="15" aria-hidden="true" /> {{ t('details.trailer') }}
               </button>
+            </div>
+
+            <div
+              v-if="detail && overallWatchPercent > 0"
+              class="detail-overall-progress hero-inline-progress"
+              :title="t('details.watched_percent', { pct: overallWatchPercent })"
+            >
+              <div class="detail-overall-track">
+                <div class="detail-overall-fill" :style="{ width: `${overallWatchPercent}%` }" />
+              </div>
+              <span class="detail-overall-label">{{ t('details.watched_percent', { pct: overallWatchPercent }) }}</span>
             </div>
           </div>
         </div>
@@ -1522,7 +1618,7 @@ onActivated(() => {
               'is-selection-mode': episodeSelectionMode,
               'is-selected': episodeSelectionMode && isEpisodeSelected(ep),
             }"
-            @contextmenu.prevent="enterEpisodeSelection(ep)"
+            @contextmenu.prevent="openEpContextMenu(ep, $event)"
             @pointerdown="onEpisodePointerDown(ep, $event)"
             @pointerup="cancelEpisodePointerPress"
             @pointercancel="cancelEpisodePointerPress"
@@ -1625,7 +1721,7 @@ onActivated(() => {
                 type="button"
                 class="v-btn v-btn-icon v-btn-sm"
                 :class="{ 'v-btn-accent': findEpisodeProgress(ep)?.completed }"
-                :title="findEpisodeProgress(ep)?.completed ? 'İzlenmedi yap' : 'İzlendi işaretle'"
+                :title="findEpisodeProgress(ep)?.completed ? t('details.mark_unwatched') : t('details.mark_watched')"
                 @click.stop="toggleSingleEpisodeWatched(ep)"
               >
                 <CheckCircle2 :size="14" aria-hidden="true" />
@@ -1643,9 +1739,40 @@ onActivated(() => {
         </div>
       </div>
 
-      <div class="details-bento-wrap">
-        <!-- Studio BentoGridHost removed from Details (Studio scoped to Home/Library/Search only) -->
-      </div>
+      <!-- Episode Right-Click Context Menu -->
+      <Teleport to="body">
+        <div
+          v-if="epContextMenu"
+          class="v-card ep-context-menu"
+          :style="{ left: `${epContextMenu.x}px`, top: `${epContextMenu.y}px` }"
+          @pointerdown.stop
+        >
+          <button
+            type="button"
+            class="hero-menu-item"
+            @click="openSourceResolver(epContextMenu.ep); closeEpContextMenu()"
+          >
+            <Server :size="14" aria-hidden="true" />
+            <span>{{ t('details.sources') }}</span>
+          </button>
+          <button
+            type="button"
+            class="hero-menu-item"
+            @click="toggleSingleEpisodeWatched(epContextMenu.ep); closeEpContextMenu()"
+          >
+            <CheckCircle2 :size="14" aria-hidden="true" />
+            <span>{{ findEpisodeProgress(epContextMenu.ep)?.completed ? t('details.mark_unwatched') : t('details.mark_watched') }}</span>
+          </button>
+          <button
+            type="button"
+            class="hero-menu-item"
+            @click="enterEpisodeSelection(epContextMenu.ep); closeEpContextMenu()"
+          >
+            <ListChecks :size="14" aria-hidden="true" />
+            <span>{{ t('details.select_multiple') }}</span>
+          </button>
+        </div>
+      </Teleport>
 
       <!-- Fix Match Modal (6-provider title search + manual ID fallback) -->
       <Teleport to="body">
@@ -1818,67 +1945,99 @@ onActivated(() => {
         </Transition>
       </Teleport>
 
-      <!-- Include Streams From Other Sources Modal -->
+      <!-- Full-page Include Streams from Other Sources View -->
       <Teleport to="body">
         <Transition name="modal-pop">
           <div
             v-if="showIncludeSourcesModal"
-            class="stream-backdrop"
+            class="fullpage-sheet"
             role="dialog"
             aria-modal="true"
             :aria-label="t('details.include_sources')"
+            @keydown.esc="showIncludeSourcesModal = false"
           >
-            <div class="v-card stream-modal fix-modal-wide">
-              <div class="picker-head">
-                <div class="picker-title-group">
-                  <h3 class="picker-title">{{ t('details.include_sources') }}</h3>
-                  <span class="v-muted picker-sub">
-                    {{ t('details.include_sources_desc') }}
-                  </span>
+            <div v-if="detail?.backdrop || detail?.poster" class="fullpage-backdrop-wrap" aria-hidden="true">
+              <img :src="detail.backdrop || detail.poster" alt="" class="fullpage-backdrop-img" />
+              <div class="fullpage-backdrop-scrim" />
+            </div>
+
+            <div class="fullpage-shell">
+              <header class="fullpage-topbar">
+                <button
+                  type="button"
+                  class="v-btn v-btn-icon"
+                  :aria-label="t('common.back')"
+                  @click="showIncludeSourcesModal = false"
+                >
+                  <ArrowLeft :size="18" aria-hidden="true" />
+                </button>
+                <div class="fullpage-title-group">
+                  <h2 class="fullpage-title">{{ detail?.title }}</h2>
+                  <span class="v-muted fullpage-sub">{{ t('details.include_sources') }}</span>
                 </div>
                 <button
                   type="button"
                   class="v-btn v-btn-icon"
-                  aria-label="Close Include Sources dialog"
-                  @click="showIncludeSourcesModal = false"
-                >
-                  <X :size="16" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div class="fix-search-bar" style="display: flex; gap: 0.45rem;">
-                <input
-                  v-model="includeSearchQuery"
-                  type="search"
-                  class="v-input"
-                  :placeholder="t('details.include_search_placeholder')"
-                  @keydown.enter="runCrossSourceDiscovery"
-                />
-                <button
-                  type="button"
-                  class="v-btn v-btn-sm"
                   :disabled="crossSourceDiscovering"
+                  :title="t('common.retry')"
+                  :aria-label="t('common.retry')"
                   @click="runCrossSourceDiscovery"
                 >
-                  <RefreshCw :size="13" :class="{ spin: crossSourceDiscovering }" /> Tara
+                  <RefreshCw :size="16" :class="{ spin: crossSourceDiscovering }" aria-hidden="true" />
                 </button>
+              </header>
+
+              <div class="fullpage-controls">
+                <p class="v-muted fullpage-desc">{{ t('details.include_sources_desc') }}</p>
+                <div class="fix-search-bar" style="display: flex; gap: 0.5rem;">
+                  <input
+                    v-model="includeSearchQuery"
+                    type="search"
+                    class="v-input"
+                    :placeholder="t('details.include_search_placeholder')"
+                    @keydown.enter="runCrossSourceDiscovery"
+                  />
+                  <button
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    :disabled="crossSourceDiscovering"
+                    @click="runCrossSourceDiscovery"
+                  >
+                    <RefreshCw :size="13" :class="{ spin: crossSourceDiscovering }" /> {{ t('details.scan') }}
+                  </button>
+                </div>
               </div>
 
-              <div class="linked-plugins-list">
-                <div v-if="crossSourceDiscovering" class="resolver-state compact">
-                  <Loader2 :size="16" class="spin accent-icon" aria-hidden="true" />
-                  <span class="v-muted">
-                    {{ t('details.scanning_sources') }}
-                    <template v-if="crossSourceProgress.total > 0">
-                      ({{ crossSourceProgress.completed }}/{{ crossSourceProgress.total }})
-                    </template>
+              <div class="fullpage-body">
+                <div v-if="crossSourceDiscovering && !crossSourceMatches.length" class="resolver-state fullpage-center-state">
+                  <Loader2 :size="28" class="spin accent-icon" aria-hidden="true" />
+                  <strong>{{ t('details.scanning_sources') }}</strong>
+                  <span v-if="crossSourceProgress.total > 0" class="v-muted">
+                    ({{ crossSourceProgress.completed }}/{{ crossSourceProgress.total }})
                   </span>
                 </div>
-                <template v-if="crossSourceMatches.length">
+
+                <div v-else-if="!crossSourceDiscovering && !crossSourceMatches.length" class="resolver-state fullpage-center-state">
+                  <span class="v-muted">
+                    {{ t('details.no_cross_matches') }}
+                  </span>
+                </div>
+
+                <div v-else class="fullpage-list">
+                  <div v-if="crossSourceDiscovering" class="resolver-state compact">
+                    <Loader2 :size="15" class="spin accent-icon" aria-hidden="true" />
+                    <span class="v-muted">
+                      {{ t('details.scanning_sources') }}
+                      <template v-if="crossSourceProgress.total > 0">
+                        ({{ crossSourceProgress.completed }}/{{ crossSourceProgress.total }})
+                      </template>
+                    </span>
+                  </div>
                   <div
                     v-for="m in crossSourceMatches"
                     :key="`${m.pluginId}:${m.nativeId}`"
-                    class="linked-plugin-item"
+                    class="linked-plugin-item fullpage-source-card"
+                    :class="{ 'is-linked': Boolean(findLinkedFor(m.pluginId)) }"
                   >
                     <div class="linked-plugin-row">
                       <div class="linked-plugin-info">
@@ -1902,178 +2061,209 @@ onActivated(() => {
                       </div>
                     </div>
                   </div>
-                </template>
-                <div v-else-if="!crossSourceDiscovering" class="v-muted fix-empty-hits">
-                  Bu başlık için başka hiçbir etkin kaynakta eşleşme bulunamadı.
                 </div>
-              </div>
-
-              <div class="fix-actions">
-                <button type="button" class="v-btn v-btn-primary" @click="showIncludeSourcesModal = false">
-                  {{ t('common.close') }}
-                </button>
               </div>
             </div>
           </div>
         </Transition>
       </Teleport>
 
-      <!-- CloudStream-style Source Resolver & Picker Modal -->
+      <!-- Full-page CloudStream/Nuvio-style Source Resolver & Picker View -->
       <Teleport to="body">
         <Transition name="modal-pop">
           <div
             v-if="resolverEpisode"
-            class="stream-backdrop"
+            class="fullpage-sheet"
             role="dialog"
             aria-modal="true"
             aria-label="Stream source resolver"
+            @keydown.esc="closeSourceResolver"
           >
-            <div class="v-card stream-modal">
-              <div class="picker-head">
-                <div class="picker-title-group">
-                  <h3 class="picker-title">
-                    S{{ resolverEpisode.season }}:E{{ resolverEpisode.episode }} —
-                    {{ resolverEpisode.title ?? `Episode ${resolverEpisode.episode}` }}
-                  </h3>
-                  <span class="v-muted picker-sub">
-                    Provider: <strong>{{ pluginId }}</strong>
+            <div
+              v-if="resolverEpisode.thumbnail || detail?.backdrop || detail?.poster"
+              class="fullpage-backdrop-wrap"
+              aria-hidden="true"
+            >
+              <img
+                :src="resolverEpisode.thumbnail || detail?.backdrop || detail?.poster"
+                alt=""
+                class="fullpage-backdrop-img"
+              />
+              <div class="fullpage-backdrop-scrim" />
+            </div>
+
+            <div class="fullpage-shell">
+              <header class="fullpage-topbar">
+                <button
+                  type="button"
+                  class="v-btn v-btn-icon"
+                  :aria-label="t('common.back')"
+                  @click="closeSourceResolver"
+                >
+                  <ArrowLeft :size="18" aria-hidden="true" />
+                </button>
+                <div class="fullpage-title-group">
+                  <h2 class="fullpage-title">{{ detail?.title }}</h2>
+                  <span class="v-muted fullpage-sub">
+                    <template v-if="detail?.type === 'movie'">{{ t('details.select_stream') }}</template>
+                    <template v-else>
+                      S{{ resolverEpisode.season }}:E{{ resolverEpisode.episode }} —
+                      {{ resolverEpisode.title ?? `Episode ${resolverEpisode.episode}` }}
+                    </template>
                   </span>
                 </div>
                 <button
                   type="button"
                   class="v-btn v-btn-icon"
-                  aria-label="Close source resolver"
-                  @click="closeSourceResolver"
+                  :disabled="resolvingStreams"
+                  :title="t('common.retry')"
+                  :aria-label="t('common.retry')"
+                  @click="openSourceResolver(resolverEpisode)"
                 >
-                  <X :size="16" aria-hidden="true" />
+                  <RefreshCw :size="16" :class="{ spin: resolvingStreams }" aria-hidden="true" />
                 </button>
-              </div>
+              </header>
 
-              <div v-if="resolvingStreams && !streamChoices.length" class="resolver-state">
-                <Loader2 :size="28" class="spin accent-icon" aria-hidden="true" />
-                <strong>{{ t('details.searching_streams') }}</strong>
-                <span class="v-muted">
-                  {{ pluginId }}
-                  <template v-if="streamsProgress.total > 0">
-                    ({{ streamsProgress.completed }}/{{ streamsProgress.total }})
-                  </template>
-                </span>
-              </div>
-
-              <div v-else-if="!resolvingStreams && (resolverError || !streamChoices.length)" class="resolver-state">
-                <AlertTriangle :size="28" class="warn-icon" aria-hidden="true" />
-                <strong>{{ t('details.no_streams') }}</strong>
-                <p class="v-muted resolver-err-msg">
-                  {{ resolverError || t('details.no_streams') }}
-                </p>
-                <div class="resolver-err-actions">
-                  <button
-                    type="button"
-                    class="v-btn v-btn-sm"
-                    @click="openSourceResolver(resolverEpisode)"
-                  >
-                    <RefreshCw :size="14" aria-hidden="true" /> {{ t('common.retry') }}
-                  </button>
-                  <button type="button" class="v-btn v-btn-sm" @click="closeSourceResolver">
-                    {{ t('common.cancel') }}
-                  </button>
-                </div>
-              </div>
-
-              <div v-else class="stream-list">
-                <div v-if="resolvingStreams" class="resolver-state compact">
-                  <Loader2 :size="15" class="spin accent-icon" aria-hidden="true" />
+              <div class="fullpage-body">
+                <div v-if="resolvingStreams && !streamChoices.length" class="resolver-state fullpage-center-state">
+                  <Loader2 :size="28" class="spin accent-icon" aria-hidden="true" />
+                  <strong>{{ t('details.searching_streams') }}</strong>
                   <span class="v-muted">
-                    Diğer kaynaklar yükleniyor…
+                    {{ pluginId }}
                     <template v-if="streamsProgress.total > 0">
                       ({{ streamsProgress.completed }}/{{ streamsProgress.total }})
                     </template>
                   </span>
                 </div>
-                <div v-if="streamRepoBadges.length > 0" class="repo-filter-bar" role="tablist" aria-label="Filter streams by repository">
-                  <button
-                    v-for="badge in streamRepoBadges"
-                    :key="badge.key"
-                    type="button"
-                    role="tab"
-                    :aria-selected="effectiveStreamFilter === badge.key"
-                    class="repo-filter-badge"
-                    :class="{ active: effectiveStreamFilter === badge.key }"
-                    @click="selectedStreamFilter = badge.key"
-                  >
-                    <span>{{ badge.label }}</span>
-                    <span class="repo-filter-count">{{ badge.count }}</span>
-                  </button>
-                </div>
-                <div
-                  v-for="{ stream: cand, index: idx } in filteredStreamChoices"
-                  :key="idx"
-                  class="cs-source-row"
-                >
-                  <button
-                    type="button"
-                    class="cs-source-play"
-                    @click="startStream(resolverEpisode, cand)"
-                  >
-                    <span class="cs-play-badge" aria-hidden="true">
-                      <Play :size="14" fill="currentColor" />
-                    </span>
-                    <div class="cs-source-info">
-                      <span class="stream-label">{{ cand.label }}</span>
-                      <div class="cs-source-tags">
-                        <span v-if="cand.pluginName || cand.pluginId" class="v-badge v-badge-accent">
-                          {{ cand.pluginName || cand.pluginId }}
-                        </span>
-                        <span class="v-badge v-badge-accent">{{ cand.kind.toUpperCase() }}</span>
-                        <span v-if="cand.quality" class="v-badge">{{ cand.quality }}</span>
-                        <span
-                          v-if="cand.debridCache?.state === 'cached'"
-                          class="v-badge v-badge-success"
-                        >
-                          <Zap :size="11" aria-hidden="true" /> {{ cand.debridCache.label }} {{ t('debrid.cached_badge') }}
-                        </span>
-                        <span
-                          v-else-if="cand.debridCache?.state === 'uncached'"
-                          class="v-badge v-badge-warn"
-                        >
-                          <Cloud :size="11" aria-hidden="true" /> {{ t('debrid.uncached_badge') }}
-                        </span>
-                        <span v-if="cand.torrent?.sizeBytes" class="v-badge">
-                          {{ formatBytes(cand.torrent.sizeBytes) }}
-                        </span>
-                        <span v-if="cand.torrent?.seeders !== undefined" class="v-badge">
-                          👤 {{ cand.torrent.seeders }}
-                        </span>
-                        <span v-if="cand.torrent?.trackerSource" class="v-badge">
-                          {{ cand.torrent.trackerSource }}
-                        </span>
-                        <span v-if="cand.torrent?.hdr" class="v-badge v-badge-warn">
-                          {{ cand.torrent.hdr }}
-                        </span>
-                        <span v-if="cand.audioType" class="v-badge v-badge-warn">
-                          {{ cand.audioType.toUpperCase() }}
-                        </span>
-                        <span
-                          v-if="cand.subtitles.length || episodeSubtitles.length"
-                          class="v-badge v-badge-success"
-                        >
-                          <Subtitles :size="11" aria-hidden="true" />
-                          {{ cand.subtitles.length + episodeSubtitles.length }}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
 
-                  <button
-                    v-if="!isLiveMedia"
-                    type="button"
-                    class="v-btn v-btn-icon"
-                    :aria-label="`Download ${cand.label}`"
-                    title="Download source"
-                    @click="downloadCandidate(resolverEpisode, cand)"
+                <div v-else-if="!resolvingStreams && (resolverError || !streamChoices.length)" class="resolver-state fullpage-center-state">
+                  <AlertTriangle :size="28" class="warn-icon" aria-hidden="true" />
+                  <strong>{{ t('details.no_streams') }}</strong>
+                  <p class="v-muted resolver-err-msg">
+                    {{ resolverError || t('details.no_streams') }}
+                  </p>
+                  <div class="resolver-err-actions">
+                    <button
+                      type="button"
+                      class="v-btn v-btn-sm"
+                      @click="openSourceResolver(resolverEpisode)"
+                    >
+                      <RefreshCw :size="14" aria-hidden="true" /> {{ t('common.retry') }}
+                    </button>
+                    <button type="button" class="v-btn v-btn-sm" @click="closeSourceResolver">
+                      {{ t('common.cancel') }}
+                    </button>
+                  </div>
+                </div>
+
+                <div v-else class="fullpage-list">
+                  <div v-if="resolvingStreams" class="sources-progress-strip">
+                    <div class="sources-progress-meta">
+                      <span class="sources-progress-dot" aria-hidden="true" />
+                      <span class="v-muted">
+                        {{ t('details.loading_other_sources') }}
+                        <template v-if="streamsProgress.total > 0">
+                          · {{ streamsProgress.completed }}/{{ streamsProgress.total }}
+                        </template>
+                      </span>
+                    </div>
+                    <div class="sources-progress-track">
+                      <div
+                        class="sources-progress-fill"
+                        :class="{ 'is-indeterminate': streamsProgress.total <= 0 }"
+                        :style="
+                          streamsProgress.total > 0
+                            ? { width: `${Math.min(100, Math.max(8, Math.round((streamsProgress.completed / streamsProgress.total) * 100)))}%` }
+                            : undefined
+                        "
+                      />
+                    </div>
+                  </div>
+                  <div v-if="streamRepoBadges.length > 0" class="repo-filter-bar" role="tablist" aria-label="Filter streams by repository">
+                    <button
+                      v-for="badge in streamRepoBadges"
+                      :key="badge.key"
+                      type="button"
+                      role="tab"
+                      :aria-selected="effectiveStreamFilter === badge.key"
+                      class="repo-filter-badge"
+                      :class="{ active: effectiveStreamFilter === badge.key }"
+                      @click="selectedStreamFilter = badge.key"
+                    >
+                      <span>{{ badge.label }}</span>
+                      <span class="repo-filter-count">{{ badge.count }}</span>
+                    </button>
+                  </div>
+                  <div
+                    v-for="{ stream: cand, index: idx } in filteredStreamChoices"
+                    :key="idx"
+                    class="cs-source-row"
                   >
-                    <Download :size="15" aria-hidden="true" />
-                  </button>
+                    <button
+                      type="button"
+                      class="cs-source-play"
+                      @click="startStream(resolverEpisode, cand)"
+                    >
+                      <span class="cs-play-badge" aria-hidden="true">
+                        <Play :size="14" fill="currentColor" />
+                      </span>
+                      <div class="cs-source-info">
+                        <span class="stream-label">{{ cand.label }}</span>
+                        <div class="cs-source-tags">
+                          <span v-if="cand.pluginName || cand.pluginId" class="v-badge v-badge-accent">
+                            {{ cand.pluginName || cand.pluginId }}
+                          </span>
+                          <span class="v-badge v-badge-accent">{{ cand.kind.toUpperCase() }}</span>
+                          <span v-if="cand.quality" class="v-badge">{{ cand.quality }}</span>
+                          <span
+                            v-if="cand.debridCache?.state === 'cached'"
+                            class="v-badge v-badge-success"
+                          >
+                            <Zap :size="11" aria-hidden="true" /> {{ cand.debridCache.label }} {{ t('debrid.cached_badge') }}
+                          </span>
+                          <span
+                            v-else-if="cand.debridCache?.state === 'uncached'"
+                            class="v-badge v-badge-warn"
+                          >
+                            <Cloud :size="11" aria-hidden="true" /> {{ t('debrid.uncached_badge') }}
+                          </span>
+                          <span v-if="cand.torrent?.sizeBytes" class="v-badge">
+                            {{ formatBytes(cand.torrent.sizeBytes) }}
+                          </span>
+                          <span v-if="cand.torrent?.seeders !== undefined" class="v-badge">
+                            👤 {{ cand.torrent.seeders }}
+                          </span>
+                          <span v-if="cand.torrent?.trackerSource" class="v-badge">
+                            {{ cand.torrent.trackerSource }}
+                          </span>
+                          <span v-if="cand.torrent?.hdr" class="v-badge v-badge-warn">
+                            {{ cand.torrent.hdr }}
+                          </span>
+                          <span v-if="cand.audioType" class="v-badge v-badge-warn">
+                            {{ cand.audioType.toUpperCase() }}
+                          </span>
+                          <span
+                            v-if="cand.subtitles.length || episodeSubtitles.length"
+                            class="v-badge v-badge-success"
+                          >
+                            <Subtitles :size="11" aria-hidden="true" />
+                            {{ cand.subtitles.length + episodeSubtitles.length }}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      v-if="!isLiveMedia"
+                      type="button"
+                      class="v-btn v-btn-icon"
+                      :aria-label="`Download ${cand.label}`"
+                      title="Download source"
+                      @click="downloadCandidate(resolverEpisode, cand)"
+                    >
+                      <Download :size="15" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2856,6 +3046,192 @@ onActivated(() => {
   align-items: center;
   gap: 0.5rem;
   flex-shrink: 0;
+}
+
+.hero-inline-progress {
+  margin-top: 0.35rem;
+  max-width: 340px;
+}
+
+.sources-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.1rem 0.2rem;
+}
+
+.sources-progress-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+}
+
+.sources-progress-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--vessel-accent);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.sources-progress-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vessel-text-primary) 12%, transparent);
+  overflow: hidden;
+}
+
+.sources-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vessel-accent);
+  transition: width 220ms ease;
+}
+
+.sources-progress-fill.is-indeterminate {
+  width: 35%;
+  animation: slide-indet 1.2s ease-in-out infinite;
+}
+
+@keyframes slide-indet {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+
+.ep-context-menu {
+  position: fixed;
+  z-index: 95;
+  min-width: 196px;
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: var(--vessel-surface-overlay);
+  border: 1px solid var(--vessel-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.fullpage-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--vessel-bg-base);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fullpage-backdrop-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 240px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.fullpage-backdrop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.24;
+  filter: saturate(1.1);
+}
+
+.fullpage-backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--vessel-bg-base) 42%, transparent) 0%, var(--vessel-bg-base) 100%);
+}
+
+.fullpage-shell {
+  position: relative;
+  z-index: 1;
+  width: min(940px, 100%);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 1.1rem 1.5rem 1.5rem;
+  box-sizing: border-box;
+  gap: 0.85rem;
+}
+
+.fullpage-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-shrink: 0;
+}
+
+.fullpage-title-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.fullpage-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fullpage-sub {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fullpage-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.fullpage-desc {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.fullpage-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-right: 0.2rem;
+}
+
+.fullpage-center-state {
+  flex: 1;
+  justify-content: center;
+}
+
+.fullpage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-bottom: 1.5rem;
+}
+
+.fullpage-source-card.is-linked {
+  border-color: color-mix(in srgb, var(--vessel-accent) 55%, transparent);
 }
 
 .stream-backdrop {
