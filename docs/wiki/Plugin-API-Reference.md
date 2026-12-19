@@ -158,6 +158,7 @@ interface HttpOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;        // default 15000, max 30000
   followRedirects?: boolean; // default true (max 10 hops; every hop checked by DomainPolicy + SSRF)
+  webview?: boolean;         // default false; load rendered HTML via isolated system WebView (max 15s, global quota 1)
 }
 
 interface HttpResponse {
@@ -169,6 +170,8 @@ interface HttpResponse {
   bytes(): Uint8Array;                  // raw response bytes (for ZIP/GZIP/binary)
 }
 ```
+
+> **Automatic Cloudflare Handling:** Plugins do **not** need to set `webview: true` for standard Cloudflare challenges. When `reqwest` hits a `403/503` Cloudflare challenge, Vessel automatically attempts a silent single-flight WebView check, persists `Cookie` + `User-Agent` in SQLite (shared with `vessel-proxy`), falls back to the WebView body on strict TLS mismatch (`GET`), or throws `[VesselChallengeRequiredError]` so the UI shows a non-intrusive **Verify in Browser** button.
 
 ### 5.2 `vessel.html`
 
@@ -247,6 +250,7 @@ All host errors follow `[Vessel<Variant>Error]: <message>`:
 | Error Tag | Meaning |
 | :--- | :--- |
 | `[VesselDomainBlockedError]` | Host is not in `manifest.json` `domains` and not yet approved by the user. **Always rethrow** so Vessel shows the permission dialog. |
+| `[VesselChallengeRequiredError]` | Source hit an interactive Cloudflare/bot challenge (Turnstile/CAPTCHA). **Always rethrow** so Vessel shows the **Verify in Browser** banner. |
 | `[VesselNetworkError]` | DNS failure, TLS error, connection reset, or redirect limit exceeded. |
 | `[VesselTimeoutError]` | Request or QuickJS call exceeded the timeout watchdog. |
 | `[VesselInvalidInputError]` | Invalid URL, HTTP method, malformed manifest, or schema mismatch. |
@@ -391,6 +395,7 @@ declare module "vessel" {
     headers?: Record<string, string>;
     timeoutMs?: number;
     followRedirects?: boolean;
+    webview?: boolean;
   }
 
   export interface HttpResponse {

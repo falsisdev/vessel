@@ -97,7 +97,9 @@ Bu sayfa **Vessel Eklenti Çalışma Zamanı (`vessel-plugin-rt`)** için eksiks
 
 ### 5.1 `vessel.http`
 Tokio + `reqwest` (`rustls`) tabanlı, SSRF ve `DomainPolicy` korumalı asenkron HTTP istemcisi:
-- `http.get(url, opts?)`, `http.post(url, body?, opts?)`, `http.request({ method, url, body?, headers?, timeoutMs?, followRedirects? })`
+- `http.get(url, opts?)`, `http.post(url, body?, opts?)`, `http.request({ method, url, body?, headers?, timeoutMs?, followRedirects?, webview? })`
+  - `webview: true` isteğe bağlı olarak SPA/JS-render sayfalar için yalıtılmış sistem WebView'ından yanıt çeker (azami `15 sn`, uygulama geneli eşzamanlı kota `1`, yine `DomainPolicy` + SSRF kontrollü).
+  - Standart Cloudflare engelleri için `webview: true` gerekmez: çekirdek `403/503` Cloudflare imzasını otomatik algılar, sessiz single-flight WebView ile `Cookie` + `User-Agent` oturumunu SQLite'a kaydedip (`vessel-proxy` ile paylaşarak) isteği yineler; etkileşim gerekiyorsa `[VesselChallengeRequiredError]` fırlatır.
 - **Yanıt (`HttpResponse`):**
   - `status: number`, `url: string` (yönlendirme sonrası son adres), `headers: Record<string, string>` (küçük harfli)
   - `text(encoding?: string): string` (UTF-8 / Content-Type / açık kodlama / Windows-1254 yedeği)
@@ -153,6 +155,7 @@ Rust tabanlı arşiv açıcı ve karakter kodlama çözücü:
 | Hata Etiketi | Anlamı |
 | :--- | :--- |
 | `[VesselDomainBlockedError]` | Alan adı `manifest.json` içinde yok ve kullanıcı henüz onaylamadı. **Mutlaka yukarı fırlatın.** |
+| `[VesselChallengeRequiredError]` | Kaynak etkileşimli Cloudflare/bot doğrulamasına (Turnstile/CAPTCHA) takıldı. **Mutlaka yukarı fırlatın** ki Vessel **Tarayıcıda Doğrula** butonunu gösterebilsin. |
 | `[VesselNetworkError]` | DNS, TLS, bağlantı sıfırlama veya yönlendirme sınırı hatası. |
 | `[VesselTimeoutError]` | İstek veya QuickJS çağrısı zaman aşımına uğradı. |
 | `[VesselInvalidInputError]` | Geçersiz URL, HTTP metodu, bozuk manifest veya şema uyuşmazlığı. |

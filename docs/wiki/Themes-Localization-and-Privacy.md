@@ -84,5 +84,6 @@ Under **Settings → Language & Locales**, pick any bundled language displayed w
 ## 4. Privacy Controls
 
 - **Always Proxy Media Streams (`alwaysProxy`):** Forces stream delivery through `127.0.0.1` Smart Proxy so custom `Referer`/`User-Agent` headers remain consistent and browser/WebView preflight leaks are avoided.
+- **WebView Cloudflare Verification (`webview.enabled` & Clear WebView Sessions):** Uses an isolated system WebView (with Tauri IPC, popups, and downloads disabled; separated from main UI storage) only when a source hits a Cloudflare challenge. Interactive challenges never auto-open popups—they require clicking **Verify in Browser**. Toggle off or clear all persisted sessions & cookies anytime under **Settings → Playback & Privacy**.
 - **Disable External Metadata Enrichment (`metadataEnabled: false`):** Halts all background queries to AniList, Cinemeta, AniZip, TMDB, TheIntroDB, IntroDB, and AniSkip. Only active plugin endpoints are contacted.
 - **Safe Portable Backups:** Stored API secrets and plugin tokens (`SecretStore`) are **omitted by default** when exporting `.backup.vessel` files so you can share backups safely.

@@ -36,6 +36,7 @@ Every HTTP request made by a plugin passes through Vessel's \`DomainPolicy\`:
 1. **SSRF Hard Block (Zero Override):** Private, loopback, and link-local IP ranges (\`127.0.0.0/8\`, \`10.0.0.0/8\`, \`172.16.0.0/12\`, \`192.168.0.0/16\`, \`169.254.0.0/16\`, \`::1\`, \`fc00::/7\`) are blocked **after DNS resolution** and on every redirect hop.
 2. **Manifest Allowlist:** Hosts declared in \`manifest.json\` (\`"domains"\`) are allowed automatically.
 3. **Interactive Permission Prompt:** If a plugin contacts an undeclared host, Vessel pauses execution and asks you to **Allow Once**, **Always Allow**, or **Reject** (\`[VesselDomainBlockedError]\`).
+4. **Hybrid WebView & Cloudflare Verification:** When a source or Stremio v3 addon hits a Cloudflare challenge, Vessel runs a single-flight hidden system WebView (global quota \`1\`, IPC/popups/downloads blocked) and persists \`Cookie\` + \`User-Agent\` in SQLite (shared with \`vessel-proxy\`). Interactive Turnstile/CAPTCHA gates never auto-open popups — Vessel surfaces \`[VesselChallengeRequiredError]\` with a user-triggered **Verify in Browser** button on Desktop & Android Phone/Tablet (and a clear notice on Android TV).
 
 You can inspect or revoke permissions anytime under **Extensions → Allowed Domains**.
 
@@ -156,7 +157,7 @@ export default definePlugin({
 
 | Module | Purpose |
 | :--- | :--- |
-| \`vessel.http\` | SSRF-guarded HTTP client (\`get\`, \`post\`, \`request\`) honoring \`domains\` allowlist & permission prompts |
+| \`vessel.http\` | SSRF-guarded HTTP client (\`get\`, \`post\`, \`request\`) honoring \`domains\` allowlist, automatic Cloudflare session resolution, and optional \`{ webview: true }\` JS-rendered fetches |
 | \`vessel.html.parse\` | Fast Rust \`scraper\` CSS selector engine (\`select\`, \`selectFirst\`, \`attr\`, \`text\`) |
 | \`vessel.crypto\` | AES-CBC/GCM/CTR/ECB, HMAC-SHA256, MD5/SHA1/SHA256, RC4, Hex & Base64 |
 | \`vessel.archive\` | \`unzipEntries\`, \`gunzip\`, and \`decodeText\` (UTF-8, \`windows-1254\`, \`iso-8859-9\`) |
@@ -170,7 +171,7 @@ Because \`oxc\` performs zero-bundle type stripping:
 
 - **Forbidden:** \`enum\`, \`namespace\`, constructor parameter properties (\`private x: string\`), CommonJS (\`require\`), Node built-ins (\`node:fs\`), and direct \`.json\` imports.
 - **Required:** Use \`import type { ... }\` for type-only imports and explicit \`.ts\` extensions on relative imports (\`./shared/helper.ts\`).
-- **Never swallow \`[VesselDomainBlockedError]\`:** Always rethrow it so Vessel can prompt the user for domain permission.
+- **Never swallow \`[VesselDomainBlockedError]\` or \`[VesselChallengeRequiredError]\`:** Always rethrow both so Vessel can prompt the user for domain permission or browser verification.
 
 ## Publishing a Repository (\`repo.json\`)
 
@@ -240,7 +241,7 @@ Vessel separates core media engineering from platform UI shells by consolidating
 
 Every error surfaced by Rust crates uses a structured prefix so UI shells and plugins can handle failures deterministically:
 
-\`[Vessel<Variant>Error]: <message>\` — for example \`[VesselNetworkError]\`, \`[VesselTimeoutError]\`, \`[VesselStorageError]\`, and \`[VesselDomainBlockedError]\`.
+\`[Vessel<Variant>Error]: <message>\` — for example \`[VesselNetworkError]\`, \`[VesselTimeoutError]\`, \`[VesselStorageError]\`, \`[VesselDomainBlockedError]\`, and \`[VesselChallengeRequiredError]\`.
 `,
   },
 ];

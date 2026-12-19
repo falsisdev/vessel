@@ -89,7 +89,8 @@ Create `helpers.ts` for safe HTTP fetching (properly rethrowing domain blocks) a
 import { http, storage } from "vessel";
 
 export function rethrowIfDomainBlocked(err: unknown): void {
-  if (String(err).includes("VesselDomainBlockedError")) {
+  const msg = String(err);
+  if (msg.includes("VesselDomainBlockedError") || msg.includes("VesselChallengeRequiredError")) {
     throw err;
   }
 }

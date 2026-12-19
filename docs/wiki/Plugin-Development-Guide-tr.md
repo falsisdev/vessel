@@ -89,7 +89,8 @@ Alan adı bloklama hatalarını koruyan güvenli HTTP yardımcısı ve ayar okuy
 import { http, storage } from "vessel";
 
 export function rethrowIfDomainBlocked(err: unknown): void {
-  if (String(err).includes("VesselDomainBlockedError")) {
+  const msg = String(err);
+  if (msg.includes("VesselDomainBlockedError") || msg.includes("VesselChallengeRequiredError")) {
     throw err;
   }
 }

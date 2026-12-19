@@ -246,6 +246,7 @@ To test or add a custom translation without rebuilding Vessel, drop a \`<lang>.j
 
 - **Zero Telemetry:** Vessel has no analytics SDKs, crash-reporting beacons, or user accounts.
 - **Local Loopback Proxy:** The embedded proxy binds strictly to \`127.0.0.1:0\` (never \`0.0.0.0\`) and signs sub-URLs with ephemeral \`HMAC-SHA256\` tokens to prevent open-relay abuse.
+- **Isolated WebView Verification:** Optional Cloudflare verification runs in an isolated system WebView (Tauri IPC, popups, and downloads disabled; separated from main UI storage), never opens interactive windows without your click, and can be toggled off or cleared anytime under **Settings → Playback & Privacy**.
 - **Strict Plugin Sandboxing:** Plugins cannot read local files, access private LAN IPs, or contact undeclared domains without your explicit approval.
 `,
   },
