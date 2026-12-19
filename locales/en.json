@@ -12,7 +12,8 @@
     "extensions": "Extensions",
     "settings": "Settings",
     "collapse": "Collapse",
-    "expand": "Expand"
+    "expand": "Expand",
+    "discover": "Discover"
   },
   "common": {
     "refresh": "Refresh",
@@ -1188,5 +1189,42 @@
     "iptv_eyebrow": "Broadcast & EPG",
     "downloads_eyebrow": "Offline Manager",
     "settings_eyebrow": "Preferences & Engine"
+  },
+  "discover": {
+    "title": "Discover",
+    "subtitle": "Editorial picks and curated showcases from your plugin catalogs",
+    "all_plugins": "All",
+    "type_all": "All",
+    "type_movie": "Movies",
+    "type_series": "Series",
+    "type_anime": "Anime",
+    "spotlight_badge": "Featured Pick",
+    "bento_title": "Editorial Showcase",
+    "top10_title": "Top 10 Picks",
+    "mosaics_title": "Catalog Mosaics",
+    "mosaics_items": "{count} titles",
+    "roulette_title": "Pick Something For Me",
+    "roulette_desc": "Spin for a surprise pick from the active plugin & genre pool",
+    "roulette_spin": "Spin",
+    "roulette_again": "Spin Again",
+    "view_details": "View Details",
+    "add_to_list": "Add to List",
+    "added_to_list": "Added to list",
+    "plugin_modules": "Plugin Modules",
+    "empty": "No catalog items match this filter yet.",
+    "loading": "Curating Discover showcase…",
+    "blocks_settings": "Discover Blocks",
+    "block_spotlight": "Featured Spotlight",
+    "block_bento": "Asymmetric Bento Grid",
+    "block_top10": "Top 10 Ranked Rail",
+    "block_mosaics": "Catalog Mosaics",
+    "block_roulette": "Surprise Roulette",
+    "block_plugin_widgets": "Plugin UI Modules",
+    "show_in_nav": "Show Discover tab in navigation",
+    "catalog_filter": "Filter catalog…",
+    "sort_default": "Default",
+    "sort_rating": "Top Rated",
+    "sort_year": "Newest",
+    "open_catalog": "Open Catalog"
   }
 }

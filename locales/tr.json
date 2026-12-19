@@ -12,7 +12,8 @@
     "extensions": "Eklentiler",
     "settings": "Ayarlar",
     "collapse": "Daralt",
-    "expand": "Genişlet"
+    "expand": "Genişlet",
+    "discover": "Keşfet"
   },
   "common": {
     "refresh": "Yenile",
@@ -1188,5 +1189,42 @@
     "iptv_eyebrow": "Canlı Yayın ve EPG",
     "downloads_eyebrow": "Çevrimdışı Yönetici",
     "settings_eyebrow": "Tercihler ve Motor"
+  },
+  "discover": {
+    "title": "Keşfet",
+    "subtitle": "Eklenti kataloglarından editoryal seçkiler ve özel vitrinler",
+    "all_plugins": "Tümü",
+    "type_all": "Tümü",
+    "type_movie": "Film",
+    "type_series": "Dizi",
+    "type_anime": "Anime",
+    "spotlight_badge": "Günün Öne Çıkanı",
+    "bento_title": "Editoryal Vitrin",
+    "top10_title": "Top 10 Seçki",
+    "mosaics_title": "Katalog Mozaikleri",
+    "mosaics_items": "{count} içerik",
+    "roulette_title": "Bana Bir Şey Seç",
+    "roulette_desc": "Aktif eklenti ve tür havuzundan tek tıkla sürpriz öneri",
+    "roulette_spin": "Çevir",
+    "roulette_again": "Tekrar Çevir",
+    "view_details": "İncele",
+    "add_to_list": "Listeye Ekle",
+    "added_to_list": "Listeye eklendi",
+    "plugin_modules": "Eklenti Modülleri",
+    "empty": "Bu filtreyle gösterilecek katalog içeriği bulunamadı.",
+    "loading": "Keşfet vitrini hazırlanıyor…",
+    "blocks_settings": "Keşfet Blokları",
+    "block_spotlight": "Günün Öne Çıkanı",
+    "block_bento": "Asimetrik Bento Grid",
+    "block_top10": "Top 10 Sıralı Şerit",
+    "block_mosaics": "Katalog Mozaikleri",
+    "block_roulette": "Sürpriz Ruleti",
+    "block_plugin_widgets": "Eklenti Özel Modülleri",
+    "show_in_nav": "Gezinme çubuğunda Keşfet sekmesini göster",
+    "catalog_filter": "Katalogda ara…",
+    "sort_default": "Varsayılan",
+    "sort_rating": "En Yüksek Puan",
+    "sort_year": "En Yeni",
+    "open_catalog": "Kataloğu Aç"
   }
 }

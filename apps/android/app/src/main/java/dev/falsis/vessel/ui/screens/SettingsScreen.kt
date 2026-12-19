@@ -1733,8 +1733,20 @@ fun SettingsSubPageScreen(
                         item {
                             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(VesselI18n.tr("settings.device_mode"))
+                                    VesselSwitchRow(
+                                        title = VesselI18n.tr("discover.show_in_nav"),
+                                        checked = prefs.discover.showInNav,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(discover = cur.discover.copy(showInNav = enabled))
+                                                }
+                                            }
+                                        },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(VesselI18n.tr("settings.device_mode"))
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),

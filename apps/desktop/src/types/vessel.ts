@@ -24,7 +24,7 @@ export type NavPosition = 'left' | 'right' | 'top' | 'bottom'
 export type NavSystemModule = 'customize' | 'settings'
 export type NavSystemPlacement = 'end' | 'start'
 export type SubtitleOutlineStyle = 'outline' | 'shadow' | 'box' | 'none'
-export type NavModule = 'home' | 'search' | 'library' | 'live_tv' | 'downloads' | 'extensions'
+export type NavModule = 'home' | 'discover' | 'search' | 'library' | 'live_tv' | 'downloads' | 'extensions'
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
 export type CornerStyle = 'sharp' | 'rounded' | 'pill'
 export type HomePreset = 'default' | 'minimal_focus' | 'anime_first' | 'iptv_hub'
@@ -428,6 +428,12 @@ export interface PluginSettingField {
   options: Array<{ label: string; value: string }>
 }
 
+export interface PluginUiModuleDecl {
+  id: string
+  slot: string
+  title?: string
+}
+
 export interface PluginManifest {
   schemaVersion: number
   id: string
@@ -445,6 +451,7 @@ export interface PluginManifest {
   isAdult?: boolean
   settingsSchema: PluginSettingField[]
   configureUrl?: string
+  uiModules?: PluginUiModuleDecl[]
 }
 
 export interface PluginListEntry {
@@ -688,6 +695,16 @@ export interface CrossSourceMatch {
   score: number
 }
 
+export interface DiscoverPreferences {
+  showSpotlight: boolean
+  showBento: boolean
+  showTop10: boolean
+  showCatalogMosaics: boolean
+  showRoulette: boolean
+  showPluginWidgets: boolean
+  showInNav: boolean
+}
+
 export interface UiPreferences {
   shell: {
     layout: NavLayout
@@ -792,6 +809,7 @@ export interface UiPreferences {
   searchPluginOrder?: string[]
   searchExcludedPluginIds?: string[]
   showSearchTrends?: boolean
+  discover?: DiscoverPreferences
 }
 
 export type LiveTvViewMode =

@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -164,6 +165,7 @@ import kotlinx.coroutines.launch
 
 enum class TopTab(val key: String, val icon: ImageVector) {
     HOME("nav.home", Icons.Default.Home),
+    DISCOVER("nav.discover", Icons.Default.Explore),
     SEARCH("nav.search", Icons.Default.Search),
     LIBRARY("nav.library", Icons.Default.Bookmarks),
     LIVE_TV("nav.live_tv", Icons.Default.LiveTv),
@@ -398,6 +400,7 @@ fun VesselAndroidApp(
                 else -> prefs.shell.startTab
             }
             val targetTab = when (targetKey) {
+                "discover" -> TopTab.DISCOVER
                 "search" -> TopTab.SEARCH
                 "library" -> TopTab.LIBRARY
                 "live_tv", "iptv" -> TopTab.LIVE_TV
@@ -411,6 +414,7 @@ fun VesselAndroidApp(
         if (!startupTabApplied) return@LaunchedEffect
         val key = when (TopTab.entries.getOrNull(selectedTab)) {
             TopTab.HOME -> "home"
+            TopTab.DISCOVER -> "discover"
             TopTab.SEARCH -> "search"
             TopTab.LIBRARY -> "library"
             TopTab.LIVE_TV -> "live_tv"
@@ -795,6 +799,10 @@ fun VesselAndroidApp(
                                                         )
                                                     },
                                                 )
+                                                TopTab.DISCOVER -> dev.falsis.vessel.ui.screens.DiscoverScreen(
+                                                    repo = repo,
+                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                )
                                                 TopTab.SEARCH -> SearchScreen(
                                                     repo = repo,
                                                     state = searchSessionState,
@@ -868,7 +876,11 @@ fun VesselAndroidApp(
                                     // Ignore legacy persisted topBarCfg.tabs so core tabs (e.g. Search)
                                     // never get moved out of the bottom bar when Top Bar is enabled.
                                     val pinnedTopTabs = emptyList<TopTab>()
-                                    val bottomBarTabs = TopTab.entries
+                                    val bottomBarTabs = if (prefs.discover.showInNav) {
+                                        TopTab.entries
+                                    } else {
+                                        TopTab.entries.filter { it != TopTab.DISCOVER }
+                                    }
 
                                     @Composable
                                     fun MobileTopBarHost(content: @Composable (Modifier) -> Unit) {
@@ -1036,8 +1048,10 @@ fun VesselAndroidApp(
                                                         horizontalArrangement = Arrangement.Center,
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
-                                                        TopTab.entries.forEachIndexed { idx, tab ->
-                                                            val isSelected = selectedTab == idx
+                                                        val tvTopTabs = if (prefs.discover.showInNav) TopTab.entries else TopTab.entries.filter { it != TopTab.DISCOVER }
+                                                        tvTopTabs.forEachIndexed { idx, tab ->
+                                                            val realIdx = tab.ordinal
+                                                            val isSelected = selectedTab == realIdx
                                                             val pillColor by animateColorAsState(
                                                                 targetValue = if (isSelected) palette.accent.copy(alpha = 0.22f) else palette.bgSurface.copy(alpha = 0f),
                                                                 animationSpec = tween(180),
@@ -1056,7 +1070,7 @@ fun VesselAndroidApp(
                                                                     .clip(RoundedCornerShape(999.dp))
                                                                     .background(pillColor)
                                                                     .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                                                    .clickable { selectedTab = idx }
+                                                                    .clickable { selectedTab = realIdx }
                                                                     .padding(horizontal = 16.dp, vertical = 9.dp),
                                                             ) {
                                                                 Icon(
@@ -1108,8 +1122,10 @@ fun VesselAndroidApp(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier.fillMaxWidth(),
                                                         ) {
-                                                            TopTab.entries.forEachIndexed { idx, tab ->
-                                                                val isSelected = selectedTab == idx
+                                                            val tvRailTabs = if (prefs.discover.showInNav) TopTab.entries else TopTab.entries.filter { it != TopTab.DISCOVER }
+                                                            tvRailTabs.forEachIndexed { idx, tab ->
+                                                                val realIdx = tab.ordinal
+                                                                val isSelected = selectedTab == realIdx
                                                                 val pillColor by animateColorAsState(
                                                                     targetValue = if (isSelected) palette.accent.copy(alpha = 0.22f) else palette.bgSurface.copy(alpha = 0f),
                                                                     animationSpec = tween(180),
@@ -1134,7 +1150,7 @@ fun VesselAndroidApp(
                                                                             }
                                                                         }
                                                                         .vesselFocusBorder(RoundedCornerShape(12.dp))
-                                                                        .clickable { selectedTab = idx }
+                                                                        .clickable { selectedTab = realIdx }
                                                                         .padding(horizontal = if (showLabels) 12.dp else 0.dp),
                                                                 ) {
                                                                     Icon(

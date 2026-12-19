@@ -328,6 +328,7 @@ pub enum NavPosition {
 #[serde(rename_all = "snake_case")]
 pub enum NavModule {
     Home,
+    Discover,
     Search,
     Library,
     LiveTv,
@@ -958,6 +959,40 @@ fn default_true() -> bool {
     true
 }
 
+/// Toggleable visual blocks on the editorial Discover screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiscoverPreferences {
+    #[serde(default = "default_true")]
+    pub show_spotlight: bool,
+    #[serde(default = "default_true")]
+    pub show_bento: bool,
+    #[serde(default = "default_true")]
+    pub show_top10: bool,
+    #[serde(default = "default_true")]
+    pub show_catalog_mosaics: bool,
+    #[serde(default = "default_true")]
+    pub show_roulette: bool,
+    #[serde(default = "default_true")]
+    pub show_plugin_widgets: bool,
+    #[serde(default = "default_true")]
+    pub show_in_nav: bool,
+}
+
+impl Default for DiscoverPreferences {
+    fn default() -> Self {
+        Self {
+            show_spotlight: true,
+            show_bento: true,
+            show_top10: true,
+            show_catalog_mosaics: true,
+            show_roulette: true,
+            show_plugin_widgets: true,
+            show_in_nav: true,
+        }
+    }
+}
+
 /// Declarative, portable UI customization configuration backed by SQLite `settings`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -972,6 +1007,7 @@ pub struct UiPreferences {
     pub live_tv: LiveTvPreferences,
     pub continue_watching_style: ContinueWatchingStyle,
     pub dual_subtitle: DualSubtitlePreferences,
+    pub discover: DiscoverPreferences,
     pub search_history: Vec<String>,
     pub search_plugin_order: Vec<String>,
     pub search_excluded_plugin_ids: Vec<String>,
@@ -992,6 +1028,7 @@ impl Default for UiPreferences {
             live_tv: LiveTvPreferences::default(),
             continue_watching_style: ContinueWatchingStyle::default(),
             dual_subtitle: DualSubtitlePreferences::default(),
+            discover: DiscoverPreferences::default(),
             search_history: Vec::new(),
             search_plugin_order: Vec::new(),
             search_excluded_plugin_ids: Vec::new(),
@@ -1080,6 +1117,11 @@ impl UiPreferences {
                 && let Ok(parsed) = serde_json::from_value::<bool>(v.clone())
             {
                 prefs.show_search_trends = parsed;
+            }
+            if let Some(v) = obj.get("discover")
+                && let Ok(parsed) = serde_json::from_value::<DiscoverPreferences>(v.clone())
+            {
+                prefs.discover = parsed;
             }
         }
         Ok(prefs)

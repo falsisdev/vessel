@@ -105,6 +105,15 @@ export function defaultUiPreferences(): UiPreferences {
     searchPluginOrder: [],
     searchExcludedPluginIds: [],
     showSearchTrends: true,
+    discover: {
+      showSpotlight: true,
+      showBento: true,
+      showTop10: true,
+      showCatalogMosaics: true,
+      showRoulette: true,
+      showPluginWidgets: true,
+      showInNav: true,
+    },
   }
 }
 
@@ -189,6 +198,10 @@ export function useUiPreferences() {
           searchPluginOrder: [...(loaded.searchPluginOrder ?? [])],
           searchExcludedPluginIds: [...(loaded.searchExcludedPluginIds ?? [])],
           showSearchTrends: loaded.showSearchTrends ?? true,
+          discover: {
+            ...defaults.discover!,
+            ...(loaded.discover ?? {}),
+          },
         }
       } finally {
         preferencesLoaded.value = true

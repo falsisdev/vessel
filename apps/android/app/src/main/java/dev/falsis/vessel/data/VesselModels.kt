@@ -303,6 +303,13 @@ data class PluginSettingField(
 )
 
 @Serializable
+data class PluginUiModuleDecl(
+    val id: String = "",
+    val slot: String = "",
+    val title: String? = null,
+)
+
+@Serializable
 data class PluginManifest(
     val schemaVersion: Int = 1,
     val id: String,
@@ -318,6 +325,7 @@ data class PluginManifest(
     val domains: List<String> = emptyList(),
     val settingsSchema: List<PluginSettingField> = emptyList(),
     val configureUrl: String? = null,
+    val uiModules: List<PluginUiModuleDecl> = emptyList(),
 )
 
 @Serializable
@@ -661,6 +669,18 @@ data class UiPreferences(
     val searchPluginOrder: List<String> = emptyList(),
     val searchExcludedPluginIds: List<String> = emptyList(),
     val showSearchTrends: Boolean = true,
+    val discover: DiscoverPreferences = DiscoverPreferences(),
+)
+
+@Serializable
+data class DiscoverPreferences(
+    val showSpotlight: Boolean = true,
+    val showBento: Boolean = true,
+    val showTop10: Boolean = true,
+    val showCatalogMosaics: Boolean = true,
+    val showRoulette: Boolean = true,
+    val showPluginWidgets: Boolean = true,
+    val showInNav: Boolean = true,
 )
 
 @Serializable
