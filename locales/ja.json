@@ -1578,6 +1578,8 @@
     "set_download_install": "ダウンロードしてインストール",
     "set_paths_info": "ルート: {root}\nプロキシ: {proxy}",
     "set_trackers_card": "トラッカーアカウント (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Debrid サービス (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Debrid サービス (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "ソース {n} 利用不可 — {next}/{total} を試行中…",
+    "live_all_sources_failed": "現在、利用可能なライブソースを開けませんでした。"
   }
 }

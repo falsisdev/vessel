@@ -271,6 +271,8 @@ fun TvLiveTvScreen(
         orderByIds(sections, saved) { it.id }
     }
 
+    var pendingDomainRetry by remember { mutableStateOf<Triple<MediaSummary, String, List<Pair<String, MediaSummary>>>?>(null) }
+
     fun launchPluginLiveChannel(
         ch: MediaSummary,
         sectionTitle: String,
@@ -338,8 +340,22 @@ fun TvLiveTvScreen(
                         preferredIdx,
                     )
                 }
-            }.onFailure { repo.notifyError(it, VesselI18n.trf("tv.live_open_failed", "title" to ch.title)) }
+            }.onFailure { err ->
+                if (repo.enqueueDomainPromptFromError(err)) {
+                    pendingDomainRetry = Triple(ch, sectionTitle, siblings)
+                } else {
+                    repo.notifyError(err, VesselI18n.trf("tv.live_open_failed", "title" to ch.title))
+                }
+            }
             launchingChannelId = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        repo.domainGranted.collect {
+            val retry = pendingDomainRetry ?: return@collect
+            pendingDomainRetry = null
+            launchPluginLiveChannel(retry.first, retry.second, retry.third)
         }
     }
 

@@ -1578,6 +1578,8 @@
     "set_download_install": "Télécharger et installer",
     "set_paths_info": "Dossier racine : {root}\nProxy : {proxy}",
     "set_trackers_card": "Comptes Tracker (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Services Debrid (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Services Debrid (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "Source {n} indisponible — essai {next}/{total}…",
+    "live_all_sources_failed": "Aucune source de direct n'a pu être ouverte."
   }
 }

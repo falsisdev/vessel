@@ -1578,6 +1578,8 @@
     "set_download_install": "دانلود و نصب",
     "set_paths_info": "پوشه ریشه: {root}\nپروکسی: {proxy}",
     "set_trackers_card": "حساب‌های ردیاب (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "سرویس‌های Debrid (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "سرویس‌های Debrid (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "منبع {n} در دسترس نیست — در حال امتحان {next}/{total}…",
+    "live_all_sources_failed": "در حال حاضر هیچ منبع پخش زنده‌ای باز نشد."
   }
 }

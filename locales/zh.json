@@ -1578,6 +1578,8 @@
     "set_download_install": "下载并安装",
     "set_paths_info": "根目录：{root}\n代理：{proxy}",
     "set_trackers_card": "追踪账户 (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Debrid 服务 (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Debrid 服务 (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "源 {n} 不可用 — 正在尝试 {next}/{total}…",
+    "live_all_sources_failed": "当前无法打开任何直播源。"
   }
 }

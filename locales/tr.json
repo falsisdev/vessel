@@ -1578,6 +1578,8 @@
     "set_download_install": "İndir ve Kur",
     "set_paths_info": "Kök Dizin: {root}\nProxy: {proxy}",
     "set_trackers_card": "Tracker Hesapları (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Debrid Servisleri (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Debrid Servisleri (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "Kaynak {n} açılamadı — {next}/{total} deneniyor…",
+    "live_all_sources_failed": "Bu kanal için hiçbir canlı yayın kaynağı şu an açılamadı."
   }
 }

@@ -1578,6 +1578,8 @@
     "set_download_install": "تنزيل وتثبيت",
     "set_paths_info": "المجلد الجذر: {root}\nالوكيل: {proxy}",
     "set_trackers_card": "حسابات التتبع (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "خدمات Debrid (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "خدمات Debrid (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "المصدر {n} غير متاح — جارٍ تجربة {next}/{total}…",
+    "live_all_sources_failed": "تعذر فتح أي مصدر للبث المباشر حاليًا."
   }
 }

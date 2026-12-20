@@ -1578,6 +1578,8 @@
     "set_download_install": "Скачать и установить",
     "set_paths_info": "Корень: {root}\nПрокси: {proxy}",
     "set_trackers_card": "Аккаунты трекеров (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Сервисы Debrid (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Сервисы Debrid (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "Источник {n} недоступен — пробуем {next}/{total}…",
+    "live_all_sources_failed": "Не удалось открыть ни один источник прямого эфира."
   }
 }

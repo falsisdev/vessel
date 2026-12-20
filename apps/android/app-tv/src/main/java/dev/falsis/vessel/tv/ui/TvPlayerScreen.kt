@@ -190,6 +190,8 @@ fun TvPlayerScreen(
     var activeSubtitleIndex by remember(request) { mutableIntStateOf(-1) }
     var forceProxyRetry by remember(request, activeStreamIndex, activeLiveIndex) { mutableStateOf(false) }
     var retryNonce by remember { mutableIntStateOf(0) }
+    val attemptedStreamIndices = remember(request, activeLiveIndex, retryNonce) { mutableSetOf<Int>() }
+    var switchingStatus by remember(request, activeLiveIndex) { mutableStateOf<String?>(null) }
 
     var resolvedUrl by remember { mutableStateOf<String?>(null) }
     var resolvedHeaders by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -212,6 +214,53 @@ fun TvPlayerScreen(
 
     var hudVisible by remember { mutableStateOf(true) }
     var drawerTab by remember { mutableStateOf(TvPlayerDrawerTab.NONE) }
+
+    fun failOverOrShowError(errMsg: String) {
+        if (request.isLive && activeStreams.size > 1) {
+            attemptedStreamIndices.add(activeStreamIndex)
+            val nextIdx = (
+                (activeStreamIndex + 1 until activeStreams.size) +
+                    (0 until activeStreamIndex)
+                ).firstOrNull { it !in attemptedStreamIndices }
+            if (nextIdx != null) {
+                val failedNum = activeStreamIndex + 1
+                switchingStatus = VesselI18n.trf(
+                    "tv.live_trying_backup",
+                    "n" to failedNum,
+                    "next" to (attemptedStreamIndices.size + 1),
+                    "total" to activeStreams.size,
+                )
+                forceProxyRetry = false
+                errorMessage = null
+                isBuffering = true
+                activeStreamIndex = nextIdx
+                return
+            }
+            isBuffering = false
+            resolving = false
+            switchingStatus = null
+            errorMessage = VesselI18n.tr("tv.live_all_sources_failed")
+            hudVisible = true
+            return
+        }
+        isBuffering = false
+        resolving = false
+        switchingStatus = null
+        errorMessage = if (request.isLive) VesselI18n.tr("tv.live_all_sources_failed") else errMsg
+        hudVisible = true
+    }
+
+    // Auto-retry live playback if the user approves a Domain Access Request from inside the player
+    LaunchedEffect(Unit) {
+        repo.domainGranted.collect {
+            if (request.isLive) {
+                attemptedStreamIndices.clear()
+                switchingStatus = null
+                errorMessage = null
+                retryNonce++
+            }
+        }
+    }
     var seekBadgeText by remember { mutableStateOf<String?>(null) }
     var seekTick by remember { mutableIntStateOf(0) }
     var hudTick by remember { mutableIntStateOf(0) }
@@ -413,10 +462,30 @@ fun TvPlayerScreen(
             resolvedKind = kind
             resolving = false
         }.onFailure { err ->
-            errorMessage = err.message ?: VesselI18n.tr("tv.player_prepare_failed")
-            resolving = false
-            isBuffering = false
-            hudVisible = true
+            if (repo.enqueueDomainPromptFromError(err)) {
+                resolving = false
+                isBuffering = false
+                hudVisible = true
+            } else {
+                failOverOrShowError(err.message ?: VesselI18n.tr("tv.player_prepare_failed"))
+            }
+        }
+    }
+
+    // Fast startup timeout for Live TV: don't hang forever on a dead stream — advance to next source!
+    LaunchedEffect(request.isLive, resolvedUrl, activeStreamIndex, activeLiveIndex, forceProxyRetry, retryNonce) {
+        if (!request.isLive || resolvedUrl == null || errorMessage != null) return@LaunchedEffect
+        val targetUrl = resolvedUrl
+        val targetIdx = activeStreamIndex
+        delay(5_500L)
+        if (!isPlaying && resolvedUrl == targetUrl && activeStreamIndex == targetIdx && errorMessage == null) {
+            val curCand = activeStreams.getOrNull(activeStreamIndex)
+            val alreadyProxied = forceProxyRetry || curCand?.headers?.isNotEmpty() == true || (curCand != null && "requires_proxy" in curCand.flags)
+            if (!alreadyProxied) {
+                forceProxyRetry = true
+            } else {
+                failOverOrShowError(VesselI18n.tr("tv.live_all_sources_failed"))
+            }
         }
     }
 
@@ -505,6 +574,19 @@ fun TvPlayerScreen(
                     Player.STATE_READY -> {
                         isBuffering = false
                         errorMessage = null
+                        switchingStatus = null
+                        if (request.isLive && activeStreams.isNotEmpty()) {
+                            attemptedStreamIndices.clear()
+                            val curCand = activeStreams.getOrNull(activeStreamIndex)
+                            val ch = request.liveChannels.getOrNull(activeLiveIndex)
+                            repo.savePreferredLiveStream(
+                                pluginId = ch?.pluginId ?: request.pluginId,
+                                nativeId = ch?.nativeId ?: request.media?.nativeId,
+                                streamId = request.episode?.streamId ?: ch?.nativeId,
+                                candidate = curCand,
+                                index = activeStreamIndex,
+                            )
+                        }
                         val d = exoPlayer.duration
                         if (d > 0L) durationMs = d
                     }
@@ -530,7 +612,7 @@ fun TvPlayerScreen(
                                 fmt.label?.takeIf { it.isNotBlank() },
                                 fmt.language?.takeIf { it.isNotBlank() && it != "und" }?.uppercase(Locale.US),
                                 if (fmt.channelCount > 0) "${fmt.channelCount}ch" else null,
-                            ).joinToString(" • ").ifBlank { "Ses ${idx + 1}" }
+                            ).joinToString(" • ").ifBlank { VesselI18n.trf("tv.player_audio_track", "n" to (idx + 1)) }
                             if (group.isTrackSelected(i)) activeAudioTrackId = idx
                             found += TvAudioTrackOption(idx, label, group.mediaTrackGroup, i)
                             idx++
@@ -549,14 +631,16 @@ fun TvPlayerScreen(
                     exoPlayer.playWhenReady = true
                     return
                 }
-                // Automatic 1-shot proxy fallback for blocked/CORS/Referer streams
-                if (!forceProxyRetry && activeStreams.isNotEmpty()) {
+                // Automatic 1-shot proxy fallback ONLY if stream wasn't already proxied
+                val curCand = activeStreams.getOrNull(activeStreamIndex)
+                val alreadyProxied = forceProxyRetry || curCand?.headers?.isNotEmpty() == true || (curCand != null && "requires_proxy" in curCand.flags)
+                if (!alreadyProxied && activeStreams.isNotEmpty()) {
                     forceProxyRetry = true
                     return
                 }
-                isBuffering = false
-                errorMessage = VesselI18n.trf("tv.player_error_prefix", "msg" to (error.localizedMessage ?: error.errorCodeName))
-                hudVisible = true
+                failOverOrShowError(
+                    VesselI18n.trf("tv.player_error_prefix", "msg" to (error.localizedMessage ?: error.errorCodeName)),
+                )
             }
         }
         exoPlayer.addListener(listener)
@@ -745,8 +829,8 @@ fun TvPlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Buffering / Resolving indicator
-        if ((resolving || isBuffering) && errorMessage == null) {
+        // Buffering / Resolving indicator (keep centered when drawer is closed; don't hide behind drawer)
+        if ((resolving || isBuffering) && errorMessage == null && drawerTab == TvPlayerDrawerTab.NONE) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -757,7 +841,7 @@ fun TvPlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
                     Text(
-                        text = if (resolving) VesselI18n.tr("tv.player_preparing") else VesselI18n.tr("common.loading"),
+                        text = switchingStatus ?: if (resolving) VesselI18n.tr("tv.player_preparing") else VesselI18n.tr("common.loading"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.White,

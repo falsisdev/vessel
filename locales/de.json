@@ -1578,6 +1578,8 @@
     "set_download_install": "Herunterladen & Installieren",
     "set_paths_info": "Stammverzeichnis: {root}\nProxy: {proxy}",
     "set_trackers_card": "Tracker-Konten (AniList / MAL / Trakt / Simkl)",
-    "set_debrid_card": "Debrid-Dienste (Real-Debrid / AllDebrid / TorBox)"
+    "set_debrid_card": "Debrid-Dienste (Real-Debrid / AllDebrid / TorBox)",
+    "live_trying_backup": "Quelle {n} nicht erreichbar — teste {next}/{total}…",
+    "live_all_sources_failed": "Derzeit konnte keine Live-Stream-Quelle geöffnet werden."
   }
 }

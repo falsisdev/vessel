@@ -142,6 +142,9 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _domainPrompts = MutableStateFlow<List<DomainPermissionPrompt>>(emptyList())
     val domainPrompts: StateFlow<List<DomainPermissionPrompt>> = _domainPrompts.asStateFlow()
 
+    private val _domainGranted = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
+    val domainGranted: SharedFlow<Pair<String, String>> = _domainGranted.asSharedFlow()
+
     private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
@@ -510,7 +513,32 @@ class VesselRepository private constructor(private val appContext: Context) {
         dismissDomainPrompt(prompt)
         if (allow) {
             grantPluginDomain(prompt.pluginId, prompt.domain, permanent)
+            _domainGranted.tryEmit(prompt.pluginId to prompt.domain)
         }
+    }
+
+    /**
+     * Extracts a structured DomainPermissionPrompt when a plugin call fails with
+     * `[VesselDomainBlockedError]: plugin '<id>' requires permission for domain '<host>'`.
+     */
+    fun enqueueDomainPromptFromError(err: Throwable): Boolean {
+        val msg = err.message ?: return false
+        if (!msg.contains("VesselDomainBlockedError", ignoreCase = true)) return false
+        val match = Regex("""plugin\s+['"]([^'"]+)['"].*?domain\s+['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
+            .find(msg) ?: return false
+        val pluginId = match.groupValues[1].trim()
+        val domain = match.groupValues[2].trim()
+        if (pluginId.isEmpty() || domain.isEmpty()) return false
+        val prompt = DomainPermissionPrompt(
+            requestId = "err:$pluginId:$domain",
+            pluginId = pluginId,
+            domain = domain,
+        )
+        _domainPrompts.update { cur ->
+            if (cur.any { it.pluginId == pluginId && it.domain == domain }) cur
+            else cur + prompt
+        }
+        return true
     }
 
     fun notify(message: String) {
@@ -519,6 +547,8 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     fun notifyError(err: Throwable, fallback: String) {
         if (err is kotlinx.coroutines.CancellationException) return
+        // Always surface domain-blocked errors as an interactive permission modal instead of a toast!
+        if (enqueueDomainPromptFromError(err)) return
         _toasts.tryEmit(err.message ?: fallback)
     }
 
