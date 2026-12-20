@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -46,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TvLibraryScreen(
     repo: VesselRepository,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
@@ -116,21 +120,20 @@ fun TvLibraryScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
+        LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val libFilters = listOf(
                 null to VesselI18n.tr("common.all", "Tümü"),
                 "watching" to VesselI18n.tr("library.watching", "İzleniyor"),
                 "plan_to_watch" to VesselI18n.tr("library.plan_to_watch", "İzlenecek"),
                 "completed" to VesselI18n.tr("library.completed", "Tamamlandı"),
                 "on_hold" to VesselI18n.tr("library.on_hold", "Beklemede"),
                 "dropped" to VesselI18n.tr("library.dropped", "Bırakıldı"),
-            ).forEach { (key, label) ->
+            )
+            items(libFilters) { (key, label) ->
                 TvFilterChip(
                     label = label,
                     selected = filter == key,
+                    modifier = if (key == null) Modifier.focusRequester(firstFocusRequester) else Modifier,
                     onClick = { filter = key },
                 )
             }
@@ -147,6 +150,7 @@ fun TvLibraryScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = tvCardBaseWidth(prefs.cards) + 8.dp),
+                modifier = Modifier.tvLazyFocusPassThrough(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(bottom = 28.dp),
@@ -165,10 +169,10 @@ fun TvLibraryScreen(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvLiveTvScreen(
     repo: VesselRepository,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
     onOpenOnboarding: () -> Unit,
     onPlayLive: (
         pluginId: String,
@@ -269,6 +273,7 @@ fun TvLiveTvScreen(
                 TvFilterChip(
                     label = VesselI18n.tr("live.plugin_channels", "Eklenti Kanalları"),
                     selected = mode == "plugins",
+                    modifier = Modifier.focusRequester(firstFocusRequester),
                     onClick = { mode = "plugins" },
                 )
                 TvFilterChip(
@@ -325,11 +330,8 @@ fun TvLiveTvScreen(
 
         if (mode == "plugins") {
             if (livePlugins.size > 1) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    livePlugins.forEach { p ->
+                LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(livePlugins, key = { it.manifest.id }) { p ->
                         TvFilterChip(
                             label = p.manifest.name,
                             selected = p.manifest.id == selectedPluginId,
@@ -340,11 +342,8 @@ fun TvLiveTvScreen(
             }
 
             if (sections.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    sections.forEach { sec ->
+                LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(sections, key = { it.id }) { sec ->
                         TvFilterChip(
                             label = "${sec.title} (${sec.items.size})",
                             selected = sec.id == selectedSectionId,
@@ -375,6 +374,7 @@ fun TvLiveTvScreen(
                 }
                 LazyVerticalGrid(
                     columns = gridCols,
+                    modifier = Modifier.tvLazyFocusPassThrough(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
@@ -419,11 +419,8 @@ fun TvLiveTvScreen(
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    iptvProfiles.forEach { prof ->
+                LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(iptvProfiles, key = { it.id }) { prof ->
                         TvFilterChip(
                             label = prof.name,
                             selected = prof.id == activeProfileId,
@@ -433,25 +430,26 @@ fun TvLiveTvScreen(
                             },
                         )
                     }
-                    TvFilterChip(
-                        label = VesselI18n.tr("live.favorites", "Favoriler"),
-                        icon = Icons.Default.Star,
-                        selected = favoritesOnly,
-                        onClick = { favoritesOnly = !favoritesOnly },
-                    )
+                    item {
+                        TvFilterChip(
+                            label = VesselI18n.tr("live.favorites", "Favoriler"),
+                            icon = Icons.Default.Star,
+                            selected = favoritesOnly,
+                            onClick = { favoritesOnly = !favoritesOnly },
+                        )
+                    }
                 }
 
                 if (iptvGroups.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        TvFilterChip(
-                            label = VesselI18n.tr("common.all", "Tümü"),
-                            selected = activeGroup == null,
-                            onClick = { activeGroup = null },
-                        )
-                        iptvGroups.take(24).forEach { grp ->
+                    LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            TvFilterChip(
+                                label = VesselI18n.tr("common.all", "Tümü"),
+                                selected = activeGroup == null,
+                                onClick = { activeGroup = null },
+                            )
+                        }
+                        items(iptvGroups.take(24)) { grp ->
                             TvFilterChip(
                                 label = grp,
                                 selected = activeGroup == grp,
@@ -469,6 +467,7 @@ fun TvLiveTvScreen(
                 }
                 LazyVerticalGrid(
                     columns = iptvGridCols,
+                    modifier = Modifier.tvLazyFocusPassThrough(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
@@ -670,10 +669,10 @@ private fun TvChannelTileByMode(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvNotificationsScreen(
     repo: VesselRepository,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
@@ -728,7 +727,12 @@ fun TvNotificationsScreen(
                 "episodes" to VesselI18n.tr("notifications.filter_episodes", "Yeni Bölümler"),
                 "updates" to VesselI18n.tr("notifications.filter_updates", "Güncellemeler"),
             ).forEach { (k, lbl) ->
-                TvFilterChip(label = lbl, selected = filter == k, onClick = { filter = k })
+                TvFilterChip(
+                    label = lbl,
+                    selected = filter == k,
+                    modifier = if (k == "all") Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    onClick = { filter = k },
+                )
             }
         }
 
@@ -748,6 +752,7 @@ fun TvNotificationsScreen(
             }
         } else {
             LazyColumn(
+                modifier = Modifier.tvLazyFocusPassThrough(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {

@@ -147,7 +147,7 @@ fun TvDetailsScreen(
         val firstEp = filteredEps.firstOrNull() ?: d.episodes.firstOrNull()
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().tvLazyFocusPassThrough(),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -230,7 +230,7 @@ fun TvDetailsScreen(
 
             if (seasons.size > 1) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(seasons) { s ->
                             TvFilterChip(
                                 label = "${VesselI18n.tr("details.season", "Sezon")} $s",
@@ -252,7 +252,7 @@ fun TvDetailsScreen(
                     )
                 }
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(filteredEps, key = { it.streamId }) { ep ->
                             val prog = watchProgressMap[ep.streamId]
                             val frac = if (prog != null && prog.durationMs > 0L) {

@@ -79,10 +79,10 @@ private data class HomeShelfRow(
     val items: List<MediaSummary>,
 )
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvHomeScreen(
     repo: VesselRepository,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onOpenOnboarding: () -> Unit,
 ) {
@@ -197,14 +197,20 @@ fun TvHomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
-                TvPrimaryButton(label = "QR / LAN Kurulumu", onClick = onOpenOnboarding)
+                TvPrimaryButton(
+                    label = "QR / LAN Kurulumu",
+                    modifier = Modifier.focusRequester(firstFocusRequester),
+                    onClick = onOpenOnboarding,
+                )
             }
             return
         }
 
         // Single scrollable LazyColumn so the full-bleed cinematic Hero Banner scrolls smoothly away as you browse down!
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .tvLazyFocusPassThrough(),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -274,6 +280,7 @@ fun TvHomeScreen(
                                     TvPrimaryButton(
                                         label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
                                         icon = Icons.Default.PlayArrow,
+                                        modifier = Modifier.focusRequester(firstFocusRequester),
                                         onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
                                     )
                                     TvSecondaryButton(
@@ -335,6 +342,7 @@ fun TvHomeScreen(
                                     TvPrimaryButton(
                                         label = VesselI18n.tr("common.refresh", "Yenile"),
                                         icon = Icons.Default.Refresh,
+                                        modifier = Modifier.focusRequester(firstFocusRequester),
                                         onClick = {
                                             scope.launch {
                                                 if (activePluginIds.isNotEmpty()) {
@@ -370,6 +378,7 @@ fun TvHomeScreen(
                             TvSecondaryButton(
                                 label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
                                 icon = Icons.Default.Tune,
+                                modifier = Modifier.focusRequester(firstFocusRequester),
                                 onClick = { showEditHomeModal = true },
                             )
                             TvSecondaryButton(
@@ -398,6 +407,7 @@ fun TvHomeScreen(
                                 modifier = Modifier.padding(horizontal = 26.dp),
                             )
                             LazyRow(
+                                modifier = Modifier.tvLazyFocusPassThrough(),
                                 contentPadding = PaddingValues(horizontal = 26.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -449,6 +459,7 @@ fun TvHomeScreen(
                             modifier = Modifier.padding(horizontal = 26.dp),
                         )
                         LazyRow(
+                            modifier = Modifier.tvLazyFocusPassThrough(),
                             contentPadding = PaddingValues(horizontal = 26.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -566,7 +577,7 @@ private fun TvHomeFeedManagerDialog(
             "plugins" -> {
                 val activeSet = home.selectedPlugins?.toSet() ?: vodPlugins.map { it.first }.toSet()
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).tvLazyFocusPassThrough(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(vodPlugins, key = { it.first }) { (pid, name) ->
@@ -596,7 +607,7 @@ private fun TvHomeFeedManagerDialog(
                     }
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).tvLazyFocusPassThrough(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(ordered, key = { _, p -> p.first }) { idx, (key, title) ->

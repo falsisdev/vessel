@@ -8,13 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +37,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +56,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -64,14 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabDefaults
-import androidx.tv.material3.TabRow
 import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 import dev.falsis.vessel.data.DomainPermissionPrompt
 import dev.falsis.vessel.data.Episode
@@ -249,7 +243,6 @@ private fun TvInitErrorScreen(error: String) {
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvAppShell(
     repo: VesselRepository,
@@ -275,15 +268,27 @@ private fun TvAppShell(
     var playbackRequest by remember { mutableStateOf<TvPlaybackRequest?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
+    var railHasFocus by remember { mutableStateOf(false) }
 
     val navFocusRequesters = remember { TvDestination.entries.associateWith { FocusRequester() } }
+    val contentFocusRequester = remember { FocusRequester() }
+    var focusContentSignal by remember { mutableStateOf(0) }
 
-    // Guarantee initial D-Pad focus as soon as splash finishes (and when returning from overlays)
     val hasFullOverlay = playbackRequest != null || detailsTarget != null || showOnboarding
-    LaunchedEffect(splashFinished, hasFullOverlay, prefs.shell.tvNavLayout) {
+
+    // Guarantee initial focus after splash finishes
+    LaunchedEffect(splashFinished, hasFullOverlay) {
         if (splashFinished && !hasFullOverlay) {
-            delay(100)
+            delay(80)
             runCatching { navFocusRequesters[currentDest]?.requestFocus() }
+        }
+    }
+
+    // Whenever user explicitly clicks a destination or presses RIGHT from rail, move focus directly into the active screen!
+    LaunchedEffect(focusContentSignal, currentDest) {
+        if (focusContentSignal > 0 && !hasFullOverlay) {
+            delay(70)
+            runCatching { contentFocusRequester.requestFocus() }
         }
     }
 
@@ -299,11 +304,18 @@ private fun TvAppShell(
         }
     }
 
-    BackHandler(enabled = hasFullOverlay) {
+    // Back key: closes overlays first; if inside screen content, moves focus back to the left nav rail;
+    // if on the rail on a non-Home tab, returns to Home instead of exiting immediately.
+    BackHandler(enabled = hasFullOverlay || !railHasFocus || currentDest != TvDestination.HOME) {
         when {
             playbackRequest != null -> playbackRequest = null
             detailsTarget != null -> detailsTarget = null
             showOnboarding -> showOnboarding = false
+            !railHasFocus -> runCatching { navFocusRequesters[currentDest]?.requestFocus() }
+            currentDest != TvDestination.HOME -> {
+                currentDest = TvDestination.HOME
+                runCatching { navFocusRequesters[TvDestination.HOME]?.requestFocus() }
+            }
         }
     }
 
@@ -326,6 +338,8 @@ private fun TvAppShell(
             )
         }
 
+    val activeNavFocus = navFocusRequesters[currentDest] ?: FocusRequester()
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Main Navigation Shell — disabled from D-Pad focus while a fullscreen overlay is open
         Box(
@@ -340,9 +354,10 @@ private fun TvAppShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFF0D1019))
+                            .onFocusChanged { railHasFocus = it.hasFocus }
                             .padding(horizontal = 24.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -363,16 +378,23 @@ private fun TvAppShell(
                                     label = VesselI18n.tr(dest.labelKey, dest.fallback),
                                     icon = dest.icon,
                                     selected = dest == currentDest,
-                                    modifier = Modifier.focusRequester(req),
-                                    onClick = { currentDest = dest },
+                                    modifier = Modifier
+                                        .focusRequester(req)
+                                        .focusProperties { down = contentFocusRequester },
+                                    onClick = {
+                                        currentDest = dest
+                                        focusContentSignal++
+                                    },
                                 )
                             }
                         }
                     }
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         TvDestinationContent(
                             dest = currentDest,
                             repo = repo,
+                            contentFocusRequester = contentFocusRequester,
+                            navFocusRequester = activeNavFocus,
                             voiceQuery = voiceQuery,
                             onConsumeVoiceQuery = onConsumeVoiceQuery,
                             onRequestVoiceSearch = onRequestVoiceSearch,
@@ -383,119 +405,167 @@ private fun TvAppShell(
                     }
                 }
             } else {
-                // Pixel-aligned Side Navigation Rail supporting:
-                // - "pinned_rail": fixed 64dp closed icon rail
-                // - "collapsed_rail": 64dp closed, smoothly expands to 190dp when D-Pad focuses rail
-                // - "expanded_sidebar": fixed 190dp expanded sidebar
-                var railHasFocus by remember { mutableStateOf(false) }
+                // Overlay Side Rail: content NEVER shifts horizontally when collapsed_rail expands!
+                // This guarantees rock-solid D-Pad geometry and zero focus jumps.
                 val isExpanded = when (navLayout) {
                     "pinned_rail" -> false
                     "expanded_sidebar" -> true
                     else -> railHasFocus
                 }
+                val contentStartInset = if (navLayout == "expanded_sidebar") 190.dp else 64.dp
                 val railWidth by animateDpAsState(
                     targetValue = if (isExpanded) 190.dp else 64.dp,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = 160),
                     label = "tv_rail_width",
                 )
 
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .width(railWidth)
-                            .fillMaxHeight()
-                            .background(Color(0xFF0D1019))
-                            .onFocusChanged { railHasFocus = it.hasFocus }
-                            .padding(vertical = 18.dp, horizontal = 11.dp),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        // Exact Vessel Bow "V" Monolith Cargo Ship Logo — centered at 42dp box (matches icon center!)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier.size(42.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                TvVesselLogoMark(modifier = Modifier.size(28.dp))
-                            }
-                            if (isExpanded) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Vessel",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip,
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        TvDestination.entries.forEach { dest ->
-                            val selected = currentDest == dest
-                            val req = navFocusRequesters[dest] ?: FocusRequester()
-                            TvFocusableSurface(
-                                onClick = { currentDest = dest },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                                    .focusRequester(req),
-                                shape = if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
-                                containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
-                                focusedContainerColor = Color.White,
-                                contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.66f),
-                                focusedContentColor = Color(0xFF0A0C12),
-                                borderColor = Color.Transparent,
-                                focusedBorderColor = Color.White,
-                                focusedScale = 1.04f,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(42.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        NavDestIcon(dest, unreadNotifs, size = 20.dp)
-                                    }
-                                    if (isExpanded) {
-                                        Text(
-                                            text = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(end = 10.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Main Screen Content (fixed start margin so it NEVER shifts during rail animation)
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .width(1.dp)
-                            .background(Color.White.copy(alpha = 0.08f)),
-                    )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            .fillMaxSize()
+                            .padding(start = contentStartInset),
+                    ) {
                         TvDestinationContent(
                             dest = currentDest,
                             repo = repo,
+                            contentFocusRequester = contentFocusRequester,
+                            navFocusRequester = activeNavFocus,
                             voiceQuery = voiceQuery,
                             onConsumeVoiceQuery = onConsumeVoiceQuery,
                             onRequestVoiceSearch = onRequestVoiceSearch,
                             onOpenDetails = openDetails,
                             onOpenOnboarding = { showOnboarding = true },
                             onPlayLive = playLiveCallback,
+                        )
+                    }
+
+                    // Dim scrim behind expanded overlay drawer (only in collapsible mode)
+                    if (navLayout != "expanded_sidebar" && isExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(4f)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.65f),
+                                        0.38f to Color.Black.copy(alpha = 0.25f),
+                                        1.0f to Color.Transparent,
+                                    ),
+                                ),
+                        )
+                    }
+
+                    // Pixel-aligned Overlay Side Rail
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .zIndex(5f)
+                            .onFocusChanged { railHasFocus = it.hasFocus },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(railWidth)
+                                .fillMaxHeight()
+                                .background(Color(0xF50D1019))
+                                .padding(vertical = 18.dp, horizontal = 11.dp),
+                            horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            // Vessel Cargo Ship Logo
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(42.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    TvVesselLogoMark(modifier = Modifier.size(28.dp))
+                                }
+                                if (isExpanded) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Vessel",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip,
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            val destinations = TvDestination.entries
+                            destinations.forEachIndexed { idx, dest ->
+                                val selected = currentDest == dest
+                                val req = navFocusRequesters[dest] ?: FocusRequester()
+                                val upReq = if (idx > 0) navFocusRequesters[destinations[idx - 1]] else null
+                                val downReq = if (idx < destinations.lastIndex) navFocusRequesters[destinations[idx + 1]] else null
+                                TvFocusableSurface(
+                                    onClick = {
+                                        currentDest = dest
+                                        focusContentSignal++
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(42.dp)
+                                        .focusRequester(req)
+                                        .focusProperties {
+                                            // Explicit right handoff: DPAD_RIGHT from ANY nav item ALWAYS enters active screen content!
+                                            right = contentFocusRequester
+                                            if (upReq != null) up = upReq else up = FocusRequester.Cancel
+                                            if (downReq != null) down = downReq else down = FocusRequester.Cancel
+                                        },
+                                    shape = if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
+                                    containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
+                                    focusedContainerColor = Color.White,
+                                    contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.68f),
+                                    focusedContentColor = Color(0xFF0A0C12),
+                                    borderColor = Color.Transparent,
+                                    focusedBorderColor = Color.White,
+                                    focusedScale = 1.04f,
+                                    onFocusedChange = { focused ->
+                                        // Smoothly preview/switch tab or keep explicit click — switch on focus ONLY if user moves?
+                                        // Keep click-to-open + right-to-enter so scrolling rail doesn't cause heavy reloads!
+                                        if (focused && currentDest == dest) {
+                                            // already active
+                                        }
+                                    },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.size(42.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            NavDestIcon(dest, unreadNotifs, size = 20.dp)
+                                        }
+                                        if (isExpanded) {
+                                            Text(
+                                                text = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(end = 10.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp)
+                                .background(Color.White.copy(alpha = 0.09f)),
                         )
                     }
                 }
@@ -606,7 +676,6 @@ private fun TvAppShell(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun NavDestIcon(
     dest: TvDestination,
@@ -635,6 +704,8 @@ private fun NavDestIcon(
 private fun TvDestinationContent(
     dest: TvDestination,
     repo: VesselRepository,
+    contentFocusRequester: FocusRequester,
+    navFocusRequester: FocusRequester,
     voiceQuery: String?,
     onConsumeVoiceQuery: () -> Unit,
     onRequestVoiceSearch: () -> Unit,
@@ -642,51 +713,53 @@ private fun TvDestinationContent(
     onOpenOnboarding: () -> Unit,
     onPlayLive: (String, MediaDetail, Episode, StreamResult, List<TvLiveZapChannel>, Int) -> Unit,
 ) {
-    AnimatedContent(
-        targetState = dest,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
-        label = "tv_destination",
-    ) { target ->
-        when (target) {
-            TvDestination.HOME -> TvHomeScreen(
-                repo = repo,
-                onOpenDetails = onOpenDetails,
-                onOpenOnboarding = onOpenOnboarding,
-            )
+    // Direct switch (no AnimatedContent overlapping 2 focus trees at once!)
+    when (dest) {
+        TvDestination.HOME -> TvHomeScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            onOpenDetails = onOpenDetails,
+            onOpenOnboarding = onOpenOnboarding,
+        )
 
-            TvDestination.DISCOVER -> TvDiscoverSearchScreen(
-                repo = repo,
-                voiceQuery = voiceQuery,
-                onConsumeVoiceQuery = onConsumeVoiceQuery,
-                onRequestVoiceSearch = onRequestVoiceSearch,
-                onOpenDetails = onOpenDetails,
-            )
+        TvDestination.DISCOVER -> TvDiscoverSearchScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            voiceQuery = voiceQuery,
+            onConsumeVoiceQuery = onConsumeVoiceQuery,
+            onRequestVoiceSearch = onRequestVoiceSearch,
+            onOpenDetails = onOpenDetails,
+        )
 
-            TvDestination.LIBRARY -> TvLibraryScreen(
-                repo = repo,
-                onOpenDetails = onOpenDetails,
-            )
+        TvDestination.LIBRARY -> TvLibraryScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            onOpenDetails = onOpenDetails,
+        )
 
-            TvDestination.LIVE_TV -> TvLiveTvScreen(
-                repo = repo,
-                onOpenOnboarding = onOpenOnboarding,
-                onPlayLive = onPlayLive,
-            )
+        TvDestination.LIVE_TV -> TvLiveTvScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            onOpenOnboarding = onOpenOnboarding,
+            onPlayLive = onPlayLive,
+        )
 
-            TvDestination.EXTENSIONS -> TvExtensionsScreen(
-                repo = repo,
-            )
+        TvDestination.EXTENSIONS -> TvExtensionsScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+        )
 
-            TvDestination.NOTIFICATIONS -> TvNotificationsScreen(
-                repo = repo,
-                onOpenDetails = onOpenDetails,
-            )
+        TvDestination.NOTIFICATIONS -> TvNotificationsScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            onOpenDetails = onOpenDetails,
+        )
 
-            TvDestination.SETTINGS -> TvSettingsScreen(
-                repo = repo,
-                onOpenOnboarding = onOpenOnboarding,
-            )
-        }
+        TvDestination.SETTINGS -> TvSettingsScreen(
+            repo = repo,
+            firstFocusRequester = contentFocusRequester,
+            onOpenOnboarding = onOpenOnboarding,
+        )
     }
 }
 

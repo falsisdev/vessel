@@ -43,7 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -68,6 +71,25 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.falsis.vessel.data.CardPreferences
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
+
+/**
+ * Prevents Compose 1.8+ LazyRow / LazyColumn / LazyVerticalGrid scrollable containers
+ * (which attach an internal scrollingContainer FocusableNode on Android 15+/16) from
+ * holding D-Pad focus as an invisible black-hole stop: the instant the container itself
+ * receives direct focus (`isFocused == true`), it immediately forwards focus into its
+ * first focusable child (`FocusDirection.Enter` / `FocusDirection.Next`).
+ */
+@Composable
+fun Modifier.tvLazyFocusPassThrough(): Modifier {
+    val focusManager = LocalFocusManager.current
+    return this.onFocusChanged { state ->
+        if (state.isFocused) {
+            if (!focusManager.moveFocus(FocusDirection.Enter)) {
+                focusManager.moveFocus(FocusDirection.Next)
+            }
+        }
+    }
+}
 
 /**
  * Rock-solid Compose 1.8+ TV focusable surface.

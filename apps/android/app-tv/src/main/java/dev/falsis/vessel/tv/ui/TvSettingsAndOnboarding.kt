@@ -335,10 +335,11 @@ private enum class TvSettingsSection(val labelKey: String, val fallback: String,
     UPDATES("settings.backups_updates_tab", "Güncelleme & Hakkında", Icons.Rounded.SystemUpdate),
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvSettingsScreen(
     repo: VesselRepository,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
     onOpenOnboarding: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -415,7 +416,9 @@ fun TvSettingsScreen(
                 val selected = section == activeSection
                 TvFocusableSurface(
                     onClick = { activeSection = section },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (section == activeSection) Modifier.focusRequester(firstFocusRequester) else Modifier),
                     shape = RoundedCornerShape(10.dp),
                     containerColor = if (selected) palette.accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f),
                     focusedContainerColor = Color.White,
@@ -447,7 +450,8 @@ fun TvSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .tvLazyFocusPassThrough(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {

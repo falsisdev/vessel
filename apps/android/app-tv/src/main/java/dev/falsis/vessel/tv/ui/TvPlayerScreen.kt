@@ -840,7 +840,7 @@ fun TvPlayerScreen(
                     when (drawerTab) {
                         TvPlayerDrawerTab.SOURCES -> {
                             LazyRow(
-                                modifier = Modifier.focusRequester(drawerFocusRequester),
+                                modifier = Modifier.tvLazyFocusPassThrough(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                             ) {
@@ -852,6 +852,7 @@ fun TvPlayerScreen(
                                             stream.language?.takeIf { it.isNotBlank() },
                                         ).joinToString(" • "),
                                         selected = idx == activeStreamIndex,
+                                        modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
                                             activeStreamIndex = idx
                                             activeSubtitleIndex = -1
@@ -864,7 +865,7 @@ fun TvPlayerScreen(
 
                         TvPlayerDrawerTab.SUBTITLES -> {
                             LazyRow(
-                                modifier = Modifier.focusRequester(drawerFocusRequester),
+                                modifier = Modifier.tvLazyFocusPassThrough(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                             ) {
@@ -873,6 +874,7 @@ fun TvPlayerScreen(
                                         title = VesselI18n.tr("common.off", "Off"),
                                         subtitle = VesselI18n.tr("player.noSubtitles", "Disable subtitles"),
                                         selected = activeSubtitleIndex == -1,
+                                        modifier = Modifier.focusRequester(drawerFocusRequester),
                                         onClick = {
                                             activeSubtitleIndex = -1
                                             drawerTab = TvPlayerDrawerTab.NONE
@@ -895,15 +897,16 @@ fun TvPlayerScreen(
 
                         TvPlayerDrawerTab.AUDIO -> {
                             LazyRow(
-                                modifier = Modifier.focusRequester(drawerFocusRequester),
+                                modifier = Modifier.tvLazyFocusPassThrough(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                             ) {
-                                itemsIndexed(audioTracks) { _, (trackIdx, label) ->
+                                itemsIndexed(audioTracks) { idx, (trackIdx, label) ->
                                     TvDrawerOptionCard(
                                         title = label,
                                         subtitle = "Track ${trackIdx + 1}",
                                         selected = trackIdx == activeAudioTrackIndex,
+                                        modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
                                             activeAudioTrackIndex = trackIdx
                                             drawerTab = TvPlayerDrawerTab.NONE
@@ -915,16 +918,17 @@ fun TvPlayerScreen(
 
                         TvPlayerDrawerTab.EPISODES -> {
                             LazyRow(
-                                modifier = Modifier.focusRequester(drawerFocusRequester),
+                                modifier = Modifier.tvLazyFocusPassThrough(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                             ) {
-                                itemsIndexed(request.episodes) { _, ep ->
+                                itemsIndexed(request.episodes) { idx, ep ->
                                     val isCurrent = ep.streamId == request.episode?.streamId
                                     TvDrawerOptionCard(
                                         title = "S${ep.season} • E${ep.episode}",
                                         subtitle = ep.title?.ifBlank { null } ?: "Episode ${ep.episode}",
                                         selected = isCurrent,
+                                        modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
                                             drawerTab = TvPlayerDrawerTab.NONE
                                             if (!isCurrent) onSelectEpisode(ep)
@@ -937,7 +941,7 @@ fun TvPlayerScreen(
                         TvPlayerDrawerTab.LIVE_CHANNELS -> {
                             LazyColumn(
                                 modifier = Modifier
-                                    .focusRequester(drawerFocusRequester)
+                                    .tvLazyFocusPassThrough()
                                     .height(220.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -946,7 +950,9 @@ fun TvPlayerScreen(
                                         title = ch.title,
                                         subtitle = if (idx == activeLiveIndex) "Now Playing" else "Channel ${idx + 1}",
                                         selected = idx == activeLiveIndex,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier),
                                         onClick = {
                                             activeLiveIndex = idx
                                             drawerTab = TvPlayerDrawerTab.NONE
