@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.PluginListEntry
@@ -247,74 +247,107 @@ fun TvExtensionsScreen(
                         val collapsed = collapsedGroups[groupName] == true
                         val enabledCount = groupList.count { it.enabled }
 
-                        // Collapsible Repo Group Header
+                        // Mobile-style Collapsible Repo Group Card with Repo Icon + Batch Toggle + Count Badge
                         item(key = "grp:$groupName") {
-                            androidx.tv.material3.Surface(
-                                onClick = { collapsedGroups[groupName] = !collapsed },
+                            val groupIcon = groupList.firstNotNullOfOrNull { it.repoIconUrl?.takeIf { u -> u.isNotBlank() } }
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = palette.accent.copy(alpha = 0.14f),
-                                    contentColor = Color.White,
-                                    focusedContainerColor = palette.accent.copy(alpha = 0.28f),
-                                    focusedContentColor = Color.White,
-                                ),
-                                border = ClickableSurfaceDefaults.border(
-                                    border = Border(BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)), shape = RoundedCornerShape(10.dp)),
-                                    focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
-                                ),
-                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                TvFocusableSurface(
+                                    onClick = { collapsedGroups[groupName] = !collapsed },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    containerColor = Color(0xFF171C2B),
+                                    focusedContainerColor = Color(0xFF232B42),
+                                    contentColor = Color.White,
+                                    focusedContentColor = Color.White,
+                                    borderColor = palette.accent.copy(alpha = 0.35f),
+                                    focusedBorderColor = Color.White,
+                                    focusedScale = 1.01f,
                                 ) {
                                     Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(palette.accent.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (!groupIcon.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = groupIcon,
+                                                    contentDescription = groupName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Storefront,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(text = groupName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            Text(
+                                                text = "$enabledCount / ${groupList.size} eklenti aktif",
+                                                fontSize = 11.sp,
+                                                color = Color.White.copy(alpha = 0.62f),
+                                            )
+                                        }
                                         Icon(
                                             imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                                             contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = groupName,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            tint = Color.White.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
-                                    Text(
-                                        text = "$enabledCount / ${groupList.size} aktif",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                    )
                                 }
+                                TvSecondaryButton(
+                                    label = if (enabledCount == groupList.size) "Hepsini Kapat" else "Hepsini Aç",
+                                    onClick = {
+                                        val nextState = enabledCount != groupList.size
+                                        scope.launch {
+                                            groupList.forEach { p ->
+                                                runCatching { repo.setPluginEnabled(p.manifest.id, nextState) }
+                                            }
+                                        }
+                                    },
+                                )
                             }
                         }
 
                         if (!collapsed) {
                             items(groupList, key = { it.manifest.id }) { plugin ->
-                                TvCompactPluginRow(
-                                    plugin = plugin,
-                                    onToggle = { enabled ->
-                                        scope.launch { runCatching { repo.setPluginEnabled(plugin.manifest.id, enabled) } }
-                                    },
-                                    onSettings = if (plugin.manifest.settingsSchema.isNotEmpty()) {
-                                        { settingsTarget = plugin }
-                                    } else null,
-                                    onUpdate = {
-                                        scope.launch {
-                                            runCatching { repo.updatePlugin(plugin.manifest.id) }
-                                                .onSuccess { repo.notify("${plugin.manifest.name} güncellendi") }
-                                                .onFailure { repo.notifyError(it, "Güncelleme başarısız") }
-                                        }
-                                    },
-                                    onDelete = {
-                                        scope.launch { runCatching { repo.uninstallPlugin(plugin.manifest.id) } }
-                                    },
-                                )
+                                Box(modifier = Modifier.padding(start = 16.dp)) {
+                                    TvCompactPluginRow(
+                                        plugin = plugin,
+                                        onToggle = { enabled ->
+                                            scope.launch { runCatching { repo.setPluginEnabled(plugin.manifest.id, enabled) } }
+                                        },
+                                        onSettings = if (plugin.manifest.settingsSchema.isNotEmpty()) {
+                                            { settingsTarget = plugin }
+                                        } else null,
+                                        onUpdate = {
+                                            scope.launch {
+                                                runCatching { repo.updatePlugin(plugin.manifest.id) }
+                                                    .onSuccess { repo.notify("${plugin.manifest.name} güncellendi") }
+                                                    .onFailure { repo.notifyError(it, "Güncelleme başarısız") }
+                                            }
+                                        },
+                                        onDelete = {
+                                            scope.launch { runCatching { repo.uninstallPlugin(plugin.manifest.id) } }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

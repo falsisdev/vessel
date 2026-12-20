@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.tv.material3.Text
 import dev.falsis.vessel.data.DiscoverItem
 import dev.falsis.vessel.data.DiscoverLayoutEngine

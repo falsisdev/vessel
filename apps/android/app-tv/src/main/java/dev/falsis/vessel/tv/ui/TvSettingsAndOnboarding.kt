@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import dev.falsis.vessel.data.CloudSyncStatus
 import dev.falsis.vessel.data.DebridOverview
 import dev.falsis.vessel.data.RealDebridDeviceAuthStart
@@ -236,7 +236,6 @@ fun TvOnboardingScreen(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvOnboardingOptionCard(
     title: String,
@@ -246,21 +245,18 @@ private fun TvOnboardingOptionCard(
     onClick: () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    androidx.tv.material3.Surface(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = modifier.height(186.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color(0xFF141824),
-            contentColor = Color.White,
-            focusedContainerColor = Color(0xFF1E2538),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = RoundedCornerShape(16.dp)),
-            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = RoundedCornerShape(16.dp)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        shape = RoundedCornerShape(16.dp),
+        containerColor = Color(0xFF141824),
+        focusedContainerColor = Color(0xFF1E2538),
+        contentColor = Color.White,
+        focusedContentColor = Color.White,
+        borderColor = Color.White.copy(alpha = 0.12f),
+        focusedBorderColor = Color.White,
+        focusedBorderWidth = 2.5.dp,
+        focusedScale = 1.03f,
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -417,17 +413,17 @@ fun TvSettingsScreen(
             )
             TvSettingsSection.entries.forEach { section ->
                 val selected = section == activeSection
-                androidx.tv.material3.Surface(
+                TvFocusableSurface(
                     onClick = { activeSection = section },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (selected) palette.accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f),
-                        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.74f),
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color(0xFF0A0C12),
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = if (selected) palette.accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f),
+                    focusedContainerColor = Color.White,
+                    contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.74f),
+                    focusedContentColor = Color(0xFF0A0C12),
+                    borderColor = Color.Transparent,
+                    focusedBorderColor = Color.White,
+                    focusedScale = 1.02f,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -435,7 +431,7 @@ fun TvSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(imageVector = section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        androidx.tv.material3.Text(
+                        Text(
                             text = VesselI18n.tr(section.labelKey, section.fallback),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1014,7 +1010,6 @@ private fun TvSettingsCard(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvSettingsChoiceRow(
     title: String,
@@ -1023,21 +1018,17 @@ private fun TvSettingsChoiceRow(
     onClick: () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    androidx.tv.material3.Surface(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) palette.accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.16f),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (selected) Border(BorderStroke(1.dp, palette.accent), shape = RoundedCornerShape(10.dp)) else Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        shape = RoundedCornerShape(10.dp),
+        containerColor = if (selected) palette.accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f),
+        focusedContainerColor = Color.White.copy(alpha = 0.16f),
+        contentColor = Color.White,
+        focusedContentColor = Color.White,
+        borderColor = if (selected) palette.accent else Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedScale = 1.01f,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1057,27 +1048,23 @@ private fun TvSettingsChoiceRow(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvSettingsToggleRow(
     title: String,
     checked: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    androidx.tv.material3.Surface(
+    TvFocusableSurface(
         onClick = { onToggle(!checked) },
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.05f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.15f),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        shape = RoundedCornerShape(10.dp),
+        containerColor = Color.White.copy(alpha = 0.05f),
+        focusedContainerColor = Color.White.copy(alpha = 0.15f),
+        contentColor = Color.White,
+        focusedContentColor = Color.White,
+        borderColor = Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedScale = 1.01f,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),

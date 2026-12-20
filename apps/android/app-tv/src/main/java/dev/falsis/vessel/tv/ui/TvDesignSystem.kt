@@ -4,16 +4,19 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.util.Log
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,7 +30,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +50,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -53,27 +63,93 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Glow
-import androidx.tv.material3.Icon
-import androidx.tv.material3.OutlinedButton
-import androidx.tv.material3.OutlinedButtonDefaults
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.falsis.vessel.data.CardPreferences
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 
+/**
+ * Rock-solid Compose 1.8+ TV focusable surface.
+ * Uses standard Material3 Surface + clickable() (which provides native D-Pad focusability,
+ * directional traversal, and DPAD_CENTER/ENTER click handling) without the tv-material 1.0.1
+ * ClickableSurface focus bug.
+ */
+@Composable
+fun TvFocusableSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(10.dp),
+    containerColor: Color = Color(0xFF141824),
+    focusedContainerColor: Color = Color(0xFF1F2638),
+    contentColor: Color = Color.White,
+    focusedContentColor: Color = Color.White,
+    borderColor: Color = Color.White.copy(alpha = 0.10f),
+    focusedBorderColor: Color = Color.White,
+    borderWidth: Dp = 1.dp,
+    focusedBorderWidth: Dp = 2.dp,
+    focusedScale: Float = 1.04f,
+    onFocusedChange: (Boolean) -> Unit = {},
+    content: @Composable BoxScope.(isFocused: Boolean) -> Unit,
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) focusedScale else 1f,
+        animationSpec = tween(durationMillis = 130),
+        label = "tv_focus_scale",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (isFocused) focusedContainerColor else containerColor,
+        animationSpec = tween(durationMillis = 130),
+        label = "tv_focus_bg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (isFocused) focusedContentColor else contentColor,
+        animationSpec = tween(durationMillis = 130),
+        label = "tv_focus_fg",
+    )
+    val borderStroke = if (isFocused) {
+        BorderStroke(focusedBorderWidth, focusedBorderColor)
+    } else if (borderColor.alpha > 0f && borderWidth > 0.dp) {
+        BorderStroke(borderWidth, borderColor)
+    } else {
+        null
+    }
+
+    Surface(
+        shape = shape,
+        color = bg,
+        contentColor = fg,
+        border = borderStroke,
+        shadowElevation = if (isFocused) 12.dp else 0.dp,
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .onFocusChanged {
+                val now = it.isFocused
+                if (now != isFocused) {
+                    isFocused = now
+                    onFocusedChange(now)
+                }
+            }
+            .clickable(onClick = onClick),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides fg) {
+            Box(contentAlignment = Alignment.CenterStart) {
+                content(isFocused)
+            }
+        }
+    }
+}
+
 @Composable
 fun TvImmersiveBackdrop(
     imageUrl: String?,
     modifier: Modifier = Modifier,
+    vividHero: Boolean = false,
 ) {
     val palette = LocalVesselPalette.current
     val baseBg = Color(0xFF0A0C12)
@@ -83,7 +159,7 @@ fun TvImmersiveBackdrop(
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        0.0f to palette.accent.copy(alpha = 0.12f),
+                        0.0f to palette.accent.copy(alpha = 0.14f),
                         0.55f to palette.bgSurface.copy(alpha = 0.22f),
                         1.0f to baseBg,
                     ),
@@ -100,7 +176,7 @@ fun TvImmersiveBackdrop(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
-                    alpha = 0.60f,
+                    alpha = if (vividHero) 0.88f else 0.56f,
                     onError = { err ->
                         Log.w("TvImage", "Backdrop failed ($url): ${err.result.throwable}")
                     },
@@ -113,9 +189,9 @@ fun TvImmersiveBackdrop(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to baseBg.copy(alpha = 0.94f),
-                        0.32f to baseBg.copy(alpha = 0.62f),
-                        0.64f to baseBg.copy(alpha = 0.16f),
+                        0.0f to baseBg.copy(alpha = if (vividHero) 0.86f else 0.94f),
+                        0.32f to baseBg.copy(alpha = if (vividHero) 0.42f else 0.62f),
+                        0.66f to baseBg.copy(alpha = if (vividHero) 0.06f else 0.16f),
                         1.0f to Color.Transparent,
                     ),
                 ),
@@ -126,8 +202,8 @@ fun TvImmersiveBackdrop(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.38f to baseBg.copy(alpha = 0.14f),
-                        0.72f to baseBg.copy(alpha = 0.88f),
+                        0.52f to baseBg.copy(alpha = if (vividHero) 0.12f else 0.24f),
+                        0.82f to baseBg.copy(alpha = 0.86f),
                         1.0f to baseBg,
                     ),
                 ),
@@ -152,7 +228,6 @@ fun tvCardBaseWidth(prefs: CardPreferences): Dp {
     return (base * scale).dp
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvMediaCard(
     title: String,
@@ -177,37 +252,22 @@ fun TvMediaCard(
         modifier = Modifier.width(resolvedWidth),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Surface(
+        TvFocusableSurface(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(resolvedRatio)
-                .onFocusChanged {
-                    isFocused = it.isFocused
-                    if (it.isFocused) onFocused()
-                },
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-            border = ClickableSurfaceDefaults.border(
-                border = Border(
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                    shape = RoundedCornerShape(10.dp),
-                ),
-                focusedBorder = Border(
-                    border = BorderStroke(2.dp, Color.White),
-                    shape = RoundedCornerShape(10.dp),
-                ),
-            ),
-            glow = ClickableSurfaceDefaults.glow(
-                focusedGlow = Glow(
-                    elevationColor = palette.accent.copy(alpha = 0.50f),
-                    elevation = 12.dp,
-                ),
-            ),
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color(0xFF151924),
-                focusedContainerColor = Color(0xFF1C2232),
-            ),
+                .aspectRatio(resolvedRatio),
+            shape = RoundedCornerShape(10.dp),
+            containerColor = Color(0xFF151924),
+            focusedContainerColor = Color(0xFF1C2232),
+            borderColor = Color.White.copy(alpha = 0.10f),
+            focusedBorderColor = Color.White,
+            focusedBorderWidth = 2.5.dp,
+            focusedScale = 1.06f,
+            onFocusedChange = { focused ->
+                isFocused = focused
+                if (focused) onFocused()
+            },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -339,7 +399,6 @@ fun TvMediaCard(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvPrimaryButton(
     label: String,
@@ -349,33 +408,34 @@ fun TvPrimaryButton(
 ) {
     val palette = LocalVesselPalette.current
     val onAccent = if (palette.accent.luminance() > 0.45f) Color(0xFF0A0C12) else Color.White
-    Button(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp),
-        colors = ButtonDefaults.colors(
-            containerColor = palette.accent,
-            contentColor = onAccent,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color(0xFF0A0C12),
-        ),
-        glow = ButtonDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = Color.White.copy(alpha = 0.32f),
-                elevation = 10.dp,
-            ),
-        ),
-        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        shape = RoundedCornerShape(999.dp),
+        containerColor = palette.accent,
+        focusedContainerColor = Color.White,
+        contentColor = onAccent,
+        focusedContentColor = Color(0xFF0A0C12),
+        borderColor = Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedBorderWidth = 2.dp,
+        focusedScale = 1.05f,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                if (label.isNotBlank()) Spacer(Modifier.width(6.dp))
+            }
+            if (label.isNotBlank()) {
+                Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+            }
         }
-        Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvSecondaryButton(
     label: String,
@@ -383,31 +443,37 @@ fun TvSecondaryButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        colors = OutlinedButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.10f),
-            contentColor = Color.White.copy(alpha = 0.92f),
-            focusedContainerColor = Color.White.copy(alpha = 0.22f),
-            focusedContentColor = Color.White,
-        ),
-        border = OutlinedButtonDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White)),
-        ),
-        scale = OutlinedButtonDefaults.scale(focusedScale = 1.03f),
+        shape = RoundedCornerShape(999.dp),
+        containerColor = Color.White.copy(alpha = 0.12f),
+        focusedContainerColor = Color.White,
+        contentColor = Color.White.copy(alpha = 0.92f),
+        focusedContentColor = Color(0xFF0A0C12),
+        borderColor = Color.White.copy(alpha = 0.22f),
+        focusedBorderColor = Color.White,
+        focusedBorderWidth = 2.dp,
+        focusedScale = 1.04f,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (label.isBlank()) 10.dp else 14.dp,
+                vertical = 9.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                if (label.isNotBlank()) Spacer(Modifier.width(6.dp))
+            }
+            if (label.isNotBlank()) {
+                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+            }
         }
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvFilterChip(
     label: String,
@@ -417,45 +483,43 @@ fun TvFilterChip(
     onClick: () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    Surface(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = modifier,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-            contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color(0xFF0A0C12),
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (selected) Border(BorderStroke(1.dp, palette.accent)) else Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        shape = RoundedCornerShape(999.dp),
+        containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
+        focusedContainerColor = Color.White,
+        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.80f),
+        focusedContentColor = Color(0xFF0A0C12),
+        borderColor = if (selected) palette.accent else Color.White.copy(alpha = 0.14f),
+        focusedBorderColor = Color.White,
+        focusedBorderWidth = 2.dp,
+        focusedScale = 1.04f,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = if (label.isBlank()) 9.dp else 12.dp,
+                vertical = 6.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
             }
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (label.isNotBlank()) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
-/**
- * True Android Window Dialog wrapper for TV modals so D-Pad focus is ALWAYS trapped
- * inside the modal and never leaks to the background screen.
- */
 @Composable
 fun TvModalDialog(
     onDismissRequest: () -> Unit,
@@ -477,7 +541,7 @@ fun TvModalDialog(
                 .padding(28.dp),
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.material3.Surface(
+            Surface(
                 color = Color(0xFF141824),
                 contentColor = Color.White,
                 shape = RoundedCornerShape(18.dp),
@@ -499,7 +563,6 @@ fun TvModalDialog(
 fun TvVesselLogoMark(modifier: Modifier = Modifier) {
     val palette = LocalVesselPalette.current
     Canvas(modifier = modifier) {
-        // Exact 24x24 Bow "V" Monolith cargo ship mark from VesselLogo
         val s = minOf(size.width, size.height) / 24f
         drawRoundRect(
             color = palette.accent,

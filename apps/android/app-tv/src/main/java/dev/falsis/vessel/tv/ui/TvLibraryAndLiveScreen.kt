@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.AppNotification
@@ -182,6 +182,8 @@ fun TvLiveTvScreen(
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
     val plugins by repo.plugins.collectAsState()
+    val prefs by repo.uiPreferences.collectAsState()
+    val liveViewMode = prefs.liveTv.viewMode.ifBlank { "compact_cards" }
     val livePlugins = remember(plugins) {
         plugins.filter { it.enabled && it.manifest.capabilities.contains("live_tv") }
     }
@@ -275,10 +277,28 @@ fun TvLiveTvScreen(
                     onClick = { mode = "iptv" },
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(
+                    "compact_cards" to "Kartlar",
+                    "showcase_tiles" to "Karolar",
+                    "logo_wall" to "Logo Duvarı",
+                    "compact_list" to "Liste",
+                ).forEach { (vmKey, vmLabel) ->
+                    TvFilterChip(
+                        label = vmLabel,
+                        selected = liveViewMode == vmKey,
+                        onClick = {
+                            scope.launch {
+                                repo.updateUiPreferences { cur ->
+                                    cur.copy(liveTv = cur.liveTv.copy(viewMode = vmKey))
+                                }
+                            }
+                        },
+                    )
+                }
                 if (mode == "iptv") {
                     TvSecondaryButton(
-                        label = "M3U Ekle (QR)",
+                        label = "M3U (QR)",
                         icon = Icons.Default.QrCode2,
                         onClick = onOpenOnboarding,
                     )
@@ -347,21 +367,27 @@ fun TvLiveTvScreen(
                     )
                 }
             } else {
-                // Compact 5-column TV Channel Grid (sleek 72dp tall tiles, NEVER giant cards!)
+                val gridCols = when (liveViewMode) {
+                    "compact_list" -> GridCells.Fixed(1)
+                    "showcase_tiles" -> GridCells.Adaptive(minSize = 196.dp)
+                    "logo_wall" -> GridCells.Adaptive(minSize = 112.dp)
+                    else -> GridCells.Adaptive(minSize = 164.dp)
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 164.dp),
+                    columns = gridCols,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
                     itemsIndexed(activeItems, key = { idx, it -> "${it.nativeId}:$idx" }) { _, ch ->
-                        TvCompactChannelTile(
+                        TvChannelTileByMode(
+                            viewMode = liveViewMode,
                             name = ch.title,
                             category = sections.firstOrNull { it.id == selectedSectionId }?.title ?: "Canlı",
                             logoUrl = ch.poster,
                             isFavorite = false,
                             onClick = {
-                                val pid = selectedPluginId ?: return@TvCompactChannelTile
+                                val pid = selectedPluginId ?: return@TvChannelTileByMode
                                 scope.launch {
                                     runCatching {
                                         val detail = repo.getDetails(pid, ch.nativeId)
@@ -435,14 +461,21 @@ fun TvLiveTvScreen(
                     }
                 }
 
+                val iptvGridCols = when (liveViewMode) {
+                    "compact_list" -> GridCells.Fixed(1)
+                    "showcase_tiles" -> GridCells.Adaptive(minSize = 196.dp)
+                    "logo_wall" -> GridCells.Adaptive(minSize = 112.dp)
+                    else -> GridCells.Adaptive(minSize = 164.dp)
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 164.dp),
+                    columns = iptvGridCols,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
                     itemsIndexed(iptvChannels, key = { _, c -> c.id }) { idx, ch ->
-                        TvCompactChannelTile(
+                        TvChannelTileByMode(
+                            viewMode = liveViewMode,
                             name = ch.name,
                             category = ch.groupTitle ?: "IPTV",
                             logoUrl = ch.logoUrl,
@@ -473,9 +506,9 @@ fun TvLiveTvScreen(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvCompactChannelTile(
+private fun TvChannelTileByMode(
+    viewMode: String,
     name: String,
     category: String,
     logoUrl: String?,
@@ -483,87 +516,155 @@ private fun TvCompactChannelTile(
     onClick: () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    androidx.tv.material3.Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(68.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color(0xFF141824),
-            contentColor = Color.White,
-            focusedContainerColor = Color(0xFF1F2638),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), shape = RoundedCornerShape(10.dp)),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
-                contentAlignment = Alignment.Center,
+    when (viewMode) {
+        "logo_wall" -> {
+            TvFocusableSurface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(104.dp),
+                shape = RoundedCornerShape(12.dp),
+                containerColor = Color(0xFF141824),
+                focusedContainerColor = Color(0xFF1F2638),
+                borderColor = Color.White.copy(alpha = 0.09f),
+                focusedBorderColor = Color.White,
+                focusedScale = 1.06f,
             ) {
-                if (!logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = logoUrl,
-                        contentDescription = name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(4.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.LiveTv,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = name,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFEF4444)),
-                    )
-                    Text(
-                        text = category,
-                        fontSize = 10.sp,
-                        color = Color.White.copy(alpha = 0.56f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!logoUrl.isNullOrBlank()) {
+                            AsyncImage(model = logoUrl, contentDescription = name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.dp))
+                        } else {
+                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = palette.accent, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (isFavorite) {
-                Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
+        }
+
+        "showcase_tiles" -> {
+            TvFocusableSurface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(114.dp),
+                shape = RoundedCornerShape(12.dp),
+                containerColor = Color(0xFF141824),
+                focusedContainerColor = Color(0xFF1F2638),
+                borderColor = Color.White.copy(alpha = 0.10f),
+                focusedBorderColor = Color.White,
+                focusedScale = 1.04f,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!logoUrl.isNullOrBlank()) {
+                                AsyncImage(model = logoUrl, contentDescription = name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(5.dp))
+                            } else {
+                                Icon(Icons.Default.LiveTv, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xFFEF4444).copy(alpha = 0.22f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text("CANLI", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5))
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(category, fontSize = 10.sp, color = Color.White.copy(alpha = 0.58f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        "compact_list" -> {
+            TvFocusableSurface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(10.dp),
+                containerColor = Color(0xFF141824),
+                focusedContainerColor = Color(0xFF1F2638),
+                borderColor = Color.White.copy(alpha = 0.08f),
+                focusedBorderColor = Color.White,
+                focusedScale = 1.015f,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.07f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!logoUrl.isNullOrBlank()) {
+                            AsyncImage(model = logoUrl, contentDescription = name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                        } else {
+                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(category, fontSize = 11.sp, color = Color.White.copy(alpha = 0.58f), maxLines = 1)
+                    if (isFavorite) {
+                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+
+        else -> {
+            TvFocusableSurface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(68.dp),
+                shape = RoundedCornerShape(10.dp),
+                containerColor = Color(0xFF141824),
+                focusedContainerColor = Color(0xFF1F2638),
+                borderColor = Color.White.copy(alpha = 0.09f),
+                focusedBorderColor = Color.White,
+                focusedScale = 1.04f,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!logoUrl.isNullOrBlank()) {
+                            AsyncImage(model = logoUrl, contentDescription = name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                        } else {
+                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(Color(0xFFEF4444)))
+                            Text(category, fontSize = 10.sp, color = Color.White.copy(alpha = 0.56f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (isFavorite) {
+                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
+                    }
+                }
             }
         }
     }

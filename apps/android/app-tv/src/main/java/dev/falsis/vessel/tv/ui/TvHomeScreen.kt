@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.tv.material3.Text
 import dev.falsis.vessel.data.ContinueWatchingEntry
 import dev.falsis.vessel.data.HomeSection
@@ -180,7 +180,10 @@ fun TvHomeScreen(
     val showHero = homePrefs.heroBanner != "off"
 
     Box(modifier = Modifier.fillMaxSize()) {
-        TvImmersiveBackdrop(imageUrl = if (showHero) hero?.backdrop else null)
+        TvImmersiveBackdrop(
+            imageUrl = if (showHero) hero?.backdrop else null,
+            vividHero = showHero && homePrefs.heroBanner == "full",
+        )
 
         if (vodPlugins.isEmpty()) {
             Column(
@@ -199,177 +202,191 @@ fun TvHomeScreen(
             return
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Compact 10-foot Hero Header
-            if (showHero) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (homePrefs.heroBanner == "compact") 138.dp else 174.dp)
-                        .padding(horizontal = 26.dp, vertical = 14.dp),
-                ) {
-                    if (hero != null) {
-                        Column(
-                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.68f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = hero.title,
-                                fontSize = if (homePrefs.heroBanner == "compact") 22.sp else 26.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Single scrollable LazyColumn so the full-bleed cinematic Hero Banner scrolls smoothly away as you browse down!
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item(key = "tv-home-hero") {
+                if (showHero) {
+                    val heroHeight = if (homePrefs.heroBanner == "compact") 200.dp else 355.dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heroHeight)
+                            .padding(horizontal = 28.dp, vertical = 18.dp),
+                    ) {
+                        if (hero != null) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth(0.62f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (hero.subtitle.isNotBlank()) {
-                                    Text(
-                                        text = hero.subtitle,
-                                        fontSize = 12.sp,
-                                        color = Color.White.copy(alpha = 0.80f),
-                                        maxLines = 1,
-                                    )
-                                }
-                                hero.rating?.takeIf { it > 0f }?.let { r ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(13.dp))
-                                        Text(String.format("%.1f", r), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (hero.subtitle.isNotBlank()) {
+                                        Surface(
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(999.dp),
+                                        ) {
+                                            Text(
+                                                text = hero.subtitle,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
                                     }
-                                }
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(top = 2.dp),
-                            ) {
-                                TvPrimaryButton(
-                                    label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
-                                    icon = Icons.Default.PlayArrow,
-                                    onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
-                                )
-                                TvSecondaryButton(
-                                    label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
-                                    icon = Icons.Default.Tune,
-                                    onClick = { showEditHomeModal = true },
-                                )
-                                TvSecondaryButton(
-                                    label = VesselI18n.tr("common.refresh", "Yenile"),
-                                    icon = Icons.Default.Refresh,
-                                    onClick = {
-                                        scope.launch {
-                                            if (activePluginIds.isNotEmpty()) {
-                                                repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                    hero.rating?.takeIf { it > 0f }?.let { r ->
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(999.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            ) {
+                                                Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(13.dp))
+                                                Text(String.format("%.1f", r), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                             }
                                         }
-                                    },
-                                )
-                            }
-                        }
-                    } else {
-                        val shelfErrors = shelves.filter { !it.error.isNullOrBlank() }
-                        Column(
-                            modifier = Modifier.align(Alignment.BottomStart),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (loading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = palette.accent,
-                                    )
+                                    }
                                 }
                                 Text(
-                                    text = if (loading) {
-                                        VesselI18n.tr("common.loading", "İçerikler yükleniyor…")
-                                    } else {
-                                        VesselI18n.tr("home.empty_title", "Ana sayfa akışı boş")
-                                    },
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = hero.title,
+                                    fontSize = if (homePrefs.heroBanner == "compact") 26.sp else 34.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
-                                )
-                            }
-                            if (!loading && shelfErrors.isNotEmpty()) {
-                                Text(
-                                    text = shelfErrors.take(2).joinToString(" · ") { "${it.pluginName}: ${it.error}" },
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFFCA5A5),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                TvPrimaryButton(
-                                    label = VesselI18n.tr("common.refresh", "Yenile"),
-                                    icon = Icons.Default.Refresh,
-                                    onClick = {
-                                        scope.launch {
-                                            if (activePluginIds.isNotEmpty()) {
-                                                repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(top = 4.dp),
+                                ) {
+                                    TvPrimaryButton(
+                                        label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
+                                        icon = Icons.Default.PlayArrow,
+                                        onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
+                                    )
+                                    TvSecondaryButton(
+                                        label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                        icon = Icons.Default.Tune,
+                                        onClick = { showEditHomeModal = true },
+                                    )
+                                    TvSecondaryButton(
+                                        label = VesselI18n.tr("common.refresh", "Yenile"),
+                                        icon = Icons.Default.Refresh,
+                                        onClick = {
+                                            scope.launch {
+                                                if (activePluginIds.isNotEmpty()) {
+                                                    repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                                }
                                             }
-                                        }
-                                    },
-                                )
-                                TvSecondaryButton(
-                                    label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
-                                    icon = Icons.Default.Tune,
-                                    onClick = { showEditHomeModal = true },
-                                )
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            val shelfErrors = shelves.filter { !it.error.isNullOrBlank() }
+                            Column(
+                                modifier = Modifier.align(Alignment.BottomStart),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (loading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = palette.accent,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (loading) {
+                                            VesselI18n.tr("common.loading", "İçerikler yükleniyor…")
+                                        } else {
+                                            VesselI18n.tr("home.empty_title", "Ana sayfa akışı boş")
+                                        },
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                    )
+                                }
+                                if (!loading && shelfErrors.isNotEmpty()) {
+                                    Text(
+                                        text = shelfErrors.take(2).joinToString(" · ") { "${it.pluginName}: ${it.error}" },
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFFCA5A5),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    TvPrimaryButton(
+                                        label = VesselI18n.tr("common.refresh", "Yenile"),
+                                        icon = Icons.Default.Refresh,
+                                        onClick = {
+                                            scope.launch {
+                                                if (activePluginIds.isNotEmpty()) {
+                                                    repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                                }
+                                            }
+                                        },
+                                    )
+                                    TvSecondaryButton(
+                                        label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                        icon = Icons.Default.Tune,
+                                        onClick = { showEditHomeModal = true },
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            } else {
-                // Minimal header bar when Hero Banner is disabled
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 26.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = VesselI18n.tr("nav.home", "Ana Sayfa"),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvSecondaryButton(
-                            label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
-                            icon = Icons.Default.Tune,
-                            onClick = { showEditHomeModal = true },
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = VesselI18n.tr("nav.home", "Ana Sayfa"),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
                         )
-                        TvSecondaryButton(
-                            label = VesselI18n.tr("common.refresh", "Yenile"),
-                            icon = Icons.Default.Refresh,
-                            onClick = {
-                                scope.launch {
-                                    if (activePluginIds.isNotEmpty()) {
-                                        repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvSecondaryButton(
+                                label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                icon = Icons.Default.Tune,
+                                onClick = { showEditHomeModal = true },
+                            )
+                            TvSecondaryButton(
+                                label = VesselI18n.tr("common.refresh", "Yenile"),
+                                icon = Icons.Default.Refresh,
+                                onClick = {
+                                    scope.launch {
+                                        if (activePluginIds.isNotEmpty()) {
+                                            repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
-
-            // Shelves
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
                 if (homePrefs.showContinueWatching && continueWatching.isNotEmpty()) {
                     item(key = "tv-cw") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -470,7 +487,6 @@ fun TvHomeScreen(
                             }
                         }
                     }
-                }
             }
         }
     }
@@ -685,7 +701,6 @@ private fun TvHomeFeedManagerDialog(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvModalToggleRow(
     title: String,
@@ -694,21 +709,17 @@ fun TvModalToggleRow(
     onClick: () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    androidx.tv.material3.Surface(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (checked) palette.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.18f),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (checked) Border(BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f))) else Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, Color.White)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+        shape = RoundedCornerShape(10.dp),
+        containerColor = if (checked) palette.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+        focusedContainerColor = Color.White.copy(alpha = 0.18f),
+        contentColor = Color.White,
+        focusedContentColor = Color.White,
+        borderColor = if (checked) palette.accent.copy(alpha = 0.6f) else Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedScale = 1.015f,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),

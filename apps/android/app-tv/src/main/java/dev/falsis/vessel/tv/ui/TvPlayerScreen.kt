@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -964,7 +964,6 @@ fun TvPlayerScreen(
     }
 }
 
-@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvDrawerTabChip(
     label: String,
@@ -972,30 +971,9 @@ private fun TvDrawerTabChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    androidx.tv.material3.Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) scheme.primary else Color.White.copy(alpha = 0.12f),
-            contentColor = if (selected) scheme.onPrimary else Color.White,
-            focusedContainerColor = scheme.primary,
-            focusedContentColor = scheme.onPrimary,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        }
-    }
+    TvFilterChip(label = label, icon = icon, selected = selected, onClick = onClick)
 }
 
-@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvDrawerOptionCard(
     title: String,
@@ -1005,21 +983,17 @@ private fun TvDrawerOptionCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    androidx.tv.material3.Surface(
+    TvFocusableSurface(
         onClick = onClick,
         modifier = modifier.width(240.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) scheme.primary.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.18f),
-            focusedContentColor = Color.White,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (selected) Border(androidx.compose.foundation.BorderStroke(1.5.dp, scheme.primary)) else Border.None,
-            focusedBorder = Border(androidx.compose.foundation.BorderStroke(2.5.dp, scheme.primary)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = if (selected) scheme.primary.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
+        focusedContainerColor = Color.White.copy(alpha = 0.18f),
+        contentColor = Color.White,
+        focusedContentColor = Color.White,
+        borderColor = if (selected) scheme.primary else Color.Transparent,
+        focusedBorderColor = Color.White,
+        focusedScale = 1.03f,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

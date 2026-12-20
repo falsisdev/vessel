@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Icon
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabDefaults
@@ -81,6 +81,8 @@ import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.tv.ui.TvDetailsScreen
 import dev.falsis.vessel.tv.ui.TvDiscoverSearchScreen
 import dev.falsis.vessel.tv.ui.TvExtensionsScreen
+import dev.falsis.vessel.tv.ui.TvFilterChip
+import dev.falsis.vessel.tv.ui.TvFocusableSurface
 import dev.falsis.vessel.tv.ui.TvHomeScreen
 import dev.falsis.vessel.tv.ui.TvLibraryScreen
 import dev.falsis.vessel.tv.ui.TvLiveTvScreen
@@ -354,34 +356,16 @@ private fun TvAppShell(
                                 color = Color.White,
                             )
                         }
-                        TabRow(selectedTabIndex = TvDestination.entries.indexOf(currentDest)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TvDestination.entries.forEach { dest ->
                                 val req = navFocusRequesters[dest] ?: FocusRequester()
-                                Tab(
+                                TvFilterChip(
+                                    label = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                    icon = dest.icon,
                                     selected = dest == currentDest,
-                                    onFocus = { currentDest = dest },
-                                    onClick = { currentDest = dest },
                                     modifier = Modifier.focusRequester(req),
-                                    colors = TabDefaults.pillIndicatorTabColors(
-                                        contentColor = Color.White.copy(alpha = 0.72f),
-                                        selectedContentColor = Color.White,
-                                        focusedContentColor = Color(0xFF0A0C12),
-                                        focusedSelectedContentColor = Color(0xFF0A0C12),
-                                    ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        NavDestIcon(dest, unreadNotifs, size = 16.dp)
-                                        androidx.tv.material3.Text(
-                                            text = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
+                                    onClick = { currentDest = dest },
+                                )
                             }
                         }
                     }
@@ -457,28 +441,20 @@ private fun TvAppShell(
                         TvDestination.entries.forEach { dest ->
                             val selected = currentDest == dest
                             val req = navFocusRequesters[dest] ?: FocusRequester()
-                            androidx.tv.material3.Surface(
+                            TvFocusableSurface(
                                 onClick = { currentDest = dest },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(42.dp)
                                     .focusRequester(req),
-                                shape = ClickableSurfaceDefaults.shape(
-                                    if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
-                                ),
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
-                                    contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.66f),
-                                    focusedContainerColor = Color.White,
-                                    focusedContentColor = Color(0xFF0A0C12),
-                                ),
-                                border = ClickableSurfaceDefaults.border(
-                                    focusedBorder = Border(
-                                        BorderStroke(2.dp, Color.White),
-                                        shape = if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
-                                    ),
-                                ),
-                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                                shape = if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
+                                containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
+                                focusedContainerColor = Color.White,
+                                contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.66f),
+                                focusedContentColor = Color(0xFF0A0C12),
+                                borderColor = Color.Transparent,
+                                focusedBorderColor = Color.White,
+                                focusedScale = 1.04f,
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
@@ -491,7 +467,7 @@ private fun TvAppShell(
                                         NavDestIcon(dest, unreadNotifs, size = 20.dp)
                                     }
                                     if (isExpanded) {
-                                        androidx.tv.material3.Text(
+                                        Text(
                                             text = VesselI18n.tr(dest.labelKey, dest.fallback),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
