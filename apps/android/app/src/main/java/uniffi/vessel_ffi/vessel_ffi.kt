@@ -1114,6 +1114,8 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -1224,6 +1226,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_watch_progress_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_grant_plugin_domain(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_backup_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_from_tracker_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_theme_json(
 ): Short
@@ -1591,6 +1595,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_grant_plugin_domain(`ptr`: Poin
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_import_backup_json(`ptr`: Pointer,`backupJson`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_import_from_tracker_json(`ptr`: Pointer,`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_import_theme_json(`ptr`: Pointer,`themeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_install_source_json(`ptr`: Pointer,`rawInput`: RustBuffer.ByValue,`repoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2055,6 +2061,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_backup_json() != 30172.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_from_tracker_json() != 17793.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_import_theme_json() != 50376.toShort()) {
@@ -2942,6 +2951,8 @@ public interface VesselMobileCoreInterface {
     fun `grantPluginDomain`(`pluginId`: kotlin.String, `domain`: kotlin.String, `permanent`: kotlin.Boolean)
     
     fun `importBackupJson`(`backupJson`: kotlin.String, `mode`: kotlin.String)
+    
+    fun `importFromTrackerJson`(`provider`: kotlin.String): kotlin.String
     
     fun `importThemeJson`(`themeJson`: kotlin.String): kotlin.String
     
@@ -3839,6 +3850,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
 }
     }
     
+    
+
+    
+    @Throws(FfiException::class)override fun `importFromTrackerJson`(`provider`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_import_from_tracker_json(
+        it, FfiConverterString.lower(`provider`),_status)
+}
+    }
+    )
+    }
     
 
     

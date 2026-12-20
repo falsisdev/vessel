@@ -75,6 +75,8 @@ pub struct CloudSyncSnapshot {
     pub watch_progress: Vec<SyncProgressRecord>,
     #[serde(default)]
     pub metadata_overrides: Vec<SyncOverrideRecord>,
+    #[serde(default)]
+    pub plugin_sources: Vec<String>,
 }
 
 /// Summary of applied changes during a cloud snapshot merge.
@@ -83,6 +85,48 @@ pub struct SyncMergeStats {
     pub library_applied: usize,
     pub progress_applied: usize,
     pub overrides_applied: usize,
+}
+
+/// Preserves strictly device-specific UI/player keys (Android vs Desktop/TV) during cloud merge.
+fn preserve_device_local_ui_fields(remote: &mut serde_json::Value, local: &serde_json::Value) {
+    let (Some(r_obj), Some(l_obj)) = (remote.as_object_mut(), local.as_object()) else {
+        return;
+    };
+    const LOCAL_SHELL_KEYS: &[&str] = &[
+        "layout",
+        "navPosition",
+        "mobileNavLayout",
+        "mobileTopBarLayout",
+        "mobileBottomTabs",
+        "tvNavLayout",
+        "androidDeviceMode",
+    ];
+    if let (Some(r_shell), Some(l_shell)) = (
+        r_obj.get_mut("shell").and_then(|v| v.as_object_mut()),
+        l_obj.get("shell").and_then(|v| v.as_object()),
+    ) {
+        for key in LOCAL_SHELL_KEYS {
+            if let Some(local_val) = l_shell.get(*key) {
+                r_shell.insert((*key).to_owned(), local_val.clone());
+            }
+        }
+    }
+    const LOCAL_PLAYBACK_KEYS: &[&str] = &[
+        "androidPlayerEngine",
+        "naturalTouchpadScroll",
+        "externalPlayer",
+        "tvFrameRateMatching",
+    ];
+    if let (Some(r_pb), Some(l_pb)) = (
+        r_obj.get_mut("playback").and_then(|v| v.as_object_mut()),
+        l_obj.get("playback").and_then(|v| v.as_object()),
+    ) {
+        for key in LOCAL_PLAYBACK_KEYS {
+            if let Some(local_val) = l_pb.get(*key) {
+                r_pb.insert((*key).to_owned(), local_val.clone());
+            }
+        }
+    }
 }
 
 fn effective_timestamp<'a>(updated_at: &'a str, deleted_at: Option<&'a str>) -> &'a str {
@@ -384,6 +428,22 @@ impl SqliteStorage {
                     }
                 }
 
+                let mut plugin_sources: Vec<String> = Vec::new();
+                if let Ok(mut stmt) = conn.prepare(
+                    "SELECT DISTINCT source_url FROM plugins
+                     WHERE source_url IS NOT NULL AND TRIM(source_url) != ''
+                       AND id NOT IN ('subtitles-container', 'titles-container')
+                     ORDER BY source_url ASC",
+                ) {
+                    if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                        for src in rows.flatten() {
+                            if !src.starts_with("builtin:") {
+                                plugin_sources.push(src);
+                            }
+                        }
+                    }
+                }
+
                 Ok(CloudSyncSnapshot {
                     schema_version: CLOUD_SYNC_SCHEMA_VERSION,
                     device_id,
@@ -392,6 +452,7 @@ impl SqliteStorage {
                     library,
                     watch_progress,
                     metadata_overrides,
+                    plugin_sources,
                 })
             })
             .await
@@ -414,7 +475,21 @@ impl SqliteStorage {
                 let tx = db.conn_mut().transaction().map_err(map_sql_err)?;
                 let mut stats = SyncMergeStats::default();
 
-                for (k, v) in &remote.settings {
+                let mut merged_settings = remote.settings.clone();
+                if let Some(remote_ui) = merged_settings.get_mut("ui_preferences")
+                    && let Ok(Some(local_raw)) = tx
+                        .query_row(
+                            "SELECT value_json FROM settings WHERE key = 'ui_preferences'",
+                            [],
+                            |r| r.get::<_, String>(0),
+                        )
+                        .optional()
+                    && let Ok(local_ui) = serde_json::from_str::<serde_json::Value>(&local_raw)
+                {
+                    preserve_device_local_ui_fields(remote_ui, &local_ui);
+                }
+
+                for (k, v) in &merged_settings {
                     if DEVICE_LOCAL_SETTING_KEYS.contains(&k.as_str()) {
                         continue;
                     }
@@ -427,6 +502,17 @@ impl SqliteStorage {
                         (k, &json),
                     )
                     .map_err(map_sql_err)?;
+                }
+
+                if !remote.plugin_sources.is_empty()
+                    && let Ok(src_json) = serde_json::to_string(&remote.plugin_sources)
+                {
+                    let _ = tx.execute(
+                        "INSERT INTO settings (key, value_json)
+                         VALUES ('sync.remote_plugin_sources', ?1)
+                         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+                        (&src_json,),
+                    );
                 }
 
                 for rec in &remote.library {
@@ -673,6 +759,7 @@ mod tests {
             }],
             watch_progress: Vec::new(),
             metadata_overrides: Vec::new(),
+            plugin_sources: Vec::new(),
         };
         let stats = storage
             .merge_sync_snapshot(remote_delete)
@@ -704,6 +791,7 @@ mod tests {
             }],
             watch_progress: Vec::new(),
             metadata_overrides: Vec::new(),
+            plugin_sources: Vec::new(),
         };
         let stale_stats = storage
             .merge_sync_snapshot(stale_add)
@@ -731,6 +819,7 @@ mod tests {
             }],
             watch_progress: Vec::new(),
             metadata_overrides: Vec::new(),
+            plugin_sources: Vec::new(),
         };
         let readd_stats = storage
             .merge_sync_snapshot(newer_add)

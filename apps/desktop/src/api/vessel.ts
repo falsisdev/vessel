@@ -418,6 +418,8 @@ export const vesselApi = {
   disconnectTracker: (provider: import('@/types/vessel').TrackerProviderKind) =>
     call<void>('disconnect_tracker', { provider }),
   flushTrackerQueue: () => call<number>('flush_tracker_queue'),
+  importFromTracker: (provider: import('@/types/vessel').TrackerProviderKind) =>
+    call<{ provider: string; imported: number; skipped: number }>('import_from_tracker', { provider }),
   getCloudSyncStatus: () =>
     call<import('@/types/vessel').CloudSyncStatus>('get_cloud_sync_status'),
   setCloudSyncAuto: (enabled: boolean) => call<void>('set_cloud_sync_auto', { enabled }),

@@ -364,7 +364,7 @@ fun DebridSettingsSection(repo: VesselRepository) {
                                             Text(VesselI18n.tr("debrid.connect_device"), style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
-                                    if (acc.authenticated) {
+                                    if (acc.authenticated || acc.enabled) {
                                         VesselOutlinedButton(
                                             height = tokens.compactButtonHeight,
                                             onClick = {

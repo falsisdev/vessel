@@ -221,6 +221,7 @@ pub fn run() {
             commands::set_tracker_preferences,
             commands::disconnect_tracker,
             commands::flush_tracker_queue,
+            commands::import_from_tracker,
             commands::get_cloud_sync_status,
             commands::set_cloud_sync_auto,
             commands::sync_google_drive_now,

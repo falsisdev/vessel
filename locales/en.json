@@ -941,7 +941,9 @@
     "connected": "Vessel Cloud connected",
     "paired_ok": "Device paired successfully",
     "pin_approved": "Device PIN approved",
-    "completed": "Cloud sync completed"
+    "completed": "Cloud sync completed",
+    "import_library": "Import Library",
+    "tracker_imported": "Imported {count} items from tracker"
   },
   "studio": {
     "short_label": "Studio",

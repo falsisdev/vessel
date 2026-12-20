@@ -1927,6 +1927,14 @@ impl VesselMobileCore {
         Ok(n as u32)
     }
 
+    pub fn import_from_tracker_json(&self, provider: String) -> Result<String, FfiError> {
+        let kind: TrackerProviderKind = parse_enum_str(&provider, "tracker provider")?;
+        let report = self
+            .runtime
+            .block_on(self.engine.import_from_tracker(kind))?;
+        to_json(&report)
+    }
+
     pub fn get_cloud_sync_status_json(&self) -> Result<String, FfiError> {
         let status: CloudSyncStatus = self.runtime.block_on(self.engine.get_cloud_sync_status())?;
         to_json(&status)

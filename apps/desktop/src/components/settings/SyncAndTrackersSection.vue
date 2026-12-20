@@ -250,6 +250,19 @@ async function handleConnectRecoveryKey(): Promise<void> {
   }
 }
 
+async function handleImportTracker(provider: TrackerProviderKind): Promise<void> {
+  busyProvider.value = provider
+  try {
+    const res = await vesselApi.importFromTracker(provider)
+    pushToast('info', t('sync.tracker_imported', { count: res.imported }))
+    await refreshAll()
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    busyProvider.value = null
+  }
+}
+
 async function handleApprovePin(): Promise<void> {
   const pin = approvePinInput.value.trim()
   if (!pin) return
@@ -904,10 +917,9 @@ onBeforeUnmount(() => {
 
       <div class="tracker-list">
         <div
-          v-for="acc in trackers"
+          v-for="acc in trackers.filter((x) => x.implemented)"
           :key="acc.provider"
           class="sync-status-card"
-          :class="{ 'tracker-disabled': !acc.implemented }"
         >
           <div class="sync-card-head">
             <div class="sync-meta-row">
@@ -945,6 +957,15 @@ onBeforeUnmount(() => {
                 @click="toggleClientConfig(acc.provider)"
               >
                 <KeyRound :size="13" /> {{ t('sync.configure_oauth') }}
+              </button>
+              <button
+                v-if="acc.connected"
+                type="button"
+                class="v-btn v-btn-sm"
+                :disabled="busyProvider === acc.provider"
+                @click="handleImportTracker(acc.provider)"
+              >
+                <RefreshCw :size="13" /> {{ t('sync.import_library') }}
               </button>
               <button
                 v-if="acc.connected"

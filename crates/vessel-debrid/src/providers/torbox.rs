@@ -13,7 +13,7 @@ use vessel_domain::{
 
 use crate::episode_matcher::{TorrentFileCandidate, select_best_file};
 use crate::provider::{
-    encode_form, map_http_err, map_status_err, parse_json_response, require_secret,
+    map_http_err, map_status_err, parse_json_response, require_secret,
 };
 
 pub const TORBOX_SECRET_KEY: &str = "debrid.torbox.api_key";
@@ -293,15 +293,19 @@ impl DebridProvider for TorBoxProvider {
         allow_uncached_queue: bool,
     ) -> VesselResult<DebridResolveOutcome> {
         let token = self.token().await?;
+        let boundary = "----VesselTorBoxBoundary7MA4YWxkTrZu0gW";
+        let multipart_body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"magnet\"\r\n\r\n{magnet_or_hash}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"seed\"\r\n\r\n1\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"allow_zip\"\r\n\r\nfalse\r\n--{boundary}--\r\n"
+        );
         let create_resp = self
             .client
             .post(format!("{}/torrents/createtorrent", self.api_base))
             .bearer_auth(&token)
             .header(
                 reqwest::header::CONTENT_TYPE,
-                "application/x-www-form-urlencoded",
+                format!("multipart/form-data; boundary={boundary}"),
             )
-            .body(encode_form(&[("magnet", magnet_or_hash)]))
+            .body(multipart_body)
             .send()
             .await
             .map_err(|e| map_http_err("TorBox", e))?;
@@ -326,7 +330,10 @@ impl DebridProvider for TorBoxProvider {
 
         let list_resp = self
             .client
-            .get(format!("{}/torrents/mylist?id={torrent_id}", self.api_base))
+            .get(format!(
+                "{}/torrents/mylist?id={torrent_id}&bypass_cache=true",
+                self.api_base
+            ))
             .bearer_auth(&token)
             .send()
             .await

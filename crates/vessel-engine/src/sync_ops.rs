@@ -326,23 +326,51 @@ impl VesselEngine {
         });
     }
 
+    /// Pulls watchlist/history items from a connected tracker into Vessel's local library.
+    pub async fn import_from_tracker(
+        &self,
+        provider: TrackerProviderKind,
+    ) -> VesselResult<vessel_trackers::TrackerImportReport> {
+        let report = self.trackers.import_from_tracker(provider).await?;
+        if report.imported > 0 {
+            self.trigger_auto_cloud_sync();
+        }
+        Ok(report)
+    }
+
     pub(crate) fn spawn_library_tracker_dispatch(&self, item: &LibraryItem) {
         if item.media_type == MediaType::Live {
             return;
         }
-        let ids = parse_external_ids_from_canonical(item.canonical_id.as_deref());
-        if ids.is_empty() {
-            return;
-        }
+        let mut ids = parse_external_ids_from_canonical(item.canonical_id.as_deref());
+        let plugin_id = item.media.plugin_id.as_str().to_owned();
+        let native_id = item.media.native_id.clone();
+        let title = item.title.clone();
+        let media_type = item.media_type;
+        let is_anime = item.is_anime;
+        let status = TrackerSyncStatus::from(item.status);
         let trackers = Arc::clone(&self.trackers);
-        let action = TrackerSyncAction::SetLibraryStatus {
-            external_ids: ids,
-            title: item.title.clone(),
-            media_type: item.media_type,
-            is_anime: item.is_anime,
-            status: TrackerSyncStatus::from(item.status),
-        };
+        let storage = Arc::clone(&self.storage);
         tokio::spawn(async move {
+            let meta_key = format!("episodes:{plugin_id}:{native_id}");
+            if let Ok(Some(raw)) = storage.get_metadata_cache(&meta_key).await
+                && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+                && let Some(ext) = val.get("externalIds")
+                && let Ok(parsed) = serde_json::from_value::<ExternalIds>(ext.clone())
+            {
+                merge_external_ids(&mut ids, &parsed);
+            }
+            if ids.is_empty() {
+                return;
+            }
+            let eff_anime = is_anime || ids.anilist.is_some() || ids.mal.is_some();
+            let action = TrackerSyncAction::SetLibraryStatus {
+                external_ids: ids,
+                title,
+                media_type,
+                is_anime: eff_anime,
+                status,
+            };
             trackers.dispatch_or_enqueue(&action).await;
         });
     }
@@ -461,15 +489,20 @@ pub(crate) fn spawn_auto_cloud_sync_worker(
         run_auto_sync_once(&storage, &vessel_cloud, &drive_sync).await;
 
         loop {
-            notify.notified().await;
-            // Coalesce bursts of progress/library mutations using a 12-second debounce window.
-            loop {
-                let timer = tokio::time::sleep(Duration::from_secs(12));
-                tokio::pin!(timer);
-                tokio::select! {
-                    () = &mut timer => break,
-                    () = notify.notified() => {}
+            tokio::select! {
+                () = notify.notified() => {
+                    // Coalesce bursts of progress/library mutations using a 12-second debounce window.
+                    loop {
+                        let timer = tokio::time::sleep(Duration::from_secs(12));
+                        tokio::pin!(timer);
+                        tokio::select! {
+                            () = &mut timer => break,
+                            () = notify.notified() => {}
+                        }
+                    }
                 }
+                // Periodic 15-minute background pull so open sessions stay in sync with other devices.
+                () = tokio::time::sleep(Duration::from_secs(900)) => {}
             }
             run_auto_sync_once(&storage, &vessel_cloud, &drive_sync).await;
         }
@@ -492,7 +525,8 @@ async fn run_auto_sync_once(
     }
     if vessel_cloud.is_connected().await.unwrap_or(false) {
         let _ = vessel_cloud.sync_now().await;
-    } else if drive_sync
+    }
+    if drive_sync
         .status()
         .await
         .map(|s| s.connected)

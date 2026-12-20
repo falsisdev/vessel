@@ -3020,6 +3020,7 @@ function toggleStatsHud(): void {
 
 onUnmounted(() => {
   void persistWatchProgress()
+  void vesselApi.stopActiveTorrentSessions().catch(() => {})
   unlistenEmbedded?.()
   unlistenEmbedded = null
   void stopEmbeddedMpv(true)

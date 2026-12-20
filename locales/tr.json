@@ -941,7 +941,9 @@
     "connected": "Vessel Cloud bağlandı",
     "paired_ok": "Cihaz başarıyla eşleştirildi",
     "pin_approved": "Cihaz PIN'i onaylandı",
-    "completed": "Bulut eşitleme tamamlandı"
+    "completed": "Bulut eşitleme tamamlandı",
+    "import_library": "Listeyi İçe Aktar",
+    "tracker_imported": "{count} içerik takipçiden kütüphaneye aktarıldı"
   },
   "studio": {
     "short_label": "Stüdyo",

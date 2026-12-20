@@ -108,19 +108,17 @@ impl VesselEngine {
         self.sync_community_debrid_providers().await;
         let prefs = self.get_debrid_preferences().await?;
         let debrid_res = self.debrid.resolve_candidate(&req, &prefs).await;
-        if let Ok(ready @ DebridResolution::Ready { .. }) = debrid_res {
-            return Ok(ready);
+        match debrid_res {
+            Ok(ready @ DebridResolution::Ready { .. }) => return Ok(ready),
+            Ok(confirm @ DebridResolution::NeedsConfirmation { .. }) => return Ok(confirm),
+            Ok(DebridResolution::NoProviderConfigured { .. }) => {
+                // No Debrid configured — proceed to embedded P2P BitTorrent streaming.
+            }
+            Err(err) => {
+                // Never silently leak the user's IP over raw P2P when a configured Debrid provider errors.
+                return Err(err);
+            }
         }
-
-        // If user explicitly confirmed a Debrid cloud download (`allow_uncached_queue = true`)
-        // and Debrid returned an active progress/confirmation state, honour it.
-        if req.allow_uncached_queue
-            && let Ok(res @ DebridResolution::NeedsConfirmation { .. }) = debrid_res
-        {
-            return Ok(res);
-        }
-
-        // Automatic fallback to embedded P2P BitTorrent streaming (Debrid absent, uncached, or errored).
         let magnet_or_hash = if !req.url.trim().is_empty() {
             req.url.clone()
         } else {

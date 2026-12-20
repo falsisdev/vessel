@@ -775,6 +775,24 @@ private fun SyncAndTrackersContent(
                                                 )
                                             }
 
+                                            if (devicePrompt?.provider == "google_drive") {
+                                                devicePrompt?.let { prompt ->
+                                                    Surface(shape = RoundedCornerShape(10.dp), color = palette.accent.copy(alpha = 0.14f)) {
+                                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            Text(prompt.userCode, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = palette.accent)
+                                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                VesselButton(height = tokens.compactButtonHeight, onClick = { uriHandler.openUri(prompt.verificationUriComplete ?: prompt.verificationUri) }) {
+                                                                    Text(prompt.verificationUri, style = MaterialTheme.typography.labelSmall)
+                                                                }
+                                                                VesselOutlinedButton(height = tokens.compactButtonHeight, onClick = { devicePrompt = null }) {
+                                                                    Text(VesselI18n.tr("common.cancel"), style = MaterialTheme.typography.labelSmall)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
                                             if (cloud.connected) {
                                                 VesselOutlinedButton(
                                                     height = tokens.compactButtonHeight,
@@ -930,7 +948,7 @@ private fun SyncAndTrackersContent(
                     if (loading && trackers.isEmpty()) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
-                        trackers.forEach { acc ->
+                        trackers.filter { it.implemented }.forEach { acc ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = palette.bgElevated,
@@ -990,7 +1008,10 @@ private fun SyncAndTrackersContent(
                                             VesselButton(
                                                 height = tokens.compactButtonHeight,
                                                 enabled = busyProvider != acc.provider,
-                                                onClick = { startOAuth(acc.provider, preferDevice = false) },
+                                                onClick = {
+                                                    val useDevice = isTv && (acc.provider == "trakt" || acc.provider == "simkl")
+                                                    startOAuth(acc.provider, preferDevice = useDevice)
+                                                },
                                             ) {
                                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
@@ -998,6 +1019,29 @@ private fun SyncAndTrackersContent(
                                                     if (acc.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("sync.connect_oauth"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                 )
+                                            }
+
+                                            if (acc.connected) {
+                                                VesselOutlinedButton(
+                                                    height = tokens.compactButtonHeight,
+                                                    enabled = busyProvider != acc.provider,
+                                                    onClick = {
+                                                        busyProvider = acc.provider
+                                                        scope.launch {
+                                                            runCatching { repo.importFromTracker(acc.provider) }
+                                                                .onSuccess { count ->
+                                                                    repo.notify(
+                                                                        VesselI18n.tr("sync.tracker_imported", "Imported {count} items from tracker")
+                                                                            .replace("{count}", count.toString()),
+                                                                    )
+                                                                }
+                                                                .onFailure { repo.notifyError(it, "Import failed") }
+                                                            busyProvider = null
+                                                        }
+                                                    },
+                                                ) {
+                                                    Text(VesselI18n.tr("sync.import_library", "Import Library"), style = MaterialTheme.typography.labelSmall)
+                                                }
                                             }
 
                                             VesselOutlinedButton(

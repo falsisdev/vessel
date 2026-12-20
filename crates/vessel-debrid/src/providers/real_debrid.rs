@@ -380,6 +380,14 @@ impl DebridProvider for RealDebridProvider {
         let added: AddResp = parse_json_response("Real-Debrid", "addMagnet", &add_body)?;
 
         let mut info = self.fetch_torrent_info(&token, &added.id).await?;
+        for _ in 0..4 {
+            if info.status.eq_ignore_ascii_case("magnet_conversion") && info.files.is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+                info = self.fetch_torrent_info(&token, &added.id).await?;
+            } else {
+                break;
+            }
+        }
         let mut selected_link_idx = 0usize;
 
         if !info.files.is_empty() {

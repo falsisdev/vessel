@@ -12,7 +12,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use vessel_auth::OAuthManager;
 use vessel_domain::{
-    TrackerAccountStatus, TrackerProviderKind, TrackerSyncAction, VesselError, VesselResult,
+    ExternalIds, LibraryItem, LibraryStatus, MediaRef, MediaType, PluginId, TrackerAccountStatus,
+    TrackerProviderKind, TrackerSyncAction, VesselError, VesselResult,
 };
 use vessel_storage::{SqliteStorage, StoredTrackerAccount};
 
@@ -27,6 +28,27 @@ use trakt::TraktProvider;
 pub struct TrackerProfile {
     pub username: String,
     pub user_id: Option<String>,
+}
+
+/// Single media entry pulled from a remote tracker during two-way library import.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedTrackerItem {
+    pub title: String,
+    pub media_type: MediaType,
+    pub is_anime: bool,
+    pub status: LibraryStatus,
+    pub external_ids: ExternalIds,
+    pub poster_url: Option<String>,
+    pub year: Option<u16>,
+}
+
+/// Summary returned after pulling a user's watchlist/history from a tracker into Vessel.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackerImportReport {
+    pub provider: String,
+    pub imported: usize,
+    pub skipped: usize,
 }
 
 /// Extensible tracker adapter contract (`Trakt`, `AniList`, `Simkl`, `MyAnimeList`, `Kitsu`).
@@ -45,6 +67,13 @@ pub trait TrackerProvider: Send + Sync {
         client_id: Option<&str>,
         action: &TrackerSyncAction,
     ) -> VesselResult<()>;
+    async fn pull_library(
+        &self,
+        _access_token: &str,
+        _client_id: Option<&str>,
+    ) -> VesselResult<Vec<ImportedTrackerItem>> {
+        Ok(Vec::new())
+    }
 }
 
 /// Orchestrates OAuth tokens, preferences, immediate scrobbling, and offline retry queue flushing.
@@ -161,7 +190,7 @@ impl TrackerManager {
         let token = self.oauth.get_valid_access_token(oauth_kind).await?;
         let client_id = self
             .oauth
-            .get_client_config(oauth_kind)
+            .get_default_effective_client_config(oauth_kind)
             .await?
             .map(|c| c.client_id);
         let profile = provider.fetch_profile(&token, client_id.as_deref()).await?;
@@ -263,7 +292,7 @@ impl TrackerManager {
         let token = self.oauth.get_valid_access_token(oauth_kind).await?;
         let client_id = self
             .oauth
-            .get_client_config(oauth_kind)
+            .get_default_effective_client_config(oauth_kind)
             .await?
             .map(|c| c.client_id);
         provider
@@ -272,6 +301,101 @@ impl TrackerManager {
 
         let _ = self.storage.touch_tracker_last_synced(kind.as_str()).await;
         Ok(())
+    }
+
+    /// Pulls watchlist/history entries from a connected tracker and merges them into Vessel's Library.
+    pub async fn import_from_tracker(
+        &self,
+        kind: TrackerProviderKind,
+    ) -> VesselResult<TrackerImportReport> {
+        let provider = self.providers.get(&kind).ok_or_else(|| {
+            VesselError::NotFound(format!("tracker '{}' not registered", kind.as_str()))
+        })?;
+        let oauth_kind = kind.oauth_provider();
+        let token = self.oauth.get_valid_access_token(oauth_kind).await?;
+        let client_id = self
+            .oauth
+            .get_default_effective_client_config(oauth_kind)
+            .await?
+            .map(|c| c.client_id);
+
+        let pulled = provider.pull_library(&token, client_id.as_deref()).await?;
+        let existing = self
+            .storage
+            .list_library_items(None)
+            .await
+            .unwrap_or_default();
+        let existing_canonicals: std::collections::HashSet<String> = existing
+            .iter()
+            .filter_map(|item| item.canonical_id.clone())
+            .collect();
+        let catalog_plugin = PluginId::new("titles-container")?;
+
+        let mut imported = 0usize;
+        let mut skipped = 0usize;
+        for entry in pulled {
+            let (canonical_id, native_id) = if let Some(ref imdb) = entry.external_ids.imdb {
+                (
+                    format!("imdb:{imdb}"),
+                    format!(
+                        "{}:{}",
+                        if entry.media_type == MediaType::Movie {
+                            "movie"
+                        } else {
+                            "series"
+                        },
+                        imdb
+                    ),
+                )
+            } else if let Some(tmdb) = entry.external_ids.tmdb {
+                (
+                    format!("tmdb:{tmdb}"),
+                    format!(
+                        "tmdb:{}:{}",
+                        if entry.media_type == MediaType::Movie {
+                            "movie"
+                        } else {
+                            "tv"
+                        },
+                        tmdb
+                    ),
+                )
+            } else if let Some(al) = entry.external_ids.anilist {
+                (format!("anilist:{al}"), format!("anilist:{al}"))
+            } else {
+                skipped += 1;
+                continue;
+            };
+
+            if existing_canonicals.contains(&canonical_id) {
+                skipped += 1;
+                continue;
+            }
+
+            let lib_item = LibraryItem {
+                media: MediaRef::new(catalog_plugin.clone(), native_id)?,
+                canonical_id: Some(canonical_id),
+                title: entry.title,
+                media_type: entry.media_type,
+                is_anime: entry.is_anime,
+                poster_url: entry.poster_url,
+                year: entry.year,
+                status: entry.status,
+                added_at: String::new(),
+                updated_at: String::new(),
+            };
+            if self.storage.upsert_library(&lib_item).await.is_ok() {
+                imported += 1;
+            } else {
+                skipped += 1;
+            }
+        }
+        let _ = self.storage.touch_tracker_last_synced(kind.as_str()).await;
+        Ok(TrackerImportReport {
+            provider: kind.as_str().to_owned(),
+            imported,
+            skipped,
+        })
     }
 }
 
@@ -415,8 +539,8 @@ mod tests {
         mgr.dispatch_or_enqueue(&action).await;
 
         let calls = received.lock().await;
-        assert_eq!(calls.len(), 1);
-        assert!(!calls.iter().any(|c| c.starts_with("trakt:")));
+        assert_eq!(calls.len(), 2);
+        assert!(calls.iter().any(|c| c.starts_with("trakt:")));
         assert!(calls.iter().any(|c| c.starts_with("anilist:")));
 
         let accounts = mgr.list_accounts_status().await.expect("accounts");
@@ -425,8 +549,8 @@ mod tests {
             .iter()
             .find(|a| a.provider == TrackerProviderKind::Trakt)
             .unwrap();
-        assert!(!trakt.implemented);
-        assert!(!trakt.connected);
+        assert!(trakt.implemented);
+        assert!(trakt.connected);
         let anilist = accounts
             .iter()
             .find(|a| a.provider == TrackerProviderKind::Anilist)
@@ -440,7 +564,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_anilist_is_implemented_while_others_are_coming_soon() {
+    async fn core_trackers_are_implemented_while_secondary_wait() {
         let actor = StorageActor::open_in_memory().await.expect("actor");
         let storage = Arc::new(SqliteStorage::new(actor));
         let secrets: Arc<dyn SecretStore> = Arc::new(MemSecrets::default());
@@ -450,7 +574,12 @@ mod tests {
         let accounts = mgr.list_accounts_status().await.expect("accounts");
         assert_eq!(accounts.len(), 5);
         for acc in accounts {
-            let expected_implemented = acc.provider == TrackerProviderKind::Anilist;
+            let expected_implemented = matches!(
+                acc.provider,
+                TrackerProviderKind::Anilist
+                    | TrackerProviderKind::Trakt
+                    | TrackerProviderKind::Simkl
+            );
             assert_eq!(
                 acc.implemented, expected_implemented,
                 "{} implemented state mismatch",

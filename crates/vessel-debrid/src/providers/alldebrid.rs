@@ -110,7 +110,7 @@ impl DebridProvider for AllDebridProvider {
     }
 
     fn supports_bulk_cache_check(&self) -> bool {
-        true
+        false
     }
 
     async fn account_status(&self) -> VesselResult<DebridAccountStatus> {
@@ -204,66 +204,9 @@ impl DebridProvider for AllDebridProvider {
         })
     }
 
-    async fn check_cached(&self, hashes: &[String]) -> VesselResult<HashMap<String, bool>> {
-        let mut result = HashMap::new();
-        if hashes.is_empty() {
-            return Ok(result);
-        }
-        let token = self.token().await?;
-
-        for chunk in hashes.chunks(40) {
-            let mut params = vec![("agent".to_owned(), "Vessel".to_owned())];
-            for h in chunk {
-                params.push(("magnets[]".to_owned(), h.clone()));
-            }
-            let resp = self
-                .client
-                .post(format!("{}/magnet/instant", self.api_base))
-                .bearer_auth(&token)
-                .header(
-                    reqwest::header::CONTENT_TYPE,
-                    "application/x-www-form-urlencoded",
-                )
-                .body(encode_form(&params))
-                .send()
-                .await
-                .map_err(|e| map_http_err("AllDebrid", e))?;
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            if !status.is_success() {
-                return Err(map_status_err("AllDebrid", status, &body));
-            }
-
-            #[derive(Deserialize)]
-            struct InstantMagnet {
-                hash: Option<String>,
-                magnet: Option<String>,
-                #[serde(default)]
-                instant: bool,
-            }
-            #[derive(Deserialize)]
-            struct InstantData {
-                #[serde(default)]
-                magnets: Vec<InstantMagnet>,
-            }
-            #[derive(Deserialize)]
-            struct InstantResp {
-                data: Option<InstantData>,
-            }
-            let parsed: InstantResp = parse_json_response("AllDebrid", "instant", &body)?;
-            for h in chunk {
-                result.insert(h.to_ascii_lowercase(), false);
-            }
-            if let Some(data) = parsed.data {
-                for m in data.magnets {
-                    if let Some(h) = m.hash.or(m.magnet) {
-                        result.insert(h.to_ascii_lowercase(), m.instant);
-                    }
-                }
-            }
-        }
-
-        Ok(result)
+    async fn check_cached(&self, _hashes: &[String]) -> VesselResult<HashMap<String, bool>> {
+        // AllDebrid deprecated /v4/magnet/instant in late 2024.
+        Ok(HashMap::new())
     }
 
     async fn resolve_magnet(

@@ -72,7 +72,7 @@ impl TrackerProvider for SimklProvider {
     }
 
     fn is_implemented(&self) -> bool {
-        false
+        true
     }
 
     async fn fetch_profile(
@@ -224,5 +224,92 @@ impl TrackerProvider for SimklProvider {
                 Ok(())
             }
         }
+    }
+
+    async fn pull_library(
+        &self,
+        access_token: &str,
+        client_id: Option<&str>,
+    ) -> VesselResult<Vec<crate::ImportedTrackerItem>> {
+        let cid = client_id.unwrap_or_default();
+        let resp = self
+            .http
+            .get(format!("{}/sync/all-items", self.api_base))
+            .bearer_auth(access_token)
+            .header("simkl-api-key", cid)
+            .send()
+            .await
+            .map_err(|err| VesselError::Network(format!("simkl pull library: {err}")))?;
+        if !resp.status().is_success() {
+            let st = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(VesselError::Network(format!(
+                "simkl all-items HTTP {st}: {}",
+                body.trim()
+            )));
+        }
+        let val: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|err| VesselError::Network(format!("decode simkl all-items: {err}")))?;
+        let mut out = Vec::new();
+        for (bucket, item_key, media_type, is_anime) in [
+            ("movies", "movie", MediaType::Movie, false),
+            ("shows", "show", MediaType::Series, false),
+            ("anime", "show", MediaType::Series, true),
+        ] {
+            let Some(arr) = val.get(bucket).and_then(|v| v.as_array()) else {
+                continue;
+            };
+            for row in arr {
+                let Some(obj) = row.get(item_key) else {
+                    continue;
+                };
+                let title = obj
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Untitled")
+                    .to_owned();
+                let ids = obj.get("ids");
+                let imdb = ids
+                    .and_then(|i| i.get("imdb"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+                let tmdb = ids
+                    .and_then(|i| i.get("tmdb"))
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+                let anilist = ids
+                    .and_then(|i| i.get("anilist"))
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+                if imdb.is_none() && tmdb.is_none() && anilist.is_none() {
+                    continue;
+                }
+                let st = match row.get("status").and_then(|v| v.as_str()).unwrap_or("") {
+                    "watching" => vessel_domain::LibraryStatus::Watching,
+                    "completed" => vessel_domain::LibraryStatus::Completed,
+                    "hold" => vessel_domain::LibraryStatus::OnHold,
+                    "dropped" => vessel_domain::LibraryStatus::Dropped,
+                    _ => vessel_domain::LibraryStatus::PlanToWatch,
+                };
+                out.push(crate::ImportedTrackerItem {
+                    title,
+                    media_type,
+                    is_anime,
+                    status: st,
+                    external_ids: ExternalIds {
+                        imdb,
+                        tmdb,
+                        anilist,
+                        ..Default::default()
+                    },
+                    poster_url: None,
+                    year: obj
+                        .get("year")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|y| u16::try_from(y).ok()),
+                });
+            }
+        }
+        Ok(out)
     }
 }

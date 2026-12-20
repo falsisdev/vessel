@@ -52,6 +52,7 @@ pub struct GoogleDriveSyncClient {
     drive_api_base: String,
     upload_api_base: String,
     userinfo_url: String,
+    sync_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl std::fmt::Debug for GoogleDriveSyncClient {
@@ -92,6 +93,7 @@ impl GoogleDriveSyncClient {
             drive_api_base: drive_api_base.into().trim_end_matches('/').to_owned(),
             upload_api_base: upload_api_base.into().trim_end_matches('/').to_owned(),
             userinfo_url: userinfo_url.into(),
+            sync_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -182,6 +184,7 @@ impl GoogleDriveSyncClient {
 
     /// Runs a two-way LWW + tombstone sync against `appDataFolder/vessel-sync-snapshot-v2.json`.
     pub async fn sync_now(&self) -> VesselResult<CloudSyncResult> {
+        let _guard = self.sync_lock.lock().await;
         let outcome = self.sync_now_inner().await;
         match &outcome {
             Ok(_) => {

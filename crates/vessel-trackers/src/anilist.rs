@@ -111,6 +111,7 @@ impl TrackerProvider for AnilistProvider {
         let (media_id, status_str, progress) = match action {
             TrackerSyncAction::Scrobble {
                 external_ids,
+                media_type,
                 episode,
                 absolute_episode,
                 progress_pct,
@@ -124,7 +125,12 @@ impl TrackerProvider for AnilistProvider {
                     return Ok(());
                 }
                 let ep_num = absolute_episode.unwrap_or(*episode).max(1);
-                (id, "CURRENT", Some(ep_num))
+                let target_status = if *completed && *media_type == vessel_domain::MediaType::Movie {
+                    "COMPLETED"
+                } else {
+                    "CURRENT"
+                };
+                (id, target_status, Some(ep_num))
             }
             TrackerSyncAction::SetLibraryStatus {
                 external_ids,
@@ -175,5 +181,117 @@ impl TrackerProvider for AnilistProvider {
             )));
         }
         Ok(())
+    }
+
+    async fn pull_library(
+        &self,
+        access_token: &str,
+        _client_id: Option<&str>,
+    ) -> VesselResult<Vec<crate::ImportedTrackerItem>> {
+        let profile = self.fetch_profile(access_token, None).await?;
+        let user_id: u64 = profile
+            .user_id
+            .as_deref()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| VesselError::Network("anilist viewer id missing".into()))?;
+        let query = r#"
+            query ($userId: Int!) {
+                MediaListCollection(userId: $userId, type: ANIME) {
+                    lists {
+                        status
+                        entries {
+                            status
+                            media {
+                                id
+                                idMal
+                                format
+                                seasonYear
+                                title { romaji english }
+                                coverImage { large }
+                            }
+                        }
+                    }
+                }
+            }
+        "#;
+        let resp = self
+            .http
+            .post(&self.graphql_url)
+            .bearer_auth(access_token)
+            .json(&serde_json::json!({ "query": query, "variables": { "userId": user_id } }))
+            .send()
+            .await
+            .map_err(|err| VesselError::Network(format!("anilist pull library: {err}")))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|err| VesselError::Network(format!("read anilist library: {err}")))?;
+        if !status.is_success() {
+            return Err(VesselError::Network(format!(
+                "anilist pull HTTP {status}: {}",
+                text.trim()
+            )));
+        }
+        let val: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|err| VesselError::Network(format!("decode anilist library: {err}")))?;
+        let mut out = Vec::new();
+        if let Some(lists) = val
+            .pointer("/data/MediaListCollection/lists")
+            .and_then(|v| v.as_array())
+        {
+            for list in lists {
+                let Some(entries) = list.get("entries").and_then(|v| v.as_array()) else {
+                    continue;
+                };
+                for entry in entries {
+                    let Some(media) = entry.get("media") else {
+                        continue;
+                    };
+                    let Some(al_id) = media.get("id").and_then(|v| v.as_u64()) else {
+                        continue;
+                    };
+                    let title = media
+                        .pointer("/title/english")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| media.pointer("/title/romaji").and_then(|v| v.as_str()))
+                        .unwrap_or("Anime")
+                        .to_owned();
+                    let fmt = media.get("format").and_then(|v| v.as_str()).unwrap_or("");
+                    let media_type = if fmt == "MOVIE" {
+                        vessel_domain::MediaType::Movie
+                    } else {
+                        vessel_domain::MediaType::Series
+                    };
+                    let st = match entry.get("status").and_then(|v| v.as_str()).unwrap_or("") {
+                        "CURRENT" | "REPEATING" => vessel_domain::LibraryStatus::Watching,
+                        "COMPLETED" => vessel_domain::LibraryStatus::Completed,
+                        "PAUSED" => vessel_domain::LibraryStatus::OnHold,
+                        "DROPPED" => vessel_domain::LibraryStatus::Dropped,
+                        _ => vessel_domain::LibraryStatus::PlanToWatch,
+                    };
+                    out.push(crate::ImportedTrackerItem {
+                        title,
+                        media_type,
+                        is_anime: true,
+                        status: st,
+                        external_ids: vessel_domain::ExternalIds {
+                            anilist: Some(al_id),
+                            mal: media.get("idMal").and_then(|v| v.as_u64()),
+                            ..Default::default()
+                        },
+                        poster_url: media
+                            .pointer("/coverImage/large")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_owned),
+                        year: media
+                            .get("seasonYear")
+                            .and_then(|v| v.as_u64())
+                            .and_then(|y| u16::try_from(y).ok()),
+                    });
+                }
+            }
+        }
+        Ok(out)
     }
 }

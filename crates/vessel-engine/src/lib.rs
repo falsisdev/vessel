@@ -6,6 +6,7 @@ mod download_ops;
 pub mod drive_sync;
 mod health_ops;
 mod iptv_ops;
+pub use vessel_trackers::TrackerImportReport;
 pub mod notifications;
 mod offline_meta_ops;
 mod plugins_ops;
@@ -418,6 +419,13 @@ impl VesselEngine {
             Arc::clone(&oauth),
             Arc::clone(&storage),
         )?);
+        {
+            let startup_trackers = Arc::clone(&trackers);
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+                let _ = startup_trackers.flush_queue().await;
+            });
+        }
         let drive_sync = Arc::new(GoogleDriveSyncClient::new(
             Arc::clone(&oauth),
             Arc::clone(&storage),
@@ -729,6 +737,27 @@ impl VesselEngine {
                 completed,
             )
             .await?;
+        if completed && !episodes.is_empty()
+            && let Some(latest) = episodes.iter().max_by_key(|e| (e.season, e.episode))
+        {
+            let progress = PlaybackProgress {
+                media: media.clone(),
+                canonical_id: canonical_id.map(str::to_owned),
+                stream_id: latest.stream_id.clone(),
+                season: latest.season,
+                episode: latest.episode,
+                absolute_episode: latest.absolute_episode,
+                title: title.map(str::to_owned),
+                poster_url: poster_url.map(str::to_owned),
+                backdrop_url: backdrop_url.map(str::to_owned),
+                episode_title: latest.episode_title.clone(),
+                position_ms: 1000,
+                duration_ms: 1000,
+                completed: true,
+                last_watched_at: String::new(),
+            };
+            self.spawn_progress_tracker_dispatch(&progress);
+        }
         self.trigger_auto_cloud_sync();
         Ok(())
     }

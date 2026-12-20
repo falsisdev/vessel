@@ -2010,6 +2010,14 @@ pub async fn flush_tracker_queue(state: State<'_, AppState>) -> Result<usize, St
 }
 
 #[tauri::command]
+pub async fn import_from_tracker(
+    state: State<'_, AppState>,
+    provider: vessel_domain::TrackerProviderKind,
+) -> Result<vessel_engine::TrackerImportReport, String> {
+    map_err(state.engine.import_from_tracker(provider).await)
+}
+
+#[tauri::command]
 pub async fn get_cloud_sync_status(state: State<'_, AppState>) -> Result<CloudSyncStatus, String> {
     map_err(state.engine.get_cloud_sync_status().await)
 }

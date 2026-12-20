@@ -53,7 +53,7 @@ impl TrackerProvider for TraktProvider {
     }
 
     fn is_implemented(&self) -> bool {
-        false
+        true
     }
 
     async fn fetch_profile(
@@ -183,7 +183,8 @@ impl TrackerProvider for TraktProvider {
                 let path = match status {
                     TrackerSyncStatus::PlanToWatch => "sync/watchlist",
                     TrackerSyncStatus::Completed => "sync/history",
-                    _ => return Ok(()),
+                    TrackerSyncStatus::Dropped => "sync/watchlist/remove",
+                    TrackerSyncStatus::Watching | TrackerSyncStatus::OnHold => "sync/watchlist",
                 };
                 let ids = ids_json(external_ids);
                 let payload = if *media_type == MediaType::Movie {
@@ -212,5 +213,77 @@ impl TrackerProvider for TraktProvider {
                 Ok(())
             }
         }
+    }
+
+    async fn pull_library(
+        &self,
+        access_token: &str,
+        client_id: Option<&str>,
+    ) -> VesselResult<Vec<crate::ImportedTrackerItem>> {
+        let cid = client_id.unwrap_or_default();
+        let mut out = Vec::new();
+        for (path, default_status) in [
+            ("sync/watchlist", vessel_domain::LibraryStatus::PlanToWatch),
+            ("sync/watched/movies", vessel_domain::LibraryStatus::Completed),
+            ("sync/watched/shows", vessel_domain::LibraryStatus::Watching),
+        ] {
+            let resp = self
+                .http
+                .get(format!("{}/{path}", self.api_base))
+                .bearer_auth(access_token)
+                .header("trakt-api-version", "2")
+                .header("trakt-api-key", cid)
+                .send()
+                .await
+                .map_err(|err| VesselError::Network(format!("trakt {path}: {err}")))?;
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(arr) = resp.json::<Vec<serde_json::Value>>().await else {
+                continue;
+            };
+            for row in arr {
+                let (obj, media_type) = if let Some(m) = row.get("movie") {
+                    (m, MediaType::Movie)
+                } else if let Some(s) = row.get("show") {
+                    (s, MediaType::Series)
+                } else {
+                    continue;
+                };
+                let title = obj
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Untitled")
+                    .to_owned();
+                let ids = obj.get("ids");
+                let imdb = ids
+                    .and_then(|i| i.get("imdb"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+                let tmdb = ids.and_then(|i| i.get("tmdb")).and_then(|v| v.as_u64());
+                let tvdb = ids.and_then(|i| i.get("tvdb")).and_then(|v| v.as_u64());
+                if imdb.is_none() && tmdb.is_none() {
+                    continue;
+                }
+                out.push(crate::ImportedTrackerItem {
+                    title,
+                    media_type,
+                    is_anime: false,
+                    status: default_status,
+                    external_ids: ExternalIds {
+                        imdb,
+                        tmdb,
+                        tvdb,
+                        ..Default::default()
+                    },
+                    poster_url: None,
+                    year: obj
+                        .get("year")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|y| u16::try_from(y).ok()),
+                });
+            }
+        }
+        Ok(out)
     }
 }

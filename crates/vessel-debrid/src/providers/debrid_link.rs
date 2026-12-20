@@ -202,15 +202,22 @@ impl DebridProvider for DebridLinkProvider {
 
             #[derive(Deserialize)]
             struct CacheResp {
-                value: Option<HashMap<String, serde_json::Value>>,
+                value: Option<serde_json::Value>,
             }
             let parsed: CacheResp = parse_json_response("Debrid-Link", "cached", &body)?;
             for h in chunk {
                 result.insert(h.to_ascii_lowercase(), false);
             }
-            if let Some(map) = parsed.value {
-                for (k, _) in map {
-                    result.insert(k.to_ascii_lowercase(), true);
+            if let Some(serde_json::Value::Object(map)) = parsed.value {
+                for (k, v) in map {
+                    let cached = match &v {
+                        serde_json::Value::Bool(b) => *b,
+                        serde_json::Value::Object(o) => !o.is_empty(),
+                        serde_json::Value::Array(a) => !a.is_empty(),
+                        serde_json::Value::Null => false,
+                        _ => true,
+                    };
+                    result.insert(k.to_ascii_lowercase(), cached);
                 }
             }
         }

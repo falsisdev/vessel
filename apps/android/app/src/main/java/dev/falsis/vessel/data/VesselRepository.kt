@@ -2178,6 +2178,12 @@ class VesselRepository private constructor(private val appContext: Context) {
         requireCore().flushTrackerQueue().toInt()
     }
 
+    suspend fun importFromTracker(provider: String): Int = withContext(Dispatchers.IO) {
+        val raw = requireCore().importFromTrackerJson(provider)
+        val obj = json.parseToJsonElement(raw).jsonObject
+        obj["imported"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+    }
+
     suspend fun getCloudSyncStatus(): CloudSyncStatus = withContext(Dispatchers.IO) {
         val c = core ?: return@withContext CloudSyncStatus()
         json.decodeFromString(c.getCloudSyncStatusJson())

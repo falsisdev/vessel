@@ -27,6 +27,17 @@ pub const ANDROID_OAUTH_REDIRECT_PREFIX: &str = "vessel://oauth";
 /// (such as AniList, Simkl, and MyAnimeList) match `http://127.0.0.1:48921/callback`.
 pub const DEFAULT_OAUTH_LOOPBACK_PORT: u16 = 48921;
 
+/// Built-in Trakt OAuth app credentials (PKCE public client — no Client Secret required).
+/// User-configured credentials in `SecretStore` always take precedence.
+pub const TRAKT_BUILTIN_CLIENT_ID: &str = "dumErJADFBfZf2JTqR5_vPzHATeJ4k9cKcZmY6xRm-k";
+pub const TRAKT_BUILTIN_CLIENT_SECRET: &str = "";
+
+/// Built-in Simkl OAuth app credentials (Public Client — no Client Secret required).
+/// User-configured credentials in `SecretStore` always take precedence.
+pub const SIMKL_BUILTIN_CLIENT_ID: &str =
+    "69ec8979d6d1c33ff6e50d50cb648f4b39211ff874ccf3d219767471e2ddc0ff";
+pub const SIMKL_BUILTIN_CLIENT_SECRET: &str = "";
+
 /// Returns built-in app OAuth client credentials for `(provider, flow)` when available.
 /// User-configured credentials in `SecretStore` always take precedence.
 pub fn builtin_client_config(
@@ -42,6 +53,20 @@ pub fn builtin_client_config(
             client_id: "58550".into(),
             client_secret: Some("U7vMzV17wIhZiM5WwR3zZ42mEdR4sSmWZyVZdSYN".into()),
         }),
+        (OAuthProviderKind::Trakt, _) if !TRAKT_BUILTIN_CLIENT_ID.is_empty() => {
+            Some(OAuthClientConfig {
+                client_id: TRAKT_BUILTIN_CLIENT_ID.into(),
+                client_secret: (!TRAKT_BUILTIN_CLIENT_SECRET.is_empty())
+                    .then(|| TRAKT_BUILTIN_CLIENT_SECRET.into()),
+            })
+        }
+        (OAuthProviderKind::Simkl, _) if !SIMKL_BUILTIN_CLIENT_ID.is_empty() => {
+            Some(OAuthClientConfig {
+                client_id: SIMKL_BUILTIN_CLIENT_ID.into(),
+                client_secret: (!SIMKL_BUILTIN_CLIENT_SECRET.is_empty())
+                    .then(|| SIMKL_BUILTIN_CLIENT_SECRET.into()),
+            })
+        }
         _ => None,
     }
 }
@@ -61,6 +86,7 @@ fn requires_fixed_loopback_port(provider: OAuthProviderKind) -> bool {
     matches!(
         provider,
         OAuthProviderKind::Anilist
+            | OAuthProviderKind::Trakt
             | OAuthProviderKind::Simkl
             | OAuthProviderKind::MyAnimeList
             | OAuthProviderKind::Kitsu
@@ -113,7 +139,7 @@ pub fn default_provider_spec(kind: OAuthProviderKind) -> OAuthProviderSpec {
             device_code_url: Some("https://api.simkl.com/oauth/pin".into()),
             device_token_url: None,
             scopes: String::new(),
-            supports_pkce: false,
+            supports_pkce: true,
             plain_pkce_only: false,
             supports_device_code: true,
         },
@@ -266,6 +292,15 @@ impl OAuthManager {
         Ok(builtin_client_config(provider, flow))
     }
 
+    /// Resolves effective OAuth client credentials using the current platform's default flow.
+    pub async fn get_default_effective_client_config(
+        &self,
+        provider: OAuthProviderKind,
+    ) -> VesselResult<Option<OAuthClientConfig>> {
+        self.get_effective_client_config(provider, default_platform_flow())
+            .await
+    }
+
     /// Returns `true` when `provider` has either user-configured or built-in client credentials
     /// for the current platform's primary browser flow.
     pub async fn has_client_config(&self, provider: OAuthProviderKind) -> VesselResult<bool> {
@@ -352,9 +387,7 @@ impl OAuthManager {
             return Ok(OAuthStartResult::DevicePrompt(prompt));
         }
 
-        let cfg = self
-            .require_client_config(provider, OAuthFlowKind::DeviceCode)
-            .await?;
+        let cfg = self.require_client_config(provider, flow).await?;
         let spec = self.spec(provider)?;
         let redirect_uri = redirect_uri.into();
         let state = random_urlsafe(24)?;
@@ -600,7 +633,13 @@ impl OAuthManager {
             interval: Option<u64>,
         }
 
-        let resp = if provider == OAuthProviderKind::GoogleDrive {
+        let resp = if provider == OAuthProviderKind::Simkl {
+            self.http
+                .get(device_url)
+                .query(&[("client_id", cfg.client_id.as_str())])
+                .send()
+                .await
+        } else if provider == OAuthProviderKind::GoogleDrive {
             let body = encode_form_pairs(&[
                 ("client_id", cfg.client_id.as_str()),
                 ("scope", spec.scopes.as_str()),
@@ -633,6 +672,27 @@ impl OAuthManager {
                 "device code HTTP {status}: {}",
                 text.trim()
             )));
+        }
+
+        if provider == OAuthProviderKind::Simkl {
+            #[derive(Deserialize)]
+            struct SimklPinResp {
+                user_code: String,
+                verification_url: String,
+                expires_in: Option<u64>,
+                interval: Option<u64>,
+            }
+            let parsed: SimklPinResp = serde_json::from_str(&text)
+                .map_err(|err| VesselError::Network(format!("decode simkl pin response: {err}")))?;
+            return Ok(OAuthDevicePrompt {
+                provider,
+                device_code: parsed.user_code.clone(),
+                user_code: parsed.user_code,
+                verification_uri: parsed.verification_url,
+                verification_uri_complete: None,
+                expires_in_secs: parsed.expires_in.unwrap_or(900),
+                interval_secs: parsed.interval.unwrap_or(5).max(1),
+            });
         }
 
         let parsed: DeviceResp = serde_json::from_str(&text)
@@ -669,6 +729,65 @@ impl OAuthManager {
         let cfg = self
             .require_client_config(provider, OAuthFlowKind::DeviceCode)
             .await?;
+
+        if provider == OAuthProviderKind::Simkl {
+            let pin_base = spec
+                .device_code_url
+                .as_deref()
+                .unwrap_or("https://api.simkl.com/oauth/pin")
+                .trim_end_matches('/');
+            let poll_url = format!("{pin_base}/{device_code}");
+            let resp = self
+                .http
+                .get(&poll_url)
+                .query(&[("client_id", cfg.client_id.as_str())])
+                .send()
+                .await
+                .map_err(|err| VesselError::Network(format!("simkl pin poll failed: {err}")))?;
+            let status = resp.status();
+            let text = resp
+                .text()
+                .await
+                .map_err(|err| VesselError::Network(format!("read simkl pin poll: {err}")))?;
+            if !status.is_success() {
+                return Err(VesselError::Network(format!(
+                    "simkl pin poll HTTP {status}: {}",
+                    text.trim()
+                )));
+            }
+            #[derive(Deserialize)]
+            struct SimklPinStatus {
+                result: String,
+                access_token: Option<String>,
+                message: Option<String>,
+            }
+            let parsed: SimklPinStatus = serde_json::from_str(&text)
+                .map_err(|err| VesselError::Network(format!("decode simkl pin status: {err}")))?;
+            if parsed.result.eq_ignore_ascii_case("OK")
+                && let Some(access_token) = parsed.access_token
+                && !access_token.is_empty()
+            {
+                let bundle = OAuthTokenBundle {
+                    access_token,
+                    refresh_token: None,
+                    token_type: "Bearer".into(),
+                    scope: None,
+                    expires_at_epoch_secs: None,
+                };
+                self.save_token_bundle(provider, &bundle).await?;
+                return Ok(Some(bundle));
+            }
+            if parsed
+                .message
+                .as_deref()
+                .is_some_and(|m| m.to_ascii_lowercase().contains("expired"))
+            {
+                return Err(VesselError::InvalidInput(
+                    "Simkl PIN expired; start authorization again".into(),
+                ));
+            }
+            return Ok(None);
+        }
 
         let resp = if provider == OAuthProviderKind::GoogleDrive {
             let mut form: Vec<(&str, String)> = vec![
