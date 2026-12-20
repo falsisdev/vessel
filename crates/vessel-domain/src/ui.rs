@@ -445,6 +445,8 @@ pub struct ShellPreferences {
     pub mobile_nav_layout: MobileNavLayout,
     #[serde(default = "default_mobile_top_bar_layout")]
     pub mobile_top_bar_layout: String,
+    #[serde(default)]
+    pub mobile_bottom_tabs: Vec<String>,
     #[serde(deserialize_with = "deserialize_or_default")]
     pub tv_nav_layout: TvNavLayout,
     #[serde(deserialize_with = "deserialize_or_default")]
@@ -476,6 +478,13 @@ impl Default for ShellPreferences {
             nav_position: NavPosition::default(),
             mobile_nav_layout: MobileNavLayout::default(),
             mobile_top_bar_layout: default_mobile_top_bar_layout(),
+            mobile_bottom_tabs: vec![
+                "home".into(),
+                "discover".into(),
+                "library".into(),
+                "live_tv".into(),
+                "settings".into(),
+            ],
             tv_nav_layout: TvNavLayout::default(),
             android_device_mode: AndroidDeviceMode::default(),
             start_tab: StartupTab::default(),

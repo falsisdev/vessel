@@ -575,6 +575,7 @@ data class ShellPreferences(
     val layout: String = "expanded_sidebar",
     val mobileNavLayout: String = "floating_bottom",
     val mobileTopBarLayout: String = "standard",
+    val mobileBottomTabs: List<String> = listOf("home", "discover", "library", "live_tv", "settings"),
     val tvNavLayout: String = "collapsed_rail",
     val startTab: String = "home",
     val androidDeviceMode: String = "auto",

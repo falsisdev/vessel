@@ -97,6 +97,7 @@ import kotlinx.coroutines.launch
 fun DiscoverScreen(
     repo: VesselRepository,
     initialPluginId: String? = null,
+    embedded: Boolean = false,
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
@@ -195,13 +196,12 @@ fun DiscoverScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgBase)
-            .vesselTopSafeInset()
+            .then(if (embedded) Modifier else Modifier.background(palette.bgBase).vesselTopSafeInset())
             .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            top = 14.dp,
-            end = 16.dp,
+            start = if (embedded) 0.dp else 16.dp,
+            top = if (embedded) 6.dp else 14.dp,
+            end = if (embedded) 0.dp else 16.dp,
             bottom = 38.dp + LocalVesselFloatingNavInset.current,
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp),

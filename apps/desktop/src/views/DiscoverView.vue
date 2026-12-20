@@ -5,10 +5,12 @@ import {
   ArrowLeft,
   Compass,
   Dices,
+  History,
   Loader2,
   Play,
   Plus,
   RefreshCw,
+  Search,
   SlidersHorizontal,
   Star,
   X,
@@ -17,7 +19,7 @@ import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { useUiPreferences } from '@/composables/useUiPreferences'
-import { pushToast } from '@/composables/useVesselEvents'
+import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
 import {
   buildDiscoverLayout,
   type DiscoverCatalogMosaic,
@@ -31,6 +33,62 @@ const router = useRouter()
 const { t } = useI18n()
 const { setMediaStatus } = useLibraryState()
 const { uiPreferences, savePreferences } = useUiPreferences()
+const { searchBuckets, isSearching, startSearch, resetSearch } = useVesselEvents()
+
+const TRENDING_TERMS = ['Breaking Bad', 'Interstellar', 'Attack on Titan', 'Inception', 'Dark', 'One Piece']
+const searchInput = shallowRef('')
+const activeSearchQuery = shallowRef('')
+const showSearchResults = computed(() => activeSearchQuery.value.trim().length > 0)
+const searchBucketEntries = computed(() =>
+  Object.entries(searchBuckets.value).filter(([, list]) => list.length > 0),
+)
+
+function pluginNameFor(pid: string): string {
+  return plugins.value.find((p) => p.manifest.id === pid)?.manifest.name ?? pid
+}
+
+async function runDiscoverSearch(override?: string): Promise<void> {
+  const q = (override ?? searchInput.value).trim()
+  if (!q) {
+    clearDiscoverSearch()
+    return
+  }
+  searchInput.value = q
+  activeSearchQuery.value = q
+  const nextHistory = [
+    q,
+    ...(uiPreferences.value.searchHistory ?? []).filter((t) => t.toLowerCase() !== q.toLowerCase()),
+  ].slice(0, 12)
+  uiPreferences.value.searchHistory = nextHistory
+  void savePreferences(uiPreferences.value).catch(() => {})
+  try {
+    await startSearch(q, undefined, selectedPluginId.value ? [selectedPluginId.value] : undefined)
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+function onSearchInput(): void {
+  if (!searchInput.value.trim() && activeSearchQuery.value) {
+    clearDiscoverSearch()
+  }
+}
+
+function clearDiscoverSearch(): void {
+  searchInput.value = ''
+  activeSearchQuery.value = ''
+  resetSearch()
+}
+
+function removeHistoryTerm(term: string): void {
+  uiPreferences.value.searchHistory = (uiPreferences.value.searchHistory ?? []).filter((t) => t !== term)
+  void savePreferences(uiPreferences.value).catch(() => {})
+}
+
+function clearHistoryTerms(): void {
+  uiPreferences.value.searchHistory = []
+  void savePreferences(uiPreferences.value).catch(() => {})
+}
 
 const plugins = ref<PluginListEntry[]>([])
 const feedsByPlugin = ref<Record<string, HomeSection[]>>({})
@@ -223,6 +281,80 @@ onMounted(() => {
       </div>
     </header>
 
+    <!-- Unified Search Bar -->
+    <form class="discover-search-form" @submit.prevent="runDiscoverSearch()">
+      <Search :size="17" class="search-icon" aria-hidden="true" />
+      <input
+        v-model="searchInput"
+        type="search"
+        class="discover-search-input"
+        :placeholder="t('search.placeholder')"
+        @input="onSearchInput"
+      />
+      <button v-if="searchInput || activeSearchQuery" type="button" class="v-btn v-btn-sm" @click="clearDiscoverSearch">
+        <X :size="14" aria-hidden="true" />
+      </button>
+      <button type="submit" class="v-btn v-btn-primary v-btn-sm">
+        {{ t('nav.search') }}
+      </button>
+    </form>
+
+    <!-- Search History & Trending (when idle) -->
+    <div
+      v-if="!showSearchResults && ((uiPreferences.searchHistory?.length ?? 0) > 0 || uiPreferences.showSearchTrends !== false)"
+      class="discover-search-chips"
+    >
+      <div v-if="uiPreferences.searchHistory?.length" class="chip-strip">
+        <span class="chip-label"><History :size="13" aria-hidden="true" /> {{ t('search.recent_searches') }}</span>
+        <span v-for="term in uiPreferences.searchHistory.slice(0, 8)" :key="term" class="capsule-chip small history-chip">
+          <button type="button" class="chip-text-btn" @click="runDiscoverSearch(term)">{{ term }}</button>
+          <button type="button" class="chip-remove-btn" @click="removeHistoryTerm(term)">
+            <X :size="11" aria-hidden="true" />
+          </button>
+        </span>
+        <button type="button" class="chip-clear-btn" @click="clearHistoryTerms">{{ t('search.clear_history') }}</button>
+      </div>
+      <div v-if="uiPreferences.showSearchTrends !== false" class="chip-strip">
+        <span class="chip-label">{{ t('search.trending_title') }}</span>
+        <button
+          v-for="term in TRENDING_TERMS"
+          :key="term"
+          type="button"
+          class="capsule-chip small"
+          @click="runDiscoverSearch(term)"
+        >
+          {{ term }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Search Results (replaces Discover while searching) -->
+    <div v-if="showSearchResults" class="discover-search-results">
+      <div v-if="isSearching" class="v-card discover-empty">
+        <Loader2 :size="22" class="spin" aria-hidden="true" />
+      </div>
+      <div v-else-if="!searchBucketEntries.length" class="v-card discover-empty">
+        <p class="v-muted">{{ t('search.empty') }}</p>
+      </div>
+      <section v-for="[pid, items] in searchBucketEntries" :key="pid" class="discover-block">
+        <h3>{{ pluginNameFor(pid) }} ({{ items.length }})</h3>
+        <div class="catalog-grid">
+          <article
+            v-for="item in items"
+            :key="`${pid}:${item.nativeId}`"
+            class="catalog-tile"
+            @click="router.push({ name: 'details', params: { pluginId: pid, nativeId: item.nativeId } })"
+          >
+            <div class="catalog-poster">
+              <img v-if="item.poster" :src="item.poster" :alt="item.title" loading="lazy" />
+            </div>
+            <span class="catalog-title">{{ item.title }}</span>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <template v-else>
     <!-- Plugin Capsules -->
     <div class="chip-strip">
       <button
@@ -431,6 +563,7 @@ onMounted(() => {
           </div>
         </div>
       </section>
+    </template>
     </template>
 
     <!-- Blocks Toggle Modal -->
@@ -944,6 +1077,68 @@ onMounted(() => {
   to {
     transform: rotate(360deg);
   }
+}
+.discover-search-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+.discover-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.discover-search-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+  align-self: center;
+}
+.history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+.chip-text-btn,
+.chip-remove-btn,
+.chip-clear-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.chip-clear-btn {
+  font-size: 12px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.discover-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 @media (max-width: 820px) {
   .bento-grid {
