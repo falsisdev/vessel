@@ -37,6 +37,10 @@ impl VesselEngine {
         &self,
         provider: OAuthProviderKind,
     ) -> VesselResult<OAuthStartResult> {
+        if provider == OAuthProviderKind::Trakt {
+            let prompt = self.oauth.start_device_code_flow(provider).await?;
+            return Ok(OAuthStartResult::DevicePrompt(prompt));
+        }
         let (start, rx) = self.oauth.start_loopback_pkce_session(provider).await?;
         let trackers = Arc::clone(&self.trackers);
         let drive_sync = Arc::clone(&self.drive_sync);
@@ -73,6 +77,10 @@ impl VesselEngine {
         flow: OAuthFlowKind,
         redirect_uri: &str,
     ) -> VesselResult<OAuthStartResult> {
+        if provider == OAuthProviderKind::Trakt {
+            let prompt = self.oauth.start_device_code_flow(provider).await?;
+            return Ok(OAuthStartResult::DevicePrompt(prompt));
+        }
         self.oauth
             .start_browser_flow(provider, flow, redirect_uri)
             .await

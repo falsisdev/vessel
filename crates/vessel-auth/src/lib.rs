@@ -27,9 +27,9 @@ pub const ANDROID_OAUTH_REDIRECT_PREFIX: &str = "vessel://oauth";
 /// (such as AniList, Simkl, and MyAnimeList) match `http://127.0.0.1:48921/callback`.
 pub const DEFAULT_OAUTH_LOOPBACK_PORT: u16 = 48921;
 
-/// Built-in Trakt OAuth app credentials (PKCE public client — no Client Secret required).
+/// Built-in Trakt Production OAuth app credentials (Device Code public client — no Client Secret required).
 /// User-configured credentials in `SecretStore` always take precedence.
-pub const TRAKT_BUILTIN_CLIENT_ID: &str = "dumErJADFBfZf2JTqR5_vPzHATeJ4k9cKcZmY6xRm-k";
+pub const TRAKT_BUILTIN_CLIENT_ID: &str = "lvzJHs7MV4shQ2MoZlS5Lz6RqdKP9uDGIQ_TNaODJiw";
 pub const TRAKT_BUILTIN_CLIENT_SECRET: &str = "";
 
 /// Built-in Simkl OAuth app credentials (Public Client — no Client Secret required).
