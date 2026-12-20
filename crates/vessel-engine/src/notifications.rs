@@ -216,7 +216,7 @@ impl VesselEngine {
             .get_json_setting::<Vec<AppNotification>>(APP_NOTIFICATIONS_KEY)
             .await?
             .unwrap_or_default();
-        items.sort_by(|a, b| b.created_at_epoch_ms.cmp(&a.created_at_epoch_ms));
+        items.sort_by_key(|a| std::cmp::Reverse(a.created_at_epoch_ms));
         Ok(items)
     }
 

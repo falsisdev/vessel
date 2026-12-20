@@ -2191,10 +2191,7 @@ pub async fn mark_all_notifications_read(state: State<'_, AppState>) -> Result<u
 }
 
 #[tauri::command]
-pub async fn delete_notification(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, String> {
+pub async fn delete_notification(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     map_err(state.engine.delete_notification(&id).await)
 }
 

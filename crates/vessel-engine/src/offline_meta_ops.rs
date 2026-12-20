@@ -45,7 +45,11 @@ fn image_ext_from_url_or_type(url: &str, content_type: Option<&str>) -> &'static
             return "jpg";
         }
     }
-    let clean = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    let clean = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
     if clean.ends_with(".png") {
         "png"
     } else if clean.ends_with(".webp") {
@@ -67,7 +71,7 @@ async fn download_artwork_best_effort(
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
         return None;
     }
-    if let Err(_) = tokio::fs::create_dir_all(dest_dir).await {
+    if tokio::fs::create_dir_all(dest_dir).await.is_err() {
         return None;
     }
     let resp = client.get(trimmed).send().await.ok()?;
@@ -283,7 +287,8 @@ impl VesselEngine {
             if local_poster_path.is_none()
                 && let Some(url) = poster_url.as_deref()
             {
-                local_poster_path = download_artwork_best_effort(client, url, &meta_dir, "poster").await;
+                local_poster_path =
+                    download_artwork_best_effort(client, url, &meta_dir, "poster").await;
             }
             if local_backdrop_path.is_none()
                 && let Some(url) = backdrop_url.as_deref()
@@ -293,9 +298,7 @@ impl VesselEngine {
             }
         }
 
-        let mut downloaded_episodes = existing
-            .map(|e| e.downloaded_episodes)
-            .unwrap_or_default();
+        let mut downloaded_episodes = existing.map(|e| e.downloaded_episodes).unwrap_or_default();
 
         if let Some(ep) = target_ep {
             let existing_idx = downloaded_episodes
@@ -400,18 +403,17 @@ impl VesselEngine {
             let still_has_ep = remaining
                 .iter()
                 .any(|d| d.season == Some(s) && d.episode == Some(e));
-            if !still_has_ep {
-                if let Some(pos) = meta
+            if !still_has_ep
+                && let Some(pos) = meta
                     .downloaded_episodes
                     .iter()
                     .position(|x| x.season == s && x.episode == e)
-                {
-                    let removed = meta.downloaded_episodes.remove(pos);
-                    if let Some(rel) = removed.local_thumbnail_path {
-                        let _ = tokio::fs::remove_file(meta_dir.join(rel)).await;
-                    }
-                    let _ = self.storage.upsert_offline_media_metadata(&meta).await;
+            {
+                let removed = meta.downloaded_episodes.remove(pos);
+                if let Some(rel) = removed.local_thumbnail_path {
+                    let _ = tokio::fs::remove_file(meta_dir.join(rel)).await;
                 }
+                let _ = self.storage.upsert_offline_media_metadata(&meta).await;
             }
         }
     }
@@ -451,7 +453,9 @@ impl VesselEngine {
         let backdrop = resolve_art(&meta.local_backdrop_path, &meta.backdrop_url);
 
         let mut episodes: Vec<Episode> = Vec::with_capacity(
-            meta.episodes_skeleton.len().max(meta.downloaded_episodes.len()),
+            meta.episodes_skeleton
+                .len()
+                .max(meta.downloaded_episodes.len()),
         );
 
         for sk in &meta.episodes_skeleton {

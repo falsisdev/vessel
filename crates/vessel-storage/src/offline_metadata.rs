@@ -203,7 +203,11 @@ mod tests {
 
     #[tokio::test]
     async fn round_trips_and_deletes_offline_media_metadata() {
-        let storage = SqliteStorage::new(StorageActor::open_in_memory().await.expect("open memory db"));
+        let storage = SqliteStorage::new(
+            StorageActor::open_in_memory()
+                .await
+                .expect("open memory db"),
+        );
 
         let meta = OfflineMediaMetadata {
             plugin_id: "anthology".into(),
@@ -266,7 +270,9 @@ mod tests {
         assert_eq!(loaded.episodes_skeleton.len(), 2);
         assert_eq!(loaded.downloaded_episodes.len(), 1);
         assert_eq!(
-            loaded.downloaded_episodes[0].local_thumbnail_path.as_deref(),
+            loaded.downloaded_episodes[0]
+                .local_thumbnail_path
+                .as_deref(),
             Some("ep_S01E01.jpg")
         );
 
