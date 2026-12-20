@@ -1749,10 +1749,14 @@ class VesselRepository private constructor(private val appContext: Context) {
             val tagName = chosen["tag_name"]?.jsonPrimitive?.content ?: "v0.0.0"
             val latestVer = tagName.trimStart('v', 'V').ifBlank { "0.0.0" }
             val currentVer = BuildConfig.VERSION_NAME
-            val updateAvailable = compareSemver(latestVer, currentVer) > 0
 
             val assets = chosen["assets"]?.jsonArray?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
             val apkAsset = pickBestApkAsset(assets)
+            val chosenAssetName = apkAsset?.get("name")?.jsonPrimitive?.content?.lowercase().orEmpty()
+            val tvMigrationAvailable = isAndroidTvDevice() &&
+                isTvApkAssetName(chosenAssetName) &&
+                compareSemver(latestVer, currentVer) >= 0
+            val updateAvailable = compareSemver(latestVer, currentVer) > 0 || tvMigrationAvailable
 
             val info = AppUpdateInfo(
                 currentVersion = currentVer,
@@ -1926,12 +1930,41 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
     }
 
+    private fun isAndroidTvDevice(): Boolean {
+        val pm = appContext.packageManager
+        val uiMode = appContext.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+        return pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+            uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
+    private fun isTvApkAssetName(lowerName: String): Boolean {
+        return lowerName.contains("_android_tv_") ||
+            lowerName.contains("-android-tv-") ||
+            lowerName.contains("_tv_") ||
+            lowerName.contains("-tv-") ||
+            lowerName.endsWith("_tv.apk") ||
+            lowerName.endsWith("-tv.apk")
+    }
+
     private fun pickBestApkAsset(assets: List<JsonObject>): JsonObject? {
-        val apks = assets.filter {
+        val allApks = assets.filter {
             val name = it["name"]?.jsonPrimitive?.content?.lowercase().orEmpty()
             name.endsWith(".apk") && !name.contains("debug")
         }
-        if (apks.isEmpty()) return null
+        if (allApks.isEmpty()) return null
+
+        val isTv = isAndroidTvDevice()
+        val tvApks = allApks.filter { isTvApkAssetName(it["name"]?.jsonPrimitive?.content?.lowercase().orEmpty()) }
+        val nonTvApks = allApks.filterNot { isTvApkAssetName(it["name"]?.jsonPrimitive?.content?.lowercase().orEmpty()) }
+
+        // Bridge logic: Android TV prefers dedicated TV APKs (falling back to legacy unified APK if none published yet);
+        // phones/tablets strictly avoid TV-only APKs.
+        val apks = if (isTv) {
+            tvApks.ifEmpty { nonTvApks }
+        } else {
+            nonTvApks.ifEmpty { allApks }
+        }
+
         val supportedAbis = Build.SUPPORTED_ABIS.map { it.lowercase() }
         val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
