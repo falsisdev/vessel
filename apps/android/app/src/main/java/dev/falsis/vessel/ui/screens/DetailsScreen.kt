@@ -292,6 +292,7 @@ fun DetailsScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            activeStreamsReqId?.let { repo.cancelStreams(it) }
             startStreamsJob?.cancel()
             startStreamsJob = null
             includeDiscoveryJob?.cancel()
@@ -615,6 +616,7 @@ fun DetailsScreen(
     }
 
     fun closeEpisodeSources() {
+        activeStreamsReqId?.let { repo.cancelStreams(it) }
         startStreamsJob?.cancel()
         startStreamsJob = null
         activeStreamsReqId = null
@@ -664,6 +666,7 @@ fun DetailsScreen(
     }
 
     fun openEpisodeSources(ep: Episode) {
+        activeStreamsReqId?.let { repo.cancelStreams(it) }
         startStreamsJob?.cancel()
         activeEpisodeForSources = ep
         resolvedStreamResult = StreamResult()
@@ -687,6 +690,8 @@ fun DetailsScreen(
                 )
                 if (isActive && activeEpisodeForSources?.streamId == ep.streamId) {
                     activeStreamsReqId = reqId
+                } else {
+                    repo.cancelStreams(reqId)
                 }
             } catch (ce: CancellationException) {
                 throw ce

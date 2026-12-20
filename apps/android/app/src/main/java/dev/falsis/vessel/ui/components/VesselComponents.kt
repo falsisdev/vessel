@@ -90,7 +90,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -100,7 +99,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -345,163 +346,234 @@ fun VesselSlider(
 
 /**
  * Reliable D-Pad click + long-press + Menu key handler for Android TV remotes.
- * Handles Center/Enter presses deterministically in `onPreviewKeyEvent` so focus shifts
- * when opening a dialog never leak a stray `KeyUp` into `combinedClickable` or the dialog.
+ * Implemented as a zero-allocation `Modifier.Node` so cards inside lazy grids/rows
+ * avoid `Modifier.composed` subcomposition, `rememberCoroutineScope`, and `DisposableEffect` overhead.
  */
 fun Modifier.vesselDpadLongPress(
     enabled: Boolean = true,
     onShortClick: (() -> Unit)? = null,
     onLongPress: () -> Unit,
-): Modifier = composed {
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    val isTv = LocalIsTvDevice.current
-    var longPressJob by remember { mutableStateOf<Job?>(null) }
-    var longPressFired by remember { mutableStateOf(false) }
-    var pressActive by remember { mutableStateOf(false) }
+): Modifier = this.then(
+    VesselDpadLongPressElement(
+        enabled = enabled,
+        onShortClick = onShortClick,
+        onLongPress = onLongPress,
+    ),
+)
 
-    DisposableEffect(Unit) {
-        onDispose {
-            longPressJob?.cancel()
-            longPressJob = null
+private data class VesselDpadLongPressElement(
+    val enabled: Boolean,
+    val onShortClick: (() -> Unit)?,
+    val onLongPress: () -> Unit,
+) : ModifierNodeElement<VesselDpadLongPressNode>() {
+    override fun create(): VesselDpadLongPressNode =
+        VesselDpadLongPressNode(enabled, onShortClick, onLongPress)
+
+    override fun update(node: VesselDpadLongPressNode) {
+        node.enabled = enabled
+        node.onShortClick = onShortClick
+        node.onLongPress = onLongPress
+        if (!enabled) {
+            node.cancelPending()
         }
     }
 
-    this
-        .onFocusChanged { state ->
-            if (!state.isFocused && !state.hasFocus) {
-                longPressJob?.cancel()
-                longPressJob = null
-                pressActive = false
-            }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "vesselDpadLongPress"
+        properties["enabled"] = enabled
+    }
+}
+
+private class VesselDpadLongPressNode(
+    var enabled: Boolean,
+    var onShortClick: (() -> Unit)?,
+    var onLongPress: () -> Unit,
+) : Modifier.Node(), FocusEventModifierNode, KeyInputModifierNode, CompositionLocalConsumerModifierNode {
+    private var longPressJob: Job? = null
+    private var longPressFired = false
+    private var pressActive = false
+
+    fun cancelPending() {
+        longPressJob?.cancel()
+        longPressJob = null
+        pressActive = false
+    }
+
+    override fun onDetach() {
+        cancelPending()
+        longPressFired = false
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (!focusState.isFocused && !focusState.hasFocus) {
+            cancelPending()
         }
-        .onPreviewKeyEvent { ev ->
-            if (!enabled) return@onPreviewKeyEvent false
-            when (ev.key) {
-                Key.Menu, Key.MediaTopMenu -> {
-                    if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongPress()
-                        true
-                    } else {
-                        ev.type == KeyEventType.KeyUp
-                    }
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = false
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        if (!enabled) return false
+        val haptic = currentValueOf(LocalHapticFeedback)
+        val isTv = currentValueOf(LocalIsTvDevice)
+        return when (event.key) {
+            Key.Menu, Key.MediaTopMenu -> {
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                    true
+                } else {
+                    event.type == KeyEventType.KeyUp
                 }
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                    when (ev.type) {
-                        KeyEventType.KeyDown -> {
-                            val native = ev.nativeKeyEvent
-                            if (native.repeatCount == 0 && !native.isLongPress) {
-                                pressActive = true
-                                longPressFired = false
-                                longPressJob?.cancel()
-                                longPressJob = scope.launch {
+            }
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                when (event.type) {
+                    KeyEventType.KeyDown -> {
+                        val native = event.nativeKeyEvent
+                        if (native.repeatCount == 0 && !native.isLongPress) {
+                            pressActive = true
+                            longPressFired = false
+                            longPressJob?.cancel()
+                            longPressJob = if (isAttached) {
+                                coroutineScope.launch {
                                     delay(440L)
                                     longPressFired = true
                                     pressActive = false
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onLongPress()
                                 }
-                                isTv && onShortClick != null
                             } else {
-                                if (!longPressFired) {
-                                    longPressJob?.cancel()
-                                    longPressJob = null
-                                    longPressFired = true
-                                    pressActive = false
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onLongPress()
-                                }
-                                true
+                                null
                             }
-                        }
-                        KeyEventType.KeyUp -> {
-                            val jobWasRunning = longPressJob?.isActive == true
-                            longPressJob?.cancel()
-                            longPressJob = null
-                            if (longPressFired) {
-                                longPressFired = false
+                            isTv && onShortClick != null
+                        } else {
+                            if (!longPressFired) {
+                                longPressJob?.cancel()
+                                longPressJob = null
+                                longPressFired = true
                                 pressActive = false
-                                true
-                            } else if (isTv && onShortClick != null && pressActive && jobWasRunning) {
-                                pressActive = false
-                                onShortClick()
-                                true
-                            } else {
-                                pressActive = false
-                                false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPress()
                             }
+                            true
                         }
-                        else -> false
                     }
+                    KeyEventType.KeyUp -> {
+                        val jobWasRunning = longPressJob?.isActive == true
+                        longPressJob?.cancel()
+                        longPressJob = null
+                        if (longPressFired) {
+                            longPressFired = false
+                            pressActive = false
+                            true
+                        } else if (isTv && onShortClick != null && pressActive && jobWasRunning) {
+                            pressActive = false
+                            onShortClick?.invoke()
+                            true
+                        } else {
+                            pressActive = false
+                            false
+                        }
+                    }
+                    else -> false
                 }
-                else -> false
             }
+            else -> false
         }
+    }
 }
 
 fun Modifier.vesselDpadInputEscape(
     isTextEmpty: Boolean = false,
     onSubmit: (() -> Unit)? = null,
-): Modifier = composed {
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    var hasInputFocus by remember { mutableStateOf(false) }
-    this
-        .onFocusChanged { hasInputFocus = it.isFocused || it.hasFocus }
-        .onPreviewKeyEvent { ev ->
-            if (!hasInputFocus || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (ev.key) {
-                Key.DirectionDown -> {
-                    keyboard?.hide()
-                    if (!focusManager.moveFocus(FocusDirection.Down)) {
-                        focusManager.moveFocus(FocusDirection.Next)
-                    }
-                    true
+): Modifier = this.then(VesselDpadInputEscapeElement(isTextEmpty, onSubmit))
+
+private data class VesselDpadInputEscapeElement(
+    val isTextEmpty: Boolean,
+    val onSubmit: (() -> Unit)?,
+) : ModifierNodeElement<VesselDpadInputEscapeNode>() {
+    override fun create(): VesselDpadInputEscapeNode =
+        VesselDpadInputEscapeNode(isTextEmpty, onSubmit)
+
+    override fun update(node: VesselDpadInputEscapeNode) {
+        node.isTextEmpty = isTextEmpty
+        node.onSubmit = onSubmit
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "vesselDpadInputEscape"
+        properties["isTextEmpty"] = isTextEmpty
+    }
+}
+
+private class VesselDpadInputEscapeNode(
+    var isTextEmpty: Boolean,
+    var onSubmit: (() -> Unit)?,
+) : Modifier.Node(), FocusEventModifierNode, KeyInputModifierNode, CompositionLocalConsumerModifierNode {
+    private var hasInputFocus = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        hasInputFocus = focusState.isFocused || focusState.hasFocus
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = false
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        if (!hasInputFocus || event.type != KeyEventType.KeyDown) return false
+        val focusManager = currentValueOf(LocalFocusManager)
+        val keyboard = currentValueOf(LocalSoftwareKeyboardController)
+        return when (event.key) {
+            Key.DirectionDown -> {
+                keyboard?.hide()
+                if (!focusManager.moveFocus(FocusDirection.Down)) {
+                    focusManager.moveFocus(FocusDirection.Next)
                 }
-                Key.DirectionUp -> {
-                    keyboard?.hide()
-                    if (!focusManager.moveFocus(FocusDirection.Up)) {
-                        focusManager.moveFocus(FocusDirection.Previous)
-                    }
-                    true
-                }
-                Key.DirectionLeft -> {
-                    if (isTextEmpty) {
-                        keyboard?.hide()
-                        focusManager.moveFocus(FocusDirection.Left)
-                    } else {
-                        false
-                    }
-                }
-                Key.DirectionRight -> {
-                    if (isTextEmpty) {
-                        keyboard?.hide()
-                        focusManager.moveFocus(FocusDirection.Right)
-                    } else {
-                        false
-                    }
-                }
-                Key.Escape, Key.Back -> {
-                    keyboard?.hide()
-                    if (!focusManager.moveFocus(FocusDirection.Down)) {
-                        focusManager.clearFocus(force = true)
-                    }
-                    true
-                }
-                Key.Enter, Key.NumPadEnter -> {
-                    if (onSubmit != null) {
-                        onSubmit()
-                        keyboard?.hide()
-                        focusManager.moveFocus(FocusDirection.Down)
-                        true
-                    } else {
-                        false
-                    }
-                }
-                else -> false
+                true
             }
+            Key.DirectionUp -> {
+                keyboard?.hide()
+                if (!focusManager.moveFocus(FocusDirection.Up)) {
+                    focusManager.moveFocus(FocusDirection.Previous)
+                }
+                true
+            }
+            Key.DirectionLeft -> {
+                if (isTextEmpty) {
+                    keyboard?.hide()
+                    focusManager.moveFocus(FocusDirection.Left)
+                } else {
+                    false
+                }
+            }
+            Key.DirectionRight -> {
+                if (isTextEmpty) {
+                    keyboard?.hide()
+                    focusManager.moveFocus(FocusDirection.Right)
+                } else {
+                    false
+                }
+            }
+            Key.Escape, Key.Back -> {
+                keyboard?.hide()
+                if (!focusManager.moveFocus(FocusDirection.Down)) {
+                    focusManager.clearFocus(force = true)
+                }
+                true
+            }
+            Key.Enter, Key.NumPadEnter -> {
+                val submit = onSubmit
+                if (submit != null) {
+                    submit()
+                    keyboard?.hide()
+                    focusManager.moveFocus(FocusDirection.Down)
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
         }
+    }
 }
 
 @Composable

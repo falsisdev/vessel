@@ -1096,6 +1096,10 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -1116,6 +1120,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_batch_mark_episodes_watched_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_search(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_streams(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_new_episodes_json(
 ): Short
@@ -1174,6 +1180,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_home_feeds_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_library_stats_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_linked_sources_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_offline_media_detail_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_playback_stats_json(
 ): Short
@@ -1465,6 +1473,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_batch_mark_episodes_watched_jso
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_cancel_search(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_cancel_streams(`ptr`: Pointer,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_new_episodes_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugin_updates_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1522,6 +1532,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_home_feeds_json(`ptr`: Poin
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_library_stats_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_linked_sources_json(`ptr`: Pointer,`pluginId`: RustBuffer.ByValue,`nativeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_offline_media_detail_json(`ptr`: Pointer,`pluginId`: RustBuffer.ByValue,`nativeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_playback_stats_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1868,6 +1880,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_search() != 19030.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_cancel_streams() != 4051.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_new_episodes_json() != 20224.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1953,6 +1968,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_linked_sources_json() != 34314.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_offline_media_detail_json() != 9895.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_playback_stats_json() != 29005.toShort()) {
@@ -2769,6 +2787,8 @@ public interface VesselMobileCoreInterface {
     
     fun `cancelSearch`()
     
+    fun `cancelStreams`(`requestId`: kotlin.String)
+    
     fun `checkNewEpisodesJson`(): kotlin.String
     
     fun `checkPluginUpdatesJson`(): kotlin.String
@@ -2829,6 +2849,8 @@ public interface VesselMobileCoreInterface {
     fun `getLibraryStatsJson`(): kotlin.String
     
     fun `getLinkedSourcesJson`(`pluginId`: kotlin.String, `nativeId`: kotlin.String): kotlin.String
+    
+    fun `getOfflineMediaDetailJson`(`pluginId`: kotlin.String, `nativeId`: kotlin.String): kotlin.String
     
     fun `getPlaybackStatsJson`(): kotlin.String
     
@@ -3165,6 +3187,17 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_cancel_search(
         it, _status)
+}
+    }
+    
+    
+
+    override fun `cancelStreams`(`requestId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_cancel_streams(
+        it, FfiConverterString.lower(`requestId`),_status)
 }
     }
     
@@ -3532,6 +3565,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     callWithPointer {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_linked_sources_json(
+        it, FfiConverterString.lower(`pluginId`),FfiConverterString.lower(`nativeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `getOfflineMediaDetailJson`(`pluginId`: kotlin.String, `nativeId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_offline_media_detail_json(
         it, FfiConverterString.lower(`pluginId`),FfiConverterString.lower(`nativeId`),_status)
 }
     }

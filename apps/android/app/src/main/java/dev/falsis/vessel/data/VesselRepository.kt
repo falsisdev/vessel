@@ -311,6 +311,12 @@ class VesselRepository private constructor(private val appContext: Context) {
                 secretBridge = secretBridge,
             )
             instance.registerChallengeResolver(WebViewChallengeResolver(appContext))
+            runCatching {
+                val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val memInfo = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+                val totalRamMb = (memInfo.totalMem / (1024L * 1024L)).coerceAtLeast(0L)
+                instance.configureDeviceMemory(totalRamMb.toULong(), isAndroidTvDevice())
+            }
             core = instance
             refreshCoreState()
             _initError.value = null
@@ -1544,6 +1550,12 @@ class VesselRepository private constructor(private val appContext: Context) {
             isMovie,
             extJson,
         )
+    }
+
+    fun cancelStreams(requestId: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { core?.cancelStreams(requestId) }
+        }
     }
 
     suspend fun getStreamsWithExternalIds(

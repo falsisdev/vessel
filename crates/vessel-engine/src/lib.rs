@@ -291,6 +291,7 @@ pub struct VesselEngine {
     last_stream_is_debrid: AtomicBool,
     last_stream_size_bytes: AtomicU64,
     active_search: Arc<Mutex<Option<(String, CancellationToken)>>>,
+    active_streams: Arc<Mutex<HashMap<String, CancellationToken>>>,
     home_feed_cache: Arc<Mutex<HomeFeedCacheMap>>,
     details_cache: Arc<Mutex<DetailsCacheMap>>,
     plugin_health: health_ops::PluginHealthMap,
@@ -464,6 +465,7 @@ impl VesselEngine {
             last_stream_is_debrid: AtomicBool::new(false),
             last_stream_size_bytes: AtomicU64::new(0),
             active_search: Arc::new(Mutex::new(None)),
+            active_streams: Arc::new(Mutex::new(HashMap::new())),
             home_feed_cache: Arc::new(Mutex::new(HashMap::new())),
             details_cache: Arc::new(Mutex::new(HashMap::new())),
             plugin_health: Arc::new(std::sync::RwLock::new(HashMap::new())),
@@ -1828,6 +1830,12 @@ impl VesselEngine {
         let details_cache = Arc::clone(&self.details_cache);
         let debrid = Arc::clone(&self.debrid);
         let sink = Arc::clone(&self.event_sink);
+        let active_streams = Arc::clone(&self.active_streams);
+        let cancel_token = CancellationToken::new();
+        {
+            let mut guard = active_streams.lock().await;
+            guard.insert(request_id.clone(), cancel_token.clone());
+        }
         let prefs = self.get_debrid_preferences().await.unwrap_or_default();
         let req_id_bg = request_id.clone();
 
@@ -1837,6 +1845,11 @@ impl VesselEngine {
                 .await
                 .iter()
                 .any(|acc| acc.enabled && acc.authenticated);
+
+            if cancel_token.is_cancelled() {
+                active_streams.lock().await.remove(&req_id_bg);
+                return;
+            }
 
             type TaskOut = (String, String, Result<StreamResult, String>);
             let mut set = JoinSet::<TaskOut>::new();
@@ -1995,7 +2008,19 @@ impl VesselEngine {
             }
 
             let mut completed_count = 0usize;
-            while let Some(joined) = set.join_next().await {
+            let mut cancelled = false;
+            loop {
+                let joined = tokio::select! {
+                    _ = cancel_token.cancelled() => {
+                        cancelled = true;
+                        set.abort_all();
+                        break;
+                    }
+                    next = set.join_next() => next,
+                };
+                let Some(joined) = joined else {
+                    break;
+                };
                 completed_count += 1;
                 let Ok((pid, pname, res)) = joined else {
                     continue;
@@ -2013,6 +2038,11 @@ impl VesselEngine {
                                 });
                             }
                         }
+                        if cancel_token.is_cancelled() {
+                            cancelled = true;
+                            set.abort_all();
+                            break;
+                        }
                         sink.emit(EngineEvent::StreamsPartialResult {
                             request_id: req_id_bg.clone(),
                             plugin_id: pid,
@@ -2026,6 +2056,11 @@ impl VesselEngine {
                         });
                     }
                     Err(err_msg) => {
+                        if cancel_token.is_cancelled() {
+                            cancelled = true;
+                            set.abort_all();
+                            break;
+                        }
                         sink.emit(EngineEvent::StreamsPartialResult {
                             request_id: req_id_bg.clone(),
                             plugin_id: pid,
@@ -2041,13 +2076,24 @@ impl VesselEngine {
                 }
             }
 
-            sink.emit(EngineEvent::StreamsCompleted {
-                request_id: req_id_bg,
-                total_count,
-            });
+            active_streams.lock().await.remove(&req_id_bg);
+            if !cancelled {
+                sink.emit(EngineEvent::StreamsCompleted {
+                    request_id: req_id_bg,
+                    total_count,
+                });
+            }
         });
 
         Ok(request_id)
+    }
+
+    /// Cancels an in-flight progressive stream aggregation started via `start_streams_with_linked`.
+    pub async fn cancel_streams(&self, request_id: &str) {
+        let token = { self.active_streams.lock().await.remove(request_id) };
+        if let Some(tok) = token {
+            tok.cancel();
+        }
     }
 
     /// Resolves playable stream candidates for an episode or movie from `plugin_id`.

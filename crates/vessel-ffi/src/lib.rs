@@ -1170,6 +1170,11 @@ impl VesselMobileCore {
         Ok(req_id)
     }
 
+    pub fn cancel_streams(&self, request_id: String) {
+        self.runtime
+            .block_on(self.engine.cancel_streams(&request_id));
+    }
+
     pub fn stop_active_torrent_sessions(&self) {
         self.runtime
             .block_on(self.engine.stop_active_torrent_sessions());
