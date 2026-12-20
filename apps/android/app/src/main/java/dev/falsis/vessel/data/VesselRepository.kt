@@ -13,6 +13,7 @@ import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -1331,9 +1332,17 @@ class VesselRepository private constructor(private val appContext: Context) {
                 async {
                     sem.acquire()
                     try {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         val page = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-                            runCatching { searchPluginSync(plug.manifest.id, q, 1) }.getOrNull()
+                            try {
+                                searchPluginSync(plug.manifest.id, q, 1)
+                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                null
+                            }
                         }
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         var best: CrossSourceMatch? = null
                         if (page != null) {
                             for (item in page.items) {
@@ -1374,6 +1383,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                             }
                         }
                         val done = completed.incrementAndGet()
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         onPartialMatch?.invoke(best, done, total)
                         best
                     } finally {

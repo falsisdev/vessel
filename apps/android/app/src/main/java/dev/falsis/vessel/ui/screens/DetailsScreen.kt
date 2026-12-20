@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -13,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +95,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -113,8 +116,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.BatchMarkEpisodesPayload
 import dev.falsis.vessel.data.DebridResolution
@@ -159,7 +160,11 @@ import dev.falsis.vessel.ui.isLiveTvPlugin
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private data class PendingUncachedAction(
@@ -274,6 +279,9 @@ fun DetailsScreen(
     var loadingStreams by remember { mutableStateOf(false) }
     var resolvedStreamResult by remember { mutableStateOf<StreamResult?>(null) }
     var activeStreamsReqId by remember { mutableStateOf<String?>(null) }
+    var startStreamsJob by remember { mutableStateOf<Job?>(null) }
+    var includeDiscoveryJob by remember { mutableStateOf<Job?>(null) }
+    var includeDiscoveryGen by remember { mutableIntStateOf(0) }
     var streamsCompletedCount by remember { mutableIntStateOf(0) }
     var streamsTotalCount by remember { mutableIntStateOf(0) }
     var selectedStreamFilter by remember { mutableStateOf(STREAM_FILTER_ALL) }
@@ -281,6 +289,15 @@ fun DetailsScreen(
     var resolvingTorrent by remember { mutableStateOf(false) }
     var uncachedPrompt by remember { mutableStateOf<PendingUncachedAction?>(null) }
     var showNoDebridDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            startStreamsJob?.cancel()
+            startStreamsJob = null
+            includeDiscoveryJob?.cancel()
+            includeDiscoveryJob = null
+        }
+    }
 
     suspend fun loadAll() {
         loading = true
@@ -598,6 +615,8 @@ fun DetailsScreen(
     }
 
     fun closeEpisodeSources() {
+        startStreamsJob?.cancel()
+        startStreamsJob = null
         activeStreamsReqId = null
         streamChallenge = null
         activeEpisodeForSources = null
@@ -610,6 +629,7 @@ fun DetailsScreen(
     LaunchedEffect(activeStreamsReqId) {
         val reqId = activeStreamsReqId ?: return@LaunchedEffect
         repo.streamEvents.collect { ev ->
+            if (!isActive || activeStreamsReqId != reqId) return@collect
             if (ev.requestId != reqId) return@collect
             if (ev.done) {
                 streamsCompletedCount = ev.totalCount
@@ -644,6 +664,7 @@ fun DetailsScreen(
     }
 
     fun openEpisodeSources(ep: Episode) {
+        startStreamsJob?.cancel()
         activeEpisodeForSources = ep
         resolvedStreamResult = StreamResult()
         loadingStreams = true
@@ -652,9 +673,9 @@ fun DetailsScreen(
         selectedStreamFilter = STREAM_FILTER_ALL
         activeStreamsReqId = null
         streamChallenge = null
-        scope.launch {
-            runCatching {
-                repo.startStreamsWithLinked(
+        startStreamsJob = scope.launch {
+            try {
+                val reqId = repo.startStreamsWithLinked(
                     pluginId = pluginId,
                     nativeId = nativeId,
                     episodeId = ep.streamId,
@@ -664,21 +685,21 @@ fun DetailsScreen(
                     isMovie = detail?.type == "movie",
                     externalIds = detail?.externalIds,
                 )
+                if (isActive && activeEpisodeForSources?.streamId == ep.streamId) {
+                    activeStreamsReqId = reqId
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                if (!isActive || activeEpisodeForSources?.streamId != ep.streamId) return@launch
+                loadingStreams = false
+                val parsed = parseChallengeRequiredError(err.message ?: err.toString())
+                if (parsed != null) {
+                    streamChallenge = parsed
+                } else {
+                    repo.notifyError(err, "Failed to resolve streams")
+                }
             }
-                .onSuccess { reqId ->
-                    if (activeEpisodeForSources?.streamId == ep.streamId) {
-                        activeStreamsReqId = reqId
-                    }
-                }
-                .onFailure { err ->
-                    loadingStreams = false
-                    val parsed = parseChallengeRequiredError(err.message ?: err.toString())
-                    if (parsed != null) {
-                        streamChallenge = parsed
-                    } else {
-                        repo.notifyError(err, "Failed to resolve streams")
-                    }
-                }
         }
     }
 
@@ -792,10 +813,13 @@ fun DetailsScreen(
         }
     }
 
+    val hasFullscreenOverlay = activeEpisodeForSources != null || showIncludeSources
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgBase),
+            .background(palette.bgBase)
+            .focusProperties { canFocus = !hasFullscreenOverlay },
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         // Hero Backdrop Header + Poster
@@ -2034,7 +2058,7 @@ fun DetailsScreen(
         )
     }
 
-    // Full-screen Nuvio-style Source Picker Page (only dismisses on explicit Back)
+    // Full-screen Source Picker Page (in-window overlay, dismisses cleanly on Back)
     val epSheet = activeEpisodeForSources
     if (epSheet != null) {
         val sr = resolvedStreamResult ?: StreamResult()
@@ -2059,20 +2083,19 @@ fun DetailsScreen(
             plugin = activePlugin,
         )
 
-        Dialog(
-            onDismissRequest = { closeEpisodeSources() },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-                dismissOnClickOutside = false,
-                dismissOnBackPress = true,
-            ),
+        BackHandler(enabled = true) { closeEpisodeSources() }
+        val overlayClickSource = remember { MutableInteractionSource() }
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = overlayClickSource,
+                    indication = null,
+                    onClick = {},
+                ),
+            color = palette.bgBase,
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = palette.bgBase,
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
                     // Subtle Nuvio-style backdrop gradient at top
                     val headerImage = epSheet.thumbnail?.takeIf { it.isNotBlank() }
                         ?: d.backdrop?.takeIf { it.isNotBlank() }
@@ -2447,7 +2470,6 @@ fun DetailsScreen(
                     }
                 }
             }
-        }
     }
 
     uncachedPrompt?.let { pending ->
@@ -2795,15 +2817,24 @@ fun DetailsScreen(
         var discoveredMatches by remember(showIncludeSources) { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
         var discoveryProgress by remember(showIncludeSources) { mutableStateOf(0 to 0) }
 
+        fun closeIncludeSources() {
+            includeDiscoveryGen += 1
+            includeDiscoveryJob?.cancel()
+            includeDiscoveryJob = null
+            showIncludeSources = false
+        }
+
         fun runAutoDiscovery() {
             val q = targetQuery.trim()
             if (q.isEmpty()) return
+            includeDiscoveryJob?.cancel()
+            val gen = ++includeDiscoveryGen
             discovering = true
             discoveredMatches = emptyList()
             discoveryProgress = 0 to 0
-            scope.launch {
-                runCatching {
-                    repo.discoverCrossSourceMatches(
+            includeDiscoveryJob = scope.launch {
+                try {
+                    val result = repo.discoverCrossSourceMatches(
                         excludePluginId = pluginId,
                         title = q,
                         originalTitle = d.originalTitle,
@@ -2811,7 +2842,8 @@ fun DetailsScreen(
                         mediaType = d.type,
                         isTvOrLowRam = isTvDevice,
                         onPartialMatch = { match, done, total ->
-                            scope.launch {
+                            scope.launch(Dispatchers.Main.immediate) {
+                                if (!showIncludeSources || gen != includeDiscoveryGen) return@launch
                                 discoveryProgress = done to total
                                 if (match != null) {
                                     val updated = (discoveredMatches.filterNot { it.pluginId == match.pluginId && it.nativeId == match.nativeId } + match)
@@ -2821,30 +2853,45 @@ fun DetailsScreen(
                             }
                         },
                     )
-                }.onSuccess { discoveredMatches = it }
-                    .onFailure { repo.notifyError(it, "Discovery failed") }
-                discovering = false
+                    if (isActive && showIncludeSources && gen == includeDiscoveryGen) {
+                        discoveredMatches = result.distinctBy { "${it.pluginId}:${it.nativeId}" }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Throwable) {
+                    if (showIncludeSources && gen == includeDiscoveryGen) {
+                        repo.notifyError(err, "Discovery failed")
+                    }
+                } finally {
+                    if (showIncludeSources && gen == includeDiscoveryGen) {
+                        discovering = false
+                    }
+                }
             }
         }
 
-        LaunchedEffect(showIncludeSources) {
+        DisposableEffect(showIncludeSources) {
             runAutoDiscovery()
+            onDispose {
+                includeDiscoveryGen += 1
+                includeDiscoveryJob?.cancel()
+                includeDiscoveryJob = null
+            }
         }
 
-        Dialog(
-            onDismissRequest = { showIncludeSources = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-                dismissOnClickOutside = false,
-                dismissOnBackPress = true,
-            ),
+        BackHandler(enabled = true) { closeIncludeSources() }
+        val includeClickSource = remember { MutableInteractionSource() }
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = includeClickSource,
+                    indication = null,
+                    onClick = {},
+                ),
+            color = palette.bgBase,
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = palette.bgBase,
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
                     val headerImage = d.backdrop?.takeIf { it.isNotBlank() }
                         ?: d.poster?.takeIf { it.isNotBlank() }
                     if (!headerImage.isNullOrBlank()) {
@@ -2889,7 +2936,7 @@ fun DetailsScreen(
                         ) {
                             VesselCompactIconButton(
                                 size = 40.dp,
-                                onClick = { showIncludeSources = false },
+                                onClick = { closeIncludeSources() },
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
@@ -3028,7 +3075,10 @@ fun DetailsScreen(
                                         }
                                     }
                                 }
-                                items(discoveredMatches, key = { "${it.pluginId}:${it.nativeId}" }) { m ->
+                                items(
+                                    items = discoveredMatches.distinctBy { "${it.pluginId}:${it.nativeId}" },
+                                    key = { "${it.pluginId}:${it.nativeId}" },
+                                ) { m ->
                                     val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -3117,7 +3167,6 @@ fun DetailsScreen(
                     }
                 }
             }
-        }
     }
 
     // CloudStream-style Episode Long-Press Action ModalBottomSheet (Görsel 3 — full D-pad support!)
@@ -3329,5 +3378,6 @@ fun DetailsScreen(
                 }
             },
         )
+    }
     }
 }
