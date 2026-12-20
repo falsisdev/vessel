@@ -630,6 +630,66 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.PLAYBACK -> {
                     item {
+                        TvSettingsCard(title = "Bölüm Tıklama & Kaynak Seçimi (TV)") {
+                            val behaviors = listOf(
+                                Triple("ask_first_then_remember", "İlk Açılışta Sor, Sonra Hatırla", "Önbellekte o bölüm için kayıtlı kaynak yoksa yayın seçme ekranını açar; varsa son kullanılan kaynağı otomatik açar."),
+                                Triple("always_ask_source", "Her Zaman Kaynak Sor", "Bölüme her tıklamada önce yayın/kaynak seçme ekranını açar."),
+                                Triple("quick_start_best", "Doğrudan En İyiyi Aç", "Kaynak seçme ekranı açmadan doğrudan en iyi yayını başlatır."),
+                            )
+                            behaviors.forEach { (key, title, desc) ->
+                                TvSettingsChoiceRow(
+                                    title = title,
+                                    subtitle = desc,
+                                    selected = prefs.playback.tvClickBehavior == key,
+                                    onClick = {
+                                        scope.launch {
+                                            repo.updateUiPreferences { it.copy(playback = it.playback.copy(tvClickBehavior = key)) }
+                                        }
+                                    },
+                                )
+                            }
+                            TvSettingsToggleRow("Son Kullanılan Bölüm Kaynağını Hatırla", prefs.playback.rememberLastEpisodeSource) { v ->
+                                scope.launch {
+                                    repo.updateUiPreferences { it.copy(playback = it.playback.copy(rememberLastEpisodeSource = v)) }
+                                }
+                            }
+                            TvSecondaryButton(
+                                label = "Bölüm Kaynak Önbelleğini Temizle",
+                                onClick = {
+                                    repo.clearLastEpisodeSourceCache()
+                                    repo.notify("Bölüm kaynak önbelleği temizlendi")
+                                },
+                            )
+                        }
+                    }
+                    item {
+                        TvSettingsCard(title = "Detay & Bölüm Görünümü") {
+                            Text("Bölüm Listesi Düzeni", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("grid_cards" to "Izgara Kartlar", "detailed_list" to "Detaylı Liste", "compact_rows" to "Kompakt Satırlar").forEach { (k, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.details.episodeLayout == k,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(details = it.details.copy(episodeLayout = k)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            TvSettingsToggleRow("İçerik Arka Plan Görselini Göster", prefs.details.showBackdrop) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(showBackdrop = v)) } }
+                            }
+                            TvSettingsToggleRow("Bölüm Kapaklarını Gizle (Spoiler Koruması)", prefs.details.hideEpisodeThumbnails) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(hideEpisodeThumbnails = v)) } }
+                            }
+                            TvSettingsToggleRow("Bölüm İsim & Özetlerini Gizle (Spoiler)", prefs.details.hideEpisodeOverviews) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(hideEpisodeOverviews = v)) } }
+                            }
+                        }
+                    }
+                    item {
                         TvSettingsCard(title = "Oynatıcı Motoru & Davranış") {
                             Text("Android Video Motoru", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

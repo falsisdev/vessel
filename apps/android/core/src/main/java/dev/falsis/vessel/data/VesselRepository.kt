@@ -262,6 +262,8 @@ class VesselRepository private constructor(private val appContext: Context) {
     val lastVisitedTab: StateFlow<String> = _lastVisitedTab.asStateFlow()
     private val liveStreamPrefsLock = Any()
     private var liveStreamPrefsMap: MutableMap<String, LiveChannelStreamPref> = mutableMapOf()
+    private val vodEpisodeSourcePrefsLock = Any()
+    private var vodEpisodeSourcePrefsMap: MutableMap<String, LiveChannelStreamPref> = mutableMapOf()
 
     suspend fun initialize(): Unit = withContext(Dispatchers.IO) {
         if (core != null) return@withContext
@@ -275,6 +277,13 @@ class VesselRepository private constructor(private val appContext: Context) {
             runCatching {
                 synchronized(liveStreamPrefsLock) {
                     liveStreamPrefsMap = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw).toMutableMap()
+                }
+            }
+        }
+        prefsStore.getString("vod_episode_last_sources", null)?.let { raw ->
+            runCatching {
+                synchronized(vodEpisodeSourcePrefsLock) {
+                    vodEpisodeSourcePrefsMap = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw).toMutableMap()
                 }
             }
         }
@@ -619,6 +628,23 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
 
         runCatching {
+            c.getAppSettingJson("vod_episode_last_sources")?.let { raw ->
+                val decoded = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw)
+                synchronized(vodEpisodeSourcePrefsLock) {
+                    val merged = vodEpisodeSourcePrefsMap.toMutableMap()
+                    decoded.forEach { (k, v) ->
+                        val prev = merged[k]
+                        if (prev == null || v.updatedAtEpochMs >= prev.updatedAtEpochMs) {
+                            merged[k] = v
+                        }
+                    }
+                    vodEpisodeSourcePrefsMap = merged
+                    prefsStore.edit().putString("vod_episode_last_sources", json.encodeToString(merged)).apply()
+                }
+            }
+        }
+
+        runCatching {
             val info = json.decodeFromString<EngineInfo>(c.getEngineInfoJson())
             _engineInfo.value = info
             VesselI18n.init(appContext, _locale.value, info.localesDir)
@@ -908,6 +934,76 @@ class VesselRepository private constructor(private val appContext: Context) {
         }
         prefsStore.edit().putString("live_channel_preferred_streams", encoded).apply()
         syncAppSettingToSqliteAsync("live_channel_preferred_streams", encoded)
+    }
+
+    private fun buildVodEpisodeSourceKey(pluginId: String, nativeId: String, streamId: String): String {
+        return "${pluginId.trim()}::${nativeId.trim()}::${streamId.trim()}"
+    }
+
+    fun getLastEpisodeSource(pluginId: String, nativeId: String, streamId: String): LiveChannelStreamPref? {
+        val key = buildVodEpisodeSourceKey(pluginId, nativeId, streamId)
+        return synchronized(vodEpisodeSourcePrefsLock) { vodEpisodeSourcePrefsMap[key] }
+    }
+
+    fun resolveRememberedEpisodeStreamIndex(
+        pluginId: String,
+        nativeId: String,
+        streamId: String,
+        streams: List<StreamCandidate>,
+    ): Int? {
+        if (streams.isEmpty()) return null
+        val pref = getLastEpisodeSource(pluginId, nativeId, streamId) ?: return null
+        if (pref.url.isNotBlank()) {
+            val byUrl = streams.indexOfFirst { it.url == pref.url }
+            if (byUrl >= 0) return byUrl
+        }
+        val prefLabel = pref.label?.trim()?.lowercase()
+        if (!prefLabel.isNullOrBlank()) {
+            val byLabel = streams.indexOfFirst { it.label.trim().lowercase() == prefLabel }
+            if (byLabel >= 0) return byLabel
+        }
+        if (pref.index in streams.indices) return pref.index
+        return null
+    }
+
+    fun saveLastEpisodeSource(
+        pluginId: String,
+        nativeId: String,
+        streamId: String,
+        candidate: StreamCandidate?,
+        index: Int,
+    ) {
+        if (candidate == null) return
+        val key = buildVodEpisodeSourceKey(pluginId, nativeId, streamId)
+        val entry = LiveChannelStreamPref(
+            url = candidate.url,
+            label = candidate.label,
+            index = index,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+        val encoded = synchronized(vodEpisodeSourcePrefsLock) {
+            vodEpisodeSourcePrefsMap[key] = entry
+            if (vodEpisodeSourcePrefsMap.size > 500) {
+                val trimmed = vodEpisodeSourcePrefsMap.entries
+                    .sortedByDescending { it.value.updatedAtEpochMs }
+                    .take(400)
+                    .associate { it.key to it.value }
+                    .toMutableMap()
+                vodEpisodeSourcePrefsMap = trimmed
+            }
+            json.encodeToString(vodEpisodeSourcePrefsMap.toMap())
+        }
+        prefsStore.edit().putString("vod_episode_last_sources", encoded).apply()
+        syncAppSettingToSqliteAsync("vod_episode_last_sources", encoded)
+    }
+
+    fun clearLastEpisodeSourceCache() {
+        val empty = synchronized(vodEpisodeSourcePrefsLock) {
+            vodEpisodeSourcePrefsMap.clear()
+            "{}"
+        }
+        prefsStore.edit().putString("vod_episode_last_sources", empty).apply()
+        syncAppSettingToSqliteAsync("vod_episode_last_sources", empty)
     }
 
     suspend fun getHomeFeeds(pluginIds: List<String>? = null): List<HomeShelfResult> = withContext(Dispatchers.IO) {

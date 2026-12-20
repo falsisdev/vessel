@@ -1,25 +1,60 @@
 package dev.falsis.vessel.tv.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Theaters
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,20 +66,30 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import dev.falsis.vessel.data.BatchMarkEpisodesPayload
+import dev.falsis.vessel.data.EnqueueDownloadPayload
 import dev.falsis.vessel.data.Episode
+import dev.falsis.vessel.data.EpisodeProgressBatchItem
 import dev.falsis.vessel.data.EpisodeSubscription
 import dev.falsis.vessel.data.LibraryItem
+import dev.falsis.vessel.data.LinkedMediaSource
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
 import dev.falsis.vessel.data.PlaybackProgress
+import dev.falsis.vessel.data.StoredDownload
+import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.i18n.VesselI18n
@@ -52,75 +97,283 @@ import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvDetailsScreen(
     repo: VesselRepository,
     pluginId: String,
     nativeId: String,
     onBack: () -> Unit,
-    onPlay: (detail: MediaDetail, episode: Episode, streams: StreamResult) -> Unit,
+    onPlay: (detail: MediaDetail, episode: Episode, streams: StreamResult, selectedIdx: Int, resumePosMs: Long) -> Unit,
 ) {
+    val context = LocalContext.current
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
     val prefs by repo.uiPreferences.collectAsState()
+    val plugins by repo.plugins.collectAsState()
+
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var resolving by remember { mutableStateOf(false) }
+    var resolvingAutoPlay by remember { mutableStateOf(false) }
     var selectedSeason by remember { mutableIntStateOf(1) }
+    var expandSynopsis by remember { mutableStateOf(false) }
     var libraryStatus by remember { mutableStateOf<String?>(null) }
-    var showStatusModal by remember { mutableStateOf(false) }
     var isSubscribed by remember { mutableStateOf(false) }
-    var watchProgressMap by remember { mutableStateOf<Map<String, PlaybackProgress>>(emptyMap()) }
+    var watchProgressList by remember { mutableStateOf<List<PlaybackProgress>>(emptyList()) }
+    var linkedSources by remember { mutableStateOf<List<LinkedMediaSource>>(emptyList()) }
+    var completedDownloads by remember { mutableStateOf<List<StoredDownload>>(emptyList()) }
+
+    // Sub-overlays & modals
+    var showStatusModal by remember { mutableStateOf(false) }
+    var showIncludeSources by remember { mutableStateOf(false) }
+    var showFixMatch by remember { mutableStateOf(false) }
+    var sourcePickerEpisode by remember { mutableStateOf<Episode?>(null) }
+    var episodeMenuTarget by remember { mutableStateOf<Episode?>(null) }
+
+    // Batch selection state
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedEpKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var batchBusy by remember { mutableStateOf(false) }
+
     val primaryFocus = remember { FocusRequester() }
 
-    LaunchedEffect(pluginId, nativeId) {
+    fun epKey(ep: Episode): String = "${ep.season}:${ep.episode}:${ep.streamId}"
+    fun progressFor(ep: Episode): PlaybackProgress? =
+        watchProgressList.firstOrNull { it.season == ep.season && it.episode == ep.episode }
+    fun downloadedFor(ep: Episode): StoredDownload? {
+        if (completedDownloads.isEmpty()) return null
+        if (detail?.type == "movie") return completedDownloads.firstOrNull()
+        return completedDownloads.firstOrNull { (it.season ?: 1) == ep.season && (it.episode ?: 1) == ep.episode }
+    }
+
+    suspend fun loadAll() {
         loading = true
-        runCatching { repo.getDetails(pluginId, nativeId) }
-            .onSuccess { d ->
-                detail = d
-                val firstSeason = d.episodes.minOfOrNull { it.season }
-                if (firstSeason != null) selectedSeason = firstSeason
-            }
-            .onFailure { repo.notifyError(it, "Detaylar yüklenemedi") }
         runCatching {
+            val loaded = repo.getDetails(pluginId, nativeId)
+            detail = loaded
+            val seasons = loaded.episodes.map { it.season }.distinct().sorted()
+            if (seasons.isNotEmpty() && selectedSeason !in seasons) {
+                selectedSeason = seasons.first()
+            }
+        }.onFailure { repo.notifyError(it, "İçerik detayları yüklenemedi") }
+        runCatching {
+            linkedSources = repo.getLinkedSources(pluginId, nativeId)
             libraryStatus = repo.listLibrary().firstOrNull {
                 it.media.pluginId == pluginId && it.media.nativeId == nativeId
             }?.status
-            watchProgressMap = repo.listMediaWatchProgress(pluginId, nativeId).associateBy { it.streamId }
-            isSubscribed = repo.listEpisodeSubscriptions().any { it.pluginId == pluginId && it.nativeId == nativeId }
+            watchProgressList = repo.listMediaWatchProgress(pluginId, nativeId)
+            isSubscribed = repo.listEpisodeSubscriptions().any { it.enabled && it.pluginId == pluginId && it.nativeId == nativeId }
+            completedDownloads = repo.listDownloads().filter {
+                it.status == "completed" && it.pluginId == pluginId && it.nativeId == nativeId
+            }
         }
         loading = false
         delay(80)
         runCatching { primaryFocus.requestFocus() }
     }
 
-    fun playEpisode(ep: Episode) {
+    LaunchedEffect(pluginId, nativeId) { loadAll() }
+
+    LaunchedEffect(pluginId, nativeId) {
+        repo.metadataEnriched.collect { ev ->
+            if (ev.pluginId == pluginId && ev.nativeId == nativeId) {
+                detail = ev.detail
+            }
+        }
+    }
+
+    BackHandler(enabled = sourcePickerEpisode != null || showIncludeSources || showFixMatch || showStatusModal || episodeMenuTarget != null) {
+        when {
+            sourcePickerEpisode != null -> sourcePickerEpisode = null
+            showIncludeSources -> showIncludeSources = false
+            showFixMatch -> showFixMatch = false
+            showStatusModal -> showStatusModal = false
+            episodeMenuTarget != null -> episodeMenuTarget = null
+        }
+    }
+
+    /**
+     * User-requested TV episode click rule:
+     *  - "ask_first_then_remember" (DEFAULT on TV): if this episode has a cached last-used source,
+     *    fetch streams and auto-play that source (fallback to picker if missing); otherwise open picker!
+     *  - "always_ask_source": always open full-screen Source Picker first.
+     *  - "quick_start_best": immediately fetch & play the best stream.
+     */
+    fun handleEpisodeClick(ep: Episode) {
         val d = detail ?: return
-        if (resolving) return
-        resolving = true
-        scope.launch {
-            runCatching { repo.getStreams(pluginId, ep.streamId) }
-                .onSuccess { sr ->
-                    if (sr.streams.isEmpty()) {
-                        repo.notify(VesselI18n.tr("details.no_streams", "Akış bulunamadı"))
-                    } else {
-                        onPlay(d, ep, sr)
+        val dl = downloadedFor(ep)
+        if (dl != null) {
+            scope.launch {
+                runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
+                    .onSuccess { bundle ->
+                        val savedPos = progressFor(ep)?.takeIf { !it.completed }?.positionMs ?: 0L
+                        val sr = StreamResult(
+                            streams = listOf(
+                                StreamCandidate(
+                                    label = dl.streamLabel ?: "Çevrimdışı",
+                                    url = bundle.url,
+                                    kind = bundle.kind,
+                                    subtitles = bundle.subtitles,
+                                ),
+                            ),
+                            subtitles = bundle.subtitles,
+                        )
+                        onPlay(d, ep, sr, 0, savedPos)
                     }
+                    .onFailure { repo.notifyError(it, "İndirilen dosya açılamadı") }
+            }
+            return
+        }
+
+        val behavior = prefs.playback.tvClickBehavior
+        val savedPos = progressFor(ep)?.takeIf { !it.completed }?.positionMs ?: 0L
+
+        if (behavior == "always_ask_source") {
+            sourcePickerEpisode = ep
+            return
+        }
+
+        if (behavior == "ask_first_then_remember") {
+            val cached = if (prefs.playback.rememberLastEpisodeSource) {
+                repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId)
+            } else null
+            if (cached == null) {
+                sourcePickerEpisode = ep
+                return
+            }
+            // Cached source exists: fetch streams and automatically launch the last-used one!
+            if (resolvingAutoPlay) return
+            resolvingAutoPlay = true
+            repo.notify("Son kullanılan kaynak açılıyor: ${cached.label ?: ""}".trim())
+            scope.launch {
+                val sr = runCatching {
+                    repo.getStreamsWithLinked(
+                        pluginId = pluginId,
+                        nativeId = nativeId,
+                        episodeId = ep.streamId,
+                        season = ep.season,
+                        episode = ep.episode,
+                        absoluteEpisode = ep.absoluteEpisode,
+                        isMovie = d.type == "movie",
+                    )
+                }.getOrNull()
+                resolvingAutoPlay = false
+                if (sr == null || sr.streams.isEmpty()) {
+                    repo.notify("Kayıtlı kaynak bulunamadı, kaynak listesi açılıyor")
+                    sourcePickerEpisode = ep
+                    return@launch
                 }
-                .onFailure { repo.notifyError(it, "Akışlar yüklenemedi") }
-            resolving = false
+                val matchIdx = repo.resolveRememberedEpisodeStreamIndex(pluginId, nativeId, ep.streamId, sr.streams)
+                if (matchIdx != null) {
+                    repo.saveLastEpisodeSource(pluginId, nativeId, ep.streamId, sr.streams[matchIdx], matchIdx)
+                    onPlay(d, ep, sr, matchIdx, savedPos)
+                } else {
+                    sourcePickerEpisode = ep
+                }
+            }
+            return
+        }
+
+        // quick_start_best
+        if (resolvingAutoPlay) return
+        resolvingAutoPlay = true
+        scope.launch {
+            runCatching {
+                repo.getStreamsWithLinked(
+                    pluginId = pluginId,
+                    nativeId = nativeId,
+                    episodeId = ep.streamId,
+                    season = ep.season,
+                    episode = ep.episode,
+                    absoluteEpisode = ep.absoluteEpisode,
+                    isMovie = d.type == "movie",
+                )
+            }.onSuccess { sr ->
+                if (sr.streams.isEmpty()) {
+                    repo.notify("Bu bölüm için akış bulunamadı")
+                } else {
+                    val idx = repo.resolveRememberedEpisodeStreamIndex(pluginId, nativeId, ep.streamId, sr.streams) ?: 0
+                    if (prefs.playback.rememberLastEpisodeSource) {
+                        repo.saveLastEpisodeSource(pluginId, nativeId, ep.streamId, sr.streams[idx], idx)
+                    }
+                    onPlay(d, ep, sr, idx, savedPos)
+                }
+            }.onFailure { repo.notifyError(it, "Akışlar yüklenemedi") }
+            resolvingAutoPlay = false
+        }
+    }
+
+    fun toggleWatched(ep: Episode) {
+        val d = detail ?: return
+        val markCompleted = progressFor(ep)?.completed != true
+        scope.launch {
+            runCatching {
+                repo.recordProgress(
+                    PlaybackProgress(
+                        media = MediaRef(pluginId, nativeId),
+                        streamId = ep.streamId,
+                        season = ep.season,
+                        episode = ep.episode,
+                        absoluteEpisode = ep.absoluteEpisode,
+                        title = d.title,
+                        posterUrl = d.poster,
+                        backdropUrl = d.backdrop,
+                        episodeTitle = ep.title,
+                        positionMs = if (markCompleted) 1000L else 0L,
+                        durationMs = 1000L,
+                        completed = markCompleted,
+                        lastWatchedAt = java.time.Instant.now().toString(),
+                    ),
+                )
+                watchProgressList = repo.listMediaWatchProgress(pluginId, nativeId)
+                repo.refreshContinueWatching()
+            }
+        }
+    }
+
+    fun batchMark(eps: List<Episode>, completed: Boolean) {
+        val d = detail ?: return
+        if (eps.isEmpty() || batchBusy) return
+        batchBusy = true
+        scope.launch {
+            runCatching {
+                repo.batchMarkEpisodesWatched(
+                    BatchMarkEpisodesPayload(
+                        pluginId = pluginId,
+                        nativeId = nativeId,
+                        title = d.title,
+                        posterUrl = d.poster,
+                        backdropUrl = d.backdrop,
+                        episodes = eps.map { ep ->
+                            EpisodeProgressBatchItem(
+                                streamId = ep.streamId,
+                                season = ep.season,
+                                episode = ep.episode,
+                                absoluteEpisode = ep.absoluteEpisode,
+                                episodeTitle = ep.title,
+                            )
+                        },
+                        completed = completed,
+                    ),
+                )
+                watchProgressList = repo.listMediaWatchProgress(pluginId, nativeId)
+                repo.refreshLibraryStats()
+                repo.refreshContinueWatching()
+            }.onSuccess {
+                selectionMode = false
+                selectedEpKeys = emptySet()
+                repo.notify(if (completed) "${eps.size} bölüm izlendi işaretlendi" else "${eps.size} bölüm izlenmedi işaretlendi")
+            }.onFailure { repo.notifyError(it, "Güncellenemedi") }
+            batchBusy = false
         }
     }
 
     val d = detail
-    Box(modifier = Modifier.fillMaxSize()) {
-        TvImmersiveBackdrop(imageUrl = if (prefs.details.showBackdrop) (d?.backdrop ?: d?.poster) else null)
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0C12))) {
+        TvImmersiveBackdrop(imageUrl = if (prefs.details.showBackdrop) (d?.backdrop ?: d?.poster) else null, vividHero = false)
 
         if (loading) {
-            CircularProgressIndicator(
-                color = palette.accent,
-                modifier = Modifier.align(Alignment.Center).size(32.dp),
-            )
+            CircularProgressIndicator(color = palette.accent, modifier = Modifier.align(Alignment.Center).size(34.dp))
             return
         }
         if (d == null) {
@@ -129,9 +382,9 @@ fun TvDetailsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(VesselI18n.tr("common.empty", "İçerik bulunamadı"), color = Color.White)
+                Text("İçerik bulunamadı", color = Color.White)
                 TvSecondaryButton(
-                    label = VesselI18n.tr("common.back", "Geri"),
+                    label = "Geri",
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     modifier = Modifier.focusRequester(primaryFocus),
                     onClick = onBack,
@@ -144,135 +397,510 @@ fun TvDetailsScreen(
         val filteredEps = remember(d.episodes, selectedSeason, seasons) {
             if (seasons.size > 1) d.episodes.filter { it.season == selectedSeason } else d.episodes
         }
-        val firstEp = filteredEps.firstOrNull() ?: d.episodes.firstOrNull()
+        val resumeEp = remember(d.episodes, watchProgressList) {
+            d.episodes.firstOrNull { ep ->
+                val p = progressFor(ep)
+                p != null && !p.completed && p.positionMs > 0
+            } ?: d.episodes.firstOrNull { progressFor(it)?.completed != true }
+                ?: d.episodes.firstOrNull()
+        }
+        val overallPct = remember(d.episodes, watchProgressList) {
+            if (d.episodes.isEmpty()) 0
+            else {
+                var total = 0f
+                d.episodes.forEach { ep ->
+                    val p = progressFor(ep)
+                    if (p?.completed == true) total += 1f
+                    else if (p != null && p.durationMs > 0L) {
+                        total += (p.positionMs.toFloat() / p.durationMs.toFloat()).coerceIn(0f, 1f)
+                    }
+                }
+                ((total / d.episodes.size) * 100f).toInt().coerceIn(0, 100)
+            }
+        }
+        val extBadges = remember(d.externalIds) {
+            buildList {
+                d.externalIds.tmdb?.let { add("TMDB:$it") }
+                d.externalIds.imdb?.let { add(it) }
+                d.externalIds.simkl?.let { add("Simkl:$it") }
+                d.externalIds.anilist?.let { add("AniList:$it") }
+                d.externalIds.mal?.let { add("MAL:$it") }
+                d.externalIds.kitsu?.let { add("Kitsu:$it") }
+            }
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().tvLazyFocusPassThrough(),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                Column(modifier = Modifier.fillMaxWidth(0.74f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = d.title,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = listOfNotNull(
-                        d.year?.toString(),
-                        d.rating?.takeIf { it > 0f }?.let { "★ %.1f".format(it) },
-                        d.genres.take(4).joinToString(", ").takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(meta, fontSize = 13.sp, color = Color.White.copy(alpha = 0.80f))
+            // Cinematic Hero Header with Poster + Metadata + External IDs + Progress Bar
+            item(key = "hero") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    if (!d.poster.isNullOrBlank()) {
+                        AsyncImage(
+                            model = d.poster,
+                            contentDescription = d.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(136.dp)
+                                .height(202.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF171C2B)),
+                        )
                     }
-                    d.synopsis?.takeIf { it.isNotBlank() }?.let { syn ->
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = syn,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 4,
+                            text = d.title,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        if (firstEp != null) {
-                            TvPrimaryButton(
-                                label = if (resolving) VesselI18n.tr("common.loading", "Yükleniyor…") else VesselI18n.tr("home.watch_now", "Şimdi İzle"),
-                                icon = Icons.Default.PlayArrow,
-                                modifier = Modifier.focusRequester(primaryFocus),
-                                onClick = { playEpisode(firstEp) },
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            d.year?.let { Text("$it", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f)) }
+                            d.rating?.takeIf { it > 0f }?.let { score ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(15.dp))
+                                    Text("%.1f".format(score), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                            d.status?.takeIf { it.isNotBlank() }?.let { st ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(st, fontSize = 11.sp, color = Color.White)
+                                }
+                            }
+                            if (d.genres.isNotEmpty()) {
+                                Text(
+                                    text = d.genres.take(4).joinToString(" · "),
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        TvSecondaryButton(
-                            label = if (libraryStatus != null) VesselI18n.tr("library.$libraryStatus", "Listede") else VesselI18n.tr("discover.add_to_list", "Listeye Ekle"),
-                            icon = if (libraryStatus != null) Icons.Default.Check else Icons.Default.Add,
-                            onClick = { showStatusModal = true },
-                        )
-                        if (d.type != "movie") {
-                            TvSecondaryButton(
-                                label = if (isSubscribed) "Takipte" else "Yeni Bölüm Bildirimi",
-                                icon = if (isSubscribed) Icons.Default.NotificationsActive else Icons.Default.Notifications,
-                                onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            val next = repo.toggleEpisodeSubscription(
-                                                EpisodeSubscription(
-                                                    pluginId = pluginId,
-                                                    nativeId = nativeId,
-                                                    title = d.title,
-                                                    posterUrl = d.poster,
-                                                    knownEpisodeCount = d.episodes.size,
-                                                ),
-                                            )
-                                            isSubscribed = next
-                                            repo.notify(if (next) "Yeni bölüm bildirimleri açıldı" else "Takip bırakıldı")
-                                        }
+
+                        if (extBadges.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                extBadges.forEach { b ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.Black.copy(alpha = 0.45f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(b, fontSize = 10.sp, color = Color.White.copy(alpha = 0.72f))
                                     }
-                                },
-                            )
+                                }
+                            }
                         }
+
+                        if (overallPct > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(0.7f),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.18f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(overallPct / 100f)
+                                            .fillMaxHeight()
+                                            .background(palette.accent),
+                                    )
+                                }
+                                Text("%$overallPct izlendi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                            }
+                        }
+
+                        d.synopsis?.takeIf { it.isNotBlank() }?.let { syn ->
+                            TvFocusableSurface(
+                                onClick = { expandSynopsis = !expandSynopsis },
+                                shape = RoundedCornerShape(10.dp),
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                                borderColor = Color.Transparent,
+                                focusedBorderColor = Color.White.copy(alpha = 0.4f),
+                                focusedScale = 1.005f,
+                            ) {
+                                Text(
+                                    text = syn,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    maxLines = if (expandSynopsis) Int.MAX_VALUE else 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Full Action Toolbar (Watch, Sources, Trailer, Library, Notifications, Include Sources, Fix Match, Back)
+            item(key = "actions") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (resumeEp != null) {
+                        val saved = progressFor(resumeEp)
+                        val isResume = saved != null && saved.positionMs > 0 && !saved.completed
+                        TvPrimaryButton(
+                            label = when {
+                                resolvingAutoPlay -> "Açılıyor…"
+                                isResume -> "Devam Et"
+                                else -> "Şimdi İzle"
+                            },
+                            icon = Icons.Default.PlayArrow,
+                            modifier = Modifier.focusRequester(primaryFocus),
+                            onClick = { handleEpisodeClick(resumeEp) },
+                        )
                         TvSecondaryButton(
-                            label = VesselI18n.tr("common.back", "Geri"),
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            onClick = onBack,
+                            label = "Kaynaklar",
+                            icon = Icons.AutoMirrored.Filled.List,
+                            onClick = { sourcePickerEpisode = resumeEp },
                         )
                     }
-                }
-            }
-
-            if (seasons.size > 1) {
-                item {
-                    LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons) { s ->
-                            TvFilterChip(
-                                label = "${VesselI18n.tr("details.season", "Sezon")} $s",
-                                selected = selectedSeason == s,
-                                onClick = { selectedSeason = s },
-                            )
-                        }
+                    if (!d.trailerUrl.isNullOrBlank()) {
+                        TvSecondaryButton(
+                            label = "Fragman",
+                            icon = Icons.Default.Theaters,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.trailerUrl)))
+                                }.onFailure { repo.notify("Fragman açılamadı") }
+                            },
+                        )
                     }
-                }
-            }
-
-            if (filteredEps.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "${VesselI18n.tr("details.episodes", "Bölümler")} (${filteredEps.size})",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                    TvSecondaryButton(
+                        label = libraryStatus?.let { VesselI18n.tr("library.$it", it) } ?: "Listeye Ekle",
+                        icon = if (libraryStatus != null) Icons.Default.Bookmark else Icons.Default.Add,
+                        onClick = { showStatusModal = true },
+                    )
+                    if (d.type != "movie") {
+                        TvSecondaryButton(
+                            label = if (isSubscribed) "Takipte" else "Yeni Bölüm",
+                            icon = if (isSubscribed) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val latest = d.episodes.maxWithOrNull(compareBy<Episode>({ it.season }, { it.episode }))
+                                        val on = repo.toggleEpisodeSubscription(
+                                            EpisodeSubscription(
+                                                pluginId = pluginId,
+                                                nativeId = nativeId,
+                                                title = d.title,
+                                                posterUrl = d.poster,
+                                                knownEpisodeCount = d.episodes.size,
+                                                lastSeason = latest?.season ?: 1,
+                                                lastEpisode = latest?.episode ?: 0,
+                                            ),
+                                        )
+                                        isSubscribed = on
+                                        repo.notify(if (on) "Yeni bölüm bildirimleri açıldı" else "Takip bırakıldı")
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    TvSecondaryButton(
+                        label = if (linkedSources.isNotEmpty()) "Kaynak Dahil Et (${linkedSources.size})" else "Kaynak Dahil Et",
+                        icon = Icons.Default.Layers,
+                        onClick = { showIncludeSources = true },
+                    )
+                    TvSecondaryButton(
+                        label = "Eşleşmeyi Düzelt",
+                        icon = Icons.Default.Edit,
+                        onClick = { showFixMatch = true },
+                    )
+                    TvSecondaryButton(
+                        label = "Geri",
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        onClick = onBack,
                     )
                 }
-                item {
-                    LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(filteredEps, key = { it.streamId }) { ep ->
-                            val prog = watchProgressMap[ep.streamId]
-                            val frac = if (prog != null && prog.durationMs > 0L) {
-                                (prog.positionMs.toFloat() / prog.durationMs.toFloat()).coerceIn(0.03f, 1f)
-                            } else null
-                            val epTitle = if (prefs.details.hideEpisodeOverviews) {
-                                "Bölüm ${ep.episode}"
-                            } else {
-                                ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+            }
+
+            // Linked Sources Pill Summary
+            if (linkedSources.isNotEmpty()) {
+                item(key = "linked") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Bağlı Ek Kaynaklar:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                        linkedSources.forEach { ls ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(palette.accent.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(ls.pluginName ?: ls.pluginId, fontSize = 11.sp, color = Color.White)
                             }
-                            TvMediaCard(
-                                title = "S%02d · E%02d  %s".format(ep.season, ep.episode, epTitle),
-                                posterUrl = if (prefs.details.hideEpisodeThumbnails) (d.backdrop ?: d.poster) else (ep.thumbnail ?: d.backdrop ?: d.poster),
-                                subtitle = ep.airDate,
-                                badge = if (prog?.completed == true) "✓" else null,
-                                progressFraction = frac,
-                                width = 186.dp,
-                                aspectRatio = 16f / 9f,
-                                onClick = { playEpisode(ep) },
+                        }
+                    }
+                }
+            }
+
+            // Season Selector + Episode Layout Switcher + Batch Tools
+            if (seasons.size > 1 || d.episodes.isNotEmpty()) {
+                item(key = "season_bar") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (seasons.size > 1) {
+                            LazyRow(
+                                modifier = Modifier.weight(1f).tvLazyFocusPassThrough(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(seasons) { s ->
+                                    TvFilterChip(
+                                        label = "Sezon $s",
+                                        selected = selectedSeason == s,
+                                        onClick = { selectedSeason = s },
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Bölümler (${filteredEps.size})",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
                             )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TvSecondaryButton(
+                                label = "",
+                                icon = Icons.Default.Checklist,
+                                onClick = {
+                                    selectionMode = !selectionMode
+                                    if (!selectionMode) selectedEpKeys = emptySet()
+                                },
+                            )
+                            TvSecondaryButton(
+                                label = "",
+                                icon = Icons.Default.DoneAll,
+                                onClick = { batchMark(filteredEps, true) },
+                            )
+                            if (d.episodes.size > 1) {
+                                listOf(
+                                    "grid_cards" to Icons.Default.GridView,
+                                    "detailed_list" to Icons.Default.ViewAgenda,
+                                    "compact_rows" to Icons.Default.ViewStream,
+                                ).forEach { (layoutKey, icon) ->
+                                    TvFilterChip(
+                                        label = "",
+                                        icon = icon,
+                                        selected = prefs.details.episodeLayout == layoutKey,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(details = it.details.copy(episodeLayout = layoutKey)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch Selection Action Bar
+            if (selectionMode && filteredEps.isNotEmpty()) {
+                item(key = "batch_bar") {
+                    Surface(
+                        color = Color(0xFF171D2E),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${selectedEpKeys.size} bölüm seçildi", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TvSecondaryButton(label = "Sezonu Seç", icon = Icons.Default.SelectAll, onClick = { selectedEpKeys = selectedEpKeys + filteredEps.map(::epKey) })
+                                TvSecondaryButton(label = "İzlendi", icon = Icons.Default.Check, onClick = {
+                                    batchMark(d.episodes.filter { epKey(it) in selectedEpKeys }, true)
+                                })
+                                TvSecondaryButton(label = "İzlenmedi", icon = Icons.Default.RadioButtonUnchecked, onClick = {
+                                    batchMark(d.episodes.filter { epKey(it) in selectedEpKeys }, false)
+                                })
+                                TvSecondaryButton(label = "İptal", icon = Icons.Default.Close, onClick = {
+                                    selectionMode = false
+                                    selectedEpKeys = emptySet()
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Episodes (Grid Cards | Detailed List | Compact Rows)
+            when (prefs.details.episodeLayout) {
+                "compact_rows" -> {
+                    itemsIndexed(filteredEps, key = { idx, ep -> "c:$idx:${ep.streamId}" }) { _, ep ->
+                        val prog = progressFor(ep)
+                        val dl = downloadedFor(ep)
+                        val isSel = epKey(ep) in selectedEpKeys
+                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                        val hasCached = repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId) != null
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TvFocusableSurface(
+                                onClick = { if (selectionMode) selectedEpKeys = if (isSel) selectedEpKeys - epKey(ep) else selectedEpKeys + epKey(ep) else handleEpisodeClick(ep) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                containerColor = if (selectionMode && isSel) palette.accent.copy(alpha = 0.2f) else Color(0xFF141824),
+                                focusedContainerColor = Color(0xFF21293E),
+                                borderColor = if (selectionMode && isSel) palette.accent else Color.White.copy(alpha = 0.08f),
+                                focusedBorderColor = Color.White,
+                                focusedScale = 1.01f,
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("E%02d".format(ep.episode), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                                    Text(epTitle, fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (hasCached) Text("Hafızada", fontSize = 10.sp, color = palette.accent)
+                                    if (dl != null) Icon(Icons.Default.DownloadDone, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        imageVector = if (prog?.completed == true) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (prog?.completed == true) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            TvSecondaryButton(label = "", icon = Icons.Default.MoreVert, onClick = { episodeMenuTarget = ep })
+                        }
+                    }
+                }
+
+                "detailed_list" -> {
+                    itemsIndexed(filteredEps, key = { idx, ep -> "d:$idx:${ep.streamId}" }) { _, ep ->
+                        val prog = progressFor(ep)
+                        val dl = downloadedFor(ep)
+                        val ratio = if (prog != null && prog.durationMs > 0L) (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0f, 1f) else 0f
+                        val isSel = epKey(ep) in selectedEpKeys
+                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                        val hasCached = repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId) != null
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TvFocusableSurface(
+                                onClick = { if (selectionMode) selectedEpKeys = if (isSel) selectedEpKeys - epKey(ep) else selectedEpKeys + epKey(ep) else handleEpisodeClick(ep) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                containerColor = if (selectionMode && isSel) palette.accent.copy(alpha = 0.2f) else Color(0xFF141824),
+                                focusedContainerColor = Color(0xFF21293E),
+                                borderColor = if (selectionMode && isSel) palette.accent else Color.White.copy(alpha = 0.08f),
+                                focusedBorderColor = Color.White,
+                                focusedScale = 1.012f,
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (!prefs.details.hideEpisodeThumbnails) {
+                                            val thumb = ep.thumbnail ?: d.backdrop ?: d.poster
+                                            if (!thumb.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = thumb,
+                                                    contentDescription = epTitle,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.width(124.dp).height(70.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1B2030)),
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("S%02dE%02d · %s".format(ep.season, ep.episode, epTitle), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                                if (hasCached) Text("Son kaynak hazır", fontSize = 10.sp, color = palette.accent)
+                                            }
+                                            ep.airDate?.takeIf { it.isNotBlank() }?.let { ad -> Text(ad, fontSize = 11.sp, color = Color.White.copy(alpha = 0.56f)) }
+                                            if (!prefs.details.hideEpisodeOverviews) {
+                                                ep.overview?.takeIf { it.isNotBlank() }?.let { ov ->
+                                                    Text(ov, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                        if (dl != null) Icon(Icons.Default.DownloadDone, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            imageVector = if (prog?.completed == true) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (prog?.completed == true) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    if (ratio > 0f && prog?.completed != true) {
+                                        LinearProgressIndicator(progress = { ratio }, color = palette.accent, trackColor = Color.White.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth().height(3.dp))
+                                    }
+                                }
+                            }
+                            TvSecondaryButton(label = "", icon = Icons.Default.MoreVert, onClick = { episodeMenuTarget = ep })
+                        }
+                    }
+                }
+
+                else -> {
+                    // grid_cards (4 per row)
+                    item(key = "ep_grid") {
+                        val rows = filteredEps.chunked(4)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            rows.forEach { rowEps ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    rowEps.forEach { ep ->
+                                        val prog = progressFor(ep)
+                                        val dl = downloadedFor(ep)
+                                        val frac = if (prog != null && prog.durationMs > 0L) (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0.03f, 1f) else null
+                                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                                        val isSel = epKey(ep) in selectedEpKeys
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            TvMediaCard(
+                                                title = "S%02d · E%02d  %s".format(ep.season, ep.episode, epTitle),
+                                                posterUrl = if (prefs.details.hideEpisodeThumbnails) (d.backdrop ?: d.poster) else (ep.thumbnail ?: d.backdrop ?: d.poster),
+                                                subtitle = listOfNotNull(ep.airDate, if (dl != null) "İndirildi" else null).joinToString(" · ").ifBlank { null },
+                                                badge = when {
+                                                    selectionMode && isSel -> "SEÇİLİ"
+                                                    prog?.completed == true -> "✓"
+                                                    else -> null
+                                                },
+                                                progressFraction = frac,
+                                                width = 210.dp,
+                                                aspectRatio = 16f / 9f,
+                                                onClick = {
+                                                    if (selectionMode) {
+                                                        selectedEpKeys = if (isSel) selectedEpKeys - epKey(ep) else selectedEpKeys + epKey(ep)
+                                                    } else {
+                                                        handleEpisodeClick(ep)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                    repeat(4 - rowEps.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
                         }
                     }
                 }
@@ -280,6 +908,103 @@ fun TvDetailsScreen(
         }
     }
 
+    // FULL-SCREEN SOURCE PICKER OVERLAY
+    sourcePickerEpisode?.let { ep ->
+        if (d != null) {
+            val savedPos = progressFor(ep)?.takeIf { !it.completed }?.positionMs ?: 0L
+            TvStreamPickerOverlay(
+                repo = repo,
+                plugins = plugins,
+                pluginId = pluginId,
+                detail = d,
+                episode = ep,
+                rememberedPref = repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId),
+                onSelectStream = { sr, idx ->
+                    val chosen = sr.streams.getOrNull(idx)
+                    if (prefs.playback.rememberLastEpisodeSource && chosen != null) {
+                        repo.saveLastEpisodeSource(pluginId, nativeId, ep.streamId, chosen, idx)
+                    }
+                    sourcePickerEpisode = null
+                    onPlay(d, ep, sr, idx, savedPos)
+                },
+                onDismiss = { sourcePickerEpisode = null },
+            )
+        }
+    }
+
+    // INCLUDE CROSS-PLUGIN SOURCES OVERLAY
+    if (showIncludeSources && d != null) {
+        TvIncludeSourcesOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            detail = d,
+            linkedSources = linkedSources,
+            onLinkedChanged = { linkedSources = it },
+            onDismiss = { showIncludeSources = false },
+        )
+    }
+
+    // FIX MATCH (METADATA OVERRIDE) OVERLAY
+    if (showFixMatch && d != null) {
+        TvFixMatchOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            detail = d,
+            onApplied = {
+                showFixMatch = false
+                scope.launch { loadAll() }
+            },
+            onDismiss = { showFixMatch = false },
+        )
+    }
+
+    // EPISODE ACTION MENU MODAL
+    episodeMenuTarget?.let { ep ->
+        val menuFocus = remember { FocusRequester() }
+        LaunchedEffect(ep.streamId) {
+            delay(60)
+            runCatching { menuFocus.requestFocus() }
+        }
+        val watched = progressFor(ep)?.completed == true
+        TvModalDialog(onDismissRequest = { episodeMenuTarget = null }, maxWidth = 440.dp) {
+            Text("S%02dE%02d · %s".format(ep.season, ep.episode, ep.title ?: "Bölüm ${ep.episode}"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2)
+            TvPrimaryButton(
+                label = "Oynat",
+                icon = Icons.Default.PlayArrow,
+                modifier = Modifier.fillMaxWidth().focusRequester(menuFocus),
+                onClick = {
+                    episodeMenuTarget = null
+                    handleEpisodeClick(ep)
+                },
+            )
+            TvSecondaryButton(
+                label = "Kaynak Seç (Tüm Yayınlar)",
+                icon = Icons.AutoMirrored.Filled.List,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    episodeMenuTarget = null
+                    sourcePickerEpisode = ep
+                },
+            )
+            TvSecondaryButton(
+                label = if (watched) "İzlenmedi İşaretle" else "İzlendi İşaretle",
+                icon = if (watched) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircle,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    episodeMenuTarget = null
+                    toggleWatched(ep)
+                },
+            )
+            TvSecondaryButton(
+                label = "Kapat",
+                icon = Icons.Default.Close,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { episodeMenuTarget = null },
+            )
+        }
+    }
+
+    // LIBRARY STATUS MODAL
     if (showStatusModal && d != null) {
         val statusFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) {
@@ -287,20 +1012,15 @@ fun TvDetailsScreen(
             runCatching { statusFocus.requestFocus() }
         }
         TvModalDialog(onDismissRequest = { showStatusModal = false }, maxWidth = 440.dp) {
-            Text(
-                text = VesselI18n.tr("library.select_status", "Kütüphane Durumu"),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
+            Text("Kütüphane Durumu", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
             val statuses = listOf(
-                "watching" to VesselI18n.tr("library.watching", "İzleniyor"),
-                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch", "İzlenecek"),
-                "completed" to VesselI18n.tr("library.completed", "Tamamlandı"),
-                "on_hold" to VesselI18n.tr("library.on_hold", "Beklemede"),
-                "dropped" to VesselI18n.tr("library.dropped", "Bırakıldı"),
+                "watching" to "İzleniyor",
+                "plan_to_watch" to "İzlenecek",
+                "completed" to "Tamamlandı",
+                "on_hold" to "Beklemede",
+                "dropped" to "Bırakıldı",
             )
-            statuses.forEachIndexed { idx, (key, lbl) ->
+            statuses.forEach { (key, lbl) ->
                 TvModalToggleRow(
                     title = lbl,
                     checked = libraryStatus == key,
@@ -319,6 +1039,10 @@ fun TvDetailsScreen(
                                     ),
                                 )
                                 libraryStatus = key
+                                if (key == "completed" && d.episodes.isNotEmpty()) {
+                                    batchMark(d.episodes, true)
+                                }
+                                repo.refreshLibraryStats()
                                 repo.notify("${d.title} · $lbl")
                             }
                             showStatusModal = false
@@ -329,19 +1053,20 @@ fun TvDetailsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (libraryStatus != null) {
                     TvSecondaryButton(
-                        label = VesselI18n.tr("common.remove", "Listeden Kaldır"),
+                        label = "Listeden Kaldır",
                         modifier = Modifier.focusRequester(statusFocus),
                         onClick = {
                             scope.launch {
                                 runCatching { repo.deleteLibraryItem(pluginId, nativeId) }
                                 libraryStatus = null
+                                repo.refreshLibraryStats()
                                 showStatusModal = false
                             }
                         },
                     )
                 }
                 TvSecondaryButton(
-                    label = VesselI18n.tr("common.close", "Kapat"),
+                    label = "Kapat",
                     modifier = if (libraryStatus == null) Modifier.focusRequester(statusFocus) else Modifier,
                     onClick = { showStatusModal = false },
                 )

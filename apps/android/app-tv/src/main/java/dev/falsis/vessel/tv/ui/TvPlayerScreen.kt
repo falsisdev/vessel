@@ -1,6 +1,8 @@
 package dev.falsis.vessel.tv.ui
 
 import android.net.Uri
+import android.graphics.Color as AndroidColor
+import android.util.TypedValue
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -8,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,28 +31,31 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,10 +64,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -69,20 +77,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
@@ -90,15 +109,23 @@ import dev.falsis.vessel.data.PlaybackProgress
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.SubtitleTrack
 import dev.falsis.vessel.data.VesselRepository
-import dev.falsis.vessel.ui.i18n.VesselI18n
+import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.max
+
+private const val TV_DEFAULT_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 data class TvLiveZapChannel(
     val title: String,
-    val url: String,
+    val url: String = "",
     val headers: Map<String, String> = emptyMap(),
+    val pluginId: String? = null,
+    val nativeId: String? = null,
+    val subtitle: String? = null,
+    val candidates: List<StreamCandidate> = emptyList(),
 )
 
 data class TvPlaybackRequest(
@@ -109,11 +136,19 @@ data class TvPlaybackRequest(
     val title: String,
     val subtitle: String? = null,
     val streams: List<StreamCandidate> = emptyList(),
+    val initialStreamIndex: Int = 0,
     val directUrl: String? = null,
     val isLive: Boolean = false,
-    val startPositionSec: Long = 0L,
+    val startPositionMs: Long = 0L,
     val liveChannels: List<TvLiveZapChannel> = emptyList(),
     val initialLiveIndex: Int = 0,
+)
+
+private data class TvAudioTrackOption(
+    val id: Int,
+    val label: String,
+    val group: TrackGroup,
+    val trackIndex: Int,
 )
 
 private enum class TvPlayerDrawerTab {
@@ -123,10 +158,10 @@ private enum class TvPlayerDrawerTab {
     AUDIO,
     EPISODES,
     LIVE_CHANNELS,
+    SETTINGS,
 }
 
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvPlayerScreen(
     repo: VesselRepository,
@@ -135,146 +170,368 @@ fun TvPlayerScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
-    val scheme = MaterialTheme.colorScheme
+    val prefs by repo.uiPreferences.collectAsState()
 
-    var activeStreamIndex by remember(request) { mutableIntStateOf(0) }
-    var activeLiveIndex by remember(request) { mutableIntStateOf(request.initialLiveIndex.coerceAtLeast(0)) }
-    var activeSubtitleIndex by remember(request) { mutableIntStateOf(-1) } // -1 = Off
-    var resolvedUrl by remember(request) { mutableStateOf<String?>(request.directUrl) }
-    var resolving by remember(request) { mutableStateOf(request.directUrl == null) }
-    var errorMessage by remember(request) { mutableStateOf<String?>(null) }
+    var activeStreams by remember(request) { mutableStateOf(request.streams) }
+    var activeStreamIndex by remember(request) {
+        mutableIntStateOf(
+            request.initialStreamIndex.coerceIn(0, (request.streams.size - 1).coerceAtLeast(0)),
+        )
+    }
+    var activeLiveIndex by remember(request) {
+        mutableIntStateOf(
+            request.initialLiveIndex.coerceIn(0, (request.liveChannels.size - 1).coerceAtLeast(0)),
+        )
+    }
+    var activeSubtitleIndex by remember(request) { mutableIntStateOf(-1) }
+    var forceProxyRetry by remember(request, activeStreamIndex, activeLiveIndex) { mutableStateOf(false) }
+    var retryNonce by remember { mutableIntStateOf(0) }
+
+    var resolvedUrl by remember { mutableStateOf<String?>(null) }
+    var resolvedHeaders by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var resolvedKind by remember { mutableStateOf("auto") }
+    var resolving by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var loadGeneration by remember { mutableIntStateOf(0) }
+    var lastLoadedMediaKey by remember { mutableStateOf("") }
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
-    var positionMs by remember { mutableLongStateOf(request.startPositionSec * 1000L) }
+    var positionMs by remember { mutableLongStateOf(request.startPositionMs.coerceAtLeast(0L)) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var audioTracks by remember { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
-    var activeAudioTrackIndex by remember { mutableIntStateOf(0) }
+    var bufferedMs by remember { mutableLongStateOf(0L) }
+    var audioTracks by remember { mutableStateOf<List<TvAudioTrackOption>>(emptyList()) }
+    var activeAudioTrackId by remember { mutableIntStateOf(0) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
 
     var hudVisible by remember { mutableStateOf(true) }
     var drawerTab by remember { mutableStateOf(TvPlayerDrawerTab.NONE) }
     var seekBadgeText by remember { mutableStateOf<String?>(null) }
-    var seekInteractionTick by remember { mutableIntStateOf(0) }
-    var hudInteractionTick by remember { mutableIntStateOf(0) }
+    var seekTick by remember { mutableIntStateOf(0) }
+    var hudTick by remember { mutableIntStateOf(0) }
+    var autoNextCountdown by remember { mutableStateOf<Int?>(null) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val drawerFocusRequester = remember { FocusRequester() }
 
-    val trackSelector = remember { DefaultTrackSelector(context) }
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context)
-            .setTrackSelector(trackSelector)
-            .build()
-            .apply {
-                playWhenReady = true
-            }
+    // Hardened HTTP DataSource with cross-protocol redirects & generous timeouts (mirrors mobile ExoPlayerController!)
+    val httpFactory = remember {
+        DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(60_000)
+            .setUserAgent(TV_DEFAULT_UA)
     }
 
-    val currentStream: StreamCandidate? = request.streams.getOrNull(activeStreamIndex)
+    val exoPlayer = remember {
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+            )
+            .setTsExtractorTimestampSearchBytes(4000 * 188)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(10_000, 24_000, 1_500, 3_000)
+            .setTargetBufferBytes(16 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory, extractorsFactory))
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+            .apply { playWhenReady = true }
+    }
+
+    val currentStream: StreamCandidate? = activeStreams.getOrNull(activeStreamIndex)
     val availableSubtitles: List<SubtitleTrack> = remember(currentStream) {
         currentStream?.subtitles ?: emptyList()
     }
-    val currentTitle = remember(request, activeLiveIndex) {
-        if (request.isLive && request.liveChannels.isNotEmpty()) {
-            request.liveChannels.getOrNull(activeLiveIndex)?.title ?: request.title
-        } else {
-            request.title
+    val currentLiveChannel = remember(request, activeLiveIndex) {
+        if (request.isLive) request.liveChannels.getOrNull(activeLiveIndex) else null
+    }
+    val currentTitle = currentLiveChannel?.title?.takeIf { it.isNotBlank() } ?: request.title
+    val currentSubtitle = currentLiveChannel?.subtitle?.takeIf { it.isNotBlank() }
+        ?: request.subtitle
+        ?: currentStream?.label?.takeIf { it.isNotBlank() }
+
+    val nextEpisode = remember(request.episode, request.episodes, request.isLive) {
+        if (request.isLive) return@remember null
+        val cur = request.episode ?: return@remember null
+        val idx = request.episodes.indexOfFirst { it.streamId == cur.streamId }
+        if (idx >= 0 && idx + 1 < request.episodes.size) request.episodes[idx + 1] else null
+    }
+
+    fun saveProgressNow() {
+        val media = request.media ?: return
+        if (request.isLive) return
+        val pos = max(0L, exoPlayer.currentPosition)
+        val dur = max(0L, exoPlayer.duration)
+        if (pos < 5000L) return
+        val threshold = (prefs.playback.watchedThresholdPercent.coerceIn(70, 99)) / 100f
+        scope.launch {
+            runCatching {
+                repo.recordProgress(
+                    PlaybackProgress(
+                        media = MediaRef(request.pluginId, media.nativeId),
+                        streamId = request.episode?.streamId ?: media.nativeId,
+                        season = request.episode?.season ?: 0,
+                        episode = request.episode?.episode ?: 0,
+                        title = media.title,
+                        posterUrl = media.poster,
+                        backdropUrl = media.backdrop,
+                        episodeTitle = request.episode?.title,
+                        positionMs = pos,
+                        durationMs = dur,
+                        completed = dur > 0L && pos.toFloat() / dur.toFloat() >= threshold,
+                    ),
+                )
+            }
         }
     }
 
-    // Resolve stream URL via Rust proxy when needed
-    LaunchedEffect(request, activeStreamIndex, activeLiveIndex) {
+    // Lifecycle: pause & persist progress on background
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                saveProgressNow()
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Apply subtitle styling preferences to ExoPlayer SubtitleView
+    LaunchedEffect(playerViewRef, prefs.subtitles) {
+        val view = playerViewRef ?: return@LaunchedEffect
+        val sp = prefs.subtitles
+        val fgColor = runCatching { AndroidColor.parseColor(sp.textColor) }.getOrDefault(AndroidColor.WHITE)
+        val bgAlpha = ((sp.backgroundOpacity.coerceIn(0, 100) / 100f) * 255).toInt().coerceIn(0, 255)
+        val bgColor = AndroidColor.argb(bgAlpha, 8, 10, 16)
+        view.subtitleView?.apply {
+            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, (sp.fontSizePx * 0.72f).coerceIn(14f, 34f))
+            setStyle(
+                CaptionStyleCompat(
+                    fgColor,
+                    bgColor,
+                    AndroidColor.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    AndroidColor.BLACK,
+                    null,
+                ),
+            )
+            setBottomPaddingFraction(0.06f)
+        }
+    }
+
+    // Step 1: Resolve candidate URL cleanly with generation guard (zero race conditions!)
+    LaunchedEffect(request, activeStreamIndex, activeLiveIndex, forceProxyRetry, retryNonce) {
+        val gen = ++loadGeneration
         errorMessage = null
         resolving = true
-        val url = runCatching {
-            if (request.isLive && request.liveChannels.isNotEmpty()) {
-                val ch = request.liveChannels.getOrNull(activeLiveIndex)
-                if (ch != null) {
-                    if (ch.headers.isNotEmpty()) {
-                        repo.preparePlaybackUrl(
-                            StreamCandidate(
-                                url = ch.url,
-                                label = ch.title,
-                                headers = ch.headers,
-                            ),
+        isBuffering = true
+        autoNextCountdown = null
+
+        val outcome = runCatching {
+            val zappedToDifferentChannel = request.isLive &&
+                request.liveChannels.isNotEmpty() &&
+                activeLiveIndex != request.initialLiveIndex
+
+            val targetCandidate: StreamCandidate? = when {
+                zappedToDifferentChannel -> {
+                    val ch = request.liveChannels[activeLiveIndex]
+                    if (ch.candidates.isNotEmpty()) {
+                        activeStreams = ch.candidates
+                        val pref = repo.getPreferredLiveStreamIndex(
+                            ch.pluginId ?: request.pluginId,
+                            ch.nativeId ?: ch.url,
+                            ch.nativeId ?: ch.url,
+                            ch.candidates,
                         )
+                        activeStreamIndex = pref
+                        ch.candidates.getOrNull(pref) ?: ch.candidates.first()
+                    } else if (!ch.pluginId.isNullOrBlank() && !ch.nativeId.isNullOrBlank()) {
+                        val sr = repo.getStreams(ch.pluginId, ch.nativeId)
+                        if (sr.streams.isEmpty()) throw IllegalStateException("${ch.title} için yayın bulunamadı")
+                        activeStreams = sr.streams
+                        val pref = repo.getPreferredLiveStreamIndex(ch.pluginId, ch.nativeId, ch.nativeId, sr.streams)
+                        activeStreamIndex = pref
+                        sr.streams.getOrNull(pref) ?: sr.streams.first()
                     } else {
-                        ch.url
+                        StreamCandidate(url = ch.url, label = ch.title, headers = ch.headers)
                     }
-                } else {
-                    request.directUrl
                 }
-            } else if (currentStream != null) {
-                repo.preparePlaybackUrl(currentStream)
-            } else {
-                request.directUrl
+                activeStreams.isNotEmpty() -> activeStreams.getOrNull(activeStreamIndex) ?: activeStreams.first()
+                !request.directUrl.isNullOrBlank() -> StreamCandidate(url = request.directUrl, label = request.title)
+                else -> null
             }
-        }.getOrElse { err ->
-            errorMessage = err.message ?: "Stream resolution failed"
-            null
+
+            if (targetCandidate == null || targetCandidate.url.isBlank()) {
+                throw IllegalStateException("Oynatılabilir yayın adresi bulunamadı")
+            }
+
+            val shouldProxy = forceProxyRetry ||
+                targetCandidate.headers.isNotEmpty() ||
+                "requires_proxy" in targetCandidate.flags
+
+            val finalCand = if (shouldProxy && "requires_proxy" !in targetCandidate.flags) {
+                targetCandidate.copy(flags = targetCandidate.flags + "requires_proxy")
+            } else {
+                targetCandidate
+            }
+
+            val playUrl = if (shouldProxy) {
+                repo.preparePlaybackUrl(finalCand)
+            } else {
+                runCatching { repo.preparePlaybackUrl(finalCand) }.getOrDefault(finalCand.url)
+            }
+            Triple(playUrl, if (shouldProxy) emptyMap() else finalCand.headers, finalCand.kind)
         }
-        resolvedUrl = url
-        resolving = false
+
+        if (gen != loadGeneration) return@LaunchedEffect
+
+        outcome.onSuccess { (url, headers, kind) ->
+            resolvedUrl = url
+            resolvedHeaders = headers
+            resolvedKind = kind
+            resolving = false
+        }.onFailure { err ->
+            errorMessage = err.message ?: "Yayın hazırlanamadı"
+            resolving = false
+            isBuffering = false
+            hudVisible = true
+        }
     }
 
-    // Load resolved URL + optional external subtitle into ExoPlayer
-    LaunchedEffect(resolvedUrl, activeSubtitleIndex) {
+    // Step 2: Load into ExoPlayer cleanly (preserve position ONLY when toggling subtitles on the same media!)
+    LaunchedEffect(resolvedUrl, activeSubtitleIndex, resolvedKind, retryNonce) {
         val url = resolvedUrl ?: return@LaunchedEffect
+        val mediaKey = if (request.isLive) {
+            "live:$activeLiveIndex:$url"
+        } else {
+            "vod:${request.episode?.streamId ?: request.title}:$url"
+        }
+        val sameMedia = mediaKey == lastLoadedMediaKey
+        val resumeAt = when {
+            request.isLive -> 0L
+            sameMedia && exoPlayer.currentPosition > 2000L -> exoPlayer.currentPosition
+            else -> request.startPositionMs.coerceAtLeast(0L)
+        }
+        lastLoadedMediaKey = mediaKey
+
+        if (resolvedHeaders.isNotEmpty()) {
+            val ua = resolvedHeaders.entries.firstOrNull { it.key.equals("user-agent", ignoreCase = true) }?.value ?: TV_DEFAULT_UA
+            httpFactory.setUserAgent(ua)
+            httpFactory.setDefaultRequestProperties(resolvedHeaders.filterKeys { !it.equals("user-agent", ignoreCase = true) })
+        } else {
+            httpFactory.setUserAgent(TV_DEFAULT_UA)
+            httpFactory.setDefaultRequestProperties(emptyMap())
+        }
+
+        val lower = url.lowercase(Locale.US)
+        val mimeType = when {
+            resolvedKind.equals("hls", true) || lower.contains(".m3u8") -> MimeTypes.APPLICATION_M3U8
+            resolvedKind.equals("dash", true) || lower.contains(".mpd") -> MimeTypes.APPLICATION_MPD
+            else -> null
+        }
+
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
+        if (mimeType != null) builder.setMimeType(mimeType)
+
         val sub = availableSubtitles.getOrNull(activeSubtitleIndex)
         val subUrl = sub?.source?.url
         if (sub != null && !subUrl.isNullOrBlank()) {
-            val mime = when {
-                subUrl.contains(".vtt", ignoreCase = true) || sub.format.equals("vtt", ignoreCase = true) -> MimeTypes.TEXT_VTT
-                subUrl.contains(".ass", ignoreCase = true) || subUrl.contains(".ssa", ignoreCase = true) -> MimeTypes.TEXT_SSA
+            val subMime = when {
+                subUrl.contains(".vtt", true) || sub.format.equals("vtt", true) -> MimeTypes.TEXT_VTT
+                subUrl.contains(".ass", true) || subUrl.contains(".ssa", true) -> MimeTypes.TEXT_SSA
                 else -> MimeTypes.APPLICATION_SUBRIP
             }
-            val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
-                .setMimeType(mime)
-                .setLanguage(sub.lang.ifBlank { "und" })
-                .setLabel(sub.label.ifBlank { sub.lang })
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                .build()
-            builder.setSubtitleConfigurations(listOf(subConfig))
+            builder.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
+                        .setMimeType(subMime)
+                        .setLanguage(sub.lang.ifBlank { "und" })
+                        .setLabel(sub.label.ifBlank { sub.lang })
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build(),
+                ),
+            )
         }
-        val resumeAt = if (exoPlayer.currentPosition > 2000L) exoPlayer.currentPosition else request.startPositionSec * 1000L
-        exoPlayer.setMediaItem(builder.build())
+
+        isBuffering = true
+        errorMessage = null
+        exoPlayer.stop()
+        if (!request.isLive && resumeAt > 2000L) {
+            exoPlayer.setMediaItem(builder.build(), resumeAt)
+        } else {
+            exoPlayer.setMediaItem(builder.build())
+        }
         exoPlayer.prepare()
-        if (!request.isLive && resumeAt > 0L) {
-            exoPlayer.seekTo(resumeAt)
-        }
+        exoPlayer.playbackParameters = exoPlayer.playbackParameters.withSpeed(if (request.isLive) 1.0f else playbackSpeed)
         exoPlayer.playWhenReady = true
     }
 
-    // Player listener
+    // Player Listener with Live Window Recovery + Automatic Proxy Fallback + Clean Buffering State
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (playing) {
+                    isBuffering = false
+                    errorMessage = null
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                isBuffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) {
-                    durationMs = max(0L, exoPlayer.duration)
+                when (state) {
+                    Player.STATE_BUFFERING -> isBuffering = !isPlaying || exoPlayer.bufferedPosition <= exoPlayer.currentPosition + 250L
+                    Player.STATE_READY -> {
+                        isBuffering = false
+                        errorMessage = null
+                        val d = exoPlayer.duration
+                        if (d > 0L) durationMs = d
+                    }
+                    Player.STATE_ENDED -> {
+                        isBuffering = false
+                        if (!request.isLive && nextEpisode != null && prefs.playback.autoNextDelaySecs > 0) {
+                            autoNextCountdown = prefs.playback.autoNextDelaySecs
+                        }
+                    }
+                    else -> Unit
                 }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                val found = mutableListOf<Pair<Int, String>>()
+                val found = mutableListOf<TvAudioTrackOption>()
                 var idx = 0
                 tracks.groups.forEach { group ->
                     if (group.type == C.TRACK_TYPE_AUDIO) {
                         for (i in 0 until group.length) {
+                            if (!group.isTrackSupported(i)) continue
                             val fmt = group.getTrackFormat(i)
                             val label = listOfNotNull(
                                 fmt.label?.takeIf { it.isNotBlank() },
-                                fmt.language?.takeIf { it.isNotBlank() }?.uppercase(),
+                                fmt.language?.takeIf { it.isNotBlank() && it != "und" }?.uppercase(Locale.US),
                                 if (fmt.channelCount > 0) "${fmt.channelCount}ch" else null,
-                            ).joinToString(" • ").ifBlank { "Audio ${idx + 1}" }
-                            if (group.isTrackSelected(i)) activeAudioTrackIndex = idx
-                            found += idx to label
+                            ).joinToString(" • ").ifBlank { "Ses ${idx + 1}" }
+                            if (group.isTrackSelected(i)) activeAudioTrackId = idx
+                            found += TvAudioTrackOption(idx, label, group.mediaTrackGroup, i)
                             idx++
                         }
                     }
@@ -283,92 +540,76 @@ fun TvPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                errorMessage = error.localizedMessage ?: "Playback error (${error.errorCodeName})"
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    isBuffering = true
+                    errorMessage = null
+                    exoPlayer.seekToDefaultPosition()
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                    return
+                }
+                // Automatic 1-shot proxy fallback for blocked/CORS/Referer streams
+                if (!forceProxyRetry && activeStreams.isNotEmpty()) {
+                    forceProxyRetry = true
+                    return
+                }
+                isBuffering = false
+                errorMessage = "Oynatma hatası: ${error.localizedMessage ?: error.errorCodeName}"
                 hudVisible = true
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
-            // Save final watch progress before releasing
-            val finalPosMs = max(0L, exoPlayer.currentPosition)
-            val finalDurMs = max(0L, exoPlayer.duration)
-            val media = request.media
-            if (!request.isLive && media != null && finalPosMs >= 5000L) {
-                scope.launch {
-                    runCatching {
-                        repo.recordProgress(
-                            PlaybackProgress(
-                                media = MediaRef(request.pluginId, media.nativeId),
-                                streamId = request.episode?.streamId ?: media.nativeId,
-                                season = request.episode?.season ?: 0,
-                                episode = request.episode?.episode ?: 0,
-                                title = media.title,
-                                posterUrl = media.poster,
-                                backdropUrl = media.backdrop,
-                                episodeTitle = request.episode?.title,
-                                positionMs = finalPosMs,
-                                durationMs = finalDurMs,
-                                completed = finalDurMs > 0L && finalPosMs.toFloat() / finalDurMs.toFloat() >= 0.92f,
-                            ),
-                        )
-                    }
-                }
-            }
+            saveProgressNow()
             exoPlayer.removeListener(listener)
+            playerViewRef?.player = null
             exoPlayer.release()
         }
     }
 
-    // Periodic position ticker & progress save
+    // Periodic position / buffer ticker + progress save
     LaunchedEffect(exoPlayer) {
         var ticks = 0
         while (true) {
-            delay(1000L)
+            delay(500L)
             positionMs = max(0L, exoPlayer.currentPosition)
+            bufferedMs = max(positionMs, exoPlayer.bufferedPosition)
             val d = exoPlayer.duration
             if (d > 0L) durationMs = d
             ticks++
-            if (!request.isLive && ticks % 12 == 0 && request.media != null && positionMs >= 5000L) {
-                val posMs = positionMs
-                val durMs = durationMs
-                runCatching {
-                    repo.recordProgress(
-                        PlaybackProgress(
-                            media = MediaRef(request.pluginId, request.media.nativeId),
-                            streamId = request.episode?.streamId ?: request.media.nativeId,
-                            season = request.episode?.season ?: 0,
-                            episode = request.episode?.episode ?: 0,
-                            title = request.media.title,
-                            posterUrl = request.media.poster,
-                            backdropUrl = request.media.backdrop,
-                            episodeTitle = request.episode?.title,
-                            positionMs = posMs,
-                            durationMs = durMs,
-                            completed = durMs > 0L && posMs.toFloat() / durMs.toFloat() >= 0.92f,
-                        ),
-                    )
-                }
+            if (!request.isLive && ticks % 24 == 0) {
+                saveProgressNow()
             }
         }
     }
 
-    // Auto-hide HUD after 4.5 seconds when playing & no drawer open
-    LaunchedEffect(hudVisible, hudInteractionTick, drawerTab, isPlaying) {
-        if (hudVisible && drawerTab == TvPlayerDrawerTab.NONE && isPlaying) {
+    // Auto-next countdown
+    LaunchedEffect(autoNextCountdown) {
+        val c = autoNextCountdown ?: return@LaunchedEffect
+        if (c <= 0) {
+            autoNextCountdown = null
+            nextEpisode?.let { onSelectEpisode(it) }
+        } else {
+            delay(1000L)
+            if (autoNextCountdown == c) autoNextCountdown = c - 1
+        }
+    }
+
+    // Auto-hide HUD
+    LaunchedEffect(hudVisible, hudTick, drawerTab, isPlaying, errorMessage) {
+        if (hudVisible && drawerTab == TvPlayerDrawerTab.NONE && isPlaying && errorMessage == null) {
             delay(4500L)
             hudVisible = false
         }
     }
 
-    // Auto-hide seek pill
-    LaunchedEffect(seekInteractionTick) {
+    LaunchedEffect(seekTick) {
         if (seekBadgeText != null) {
-            delay(1200L)
+            delay(1100L)
             seekBadgeText = null
         }
     }
 
-    // Focus management: root receives D-Pad when drawer is closed
     LaunchedEffect(drawerTab) {
         if (drawerTab == TvPlayerDrawerTab.NONE) {
             runCatching { rootFocusRequester.requestFocus() }
@@ -385,19 +626,15 @@ fun TvPlayerScreen(
         positionMs = target
         val sec = deltaMs / 1000L
         seekBadgeText = if (sec > 0) "+${sec}s" else "${sec}s"
-        seekInteractionTick++
+        seekTick++
         hudVisible = true
-        hudInteractionTick++
+        hudTick++
     }
 
     fun togglePlayPause() {
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
-        } else {
-            exoPlayer.play()
-        }
+        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
         hudVisible = true
-        hudInteractionTick++
+        hudTick++
     }
 
     fun zapLive(delta: Int) {
@@ -405,13 +642,7 @@ fun TvPlayerScreen(
         val size = request.liveChannels.size
         activeLiveIndex = ((activeLiveIndex + delta) % size + size) % size
         hudVisible = true
-        hudInteractionTick++
-    }
-
-    val nextEpisode = remember(request.episode, request.episodes) {
-        val cur = request.episode ?: return@remember null
-        val idx = request.episodes.indexOfFirst { it.streamId == cur.streamId }
-        if (idx >= 0 && idx + 1 < request.episodes.size) request.episodes[idx + 1] else null
+        hudTick++
     }
 
     Box(
@@ -426,6 +657,10 @@ fun TvPlayerScreen(
 
                 if (code == AndroidKeyEvent.KEYCODE_BACK || code == AndroidKeyEvent.KEYCODE_ESCAPE) {
                     when {
+                        autoNextCountdown != null -> {
+                            autoNextCountdown = null
+                            true
+                        }
                         drawerTab != TvPlayerDrawerTab.NONE -> {
                             drawerTab = TvPlayerDrawerTab.NONE
                             true
@@ -440,61 +675,43 @@ fun TvPlayerScreen(
                         }
                     }
                 } else if (drawerTab != TvPlayerDrawerTab.NONE) {
-                    // Let Compose focus traversal handle keys inside the open drawer
                     false
                 } else {
                     when (code) {
-                        AndroidKeyEvent.KEYCODE_DPAD_LEFT,
-                        AndroidKeyEvent.KEYCODE_MEDIA_REWIND,
+                        AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            if (request.isLive) zapLive(-1) else seekBy(-10_000L)
+                            true
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            if (request.isLive) zapLive(1) else seekBy(10_000L)
+                            true
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
+                        AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_SPACE,
                         -> {
-                            seekBy(-10_000L)
-                            true
-                        }
-                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT,
-                        AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-                        -> {
-                            seekBy(10_000L)
-                            true
-                        }
-                        AndroidKeyEvent.KEYCODE_DPAD_CENTER,
-                        AndroidKeyEvent.KEYCODE_ENTER,
-                        AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        AndroidKeyEvent.KEYCODE_SPACE,
-                        -> {
-                            togglePlayPause()
-                            true
-                        }
-                        AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
-                            exoPlayer.play()
-                            hudVisible = true
-                            hudInteractionTick++
-                            true
-                        }
-                        AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            exoPlayer.pause()
-                            hudVisible = true
-                            hudInteractionTick++
+                            if (autoNextCountdown != null) {
+                                autoNextCountdown = null
+                                nextEpisode?.let { onSelectEpisode(it) }
+                            } else {
+                                togglePlayPause()
+                            }
                             true
                         }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
                             hudVisible = true
+                            hudTick++
                             drawerTab = when {
                                 request.isLive && request.liveChannels.isNotEmpty() -> TvPlayerDrawerTab.LIVE_CHANNELS
-                                request.streams.size > 1 -> TvPlayerDrawerTab.SOURCES
+                                activeStreams.size > 1 -> TvPlayerDrawerTab.SOURCES
                                 availableSubtitles.isNotEmpty() -> TvPlayerDrawerTab.SUBTITLES
                                 request.episodes.isNotEmpty() -> TvPlayerDrawerTab.EPISODES
-                                else -> TvPlayerDrawerTab.SOURCES
+                                else -> TvPlayerDrawerTab.SETTINGS
                             }
                             true
                         }
                         AndroidKeyEvent.KEYCODE_DPAD_UP -> {
-                            if (request.isLive && request.liveChannels.isNotEmpty()) {
-                                hudVisible = true
-                                drawerTab = TvPlayerDrawerTab.LIVE_CHANNELS
-                            } else {
-                                hudVisible = !hudVisible
-                                hudInteractionTick++
-                            }
+                            hudVisible = !hudVisible
+                            hudTick++
                             true
                         }
                         AndroidKeyEvent.KEYCODE_CHANNEL_UP -> {
@@ -510,59 +727,81 @@ fun TvPlayerScreen(
                 }
             },
     ) {
-        // Video surface
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
                     keepScreenOn = true
+                    this.resizeMode = resizeMode
+                    playerViewRef = this
                 }
+            },
+            update = { view ->
+                view.resizeMode = resizeMode
+                if (view.player !== exoPlayer) view.player = exoPlayer
             },
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Buffering / Resolving spinner
-        if (resolving || isBuffering) {
-            CircularProgressIndicator(
-                color = scheme.primary,
+        // Buffering / Resolving indicator
+        if ((resolving || isBuffering) && errorMessage == null) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(56.dp),
-            )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .padding(horizontal = 22.dp, vertical = 16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
+                    Text(
+                        text = if (resolving) "Yayın hazırlanıyor…" else "Yükleniyor…",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                    )
+                }
+            }
         }
 
-        // Seek badge pill (-10s / +10s)
+        // Seek pill (-10s / +10s)
         AnimatedVisibility(
             visible = seekBadgeText != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.78f),
-                shape = RoundedCornerShape(999.dp),
-            ) {
+            Surface(color = Color.Black.copy(alpha = 0.80f), shape = RoundedCornerShape(999.dp)) {
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
-                        imageVector = if (seekBadgeText?.startsWith("-") == true) {
-                            Icons.Rounded.FastRewind
-                        } else {
-                            Icons.Rounded.FastForward
-                        },
+                        imageVector = if (seekBadgeText?.startsWith("-") == true) Icons.Rounded.FastRewind else Icons.Rounded.FastForward,
                         contentDescription = null,
                         tint = Color.White,
                     )
-                    Text(
-                        text = seekBadgeText.orEmpty(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
+                    Text(seekBadgeText.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        // Auto-next countdown banner
+        autoNextCountdown?.let { sec ->
+            nextEpisode?.let { nextEp ->
+                Surface(
+                    color = Color(0xEE111420),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f)),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(40.dp),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Sonraki Bölüm ($sec sn)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        Text("S%02dE%02d · %s".format(nextEp.season, nextEp.episode, nextEp.title ?: "Bölüm ${nextEp.episode}"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("OK: Hemen Aç  •  Geri: İptal", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                    }
                 }
             }
         }
@@ -570,39 +809,37 @@ fun TvPlayerScreen(
         // Error overlay
         if (errorMessage != null) {
             Surface(
-                color = Color(0xDD14161D),
+                color = Color(0xF0131622),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(32.dp),
+                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f)),
+                modifier = Modifier.align(Alignment.Center).padding(32.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = VesselI18n.tr("player.error", "Playback Error"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.error,
-                    )
-                    Text(
-                        text = errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (request.streams.size > 1) {
-                            TvPrimaryButton(
-                                label = VesselI18n.tr("player.sources", "Switch Source"),
+                    Text("Yayın Hatası", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5))
+                    Text(errorMessage.orEmpty(), fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvPrimaryButton(
+                            label = "Tekrar Dene",
+                            icon = Icons.Rounded.Refresh,
+                            onClick = {
+                                forceProxyRetry = true
+                                retryNonce++
+                            },
+                        )
+                        if (activeStreams.size > 1) {
+                            TvSecondaryButton(
+                                label = "Kaynak Değiştir",
                                 icon = Icons.Rounded.Settings,
                                 onClick = { drawerTab = TvPlayerDrawerTab.SOURCES },
                             )
                         }
                         TvSecondaryButton(
-                            label = VesselI18n.tr("common.back", "Back"),
-                            icon = Icons.Rounded.ArrowBack,
+                            label = "Geri",
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
                             onClick = onBack,
                         )
                     }
@@ -610,7 +847,7 @@ fun TvPlayerScreen(
             }
         }
 
-        // Top + Bottom Cinematic HUD
+        // Cinematic Top + Bottom HUD
         AnimatedVisibility(
             visible = hudVisible,
             enter = fadeIn(),
@@ -618,138 +855,105 @@ fun TvPlayerScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Top gradient & title
+                // Top Bar
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent),
-                            ),
-                        )
-                        .padding(horizontal = 48.dp, vertical = 28.dp),
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent)))
+                        .padding(horizontal = 42.dp, vertical = 24.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentTitle,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val sub = request.subtitle
-                                ?: currentStream?.label?.takeIf { it.isNotBlank() }
-                            if (!sub.isNullOrBlank()) {
-                                Text(
-                                    text = sub,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.75f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(currentTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!currentSubtitle.isNullOrBlank()) {
+                                Text(currentSubtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (request.isLive) {
-                            Surface(
-                                color = Color(0xFFE53935),
-                                shape = RoundedCornerShape(999.dp),
-                            ) {
-                                Text(
-                                    text = "LIVE",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            currentStream?.quality?.takeIf { it.isNotBlank() }?.let { q ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                ) {
+                                    Text(q, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                            if (request.isLive) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xFFDC2626))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                ) {
+                                    Text("● CANLI", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
                             }
                         }
                     }
                 }
 
-                // Bottom gradient & progress + D-Pad hints
+                // Bottom Bar (when drawer is closed)
                 if (drawerTab == TvPlayerDrawerTab.NONE) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
-                                ),
-                            )
-                            .padding(horizontal = 48.dp, vertical = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f))))
+                            .padding(horizontal = 42.dp, vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (!request.isLive && durationMs > 0L) {
-                            val progress = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                color = scheme.primary,
-                                trackColor = Color.White.copy(alpha = 0.25f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = formatPlayerTime(positionMs),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
-                                )
-                                Text(
-                                    text = formatPlayerTime(durationMs),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                )
+                            val prog = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            val buf = (bufferedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.2f))) {
+                                Box(modifier = Modifier.fillMaxWidth(buf).height(6.dp).background(Color.White.copy(alpha = 0.35f)))
+                                Box(modifier = Modifier.fillMaxWidth(prog).height(6.dp).background(palette.accent))
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatPlayerTime(positionMs), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Text(formatPlayerTime(durationMs), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
                             }
                         }
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Surface(
-                                    color = Color.White.copy(alpha = 0.16f),
-                                    shape = CircleShape,
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(
+                                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.padding(10.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                                 Text(
                                     text = if (request.isLive) {
-                                        "CH+/CH- • ▲/▼ ${VesselI18n.tr("live.channels", "Channels")}"
+                                        "◄/► & CH± Kanal Değiştir  •  ▼ Kanallar & Kaynaklar  •  OK Oynat/Duraklat"
                                     } else {
-                                        "◄/► ±10s  •  OK ${VesselI18n.tr("player.playPause", "Play/Pause")}  •  ▼ ${VesselI18n.tr("player.options", "Options")}"
+                                        "◄/► ±10sn  •  OK Oynat/Duraklat  •  ▼ Kaynaklar, Altyazı & Ayarlar"
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.80f),
                                 )
                             }
-
                             if (nextEpisode != null) {
                                 Text(
-                                    text = "${VesselI18n.tr("player.nextEpisode", "Next")}: E${nextEpisode.episode} ${nextEpisode.title.orEmpty()}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = scheme.primary,
+                                    text = "Sonraki: E${nextEpisode.episode} ${nextEpisode.title.orEmpty()}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -760,102 +964,67 @@ fun TvPlayerScreen(
             }
         }
 
-        // Bottom Quick Drawer (Sources / Subtitles / Audio / Episodes / Live Channels)
+        // Bottom Cinematic Drawer
         AnimatedVisibility(
             visible = drawerTab != TvPlayerDrawerTab.NONE,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         ) {
             Surface(
-                color = Color(0xF011131A),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = Color(0xF510131D),
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 44.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // Drawer tab pills
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (request.streams.isNotEmpty()) {
-                            TvDrawerTabChip(
-                                label = "${VesselI18n.tr("player.sources", "Sources")} (${request.streams.size})",
-                                icon = Icons.Rounded.Settings,
-                                selected = drawerTab == TvPlayerDrawerTab.SOURCES,
-                                onClick = { drawerTab = TvPlayerDrawerTab.SOURCES },
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (activeStreams.isNotEmpty()) {
+                            TvFilterChip("Kaynaklar (${activeStreams.size})", drawerTab == TvPlayerDrawerTab.SOURCES, Icons.Rounded.Settings) { drawerTab = TvPlayerDrawerTab.SOURCES }
                         }
-                        TvDrawerTabChip(
-                            label = "${VesselI18n.tr("player.subtitles", "Subtitles")} (${availableSubtitles.size})",
-                            icon = Icons.Rounded.Subtitles,
-                            selected = drawerTab == TvPlayerDrawerTab.SUBTITLES,
-                            onClick = { drawerTab = TvPlayerDrawerTab.SUBTITLES },
-                        )
+                        if (!request.isLive) {
+                            TvFilterChip("Altyazı (${availableSubtitles.size})", drawerTab == TvPlayerDrawerTab.SUBTITLES, Icons.Rounded.Subtitles) { drawerTab = TvPlayerDrawerTab.SUBTITLES }
+                        }
                         if (audioTracks.isNotEmpty()) {
-                            TvDrawerTabChip(
-                                label = "${VesselI18n.tr("player.audio", "Audio")} (${audioTracks.size})",
-                                icon = Icons.Rounded.Audiotrack,
-                                selected = drawerTab == TvPlayerDrawerTab.AUDIO,
-                                onClick = { drawerTab = TvPlayerDrawerTab.AUDIO },
-                            )
+                            TvFilterChip("Ses (${audioTracks.size})", drawerTab == TvPlayerDrawerTab.AUDIO, Icons.Rounded.Audiotrack) { drawerTab = TvPlayerDrawerTab.AUDIO }
                         }
-                        if (request.episodes.isNotEmpty()) {
-                            TvDrawerTabChip(
-                                label = "${VesselI18n.tr("details.episodes", "Episodes")} (${request.episodes.size})",
-                                icon = Icons.Rounded.PlaylistPlay,
-                                selected = drawerTab == TvPlayerDrawerTab.EPISODES,
-                                onClick = { drawerTab = TvPlayerDrawerTab.EPISODES },
-                            )
+                        if (request.episodes.isNotEmpty() && !request.isLive) {
+                            TvFilterChip("Bölümler (${request.episodes.size})", drawerTab == TvPlayerDrawerTab.EPISODES, Icons.AutoMirrored.Rounded.PlaylistPlay) { drawerTab = TvPlayerDrawerTab.EPISODES }
                         }
                         if (request.isLive && request.liveChannels.isNotEmpty()) {
-                            TvDrawerTabChip(
-                                label = "${VesselI18n.tr("live.channels", "Channels")} (${request.liveChannels.size})",
-                                icon = Icons.Rounded.LiveTv,
-                                selected = drawerTab == TvPlayerDrawerTab.LIVE_CHANNELS,
-                                onClick = { drawerTab = TvPlayerDrawerTab.LIVE_CHANNELS },
-                            )
+                            TvFilterChip("Kanallar (${request.liveChannels.size})", drawerTab == TvPlayerDrawerTab.LIVE_CHANNELS, Icons.Rounded.LiveTv) { drawerTab = TvPlayerDrawerTab.LIVE_CHANNELS }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
+                        TvFilterChip("Görünüm & Hız", drawerTab == TvPlayerDrawerTab.SETTINGS, Icons.Rounded.AspectRatio) { drawerTab = TvPlayerDrawerTab.SETTINGS }
+                        Spacer(Modifier.weight(1f))
                         if (nextEpisode != null) {
-                            TvPrimaryButton(
-                                label = VesselI18n.tr("player.nextEpisode", "Next Episode"),
-                                icon = Icons.Rounded.SkipNext,
-                                onClick = {
-                                    drawerTab = TvPlayerDrawerTab.NONE
-                                    onSelectEpisode(nextEpisode)
-                                },
-                            )
+                            TvPrimaryButton("Sonraki Bölüm", Icons.Rounded.SkipNext) {
+                                drawerTab = TvPlayerDrawerTab.NONE
+                                onSelectEpisode(nextEpisode)
+                            }
                         }
                     }
 
-                    // Drawer body
                     when (drawerTab) {
                         TvPlayerDrawerTab.SOURCES -> {
-                            LazyRow(
-                                modifier = Modifier.tvLazyFocusPassThrough(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                            ) {
-                                itemsIndexed(request.streams) { idx, stream ->
+                            LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                itemsIndexed(activeStreams) { idx, stream ->
                                     TvDrawerOptionCard(
-                                        title = stream.label.ifBlank { "Source ${idx + 1}" },
-                                        subtitle = listOfNotNull(
-                                            stream.quality?.takeIf { it.isNotBlank() },
-                                            stream.language?.takeIf { it.isNotBlank() },
-                                        ).joinToString(" • "),
+                                        title = stream.label.ifBlank { "Kaynak ${idx + 1}" },
+                                        subtitle = listOfNotNull(stream.pluginName, stream.quality, stream.kind.uppercase(Locale.US)).joinToString(" • "),
                                         selected = idx == activeStreamIndex,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
                                             activeStreamIndex = idx
                                             activeSubtitleIndex = -1
+                                            if (request.isLive) {
+                                                val mediaId = currentLiveChannel?.nativeId ?: request.media?.nativeId ?: request.title
+                                                repo.savePreferredLiveStream(request.pluginId, mediaId, mediaId, stream, idx)
+                                            } else if (request.media != null && request.episode != null && prefs.playback.rememberLastEpisodeSource) {
+                                                repo.saveLastEpisodeSource(request.pluginId, request.media.nativeId, request.episode.streamId, stream, idx)
+                                            }
                                             drawerTab = TvPlayerDrawerTab.NONE
                                         },
                                     )
@@ -864,15 +1033,11 @@ fun TvPlayerScreen(
                         }
 
                         TvPlayerDrawerTab.SUBTITLES -> {
-                            LazyRow(
-                                modifier = Modifier.tvLazyFocusPassThrough(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                            ) {
+                            LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 item {
                                     TvDrawerOptionCard(
-                                        title = VesselI18n.tr("common.off", "Off"),
-                                        subtitle = VesselI18n.tr("player.noSubtitles", "Disable subtitles"),
+                                        title = "Kapalı",
+                                        subtitle = "Altyazıyı gizle",
                                         selected = activeSubtitleIndex == -1,
                                         modifier = Modifier.focusRequester(drawerFocusRequester),
                                         onClick = {
@@ -883,8 +1048,8 @@ fun TvPlayerScreen(
                                 }
                                 itemsIndexed(availableSubtitles) { idx, sub ->
                                     TvDrawerOptionCard(
-                                        title = sub.label.ifBlank { sub.lang.uppercase() },
-                                        subtitle = sub.lang.uppercase(),
+                                        title = sub.label.ifBlank { sub.lang.uppercase(Locale.US) },
+                                        subtitle = sub.lang.uppercase(Locale.US),
                                         selected = idx == activeSubtitleIndex,
                                         onClick = {
                                             activeSubtitleIndex = idx
@@ -896,19 +1061,19 @@ fun TvPlayerScreen(
                         }
 
                         TvPlayerDrawerTab.AUDIO -> {
-                            LazyRow(
-                                modifier = Modifier.tvLazyFocusPassThrough(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                            ) {
-                                itemsIndexed(audioTracks) { idx, (trackIdx, label) ->
+                            LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                itemsIndexed(audioTracks) { idx, tr ->
                                     TvDrawerOptionCard(
-                                        title = label,
-                                        subtitle = "Track ${trackIdx + 1}",
-                                        selected = trackIdx == activeAudioTrackIndex,
+                                        title = tr.label,
+                                        subtitle = "Ses İzi ${tr.id + 1}",
+                                        selected = tr.id == activeAudioTrackId,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
-                                            activeAudioTrackIndex = trackIdx
+                                            activeAudioTrackId = tr.id
+                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                                .buildUpon()
+                                                .setOverrideForType(TrackSelectionOverride(tr.group, tr.trackIndex))
+                                                .build()
                                             drawerTab = TvPlayerDrawerTab.NONE
                                         },
                                     )
@@ -917,21 +1082,17 @@ fun TvPlayerScreen(
                         }
 
                         TvPlayerDrawerTab.EPISODES -> {
-                            LazyRow(
-                                modifier = Modifier.tvLazyFocusPassThrough(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                            ) {
+                            LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 itemsIndexed(request.episodes) { idx, ep ->
-                                    val isCurrent = ep.streamId == request.episode?.streamId
+                                    val isCur = ep.streamId == request.episode?.streamId
                                     TvDrawerOptionCard(
-                                        title = "S${ep.season} • E${ep.episode}",
-                                        subtitle = ep.title?.ifBlank { null } ?: "Episode ${ep.episode}",
-                                        selected = isCurrent,
+                                        title = "S%02d · E%02d".format(ep.season, ep.episode),
+                                        subtitle = ep.title?.ifBlank { null } ?: "Bölüm ${ep.episode}",
+                                        selected = isCur,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
                                             drawerTab = TvPlayerDrawerTab.NONE
-                                            if (!isCurrent) onSelectEpisode(ep)
+                                            if (!isCur) onSelectEpisode(ep)
                                         },
                                     )
                                 }
@@ -940,24 +1101,55 @@ fun TvPlayerScreen(
 
                         TvPlayerDrawerTab.LIVE_CHANNELS -> {
                             LazyColumn(
-                                modifier = Modifier
-                                    .tvLazyFocusPassThrough()
-                                    .height(220.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.tvLazyFocusPassThrough().height(210.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 itemsIndexed(request.liveChannels) { idx, ch ->
                                     TvDrawerOptionCard(
                                         title = ch.title,
-                                        subtitle = if (idx == activeLiveIndex) "Now Playing" else "Channel ${idx + 1}",
+                                        subtitle = if (idx == activeLiveIndex) "Şu An Oynatılıyor" else (ch.subtitle ?: "Kanal ${idx + 1}"),
                                         selected = idx == activeLiveIndex,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier),
+                                        modifier = Modifier.fillMaxWidth().then(if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier),
                                         onClick = {
                                             activeLiveIndex = idx
                                             drawerTab = TvPlayerDrawerTab.NONE
                                         },
                                     )
+                                }
+                            }
+                        }
+
+                        TvPlayerDrawerTab.SETTINGS -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Ekran Oranı:", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
+                                    listOf(
+                                        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Sığdır",
+                                        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Doldur",
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Yakınlaştır",
+                                    ).forEachIndexed { idx, (mode, lbl) ->
+                                        TvFilterChip(
+                                            label = lbl,
+                                            selected = resizeMode == mode,
+                                            modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
+                                            onClick = { resizeMode = mode },
+                                        )
+                                    }
+                                }
+                                if (!request.isLive) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Oynatma Hızı:", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
+                                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+                                            TvFilterChip(
+                                                label = "${spd}x",
+                                                selected = playbackSpeed == spd,
+                                                onClick = {
+                                                    playbackSpeed = spd
+                                                    exoPlayer.playbackParameters = exoPlayer.playbackParameters.withSpeed(spd)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -971,16 +1163,6 @@ fun TvPlayerScreen(
 }
 
 @Composable
-private fun TvDrawerTabChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    TvFilterChip(label = label, icon = icon, selected = selected, onClick = onClick)
-}
-
-@Composable
 private fun TvDrawerOptionCard(
     title: String,
     subtitle: String,
@@ -988,38 +1170,23 @@ private fun TvDrawerOptionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     TvFocusableSurface(
         onClick = onClick,
-        modifier = modifier.width(240.dp),
-        shape = RoundedCornerShape(14.dp),
-        containerColor = if (selected) scheme.primary.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-        focusedContainerColor = Color.White.copy(alpha = 0.18f),
+        modifier = modifier.width(236.dp),
+        shape = RoundedCornerShape(12.dp),
+        containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
+        focusedContainerColor = Color.White.copy(alpha = 0.20f),
         contentColor = Color.White,
         focusedContentColor = Color.White,
-        borderColor = if (selected) scheme.primary else Color.Transparent,
+        borderColor = if (selected) palette.accent else Color.Transparent,
         focusedBorderColor = Color.White,
         focusedScale = 1.03f,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -1030,9 +1197,5 @@ private fun formatPlayerTime(ms: Long): String {
     val h = totalSec / 3600L
     val m = (totalSec % 3600L) / 60L
     val s = totalSec % 60L
-    return if (h > 0L) {
-        "%d:%02d:%02d".format(h, m, s)
-    } else {
-        "%02d:%02d".format(m, s)
-    }
+    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
 }

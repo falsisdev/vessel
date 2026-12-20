@@ -323,15 +323,16 @@ private fun TvAppShell(
         detailsTarget = TvDetailsTarget(pluginId = pluginId, nativeId = nativeId)
     }
 
-    val playLiveCallback: (String, MediaDetail, Episode, StreamResult, List<TvLiveZapChannel>, Int) -> Unit =
-        { pluginId, detail, episode, streams, zapList, zapIdx ->
+    val playLiveCallback: (String, MediaDetail, Episode, StreamResult, List<TvLiveZapChannel>, Int, Int) -> Unit =
+        { pluginId, detail, episode, streams, zapList, zapIdx, preferredStreamIdx ->
             playbackRequest = TvPlaybackRequest(
                 pluginId = pluginId,
                 media = detail,
                 episode = episode,
                 title = detail.title,
-                subtitle = episode.title,
+                subtitle = episode.overview?.takeIf { it.isNotBlank() } ?: episode.title,
                 streams = streams.streams,
+                initialStreamIndex = preferredStreamIdx,
                 isLive = true,
                 liveChannels = zapList,
                 initialLiveIndex = zapIdx,
@@ -585,7 +586,7 @@ private fun TvAppShell(
                     pluginId = target.pluginId,
                     nativeId = target.nativeId,
                     onBack = { detailsTarget = null },
-                    onPlay = { detail, episode, streamResult ->
+                    onPlay = { detail, episode, streamResult, selectedIdx, resumePosMs ->
                         playbackRequest = TvPlaybackRequest(
                             pluginId = target.pluginId,
                             media = detail,
@@ -593,8 +594,10 @@ private fun TvAppShell(
                             episodes = detail.episodes,
                             title = detail.title,
                             subtitle = episode.title?.ifBlank { null }
-                                ?: "S${episode.season} • E${episode.episode}",
+                                ?: "S%02d • E%02d".format(episode.season, episode.episode),
                             streams = streamResult.streams,
+                            initialStreamIndex = selectedIdx,
+                            startPositionMs = resumePosMs,
                             isLive = detail.type.equals("live", ignoreCase = true),
                         )
                     },
@@ -609,14 +612,32 @@ private fun TvAppShell(
                 request = req,
                 onSelectEpisode = { nextEp ->
                     scope.launch {
-                        val res = runCatching { repo.getStreams(req.pluginId, nextEp.streamId) }.getOrNull()
+                        val res = runCatching {
+                            if (req.media != null) {
+                                repo.getStreamsWithLinked(
+                                    pluginId = req.pluginId,
+                                    nativeId = req.media.nativeId,
+                                    episodeId = nextEp.streamId,
+                                    season = nextEp.season,
+                                    episode = nextEp.episode,
+                                    absoluteEpisode = nextEp.absoluteEpisode,
+                                    isMovie = req.media.type == "movie",
+                                )
+                            } else {
+                                repo.getStreams(req.pluginId, nextEp.streamId)
+                            }
+                        }.getOrNull()
                         if (res != null && res.streams.isNotEmpty()) {
+                            val idx = if (req.media != null && prefs.playback.rememberLastEpisodeSource) {
+                                repo.resolveRememberedEpisodeStreamIndex(req.pluginId, req.media.nativeId, nextEp.streamId, res.streams) ?: 0
+                            } else 0
                             playbackRequest = req.copy(
                                 episode = nextEp,
                                 subtitle = nextEp.title?.ifBlank { null }
-                                    ?: "S${nextEp.season} • E${nextEp.episode}",
+                                    ?: "S%02d • E%02d".format(nextEp.season, nextEp.episode),
                                 streams = res.streams,
-                                startPositionSec = 0L,
+                                initialStreamIndex = idx,
+                                startPositionMs = 0L,
                             )
                         } else {
                             repo.notify("Bölüm ${nextEp.episode} için akış bulunamadı")
@@ -711,7 +732,7 @@ private fun TvDestinationContent(
     onRequestVoiceSearch: () -> Unit,
     onOpenDetails: (String, String) -> Unit,
     onOpenOnboarding: () -> Unit,
-    onPlayLive: (String, MediaDetail, Episode, StreamResult, List<TvLiveZapChannel>, Int) -> Unit,
+    onPlayLive: (String, MediaDetail, Episode, StreamResult, List<TvLiveZapChannel>, Int, Int) -> Unit,
 ) {
     // Direct switch (no AnimatedContent overlapping 2 focus trees at once!)
     when (dest) {
