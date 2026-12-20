@@ -249,9 +249,11 @@ fun NotificationsSection(
                             item = item,
                             onClick = {
                                 if (!item.read) repo.setNotificationRead(item.id, true)
+                                val pid = item.pluginId
+                                val nid = item.nativeId
                                 when {
-                                    !item.pluginId.isNullOrBlank() && !item.nativeId.isNullOrBlank() && onOpenDetails != null ->
-                                        onOpenDetails(item.pluginId, item.nativeId)
+                                    !pid.isNullOrBlank() && !nid.isNullOrBlank() && onOpenDetails != null ->
+                                        onOpenDetails(pid, nid)
                                     (item.kind == "download_completed" || item.kind == "download_failed") && onOpenDownloads != null ->
                                         onOpenDownloads()
                                     (item.kind == "app_update" || item.kind == "plugin_update") && onOpenUpdates != null ->

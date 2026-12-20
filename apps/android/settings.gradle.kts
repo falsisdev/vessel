@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Vessel"
-include(":app")
+include(":core", ":app", ":app-tv")

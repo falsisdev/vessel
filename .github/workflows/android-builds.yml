@@ -68,7 +68,7 @@ jobs:
         run: |
           cd apps/android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew :app:assembleRelease :app-tv:assembleRelease
 
       - name: Verify APK signatures and stage ABI split + universal artifacts
         shell: bash
@@ -93,25 +93,49 @@ jobs:
             BASENAME="$(basename "$APK_PATH")"
             case "$BASENAME" in
               *arm64-v8a*)
-                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_arm64-v8a.apk"
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_mobile_arm64-v8a.apk"
                 ;;
               *armeabi-v7a*)
-                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_armeabi-v7a.apk"
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_mobile_armeabi-v7a.apk"
                 ;;
               *x86_64*)
-                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_x86_64.apk"
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_mobile_x86_64.apk"
                 ;;
               *universal*)
-                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_universal.apk"
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_mobile_universal.apk"
                 ;;
               *)
-                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_${BASENAME}"
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_mobile_${BASENAME}"
                 ;;
             esac
             FOUND_COUNT=$((FOUND_COUNT + 1))
           done
-          if [ "$FOUND_COUNT" -eq 0 ]; then
-            echo "No APK produced in apps/android/app/build/outputs/apk/release" >&2
+          TV_COUNT=0
+          for APK_PATH in apps/android/app-tv/build/outputs/apk/release/*.apk; do
+            [ -f "$APK_PATH" ] || continue
+            "$APKSIGNER" verify --verbose "$APK_PATH"
+            BASENAME="$(basename "$APK_PATH")"
+            case "$BASENAME" in
+              *arm64-v8a*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_tv_arm64-v8a.apk"
+                ;;
+              *armeabi-v7a*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_tv_armeabi-v7a.apk"
+                ;;
+              *x86_64*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_tv_x86_64.apk"
+                ;;
+              *universal*)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_tv_universal.apk"
+                ;;
+              *)
+                cp "$APK_PATH" "android-release/Vessel_${VERSION}_android_tv_${BASENAME}"
+                ;;
+            esac
+            TV_COUNT=$((TV_COUNT + 1))
+          done
+          if [ "$FOUND_COUNT" -eq 0 ] || [ "$TV_COUNT" -eq 0 ]; then
+            echo "Missing mobile ($FOUND_COUNT) or TV ($TV_COUNT) release APKs" >&2
             exit 1
           fi
           rm -f "${{ runner.temp }}/vessel-release.jks"

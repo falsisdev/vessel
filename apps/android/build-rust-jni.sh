@@ -59,7 +59,7 @@ build_abi() {
 
   cargo build $CARGO_PROFILE_FLAG --target "$RUST_TARGET" -p vessel-ffi
 
-  local OUT_DIR="$SCRIPT_DIR/app/src/main/jniLibs/$ABI"
+  local OUT_DIR="$SCRIPT_DIR/core/src/main/jniLibs/$ABI"
   mkdir -p "$OUT_DIR"
   cp "$REPO_ROOT/target/$RUST_TARGET/$TARGET_SUBDIR/libvessel_ffi.so" "$OUT_DIR/libvessel_ffi.so"
 }
@@ -77,6 +77,6 @@ fi
 cargo run -p vessel-ffi --bin uniffi-bindgen generate \
   --library "$REPO_ROOT/target/debug/libvessel_ffi.$LIB_EXT" \
   --language kotlin \
-  --out-dir "$SCRIPT_DIR/app/src/main/java"
+  --out-dir "$SCRIPT_DIR/core/src/main/java"
 
-echo "Done! jniLibs placed under apps/android/app/src/main/jniLibs/"
+echo "Done! jniLibs placed under apps/android/core/src/main/jniLibs/"

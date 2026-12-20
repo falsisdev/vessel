@@ -257,6 +257,16 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
 
         val repo = VesselRepository.get(this)
+        repo.onEnsureDownloadService = { ctx ->
+            dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(ctx)
+        }
+        repo.onDownloadNotification = { ctx, dl, completed, err ->
+            if (completed) {
+                dev.falsis.vessel.service.DownloadForegroundService.notifyCompleted(ctx, dl)
+            } else {
+                dev.falsis.vessel.service.DownloadForegroundService.notifyFailed(ctx, dl, err)
+            }
+        }
         lifecycleScope.launch {
             repo.notificationPermissionRequests.collect {
                 maybeRequestNotificationPermission()

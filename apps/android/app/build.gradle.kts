@@ -110,7 +110,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.srcDirs("src/main/assets", "../../../locales")
+            assets.srcDirs("src/main/assets")
         }
     }
 
@@ -125,6 +125,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
     val composeBom = platform("androidx.compose:compose-bom:2025.05.00")
     implementation(composeBom)
 

@@ -1913,7 +1913,7 @@ fun HomeScreen(
                                                     fontWeight = FontWeight.Bold,
                                                     color = palette.danger,
                                                 )
-                                                Text(result.error, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                                                Text(result.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
                                             }
                                         }
                                     }

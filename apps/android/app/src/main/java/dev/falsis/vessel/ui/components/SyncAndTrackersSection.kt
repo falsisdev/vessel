@@ -175,10 +175,11 @@ private fun SyncAndTrackersContent(
 
     LaunchedEffect(repo) {
         repo.oauthEvents.collect { evt ->
+            val evtErr = evt.error
             if (evt.success) {
                 repo.notify(VesselI18n.tr("sync.oauth_success"))
-            } else if (!evt.error.isNullOrBlank()) {
-                repo.notify(evt.error)
+            } else if (!evtErr.isNullOrBlank()) {
+                repo.notify(evtErr)
             }
             refreshAll()
         }
@@ -246,15 +247,18 @@ private fun SyncAndTrackersContent(
                 } else {
                     val res = repo.startOAuthBrowserFlow(provider)
                     val authUrl = res.authUrl
+                    val devCode = res.deviceCode
+                    val uCode = res.userCode
+                    val vUri = res.verificationUri
                     if (!authUrl.isNullOrBlank()) {
                         uriHandler.openUri(authUrl)
                         repo.notify(VesselI18n.tr("sync.browser_auth_opened"))
-                    } else if (!res.deviceCode.isNullOrBlank() && !res.userCode.isNullOrBlank() && !res.verificationUri.isNullOrBlank()) {
+                    } else if (!devCode.isNullOrBlank() && !uCode.isNullOrBlank() && !vUri.isNullOrBlank()) {
                         devicePrompt = OAuthDevicePrompt(
                             provider = provider,
-                            deviceCode = res.deviceCode,
-                            userCode = res.userCode,
-                            verificationUri = res.verificationUri,
+                            deviceCode = devCode,
+                            userCode = uCode,
+                            verificationUri = vUri,
                             verificationUriComplete = res.verificationUriComplete,
                             expiresInSecs = res.expiresInSecs ?: 600L,
                             intervalSecs = res.intervalSecs ?: 5L,
@@ -373,8 +377,9 @@ private fun SyncAndTrackersContent(
 
                                 val meta = buildList {
                                     if (cloud.deviceId.isNotBlank()) add("${VesselI18n.tr("sync.device_label")} ${cloud.deviceId.take(12)}")
-                                    if (!cloud.vesselCloudLastSyncedAt.isNullOrBlank()) {
-                                        add("${VesselI18n.tr("sync.last_synced")}: ${cloud.vesselCloudLastSyncedAt.take(19)}")
+                                    val lastSynced = cloud.vesselCloudLastSyncedAt
+                                    if (!lastSynced.isNullOrBlank()) {
+                                        add("${VesselI18n.tr("sync.last_synced")}: ${lastSynced.take(19)}")
                                     }
                                 }.joinToString(" · ")
                                 if (meta.isNotBlank()) {

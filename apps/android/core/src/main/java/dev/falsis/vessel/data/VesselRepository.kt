@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import kotlinx.coroutines.async
@@ -154,6 +153,17 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
+
+    val appVersionName: String
+        get() = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "0.8.13"
+
+    @Volatile
+    var onEnsureDownloadService: ((Context) -> Unit)? = null
+
+    @Volatile
+    var onDownloadNotification: ((Context, StoredDownload, Boolean, String?) -> Unit)? = null
 
     private val lastDownloadStatuses = mutableMapOf<String, String>()
 
@@ -424,7 +434,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                                             downloadId = dl.id,
                                         )
                                         if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
-                                            dev.falsis.vessel.service.DownloadForegroundService.notifyCompleted(appContext, dl)
+                                            onDownloadNotification?.invoke(appContext, dl, true, null)
                                         }
                                     } else {
                                         val errSuffix = dl.errorMessage?.take(80)?.let { " — $it" }.orEmpty()
@@ -437,7 +447,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                                             downloadId = dl.id,
                                         )
                                         if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
-                                            dev.falsis.vessel.service.DownloadForegroundService.notifyFailed(appContext, dl, dl.errorMessage)
+                                            onDownloadNotification?.invoke(appContext, dl, false, dl.errorMessage)
                                         }
                                     }
                                 }
@@ -1153,7 +1163,7 @@ class VesselRepository private constructor(private val appContext: Context) {
             requestNotificationPermissionIfNeeded()
         }
         val dl = json.decodeFromString<StoredDownload>(requireCore().enqueueDownloadJson(json.encodeToString(payload)))
-        runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
+        runCatching { onEnsureDownloadService?.invoke(appContext) }
         _downloadsChanged.tryEmit(Unit)
         dl
     }
@@ -1164,7 +1174,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun resumeDownload(downloadId: String): StoredDownload = withContext(Dispatchers.IO) {
         val dl = json.decodeFromString<StoredDownload>(requireCore().resumeDownloadJson(downloadId))
-        runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
+        runCatching { onEnsureDownloadService?.invoke(appContext) }
         dl
     }
 
@@ -1722,7 +1732,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("User-Agent", "Vessel-Android/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", "Vessel-Android/$appVersionName")
             }
             val bodyText = try {
                 val code = conn.responseCode
@@ -1748,7 +1758,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
             val tagName = chosen["tag_name"]?.jsonPrimitive?.content ?: "v0.0.0"
             val latestVer = tagName.trimStart('v', 'V').ifBlank { "0.0.0" }
-            val currentVer = BuildConfig.VERSION_NAME
+            val currentVer = appVersionName
 
             val assets = chosen["assets"]?.jsonArray?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
             val apkAsset = pickBestApkAsset(assets)
@@ -1828,7 +1838,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                     instanceFollowRedirects = true
                     connectTimeout = 15_000
                     readTimeout = 30_000
-                    setRequestProperty("User-Agent", "Vessel-Android/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("User-Agent", "Vessel-Android/$appVersionName")
                 }
                 try {
                     val code = conn.responseCode

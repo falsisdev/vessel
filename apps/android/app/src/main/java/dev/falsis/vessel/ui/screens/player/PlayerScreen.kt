@@ -1366,9 +1366,10 @@ fun PlayerScreen(
             val durMs = totalDurMs.takeIf { it > 10_000L } ?: 0L
             skipSegments.filter { seg ->
                 if (durMs > 0L && seg.startMs >= durMs - 1500L) return@filter false
+                val segEnd = seg.endMs
                 val effectiveEnd = when {
-                    seg.endMs != null && durMs > 0L -> minOf(seg.endMs, durMs)
-                    seg.endMs != null -> seg.endMs
+                    segEnd != null && durMs > 0L -> minOf(segEnd, durMs)
+                    segEnd != null -> segEnd
                     else -> durMs
                 }
                 if (effectiveEnd > 0L) {
@@ -3131,7 +3132,8 @@ fun PlayerScreen(
         ) {
             activeSkip?.let { seg ->
                 val durMs = totalDurMs.takeIf { it > 10_000L } ?: 0L
-                val nearEnd = seg.endMs == null || (durMs > 0L && seg.endMs >= durMs - 4000L)
+                val segEnd = seg.endMs
+                val nearEnd = segEnd == null || (durMs > 0L && segEnd >= durMs - 4000L)
                 val skipType = seg.type.lowercase(Locale.US)
                 val jumpToNext = (skipType == "credits" || skipType == "preview") && nearEnd && nextEpisode != null
                 val skipLabel = when {
@@ -3169,8 +3171,8 @@ fun PlayerScreen(
                                     if (jumpToNext) {
                                         nextEpisode?.let { playEpisode(it) }
                                     } else {
-                                        val targetMs = if (seg.endMs != null) {
-                                            if (durMs > 2000L) minOf(durMs - 500L, seg.endMs) else seg.endMs
+                                        val targetMs = if (segEnd != null) {
+                                            if (durMs > 2000L) minOf(durMs - 500L, segEnd) else segEnd
                                         } else {
                                             (durMs - 500L).coerceAtLeast(0L)
                                         }
@@ -3566,11 +3568,12 @@ fun PlayerScreen(
                                                                 ),
                                                             )
                                                         }.onSuccess { res ->
-                                                            if (res.status == "ready" && res.url != null) {
+                                                            val resolvedUrl = res.url
+                                                            if (res.status == "ready" && resolvedUrl != null) {
                                                                 val updated = activeStreamResult.streams.mapIndexed { i, s ->
                                                                     if (i == idx) {
                                                                         s.copy(
-                                                                            url = res.url,
+                                                                            url = resolvedUrl,
                                                                             kind = "auto",
                                                                             headers = res.headers,
                                                                             flags = if (res.headers.isNotEmpty()) (s.flags + "requires_proxy").distinct() else s.flags,

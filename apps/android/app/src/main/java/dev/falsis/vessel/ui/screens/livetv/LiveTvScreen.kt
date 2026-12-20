@@ -708,8 +708,9 @@ fun LiveTvScreen(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(ch.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (livePrefs.showCategories && !ch.groupTitle.isNullOrBlank()) {
-                                            Text(ch.groupTitle, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val grp = ch.groupTitle
+                                        if (livePrefs.showCategories && !grp.isNullOrBlank()) {
+                                            Text(grp, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (livePrefs.showActionButtons) {
@@ -933,9 +934,10 @@ fun LiveTvScreen(
                 } else {
                     val iptvMode = livePrefs.viewMode
                     val iptvIsRow = iptvMode == "compact_list" || iptvMode == "guide_rows"
+                    val prefCols = livePrefs.columns
                     val iptvGridCols = when {
                         iptvIsRow -> GridCells.Fixed(1)
-                        livePrefs.columns != null && livePrefs.columns >= 1 -> GridCells.Fixed(livePrefs.columns.coerceIn(1, 5))
+                        prefCols != null && prefCols >= 1 -> GridCells.Fixed(prefCols.coerceIn(1, 5))
                         iptvMode == "showcase_tiles" -> GridCells.Adaptive(minSize = 180.dp)
                         iptvMode == "logo_wall" -> GridCells.Adaptive(minSize = 118.dp)
                         else -> GridCells.Fixed(1)
@@ -1349,9 +1351,10 @@ fun LiveTvScreen(
                     } else {
                         val effectiveMode = livePrefs.viewMode
                         val isRowMode = effectiveMode == "compact_list" || effectiveMode == "guide_rows"
+                        val prefCols = livePrefs.columns
                         val gridCols = when {
                             isRowMode -> GridCells.Fixed(1)
-                            livePrefs.columns != null && livePrefs.columns >= 1 -> GridCells.Fixed(livePrefs.columns.coerceIn(1, 5))
+                            prefCols != null && prefCols >= 1 -> GridCells.Fixed(prefCols.coerceIn(1, 5))
                             effectiveMode == "showcase_tiles" -> GridCells.Adaptive(minSize = 180.dp)
                             effectiveMode == "logo_wall" -> GridCells.Adaptive(minSize = 118.dp)
                             else -> GridCells.Adaptive(minSize = 152.dp)
