@@ -206,6 +206,13 @@ See the full [Plugin Development SDK](https://github.com/falsisdev/vessel/wiki/P
 
 ---
 
+## Third-Party Notices & Privacy
+
+- **Trakt:** Vessel uses Trakt but is not endorsed or certified by Trakt.
+- **Privacy Policy:** Vessel is local-first and does not collect telemetry or personal data. See [PRIVACY.md](PRIVACY.md) for details.
+
+---
+
 ## License
 
 Vessel is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for the full license text.
