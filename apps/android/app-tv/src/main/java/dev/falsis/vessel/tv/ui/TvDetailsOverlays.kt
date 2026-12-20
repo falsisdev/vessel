@@ -54,7 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -127,6 +133,7 @@ fun TvStreamPickerOverlay(
 
     val backFocus = remember { FocusRequester() }
     val firstStreamFocus = remember { FocusRequester() }
+    val firstFilterFocus = remember { FocusRequester() }
     var didAutoFocusStream by remember(episode.streamId) { mutableStateOf(false) }
 
     BackHandler(onBack = onDismiss)
@@ -154,7 +161,7 @@ fun TvStreamPickerOverlay(
                 activeReqId = reqId
             }.onFailure { err ->
                 loading = false
-                errorMsg = err.message ?: "Yayınlar aranırken hata oluştu"
+                errorMsg = err.message ?: VesselI18n.tr("tv.stream_search_error")
             }
         }
     }
@@ -226,9 +233,9 @@ fun TvStreamPickerOverlay(
             }
         }
         buildList {
-            if (result.streams.isNotEmpty()) add(Triple(TV_STREAM_FILTER_ALL, "Tümü", result.streams.size))
+            if (result.streams.isNotEmpty()) add(Triple(TV_STREAM_FILTER_ALL, VesselI18n.tr("common.all"), result.streams.size))
             counts.forEach { (k, cnt) -> add(Triple(k, k.removePrefix("repo:"), cnt)) }
-            if (others > 0) add(Triple(TV_STREAM_FILTER_OTHER, "Diğer", others))
+            if (others > 0) add(Triple(TV_STREAM_FILTER_OTHER, VesselI18n.tr("common.other"), others))
             if (torrents > 0) add(Triple(TV_STREAM_FILTER_TORRENTS, "Torrent", torrents))
         }
     }
@@ -270,14 +277,29 @@ fun TvStreamPickerOverlay(
                 .padding(horizontal = 32.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Top bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                            when {
+                                badges.size > 1 -> {
+                                    runCatching { firstFilterFocus.requestFocus() }
+                                    true
+                                }
+                                indexedStreams.isNotEmpty() -> {
+                                    runCatching { firstStreamFocus.requestFocus() }
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvSecondaryButton(
-                    label = "Geri",
+                    label = VesselI18n.tr("common.back"),
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     modifier = Modifier.focusRequester(backFocus),
                     onClick = onDismiss,
@@ -292,17 +314,22 @@ fun TvStreamPickerOverlay(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val epSub = if (detail.type == "movie") {
-                        "Yayın Kaynağı Seç"
+                        VesselI18n.tr("tv.select_stream_source")
                     } else {
                         val code = "S%02dE%02d".format(episode.season, episode.episode)
                         val name = episode.title?.takeIf { it.isNotBlank() }
-                        if (name != null) "$code · $name — Yayın Kaynağı Seç" else "$code — Yayın Kaynağı Seç"
+                        if (name != null) "$code · $name — ${VesselI18n.tr("tv.select_stream_source")}" else "$code — ${VesselI18n.tr("tv.select_stream_source")}"
                     }
                     Text(epSub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TvSecondaryButton(
-                    label = if (loading) "Taranıyor…" else "Yenile",
+                    label = if (loading) VesselI18n.tr("tv.scanning") else VesselI18n.tr("common.refresh"),
                     icon = Icons.Default.Refresh,
+                    modifier = Modifier.focusProperties {
+                        down = if (badges.size > 1) firstFilterFocus
+                        else if (indexedStreams.isNotEmpty()) firstStreamFocus
+                        else FocusRequester.Default
+                    },
                     onClick = { if (!loading) startSearch() },
                 )
             }
@@ -314,9 +341,14 @@ fun TvStreamPickerOverlay(
                         CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
                         Text(
                             text = if (totalCount > 0) {
-                                "Kaynaklar taranıyor… ($completedCount / $totalCount · ${result.streams.size} yayın bulundu)"
+                                VesselI18n.trf(
+                                    "tv.scanning_progress",
+                                    "done" to completedCount,
+                                    "total" to totalCount,
+                                    "found" to result.streams.size,
+                                )
                             } else {
-                                "Kaynaklar taranıyor…"
+                                VesselI18n.tr("tv.scanning")
                             },
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.78f),
@@ -342,10 +374,16 @@ fun TvStreamPickerOverlay(
             // Repo / Source filter bar
             if (badges.size > 1) {
                 LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(badges, key = { it.first }) { (key, label, count) ->
+                    itemsIndexed(badges, key = { _, it -> it.first }) { bIdx, (key, label, count) ->
                         TvFilterChip(
                             label = "$label ($count)",
                             selected = selectedFilter == key,
+                            modifier = Modifier
+                                .then(if (bIdx == 0) Modifier.focusRequester(firstFilterFocus) else Modifier)
+                                .focusProperties {
+                                    up = backFocus
+                                    down = if (indexedStreams.isNotEmpty()) firstStreamFocus else FocusRequester.Default
+                                },
                             onClick = { selectedFilter = key },
                         )
                     }
@@ -358,15 +396,15 @@ fun TvStreamPickerOverlay(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(34.dp))
-                            Text("Tüm bağlı kaynaklarda yayın aranıyor…", fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f))
+                            Text(VesselI18n.tr("tv.scanning_all_sources"), fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f))
                         }
                     }
                 }
                 result.streams.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(errorMsg ?: "Bu bölüm için yayın kaynağı bulunamadı", fontSize = 14.sp, color = Color.White.copy(alpha = 0.75f))
-                            TvPrimaryButton(label = "Tekrar Dene", icon = Icons.Default.Refresh, onClick = { startSearch() })
+                            Text(errorMsg ?: VesselI18n.tr("tv.no_streams_found"), fontSize = 14.sp, color = Color.White.copy(alpha = 0.75f))
+                            TvPrimaryButton(label = VesselI18n.tr("common.retry"), icon = Icons.Default.Refresh, onClick = { startSearch() })
                         }
                     }
                 }
@@ -385,7 +423,14 @@ fun TvStreamPickerOverlay(
                                 onClick = { onSelectStream(result, origIdx) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(if (listIdx == 0) Modifier.focusRequester(firstStreamFocus) else Modifier),
+                                    .then(
+                                        if (listIdx == 0) Modifier
+                                            .focusRequester(firstStreamFocus)
+                                            .focusProperties {
+                                                up = if (badges.size > 1) firstFilterFocus else backFocus
+                                            }
+                                        else Modifier,
+                                    ),
                                 shape = RoundedCornerShape(13.dp),
                                 containerColor = if (isRemembered) palette.accent.copy(alpha = 0.16f) else Color(0xFF141824),
                                 focusedContainerColor = Color(0xFF232C44),
@@ -410,7 +455,7 @@ fun TvStreamPickerOverlay(
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
-                                                text = cand.label.ifBlank { "Kaynak ${origIdx + 1}" },
+                                                text = cand.label.ifBlank { VesselI18n.trf("tv.source_n", "n" to (origIdx + 1)) },
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = Color.White,
@@ -425,7 +470,7 @@ fun TvStreamPickerOverlay(
                                                         .background(palette.accent.copy(alpha = 0.25f))
                                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                                 ) {
-                                                    Text("Son Kullanılan", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                                                    Text(VesselI18n.tr("tv.last_used"), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                                                 }
                                             }
                                         }
@@ -486,8 +531,8 @@ fun TvStreamPickerOverlay(
                                                                 subtitles = cand.subtitles + result.subtitles,
                                                             ),
                                                         )
-                                                    }.onSuccess { repo.notify("İndirme kuyruğuna eklendi: ${cand.label}") }
-                                                        .onFailure { repo.notifyError(it, "İndirilemedi") }
+                                                    }.onSuccess { repo.notify(VesselI18n.trf("tv.download_queued", "label" to cand.label)) }
+                                                        .onFailure { repo.notifyError(it, VesselI18n.tr("tv.download_failed")) }
                                                 }
                                             },
                                         )
@@ -522,6 +567,9 @@ fun TvIncludeSourcesOverlay(
     var progress by remember { mutableStateOf(0 to 0) }
     var showSearchModal by remember { mutableStateOf(false) }
     val backFocus = remember { FocusRequester() }
+    val searchBtnFocus = remember { FocusRequester() }
+    val rescanBtnFocus = remember { FocusRequester() }
+    val firstMatchFocus = remember { FocusRequester() }
 
     BackHandler(onBack = onDismiss)
 
@@ -551,7 +599,7 @@ fun TvIncludeSourcesOverlay(
                     },
                 )
             }.onSuccess { matches = it }
-                .onFailure { repo.notifyError(it, "Kaynak taraması başarısız") }
+                .onFailure { repo.notifyError(it, VesselI18n.tr("tv.source_scan_failed")) }
             discovering = false
         }
     }
@@ -568,26 +616,55 @@ fun TvIncludeSourcesOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown && matches.isNotEmpty()) {
+                            runCatching { firstMatchFocus.requestFocus() }.isSuccess
+                        } else false
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvSecondaryButton(
-                    label = "Geri",
+                    label = VesselI18n.tr("common.back"),
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    modifier = Modifier.focusRequester(backFocus),
+                    modifier = Modifier
+                        .focusRequester(backFocus)
+                        .focusProperties {
+                            right = searchBtnFocus
+                        },
                     onClick = onDismiss,
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Kaynak Dahil Et — ${detail.title}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(VesselI18n.trf("tv.include_sources_title", "title" to detail.title), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = "Tüm etkin eklentilerde otomatik arama yapılır (${linkedSources.size} bağlı kaynak)",
+                        text = VesselI18n.trf("tv.include_sources_subtitle", "count" to linkedSources.size),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.65f),
                     )
                 }
-                TvSecondaryButton(label = targetQuery, icon = Icons.Default.Search, onClick = { showSearchModal = true })
-                TvPrimaryButton(label = if (discovering) "Taranıyor…" else "Yeniden Tara", icon = Icons.Default.Refresh, onClick = { if (!discovering) runScan() })
+                TvSecondaryButton(
+                    label = targetQuery,
+                    icon = Icons.Default.Search,
+                    modifier = Modifier
+                        .focusRequester(searchBtnFocus)
+                        .focusProperties {
+                            left = backFocus
+                            right = rescanBtnFocus
+                        },
+                    onClick = { showSearchModal = true },
+                )
+                TvPrimaryButton(
+                    label = if (discovering) VesselI18n.tr("tv.scanning") else VesselI18n.tr("tv.rescan"),
+                    icon = Icons.Default.Refresh,
+                    modifier = Modifier
+                        .focusRequester(rescanBtnFocus)
+                        .focusProperties {
+                            left = searchBtnFocus
+                        },
+                    onClick = { if (!discovering) runScan() },
+                )
             }
 
             if (discovering) {
@@ -595,7 +672,7 @@ fun TvIncludeSourcesOverlay(
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     val (done, total) = progress
                     Text(
-                        text = if (total > 0) "Kaynaklar taranıyor ($done / $total)…" else "Kaynaklar taranıyor…",
+                        text = if (total > 0) VesselI18n.trf("tv.scanning_short", "done" to done, "total" to total) else VesselI18n.tr("tv.scanning"),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.72f),
                     )
@@ -604,7 +681,7 @@ fun TvIncludeSourcesOverlay(
 
             if (!discovering && matches.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Başka hiçbir eklentide eşleşen başlık bulunamadı.", color = Color.White.copy(alpha = 0.65f))
+                    Text(VesselI18n.tr("details.no_cross_matches"), color = Color.White.copy(alpha = 0.65f))
                 }
             } else {
                 LazyColumn(
@@ -612,7 +689,7 @@ fun TvIncludeSourcesOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    items(matches, key = { "${it.pluginId}:${it.nativeId}" }) { m ->
+                    itemsIndexed(matches, key = { _, it -> "${it.pluginId}:${it.nativeId}" }) { mIdx, m ->
                         val isLinked = linkedSources.any { it.pluginId == m.pluginId }
                         TvFocusableSurface(
                             onClick = {
@@ -630,10 +707,17 @@ fun TvIncludeSourcesOverlay(
                                     }
                                     runCatching {
                                         onLinkedChanged(repo.setLinkedSources(pluginId, detail.nativeId, next))
-                                    }.onFailure { repo.notifyError(it, "Kaynak bağlanamadı") }
+                                    }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.source_link_failed")) }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (mIdx == 0) Modifier
+                                        .focusRequester(firstMatchFocus)
+                                        .focusProperties { up = backFocus }
+                                    else Modifier,
+                                ),
                             shape = RoundedCornerShape(12.dp),
                             containerColor = if (isLinked) palette.accent.copy(alpha = 0.16f) else Color(0xFF141824),
                             focusedContainerColor = Color(0xFF232C44),
@@ -659,7 +743,7 @@ fun TvIncludeSourcesOverlay(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(m.pluginName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · %${m.score} eşleşme",
+                                        text = "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · ${VesselI18n.trf("tv.match_score", "score" to m.score)}",
                                         fontSize = 11.sp,
                                         color = if (isLinked) palette.accent else Color.White.copy(alpha = 0.65f),
                                         maxLines = 1,
@@ -674,7 +758,7 @@ fun TvIncludeSourcesOverlay(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Icon(if (isLinked) Icons.Default.Delete else Icons.Default.Check, contentDescription = null, tint = if (isLinked) Color(0xFFFCA5A5) else palette.accent, modifier = Modifier.size(14.dp))
-                                        Text(if (isLinked) "Kaldır" else "Dahil Et", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (isLinked) Color(0xFFFCA5A5) else Color.White)
+                                        Text(if (isLinked) VesselI18n.tr("common.remove") else VesselI18n.tr("details.include_btn"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (isLinked) Color(0xFFFCA5A5) else Color.White)
                                     }
                                 }
                             }
@@ -687,7 +771,7 @@ fun TvIncludeSourcesOverlay(
 
     if (showSearchModal) {
         TvSimpleTextModal(
-            title = "Kaynak Arama Başlığı",
+            title = VesselI18n.tr("tv.source_search_title"),
             initialValue = targetQuery,
             placeholder = detail.title,
             onApply = { q ->
@@ -723,6 +807,8 @@ fun TvFixMatchOverlay(
     var notes by remember { mutableStateOf<List<String>>(emptyList()) }
     var showSearchModal by remember { mutableStateOf(false) }
     val backFocus = remember { FocusRequester() }
+    val firstMetaFilterFocus = remember { FocusRequester() }
+    val firstHitFocus = remember { FocusRequester() }
 
     BackHandler(onBack = onDismiss)
 
@@ -736,7 +822,7 @@ fun TvFixMatchOverlay(
                     hits = it.hits
                     notes = it.notes
                 }
-                .onFailure { notes = listOf(it.message ?: "Arama başarısız") }
+                .onFailure { notes = listOf(it.message ?: VesselI18n.tr("tv.search_failed")) }
             searching = false
         }
     }
@@ -753,28 +839,40 @@ fun TvFixMatchOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                            runCatching { firstMetaFilterFocus.requestFocus() }.isSuccess
+                        } else false
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvSecondaryButton(
-                    label = "Geri",
+                    label = VesselI18n.tr("common.back"),
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     modifier = Modifier.focusRequester(backFocus),
                     onClick = onDismiss,
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Eşleşmeyi Düzelt — ${detail.title}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Doğru TMDB / IMDb / AniList / MAL kaydını seçin", fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                    Text(VesselI18n.trf("tv.fix_match_title", "title" to detail.title), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(VesselI18n.tr("tv.fix_match_subtitle"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
                 }
-                TvSecondaryButton(label = searchQuery, icon = Icons.Default.Search, onClick = { showSearchModal = true })
                 TvSecondaryButton(
-                    label = "Eşleştirmeyi Kapat",
+                    label = searchQuery,
+                    icon = Icons.Default.Search,
+                    modifier = Modifier.focusProperties { down = firstMetaFilterFocus },
+                    onClick = { showSearchModal = true },
+                )
+                TvSecondaryButton(
+                    label = VesselI18n.tr("tv.disable_matching"),
+                    modifier = Modifier.focusProperties { down = firstMetaFilterFocus },
                     onClick = {
                         scope.launch {
                             runCatching { repo.setMetadataOverride(pluginId, detail.nativeId, null, true) }
                                 .onSuccess {
-                                    repo.notify("Metaveri eşleştirmesi kapatıldı")
+                                    repo.notify(VesselI18n.tr("tv.matching_disabled"))
                                     onApplied()
                                 }
                         }
@@ -784,7 +882,7 @@ fun TvFixMatchOverlay(
 
             LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val filters = listOf(
-                    "all" to "Tümü",
+                    "all" to VesselI18n.tr("common.all"),
                     "tmdb" to "TMDB",
                     "imdb" to "IMDb",
                     "simkl" to "Simkl",
@@ -792,10 +890,16 @@ fun TvFixMatchOverlay(
                     "mal" to "MyAnimeList",
                     "kitsu" to "Kitsu",
                 )
-                items(filters) { (k, lbl) ->
+                itemsIndexed(filters) { fIdx, (k, lbl) ->
                     TvFilterChip(
                         label = lbl,
                         selected = searchFilter == k,
+                        modifier = Modifier
+                            .then(if (fIdx == 0) Modifier.focusRequester(firstMetaFilterFocus) else Modifier)
+                            .focusProperties {
+                                up = backFocus
+                                down = if (hits.isNotEmpty()) firstHitFocus else FocusRequester.Default
+                            },
                         onClick = {
                             searchFilter = k
                             runSearch()
@@ -812,7 +916,7 @@ fun TvFixMatchOverlay(
                 }
             } else if (hits.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Eşleşen sonuç bulunamadı.", color = Color.White.copy(alpha = 0.62f))
+                    Text(VesselI18n.tr("tv.no_matching_results"), color = Color.White.copy(alpha = 0.62f))
                 }
             } else {
                 LazyColumn(
@@ -820,19 +924,26 @@ fun TvFixMatchOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    items(hits, key = { it.canonicalId }) { hit ->
+                    itemsIndexed(hits, key = { _, it -> it.canonicalId }) { hIdx, hit ->
                         TvFocusableSurface(
                             onClick = {
                                 scope.launch {
                                     runCatching { repo.setMetadataOverride(pluginId, detail.nativeId, hit.canonicalId, false) }
                                         .onSuccess {
-                                            repo.notify("Eşleşme güncellendi: ${hit.title}")
+                                            repo.notify(VesselI18n.trf("tv.match_updated", "title" to hit.title))
                                             onApplied()
                                         }
-                                        .onFailure { repo.notifyError(it, "Eşleşme güncellenemedi") }
+                                        .onFailure { repo.notifyError(it, VesselI18n.tr("tv.match_update_failed")) }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (hIdx == 0) Modifier
+                                        .focusRequester(firstHitFocus)
+                                        .focusProperties { up = firstMetaFilterFocus }
+                                    else Modifier,
+                                ),
                             shape = RoundedCornerShape(12.dp),
                             containerColor = Color(0xFF141824),
                             focusedContainerColor = Color(0xFF232C44),
@@ -873,7 +984,7 @@ fun TvFixMatchOverlay(
 
     if (showSearchModal) {
         TvSimpleTextModal(
-            title = "Metaveri Ara",
+            title = VesselI18n.tr("tv.metadata_search"),
             initialValue = searchQuery,
             placeholder = detail.title,
             onApply = { q ->
@@ -919,8 +1030,8 @@ internal fun TvSimpleTextModal(
             modifier = Modifier.fillMaxWidth().focusRequester(firstFocus),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvPrimaryButton(label = "Uygula", icon = Icons.Default.Check, onClick = { onApply(text.trim()) })
-            TvSecondaryButton(label = "İptal", onClick = onDismiss)
+            TvPrimaryButton(label = VesselI18n.tr("common.apply"), icon = Icons.Default.Check, onClick = { onApply(text.trim()) })
+            TvSecondaryButton(label = VesselI18n.tr("common.cancel"), onClick = onDismiss)
         }
     }
 }

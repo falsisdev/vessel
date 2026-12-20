@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.falsis.vessel.data.CardPreferences
+import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 
 /**
@@ -647,7 +648,7 @@ fun TvQrCodeImage(
         if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = "QR Code",
+                contentDescription = VesselI18n.tr("common.qr_code"),
                 modifier = Modifier.fillMaxSize(),
             )
         }

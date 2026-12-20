@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -155,7 +156,7 @@ fun TvDetailsScreen(
             if (seasons.isNotEmpty() && selectedSeason !in seasons) {
                 selectedSeason = seasons.first()
             }
-        }.onFailure { repo.notifyError(it, "İçerik detayları yüklenemedi") }
+        }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.details_load_failed")) }
         runCatching {
             linkedSources = repo.getLinkedSources(pluginId, nativeId)
             libraryStatus = repo.listLibrary().firstOrNull {
@@ -210,7 +211,7 @@ fun TvDetailsScreen(
                         val sr = StreamResult(
                             streams = listOf(
                                 StreamCandidate(
-                                    label = dl.streamLabel ?: "Çevrimdışı",
+                                    label = dl.streamLabel ?: VesselI18n.tr("downloads.offline_badge"),
                                     url = bundle.url,
                                     kind = bundle.kind,
                                     subtitles = bundle.subtitles,
@@ -220,7 +221,7 @@ fun TvDetailsScreen(
                         )
                         onPlay(d, ep, sr, 0, savedPos)
                     }
-                    .onFailure { repo.notifyError(it, "İndirilen dosya açılamadı") }
+                    .onFailure { repo.notifyError(it, VesselI18n.tr("tv.offline_open_failed")) }
             }
             return
         }
@@ -244,7 +245,7 @@ fun TvDetailsScreen(
             // Cached source exists: fetch streams and automatically launch the last-used one!
             if (resolvingAutoPlay) return
             resolvingAutoPlay = true
-            repo.notify("Son kullanılan kaynak açılıyor: ${cached.label ?: ""}".trim())
+            repo.notify(VesselI18n.trf("tv.opening_last_source", "label" to (cached.label ?: "")))
             scope.launch {
                 val sr = runCatching {
                     repo.getStreamsWithLinked(
@@ -259,7 +260,7 @@ fun TvDetailsScreen(
                 }.getOrNull()
                 resolvingAutoPlay = false
                 if (sr == null || sr.streams.isEmpty()) {
-                    repo.notify("Kayıtlı kaynak bulunamadı, kaynak listesi açılıyor")
+                    repo.notify(VesselI18n.tr("tv.saved_source_missing"))
                     sourcePickerEpisode = ep
                     return@launch
                 }
@@ -290,7 +291,7 @@ fun TvDetailsScreen(
                 )
             }.onSuccess { sr ->
                 if (sr.streams.isEmpty()) {
-                    repo.notify("Bu bölüm için akış bulunamadı")
+                    repo.notify(VesselI18n.tr("tv.no_streams_found"))
                 } else {
                     val idx = repo.resolveRememberedEpisodeStreamIndex(pluginId, nativeId, ep.streamId, sr.streams) ?: 0
                     if (prefs.playback.rememberLastEpisodeSource) {
@@ -298,7 +299,7 @@ fun TvDetailsScreen(
                     }
                     onPlay(d, ep, sr, idx, savedPos)
                 }
-            }.onFailure { repo.notifyError(it, "Akışlar yüklenemedi") }
+            }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.streams_load_failed")) }
             resolvingAutoPlay = false
         }
     }
@@ -362,8 +363,8 @@ fun TvDetailsScreen(
             }.onSuccess {
                 selectionMode = false
                 selectedEpKeys = emptySet()
-                repo.notify(if (completed) "${eps.size} bölüm izlendi işaretlendi" else "${eps.size} bölüm izlenmedi işaretlendi")
-            }.onFailure { repo.notifyError(it, "Güncellenemedi") }
+                repo.notify(if (completed) VesselI18n.trf("tv.marked_watched_count", "count" to eps.size) else VesselI18n.trf("tv.marked_unwatched_count", "count" to eps.size))
+            }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.update_failed")) }
             batchBusy = false
         }
     }
@@ -382,9 +383,9 @@ fun TvDetailsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("İçerik bulunamadı", color = Color.White)
+                Text(VesselI18n.tr("tv.content_not_found"), color = Color.White)
                 TvSecondaryButton(
-                    label = "Geri",
+                    label = VesselI18n.tr("common.back"),
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     modifier = Modifier.focusRequester(primaryFocus),
                     onClick = onBack,
@@ -429,8 +430,11 @@ fun TvDetailsScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().tvLazyFocusPassThrough(),
+        val hasFullOverlay = sourcePickerEpisode != null || showIncludeSources || showFixMatch
+        if (!hasFullOverlay) LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .tvLazyFocusPassThrough(),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -529,7 +533,7 @@ fun TvDetailsScreen(
                                             .background(palette.accent),
                                     )
                                 }
-                                Text("%$overallPct izlendi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                                Text(VesselI18n.trf("details.watched_percent", "pct" to overallPct), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                             }
                         }
 
@@ -569,39 +573,39 @@ fun TvDetailsScreen(
                         val isResume = saved != null && saved.positionMs > 0 && !saved.completed
                         TvPrimaryButton(
                             label = when {
-                                resolvingAutoPlay -> "Açılıyor…"
+                                resolvingAutoPlay -> VesselI18n.tr("tv.opening")
                                 isResume -> "Devam Et"
-                                else -> "Şimdi İzle"
+                                else -> VesselI18n.tr("home.watch_now")
                             },
                             icon = Icons.Default.PlayArrow,
                             modifier = Modifier.focusRequester(primaryFocus),
                             onClick = { handleEpisodeClick(resumeEp) },
                         )
                         TvSecondaryButton(
-                            label = "Kaynaklar",
+                            label = VesselI18n.tr("tv.sources_btn"),
                             icon = Icons.AutoMirrored.Filled.List,
                             onClick = { sourcePickerEpisode = resumeEp },
                         )
                     }
                     if (!d.trailerUrl.isNullOrBlank()) {
                         TvSecondaryButton(
-                            label = "Fragman",
+                            label = VesselI18n.tr("tv.trailer_btn"),
                             icon = Icons.Default.Theaters,
                             onClick = {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.trailerUrl)))
-                                }.onFailure { repo.notify("Fragman açılamadı") }
+                                }.onFailure { repo.notify(VesselI18n.tr("tv.trailer_open_failed")) }
                             },
                         )
                     }
                     TvSecondaryButton(
-                        label = libraryStatus?.let { VesselI18n.tr("library.$it", it) } ?: "Listeye Ekle",
+                        label = libraryStatus?.let { VesselI18n.tr("library.$it") } ?: VesselI18n.tr("tv.add_to_list"),
                         icon = if (libraryStatus != null) Icons.Default.Bookmark else Icons.Default.Add,
                         onClick = { showStatusModal = true },
                     )
                     if (d.type != "movie") {
                         TvSecondaryButton(
-                            label = if (isSubscribed) "Takipte" else "Yeni Bölüm",
+                            label = if (isSubscribed) VesselI18n.tr("tv.following") else VesselI18n.tr("tv.new_ep_alert"),
                             icon = if (isSubscribed) Icons.Default.NotificationsActive else Icons.Default.Notifications,
                             onClick = {
                                 scope.launch {
@@ -619,24 +623,24 @@ fun TvDetailsScreen(
                                             ),
                                         )
                                         isSubscribed = on
-                                        repo.notify(if (on) "Yeni bölüm bildirimleri açıldı" else "Takip bırakıldı")
+                                        repo.notify(if (on) VesselI18n.tr("details.subscribed") else VesselI18n.tr("details.unsubscribed"))
                                     }
                                 }
                             },
                         )
                     }
                     TvSecondaryButton(
-                        label = if (linkedSources.isNotEmpty()) "Kaynak Dahil Et (${linkedSources.size})" else "Kaynak Dahil Et",
+                        label = if (linkedSources.isNotEmpty()) "${VesselI18n.tr("details.include_btn")} (${linkedSources.size})" else VesselI18n.tr("details.include_btn"),
                         icon = Icons.Default.Layers,
                         onClick = { showIncludeSources = true },
                     )
                     TvSecondaryButton(
-                        label = "Eşleşmeyi Düzelt",
+                        label = VesselI18n.tr("details.fix_match"),
                         icon = Icons.Default.Edit,
                         onClick = { showFixMatch = true },
                     )
                     TvSecondaryButton(
-                        label = "Geri",
+                        label = VesselI18n.tr("common.back"),
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         onClick = onBack,
                     )
@@ -647,7 +651,7 @@ fun TvDetailsScreen(
             if (linkedSources.isNotEmpty()) {
                 item(key = "linked") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Bağlı Ek Kaynaklar:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                        Text(VesselI18n.tr("tv.linked_sources_label"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                         linkedSources.forEach { ls ->
                             Box(
                                 modifier = Modifier
@@ -677,7 +681,7 @@ fun TvDetailsScreen(
                             ) {
                                 items(seasons) { s ->
                                     TvFilterChip(
-                                        label = "Sezon $s",
+                                        label = VesselI18n.trf("tv.season_n", "n" to s),
                                         selected = selectedSeason == s,
                                         onClick = { selectedSeason = s },
                                     )
@@ -685,7 +689,7 @@ fun TvDetailsScreen(
                             }
                         } else {
                             Text(
-                                text = "Bölümler (${filteredEps.size})",
+                                text = "${VesselI18n.tr("details.episodes")} (${filteredEps.size})",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -743,16 +747,16 @@ fun TvDetailsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${selectedEpKeys.size} bölüm seçildi", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                            Text(VesselI18n.trf("tv.selected_eps_count", "count" to selectedEpKeys.size), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TvSecondaryButton(label = "Sezonu Seç", icon = Icons.Default.SelectAll, onClick = { selectedEpKeys = selectedEpKeys + filteredEps.map(::epKey) })
-                                TvSecondaryButton(label = "İzlendi", icon = Icons.Default.Check, onClick = {
+                                TvSecondaryButton(label = VesselI18n.tr("tv.select_season"), icon = Icons.Default.SelectAll, onClick = { selectedEpKeys = selectedEpKeys + filteredEps.map(::epKey) })
+                                TvSecondaryButton(label = VesselI18n.tr("tv.watched_short"), icon = Icons.Default.Check, onClick = {
                                     batchMark(d.episodes.filter { epKey(it) in selectedEpKeys }, true)
                                 })
-                                TvSecondaryButton(label = "İzlenmedi", icon = Icons.Default.RadioButtonUnchecked, onClick = {
+                                TvSecondaryButton(label = VesselI18n.tr("tv.unwatched_short"), icon = Icons.Default.RadioButtonUnchecked, onClick = {
                                     batchMark(d.episodes.filter { epKey(it) in selectedEpKeys }, false)
                                 })
-                                TvSecondaryButton(label = "İptal", icon = Icons.Default.Close, onClick = {
+                                TvSecondaryButton(label = VesselI18n.tr("common.cancel"), icon = Icons.Default.Close, onClick = {
                                     selectionMode = false
                                     selectedEpKeys = emptySet()
                                 })
@@ -769,7 +773,7 @@ fun TvDetailsScreen(
                         val prog = progressFor(ep)
                         val dl = downloadedFor(ep)
                         val isSel = epKey(ep) in selectedEpKeys
-                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                        val epTitle = if (prefs.details.hideEpisodeOverviews) VesselI18n.trf("tv.episode_n", "n" to ep.episode) else ep.title?.takeIf { it.isNotBlank() } ?: VesselI18n.trf("tv.episode_n", "n" to ep.episode)
                         val hasCached = repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId) != null
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             TvFocusableSurface(
@@ -785,7 +789,7 @@ fun TvDetailsScreen(
                                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text("E%02d".format(ep.episode), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                                     Text(epTitle, fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    if (hasCached) Text("Hafızada", fontSize = 10.sp, color = palette.accent)
+                                    if (hasCached) Text(VesselI18n.tr("tv.cached_source"), fontSize = 10.sp, color = palette.accent)
                                     if (dl != null) Icon(Icons.Default.DownloadDone, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                                     Icon(
                                         imageVector = if (prog?.completed == true) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
@@ -806,7 +810,7 @@ fun TvDetailsScreen(
                         val dl = downloadedFor(ep)
                         val ratio = if (prog != null && prog.durationMs > 0L) (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0f, 1f) else 0f
                         val isSel = epKey(ep) in selectedEpKeys
-                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                        val epTitle = if (prefs.details.hideEpisodeOverviews) VesselI18n.trf("tv.episode_n", "n" to ep.episode) else ep.title?.takeIf { it.isNotBlank() } ?: VesselI18n.trf("tv.episode_n", "n" to ep.episode)
                         val hasCached = repo.getLastEpisodeSource(pluginId, nativeId, ep.streamId) != null
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             TvFocusableSurface(
@@ -835,7 +839,7 @@ fun TvDetailsScreen(
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text("S%02dE%02d · %s".format(ep.season, ep.episode, epTitle), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                                if (hasCached) Text("Son kaynak hazır", fontSize = 10.sp, color = palette.accent)
+                                                if (hasCached) Text(VesselI18n.tr("tv.last_source_ready"), fontSize = 10.sp, color = palette.accent)
                                             }
                                             ep.airDate?.takeIf { it.isNotBlank() }?.let { ad -> Text(ad, fontSize = 11.sp, color = Color.White.copy(alpha = 0.56f)) }
                                             if (!prefs.details.hideEpisodeOverviews) {
@@ -873,15 +877,15 @@ fun TvDetailsScreen(
                                         val prog = progressFor(ep)
                                         val dl = downloadedFor(ep)
                                         val frac = if (prog != null && prog.durationMs > 0L) (prog.positionMs.toFloat() / prog.durationMs).coerceIn(0.03f, 1f) else null
-                                        val epTitle = if (prefs.details.hideEpisodeOverviews) "Bölüm ${ep.episode}" else ep.title?.takeIf { it.isNotBlank() } ?: "Bölüm ${ep.episode}"
+                                        val epTitle = if (prefs.details.hideEpisodeOverviews) VesselI18n.trf("tv.episode_n", "n" to ep.episode) else ep.title?.takeIf { it.isNotBlank() } ?: VesselI18n.trf("tv.episode_n", "n" to ep.episode)
                                         val isSel = epKey(ep) in selectedEpKeys
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             TvMediaCard(
                                                 title = "S%02d · E%02d  %s".format(ep.season, ep.episode, epTitle),
                                                 posterUrl = if (prefs.details.hideEpisodeThumbnails) (d.backdrop ?: d.poster) else (ep.thumbnail ?: d.backdrop ?: d.poster),
-                                                subtitle = listOfNotNull(ep.airDate, if (dl != null) "İndirildi" else null).joinToString(" · ").ifBlank { null },
+                                                subtitle = listOfNotNull(ep.airDate, if (dl != null) VesselI18n.tr("downloads.downloaded_badge") else null).joinToString(" · ").ifBlank { null },
                                                 badge = when {
-                                                    selectionMode && isSel -> "SEÇİLİ"
+                                                    selectionMode && isSel -> VesselI18n.tr("tv.selected_badge")
                                                     prog?.completed == true -> "✓"
                                                     else -> null
                                                 },
@@ -967,9 +971,9 @@ fun TvDetailsScreen(
         }
         val watched = progressFor(ep)?.completed == true
         TvModalDialog(onDismissRequest = { episodeMenuTarget = null }, maxWidth = 440.dp) {
-            Text("S%02dE%02d · %s".format(ep.season, ep.episode, ep.title ?: "Bölüm ${ep.episode}"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2)
+            Text("S%02dE%02d · %s".format(ep.season, ep.episode, ep.title ?: VesselI18n.trf("tv.episode_n", "n" to ep.episode)), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2)
             TvPrimaryButton(
-                label = "Oynat",
+                label = VesselI18n.tr("tv.play_btn"),
                 icon = Icons.Default.PlayArrow,
                 modifier = Modifier.fillMaxWidth().focusRequester(menuFocus),
                 onClick = {
@@ -978,7 +982,7 @@ fun TvDetailsScreen(
                 },
             )
             TvSecondaryButton(
-                label = "Kaynak Seç (Tüm Yayınlar)",
+                label = VesselI18n.tr("tv.select_source_all"),
                 icon = Icons.AutoMirrored.Filled.List,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -987,7 +991,7 @@ fun TvDetailsScreen(
                 },
             )
             TvSecondaryButton(
-                label = if (watched) "İzlenmedi İşaretle" else "İzlendi İşaretle",
+                label = if (watched) VesselI18n.tr("details.mark_unwatched") else VesselI18n.tr("details.mark_watched"),
                 icon = if (watched) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircle,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -996,7 +1000,7 @@ fun TvDetailsScreen(
                 },
             )
             TvSecondaryButton(
-                label = "Kapat",
+                label = VesselI18n.tr("common.close"),
                 icon = Icons.Default.Close,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { episodeMenuTarget = null },
@@ -1012,13 +1016,13 @@ fun TvDetailsScreen(
             runCatching { statusFocus.requestFocus() }
         }
         TvModalDialog(onDismissRequest = { showStatusModal = false }, maxWidth = 440.dp) {
-            Text("Kütüphane Durumu", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(VesselI18n.tr("tv.library_status_title"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
             val statuses = listOf(
-                "watching" to "İzleniyor",
-                "plan_to_watch" to "İzlenecek",
-                "completed" to "Tamamlandı",
-                "on_hold" to "Beklemede",
-                "dropped" to "Bırakıldı",
+                "watching" to VesselI18n.tr("library.watching"),
+                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch"),
+                "completed" to VesselI18n.tr("library.completed"),
+                "on_hold" to VesselI18n.tr("library.on_hold"),
+                "dropped" to VesselI18n.tr("library.dropped"),
             )
             statuses.forEach { (key, lbl) ->
                 TvModalToggleRow(
@@ -1053,7 +1057,7 @@ fun TvDetailsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (libraryStatus != null) {
                     TvSecondaryButton(
-                        label = "Listeden Kaldır",
+                        label = VesselI18n.tr("tv.remove_from_list"),
                         modifier = Modifier.focusRequester(statusFocus),
                         onClick = {
                             scope.launch {
@@ -1066,7 +1070,7 @@ fun TvDetailsScreen(
                     )
                 }
                 TvSecondaryButton(
-                    label = "Kapat",
+                    label = VesselI18n.tr("common.close"),
                     modifier = if (libraryStatus == null) Modifier.focusRequester(statusFocus) else Modifier,
                     onClick = { showStatusModal = false },
                 )

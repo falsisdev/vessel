@@ -163,7 +163,7 @@ fun TvDiscoverSearchScreen(
     ) {
         item(key = "tv-disc-title") {
             Text(
-                text = VesselI18n.tr("discover.title", "Keşfet"),
+                text = VesselI18n.tr("discover.title"),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -179,7 +179,7 @@ fun TvDiscoverSearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     TvPrimaryButton(
-                        label = VesselI18n.tr("search.voice", "Sesli Ara"),
+                        label = VesselI18n.tr("search.voice"),
                         icon = Icons.Default.Mic,
                         modifier = Modifier.focusRequester(firstFocusRequester),
                         onClick = onRequestVoiceSearch,
@@ -203,7 +203,7 @@ fun TvDiscoverSearchScreen(
                         ) {
                             Icon(Icons.Default.Search, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                             Text(
-                                text = query.ifBlank { VesselI18n.tr("search.placeholder", "Film, dizi veya anime ara… (OK ile yaz)") },
+                                text = query.ifBlank { VesselI18n.tr("search.placeholder") },
                                 fontSize = 13.sp,
                                 color = if (query.isBlank()) Color.White.copy(alpha = 0.56f) else Color.White,
                                 maxLines = 1,
@@ -212,7 +212,7 @@ fun TvDiscoverSearchScreen(
                     }
                     if (query.isNotBlank()) {
                         TvSecondaryButton(
-                            label = VesselI18n.tr("common.clear", "Temizle"),
+                            label = VesselI18n.tr("common.clear"),
                             icon = Icons.Default.Clear,
                             onClick = { triggerSearch("") },
                         )
@@ -237,7 +237,7 @@ fun TvDiscoverSearchScreen(
                             }
                             item {
                                 TvFilterChip(
-                                    label = VesselI18n.tr("search.clear_history", "Temizle"),
+                                    label = VesselI18n.tr("search.clear_history"),
                                     icon = Icons.Default.Clear,
                                     selected = false,
                                     onClick = {
@@ -257,7 +257,7 @@ fun TvDiscoverSearchScreen(
                         ) {
                             item {
                                 Text(
-                                    text = VesselI18n.tr("search.trending_title", "Popüler:"),
+                                    text = VesselI18n.tr("search.trending_title"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White.copy(alpha = 0.65f),
@@ -276,10 +276,10 @@ fun TvDiscoverSearchScreen(
         item(key = "tv-disc-filters") {
             LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val typeChips = listOf(
-                    "all" to VesselI18n.tr("discover.type_all", "Tümü"),
-                    "movie" to VesselI18n.tr("discover.type_movie", "Film"),
-                    "series" to VesselI18n.tr("discover.type_series", "Dizi"),
-                    "anime" to VesselI18n.tr("discover.type_anime", "Anime"),
+                    "all" to VesselI18n.tr("discover.type_all"),
+                    "movie" to VesselI18n.tr("discover.type_movie"),
+                    "series" to VesselI18n.tr("discover.type_series"),
+                    "anime" to VesselI18n.tr("discover.type_anime"),
                 )
                 items(typeChips) { (k, lbl) ->
                     TvFilterChip(
@@ -291,7 +291,7 @@ fun TvDiscoverSearchScreen(
                 }
                 item {
                     TvFilterChip(
-                        label = VesselI18n.tr("discover.all_plugins", "Tüm Eklentiler"),
+                        label = VesselI18n.tr("discover.all_plugins"),
                         selected = selectedPluginId == null,
                         onClick = {
                             selectedPluginId = null
@@ -370,27 +370,27 @@ fun TvDiscoverSearchScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = VesselI18n.tr("discover.roulette_title", "Ne İzlesem?"),
+                                    text = VesselI18n.tr("discover.roulette_title"),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                 )
                                 Text(
                                     text = roulettePick?.let { "${it.summary.title} · ${it.pluginName}" }
-                                        ?: VesselI18n.tr("discover.roulette_subtitle", "Kurulu kaynaklarından rastgele bir içerik seç"),
+                                        ?: VesselI18n.tr("discover.roulette_subtitle"),
                                     fontSize = 12.sp,
                                     color = Color.White.copy(alpha = 0.72f),
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TvPrimaryButton(
-                                    label = VesselI18n.tr("discover.roulette_spin", "Çevir"),
+                                    label = VesselI18n.tr("discover.roulette_spin"),
                                     icon = Icons.Default.Casino,
                                     onClick = { roulettePick = layout.roulettePool.random() },
                                 )
                                 roulettePick?.let { pick ->
                                     TvSecondaryButton(
-                                        label = VesselI18n.tr("common.open", "Aç"),
+                                        label = VesselI18n.tr("common.open"),
                                         onClick = { onOpenDetails(pick.pluginId, pick.summary.nativeId) },
                                     )
                                 }
@@ -404,7 +404,7 @@ fun TvDiscoverSearchScreen(
                 item(key = "tv-disc-top10") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = VesselI18n.tr("discover.top10_title", "Öne Çıkan İlk 10"),
+                            text = VesselI18n.tr("discover.top10_title"),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -464,12 +464,12 @@ fun TvDiscoverSearchScreen(
             runCatching { inputFocus.requestFocus() }
         }
         TvModalDialog(onDismissRequest = { showKeyboardModal = false }, maxWidth = 520.dp) {
-            Text(VesselI18n.tr("nav.search", "Ara"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(VesselI18n.tr("nav.search"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 singleLine = true,
-                placeholder = { Text("Film, dizi veya anime yazın…", fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f)) },
+                placeholder = { Text(VesselI18n.tr("tv.search_input_hint"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f)) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
@@ -487,14 +487,14 @@ fun TvDiscoverSearchScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvPrimaryButton(
-                    label = VesselI18n.tr("nav.search", "Ara"),
+                    label = VesselI18n.tr("nav.search"),
                     icon = Icons.Default.Search,
                     onClick = {
                         showKeyboardModal = false
                         triggerSearch(draft)
                     },
                 )
-                TvSecondaryButton(label = VesselI18n.tr("common.close", "Kapat"), onClick = { showKeyboardModal = false })
+                TvSecondaryButton(label = VesselI18n.tr("common.close"), onClick = { showKeyboardModal = false })
             }
         }
     }

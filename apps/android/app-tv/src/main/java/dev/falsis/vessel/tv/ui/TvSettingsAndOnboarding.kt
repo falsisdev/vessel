@@ -107,19 +107,19 @@ fun TvOnboardingScreen(
             lanServer.stop()
         }
         if (mode == TvOnboardingMode.CLOUD_PAIRING) {
-            pairingStatus = "Eşleştirme kodu oluşturuluyor…"
+            pairingStatus = VesselI18n.tr("tv.onb_creating_code")
             val prompt = runCatching { repo.vesselCloudStartPairing() }.getOrElse { err ->
-                pairingStatus = err.message ?: "Eşleştirme başlatılamadı"
+                pairingStatus = err.message ?: VesselI18n.tr("tv.onb_pairing_failed")
                 null
             }
             pairingPrompt = prompt
             if (prompt != null) {
-                pairingStatus = "Telefon veya bilgisayarınızdan onay bekleniyor…"
+                pairingStatus = VesselI18n.tr("tv.onb_waiting_approval")
                 while (mode == TvOnboardingMode.CLOUD_PAIRING) {
                     delay(3000L)
                     val res = runCatching { repo.vesselCloudPollPairing(prompt.pin) }.getOrNull()
                     if (res != null) {
-                        pairingStatus = "Bağlandı ve eşitlendi!"
+                        pairingStatus = VesselI18n.tr("tv.onb_paired_synced")
                         delay(800L)
                         onComplete()
                         break
@@ -142,10 +142,10 @@ fun TvOnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.Start,
                 ) {
-                    Text("Vessel TV Kurulumu", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text(VesselI18n.tr("tv.onb_title"), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Kumandayla uzun adres yazmadan eklenti, IPTV ve kütüphanenizi hızla aktarın.",
+                        text = VesselI18n.tr("tv.onb_subtitle"),
                         fontSize = 14.sp,
                         color = Color.White.copy(alpha = 0.72f),
                     )
@@ -155,22 +155,22 @@ fun TvOnboardingScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         TvOnboardingOptionCard(
-                            title = "Vessel Cloud ile Eşleştir",
-                            description = "Mobil veya Masaüstü Vessel uygulamasından 6 haneli PIN/QR ile her şeyi anında aktar.",
+                            title = VesselI18n.tr("tv.onb_cloud_title"),
+                            description = VesselI18n.tr("tv.onb_cloud_desc"),
                             icon = Icons.Rounded.CloudSync,
                             modifier = Modifier.weight(1f).focusRequester(firstChoiceFocus),
                             onClick = { mode = TvOnboardingMode.CLOUD_PAIRING },
                         )
                         TvOnboardingOptionCard(
-                            title = "Telefon / PC Web Kurulum",
-                            description = "Aynı Wi-Fi ağından QR taratıp eklenti deposu, IPTV M3U ve TMDB anahtarı gönder.",
+                            title = VesselI18n.tr("tv.onb_lan_title"),
+                            description = VesselI18n.tr("tv.onb_lan_desc"),
                             icon = Icons.Rounded.Wifi,
                             modifier = Modifier.weight(1f),
                             onClick = { mode = TvOnboardingMode.LAN_SETUP },
                         )
                         TvOnboardingOptionCard(
-                            title = "Kapat / Devam Et",
-                            description = "Kurulumu kapatıp doğrudan Vessel TV arayüzüne dön.",
+                            title = VesselI18n.tr("tv.onb_skip_title"),
+                            description = VesselI18n.tr("tv.onb_skip_desc"),
                             icon = Icons.Rounded.Tv,
                             modifier = Modifier.weight(1f),
                             onClick = onComplete,
@@ -189,9 +189,9 @@ fun TvOnboardingScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Text("Vessel Cloud Eşleştirme", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(VesselI18n.tr("tv.onb_cloud_screen_title"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text(
-                            text = "Telefon veya bilgisayarınızda Vessel → Ayarlar → Hesaplar & Sync → TV PIN Onayla bölümüne şu kodu girin:",
+                            text = VesselI18n.tr("tv.onb_cloud_instructions"),
                             fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.78f),
                         )
@@ -213,7 +213,7 @@ fun TvOnboardingScreen(
                             CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(28.dp))
                         }
                         pairingStatus?.let { Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.72f)) }
-                        TvSecondaryButton(label = "Geri", onClick = { mode = TvOnboardingMode.CHOICE })
+                        TvSecondaryButton(label = VesselI18n.tr("common.back"), onClick = { mode = TvOnboardingMode.CHOICE })
                     }
                     pairingPrompt?.let { prompt ->
                         TvQrCodeImage(content = "vessel://pair?pin=${prompt.pin}", size = 210.dp)
@@ -288,9 +288,9 @@ fun TvLanSetupPanel(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Yerel Ağ Web Kurulumu", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(VesselI18n.tr("tv.onb_lan_screen_title"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(
-                text = "Telefonunuzla QR kodu tarayın veya aynı Wi-Fi ağındaki tarayıcıdan aşağıdaki adresi açıp eklenti, M3U ve TMDB anahtarı gönderin.",
+                text = VesselI18n.tr("tv.onb_lan_instructions"),
                 fontSize = 13.sp,
                 color = Color.White.copy(alpha = 0.78f),
             )
@@ -300,7 +300,7 @@ fun TvLanSetupPanel(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             ) {
                 Text(
-                    text = lanUrl ?: "Yerel sunucu başlatılıyor…",
+                    text = lanUrl ?: VesselI18n.tr("tv.onb_lan_starting"),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.accent,
@@ -315,8 +315,8 @@ fun TvLanSetupPanel(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvPrimaryButton(label = "Tamam", icon = Icons.Rounded.Check, onClick = onDone)
-                TvSecondaryButton(label = "Geri", onClick = onBack)
+                TvPrimaryButton(label = VesselI18n.tr("common.ok"), icon = Icons.Rounded.Check, onClick = onDone)
+                TvSecondaryButton(label = VesselI18n.tr("common.back"), onClick = onBack)
             }
         }
         if (lanUrl != null) {
@@ -325,14 +325,14 @@ fun TvLanSetupPanel(
     }
 }
 
-private enum class TvSettingsSection(val labelKey: String, val fallback: String, val icon: ImageVector) {
-    APPEARANCE("v066.appearance_theme_cards", "Görünüm & Tema", Icons.Rounded.Palette),
-    NAVIGATION("v066.top_bar_nav", "TV Gezinme & Başlangıç", Icons.Rounded.Tv),
-    PLAYBACK("settings.playback_downloads", "Oynatma & Motor", Icons.Rounded.PlayCircle),
-    SUBTITLES("settings.sub_subtitles", "Altyazılar", Icons.Rounded.Subtitles),
-    SYNC_DEBRID("settings.accounts_sync", "Hesaplar, Debrid & Sync", Icons.Rounded.CloudSync),
-    NETWORK_META("settings.privacy_network", "Ağ, Proxy & Metadata", Icons.Rounded.Dns),
-    UPDATES("settings.backups_updates_tab", "Güncelleme & Hakkında", Icons.Rounded.SystemUpdate),
+private enum class TvSettingsSection(val labelKey: String, val icon: ImageVector) {
+    APPEARANCE("tv.set_tab_appearance", Icons.Rounded.Palette),
+    NAVIGATION("tv.set_tab_nav", Icons.Rounded.Tv),
+    PLAYBACK("settings.playback_downloads", Icons.Rounded.PlayCircle),
+    SUBTITLES("settings.sub_subtitles", Icons.Rounded.Subtitles),
+    SYNC_DEBRID("settings.group_accounts", Icons.Rounded.CloudSync),
+    NETWORK_META("tv.set_tab_network", Icons.Rounded.Dns),
+    UPDATES("settings.backups_updates_tab", Icons.Rounded.SystemUpdate),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -379,7 +379,7 @@ fun TvSettingsScreen(
             val poll = runCatching { repo.pollRealDebridDeviceAuth(active.deviceCode) }.getOrNull() ?: return@repeat
             if (poll.authorized) {
                 rdAuth = null
-                repo.notify("Real-Debrid bağlandı${poll.username?.let { " ($it)" }.orEmpty()}")
+                repo.notify("${VesselI18n.tr("tv.set_rd_connected")}${poll.username?.let { " ($it)" }.orEmpty()}")
                 debridOverview = runCatching { repo.getDebridOverview() }.getOrNull()
                 return@LaunchedEffect
             }
@@ -406,7 +406,7 @@ fun TvSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = VesselI18n.tr("nav.settings", "Ayarlar"),
+                text = VesselI18n.tr("nav.settings"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -435,7 +435,7 @@ fun TvSettingsScreen(
                     ) {
                         Icon(imageVector = section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
-                            text = VesselI18n.tr(section.labelKey, section.fallback),
+                            text = VesselI18n.tr(section.labelKey),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -458,7 +458,7 @@ fun TvSettingsScreen(
             when (activeSection) {
                 TvSettingsSection.APPEARANCE -> {
                     item {
-                        TvSettingsCard(title = VesselI18n.tr("settings.theme", "Tema")) {
+                        TvSettingsCard(title = VesselI18n.tr("settings.theme")) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 themes.forEach { theme ->
                                     TvFilterChip(
@@ -471,7 +471,7 @@ fun TvSettingsScreen(
                         }
                     }
                     item {
-                        TvSettingsCard(title = VesselI18n.tr("settings.language", "Dil")) {
+                        TvSettingsCard(title = VesselI18n.tr("settings.language")) {
                             val langs = listOf(
                                 "tr" to "Türkçe",
                                 "en" to "English",
@@ -498,10 +498,10 @@ fun TvSettingsScreen(
                         }
                     }
                     item {
-                        TvSettingsCard(title = VesselI18n.tr("settings.sub_cards_ui", "Kartlar & Arayüz")) {
-                            Text("Kart Boyutu", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                        TvSettingsCard(title = VesselI18n.tr("settings.sub_cards_ui")) {
+                            Text(VesselI18n.tr("tv.set_card_size"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(85 to "Küçük (%85)", 100 to "Orta (%100)", 115 to "Büyük (%115)").forEach { (pct, lbl) ->
+                                listOf(85 to VesselI18n.tr("tv.set_size_small"), 100 to VesselI18n.tr("tv.set_size_medium"), 115 to VesselI18n.tr("tv.set_size_large")).forEach { (pct, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.cards.scalePercent == pct,
@@ -511,13 +511,13 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            Text("Kart En-Boy Oranı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_card_aspect"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
-                                    "poster_2x3" to "Poster (2:3)",
-                                    "poster_3x4" to "Klasik (3:4)",
-                                    "landscape_16x9" to "Yatay (16:9)",
-                                    "square_1x1" to "Kare (1:1)",
+                                    "poster_2x3" to VesselI18n.tr("tv.set_aspect_2x3"),
+                                    "poster_3x4" to VesselI18n.tr("tv.set_aspect_3x4"),
+                                    "landscape_16x9" to VesselI18n.tr("tv.set_aspect_16x9"),
+                                    "square_1x1" to VesselI18n.tr("tv.set_aspect_1x1"),
                                 ).forEach { (key, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
@@ -528,25 +528,25 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvSettingsToggleRow("Puan Rozetini Göster", prefs.cards.showRating) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_rating"), prefs.cards.showRating) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showRating = v)) } }
                             }
-                            TvSettingsToggleRow("Yıl Bilgisini Göster", prefs.cards.showYear) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_year"), prefs.cards.showYear) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showYear = v)) } }
                             }
-                            TvSettingsToggleRow("Eklenti Rozetini Göster", prefs.cards.showPluginBadge) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_plugin_badge"), prefs.cards.showPluginBadge) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showPluginBadge = v)) } }
                             }
-                            TvSettingsToggleRow("İçerik Türünü Göster (Film/Dizi/Anime)", prefs.cards.showContentType) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_content_type"), prefs.cards.showContentType) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showContentType = v)) } }
                             }
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Ana Sayfa, Keşfet & Detay") {
-                            Text("Vitrin Bannerı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_home_discover_details")) {
+                            Text(VesselI18n.tr("settings.hero_banner"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("full" to "Tam", "compact" to "Kompakt", "off" to "Kapalı").forEach { (k, lbl) ->
+                                listOf("full" to VesselI18n.tr("tv.banner_full"), "compact" to VesselI18n.tr("tv.banner_compact"), "off" to VesselI18n.tr("tv.banner_off")).forEach { (k, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.home.heroBanner == k,
@@ -556,19 +556,19 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvSettingsToggleRow("İzlemeye Devam Et Rafını Göster", prefs.home.showContinueWatching) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_cw_shelf"), prefs.home.showContinueWatching) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(home = it.home.copy(showContinueWatching = v)) } }
                             }
-                            TvSettingsToggleRow("Keşfet'te Arama Çubuğunu Göster", prefs.discover.showSearchBar) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("settings.discover_show_search_bar"), prefs.discover.showSearchBar) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(discover = it.discover.copy(showSearchBar = v)) } }
                             }
-                            TvSettingsToggleRow("Popüler Aramaları Göster", prefs.showSearchTrends) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_trending"), prefs.showSearchTrends) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(showSearchTrends = v) } }
                             }
-                            TvSettingsToggleRow("Detay Sayfası Arka Plan Görseli", prefs.details.showBackdrop) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_details_backdrop"), prefs.details.showBackdrop) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(showBackdrop = v)) } }
                             }
-                            TvSettingsToggleRow("Spoiler Korumalı Bölüm Özetleri", prefs.details.hideEpisodeOverviews) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_spoiler_overviews"), prefs.details.hideEpisodeOverviews) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences {
                                         it.copy(details = it.details.copy(hideEpisodeOverviews = v, hideEpisodeThumbnails = v))
@@ -581,12 +581,12 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.NAVIGATION -> {
                     item {
-                        TvSettingsCard(title = "TV Gezinme Düzeni") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_nav_layout_title")) {
                             val layouts = listOf(
-                                Triple("pinned_rail", "Sabit Kapalı İkon Rayı", "Sadece ince ikon şeridi — odaklansa bile açılmaz, maksimum alan"),
-                                Triple("collapsed_rail", "Katlanır Sol Çekmece", "Odaklanınca etiketlerle genişleyen sol çekmece"),
-                                Triple("expanded_sidebar", "Sabit Geniş Yan Menü", "Her zaman açık, etiketli sol yan menü"),
-                                Triple("top_navbar", "Üst Sekme Çubuğu", "Ekranın üstünde yatay sekmeler"),
+                                Triple("pinned_rail", VesselI18n.tr("tv.set_nav_pinned_rail"), VesselI18n.tr("tv.set_nav_pinned_rail_desc")),
+                                Triple("collapsed_rail", VesselI18n.tr("tv.set_nav_collapsed_rail"), VesselI18n.tr("tv.set_nav_collapsed_rail_desc")),
+                                Triple("expanded_sidebar", VesselI18n.tr("tv.set_nav_expanded_sidebar"), VesselI18n.tr("tv.set_nav_expanded_sidebar_desc")),
+                                Triple("top_navbar", VesselI18n.tr("tv.set_nav_top_navbar"), VesselI18n.tr("tv.set_nav_top_navbar_desc")),
                             )
                             layouts.forEach { (id, title, desc) ->
                                 TvSettingsChoiceRow(
@@ -603,13 +603,13 @@ fun TvSettingsScreen(
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Başlangıç Sayfası") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_startup_page")) {
                             val tabs = listOf(
-                                "home" to "Ana Sayfa",
-                                "discover" to "Keşfet",
-                                "library" to "Kütüphane",
-                                "live_tv" to "Canlı TV",
-                                "last_visited" to "Son Ziyaret Edilen",
+                                "home" to VesselI18n.tr("nav.home"),
+                                "discover" to VesselI18n.tr("nav.discover"),
+                                "library" to VesselI18n.tr("nav.library"),
+                                "live_tv" to VesselI18n.tr("nav.live_tv"),
+                                "last_visited" to VesselI18n.tr("tv.set_last_visited"),
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 tabs.forEach { (key, lbl) ->
@@ -630,11 +630,11 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.PLAYBACK -> {
                     item {
-                        TvSettingsCard(title = "Bölüm Tıklama & Kaynak Seçimi (TV)") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_ep_click_title")) {
                             val behaviors = listOf(
-                                Triple("ask_first_then_remember", "İlk Açılışta Sor, Sonra Hatırla", "Önbellekte o bölüm için kayıtlı kaynak yoksa yayın seçme ekranını açar; varsa son kullanılan kaynağı otomatik açar."),
-                                Triple("always_ask_source", "Her Zaman Kaynak Sor", "Bölüme her tıklamada önce yayın/kaynak seçme ekranını açar."),
-                                Triple("quick_start_best", "Doğrudan En İyiyi Aç", "Kaynak seçme ekranı açmadan doğrudan en iyi yayını başlatır."),
+                                Triple("ask_first_then_remember", VesselI18n.tr("tv.set_ep_ask_remember"), VesselI18n.tr("tv.set_ep_ask_remember_desc")),
+                                Triple("always_ask_source", VesselI18n.tr("tv.set_ep_always_ask"), VesselI18n.tr("tv.set_ep_always_ask_desc")),
+                                Triple("quick_start_best", VesselI18n.tr("tv.set_ep_quick_best"), VesselI18n.tr("tv.set_ep_quick_best_desc")),
                             )
                             behaviors.forEach { (key, title, desc) ->
                                 TvSettingsChoiceRow(
@@ -648,25 +648,25 @@ fun TvSettingsScreen(
                                     },
                                 )
                             }
-                            TvSettingsToggleRow("Son Kullanılan Bölüm Kaynağını Hatırla", prefs.playback.rememberLastEpisodeSource) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_remember_ep_source"), prefs.playback.rememberLastEpisodeSource) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences { it.copy(playback = it.playback.copy(rememberLastEpisodeSource = v)) }
                                 }
                             }
                             TvSecondaryButton(
-                                label = "Bölüm Kaynak Önbelleğini Temizle",
+                                label = VesselI18n.tr("tv.set_clear_ep_cache"),
                                 onClick = {
                                     repo.clearLastEpisodeSourceCache()
-                                    repo.notify("Bölüm kaynak önbelleği temizlendi")
+                                    repo.notify(VesselI18n.tr("tv.set_ep_cache_cleared"))
                                 },
                             )
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Detay & Bölüm Görünümü") {
-                            Text("Bölüm Listesi Düzeni", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_details_ep_card")) {
+                            Text(VesselI18n.tr("tv.set_ep_list_layout"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("grid_cards" to "Izgara Kartlar", "detailed_list" to "Detaylı Liste", "compact_rows" to "Kompakt Satırlar").forEach { (k, lbl) ->
+                                listOf("grid_cards" to VesselI18n.tr("tv.set_ep_grid"), "detailed_list" to VesselI18n.tr("tv.set_ep_detailed"), "compact_rows" to VesselI18n.tr("tv.set_ep_compact")).forEach { (k, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.details.episodeLayout == k,
@@ -678,22 +678,22 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvSettingsToggleRow("İçerik Arka Plan Görselini Göster", prefs.details.showBackdrop) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_show_details_backdrop"), prefs.details.showBackdrop) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(showBackdrop = v)) } }
                             }
-                            TvSettingsToggleRow("Bölüm Kapaklarını Gizle (Spoiler Koruması)", prefs.details.hideEpisodeThumbnails) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_hide_ep_thumbs"), prefs.details.hideEpisodeThumbnails) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(hideEpisodeThumbnails = v)) } }
                             }
-                            TvSettingsToggleRow("Bölüm İsim & Özetlerini Gizle (Spoiler)", prefs.details.hideEpisodeOverviews) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_hide_ep_overviews"), prefs.details.hideEpisodeOverviews) { v ->
                                 scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(hideEpisodeOverviews = v)) } }
                             }
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Oynatıcı Motoru & Davranış") {
-                            Text("Android Video Motoru", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_player_engine_card")) {
+                            Text(VesselI18n.tr("tv.set_android_engine"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("auto" to "Otomatik (Önerilen)", "exoplayer" to "ExoPlayer", "mpv" to "MPV").forEach { (k, lbl) ->
+                                listOf("auto" to VesselI18n.tr("tv.set_auto_recommended"), "exoplayer" to "ExoPlayer", "mpv" to "MPV").forEach { (k, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.playback.androidPlayerEngine == k,
@@ -705,9 +705,9 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            Text("Otomatik Sonraki Bölüm Süresi", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_auto_next_sec"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(0 to "Kapalı", 5 to "5 sn", 10 to "10 sn", 15 to "15 sn").forEach { (sec, lbl) ->
+                                listOf(0 to VesselI18n.tr("tv.banner_off"), 5 to VesselI18n.trf("tv.set_sec_n", "n" to 5), 10 to VesselI18n.trf("tv.set_sec_n", "n" to 10), 15 to VesselI18n.trf("tv.set_sec_n", "n" to 15)).forEach { (sec, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.playback.autoNextDelaySecs == sec,
@@ -719,7 +719,7 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            Text("İzlendi Olarak İşaretleme Eşiği", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_watched_threshold"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(80 to "%80", 90 to "%90", 95 to "%95").forEach { (pct, lbl) ->
                                     TvFilterChip(
@@ -733,12 +733,12 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvSettingsToggleRow("Yeni Bölüm Bildirimleri", prefs.playback.newEpisodeNotificationsEnabled) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("notifications.new_episode_pref"), prefs.playback.newEpisodeNotificationsEnabled) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences { it.copy(playback = it.playback.copy(newEpisodeNotificationsEnabled = v)) }
                                 }
                             }
-                            TvSettingsToggleRow("Güncelleme Bildirimleri", prefs.playback.updateNotificationsEnabled) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("notifications.update_pref"), prefs.playback.updateNotificationsEnabled) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences { it.copy(playback = it.playback.copy(updateNotificationsEnabled = v)) }
                                 }
@@ -749,7 +749,7 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.SUBTITLES -> {
                     item {
-                        TvSettingsCard(title = "Altyazı Canlı Önizleme") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_sub_preview_title")) {
                             Surface(
                                 color = Color(0xFF0E121B),
                                 shape = RoundedCornerShape(12.dp),
@@ -767,7 +767,7 @@ fun TvSettingsScreen(
                                         shape = RoundedCornerShape(6.dp),
                                     ) {
                                         Text(
-                                            text = "Özel altyazı stilinizin TV ekranında görünümü.",
+                                            text = VesselI18n.tr("tv.set_sub_preview_sample"),
                                             fontSize = (prefs.subtitles.fontSizePx * 0.65f).coerceIn(13f, 28f).sp,
                                             fontWeight = if (prefs.subtitles.bold) FontWeight.Bold else FontWeight.Medium,
                                             color = txtColor,
@@ -776,9 +776,9 @@ fun TvSettingsScreen(
                                     }
                                 }
                             }
-                            Text("Yazı Boyutu", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_font_size"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(20 to "Küçük", 28 to "Orta", 34 to "Büyük", 42 to "Çok Büyük").forEach { (px, lbl) ->
+                                listOf(20 to VesselI18n.tr("tv.set_sz_sm"), 28 to VesselI18n.tr("tv.set_sz_md"), 34 to VesselI18n.tr("tv.set_sz_lg"), 42 to VesselI18n.tr("tv.set_sz_xl")).forEach { (px, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.subtitles.fontSizePx == px,
@@ -790,9 +790,9 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            Text("Yazı Rengi", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_font_color"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("#ffffff" to "Beyaz", "#facc15" to "Sarı", "#38bdf8" to "Mavi").forEach { (hex, lbl) ->
+                                listOf("#ffffff" to VesselI18n.tr("tv.set_color_white"), "#facc15" to VesselI18n.tr("tv.set_color_yellow"), "#38bdf8" to VesselI18n.tr("tv.set_color_blue")).forEach { (hex, lbl) ->
                                     TvFilterChip(
                                         label = lbl,
                                         selected = prefs.subtitles.textColor.equals(hex, ignoreCase = true),
@@ -804,7 +804,7 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            Text("Arka Plan Opaklığı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Text(VesselI18n.tr("tv.set_bg_opacity"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(0 to "%0", 50 to "%50", 72 to "%72", 100 to "%100").forEach { (op, lbl) ->
                                     TvFilterChip(
@@ -818,7 +818,7 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvSettingsToggleRow("Kalın Yazı Tipi", prefs.subtitles.bold) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_bold_font"), prefs.subtitles.bold) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(bold = v)) }
                                 }
@@ -829,13 +829,13 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.SYNC_DEBRID -> {
                     item {
-                        TvSettingsCard(title = "Vessel Cloud Senkronizasyonu") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_cloud_sync_card")) {
                             val connected = cloudStatus?.vesselCloudConnected == true
                             Text(
                                 text = if (connected) {
-                                    "Bağlı · Son eşitleme: ${cloudStatus?.vesselCloudLastSyncedAt?.take(19) ?: "Yeni"}"
+                                    VesselI18n.trf("tv.set_cloud_connected", "time" to (cloudStatus?.vesselCloudLastSyncedAt?.take(19) ?: VesselI18n.tr("tv.set_cloud_new")))
                                 } else {
-                                    "Vessel Cloud bağlı değil"
+                                    VesselI18n.tr("tv.set_cloud_disconnected")
                                 },
                                 fontSize = 12.sp,
                                 color = if (connected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.7f),
@@ -843,20 +843,20 @@ fun TvSettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (connected) {
                                     TvPrimaryButton(
-                                        label = "Şimdi Eşitle",
+                                        label = VesselI18n.tr("tv.set_sync_now"),
                                         icon = Icons.Rounded.CloudSync,
                                         onClick = {
                                             scope.launch {
                                                 runCatching { repo.vesselCloudSyncNow() }
                                                     .onSuccess {
                                                         cloudStatus = it.status
-                                                        repo.notify("Vessel Cloud eşitlendi")
+                                                        repo.notify(VesselI18n.tr("tv.set_cloud_synced"))
                                                     }
                                             }
                                         },
                                     )
                                     TvSecondaryButton(
-                                        label = "Bağlantıyı Kes",
+                                        label = VesselI18n.tr("tv.set_disconnect"),
                                         icon = Icons.Rounded.Delete,
                                         onClick = {
                                             scope.launch {
@@ -867,7 +867,7 @@ fun TvSettingsScreen(
                                     )
                                 }
                                 TvSecondaryButton(
-                                    label = "QR / PIN Kurulumu",
+                                    label = VesselI18n.tr("tv.set_qr_pin_setup"),
                                     icon = Icons.Rounded.QrCode2,
                                     onClick = onOpenOnboarding,
                                 )
@@ -875,12 +875,12 @@ fun TvSettingsScreen(
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Debrid Servisleri (Real-Debrid / AllDebrid / TorBox)") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_debrid_card")) {
                             val ov = debridOverview
                             if (ov != null) {
                                 ov.accounts.forEach { acc ->
                                     Text(
-                                        text = "${acc.label}: ${if (acc.authenticated) "Bağlı (${acc.username ?: "Aktif"})" else "Bağlı değil"}",
+                                        text = "${acc.label}: ${if (acc.authenticated) "${VesselI18n.tr("tv.set_connected")} (${acc.username ?: VesselI18n.tr("tv.set_active")})" else VesselI18n.tr("tv.set_not_connected")}",
                                         fontSize = 12.sp,
                                         color = if (acc.authenticated) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.62f),
                                     )
@@ -892,20 +892,20 @@ fun TvSettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Real-Debrid Kodu: ${rdAuth!!.userCode}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                                        Text(VesselI18n.trf("tv.set_rd_code", "code" to rdAuth!!.userCode), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                                         Text(rdAuth!!.verificationUrl, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
                                     }
                                     TvQrCodeImage(content = rdAuth!!.directVerificationUrl ?: rdAuth!!.verificationUrl, size = 110.dp)
                                 }
                             } else {
                                 TvPrimaryButton(
-                                    label = "Real-Debrid Cihaz Koduyla Bağla",
+                                    label = VesselI18n.tr("tv.set_rd_link_btn"),
                                     icon = Icons.Rounded.QrCode2,
                                     onClick = {
                                         scope.launch {
                                             runCatching { repo.startRealDebridDeviceAuth() }
                                                 .onSuccess { rdAuth = it }
-                                                .onFailure { repo.notifyError(it, "Real-Debrid başlatılamadı") }
+                                                .onFailure { repo.notifyError(it, VesselI18n.tr("tv.set_rd_failed")) }
                                         }
                                     },
                                 )
@@ -913,9 +913,9 @@ fun TvSettingsScreen(
                         }
                     }
                     item {
-                        TvSettingsCard(title = "Tracker Hesapları (AniList / MAL / Trakt / Simkl)") {
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_trackers_card")) {
                             if (trackers.isEmpty()) {
-                                Text("Bağlı tracker hesabı yok. Vessel Cloud ile telefon/PC hesaplarınızı aktarabilirsiniz.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                                Text(VesselI18n.tr("tv.set_no_trackers"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
                             } else {
                                 trackers.forEach { tr ->
                                     Row(
@@ -924,13 +924,13 @@ fun TvSettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "${tr.provider.uppercase()} · ${if (tr.connected) (tr.username ?: "Bağlı") else "Bağlı değil"}",
+                                            text = "${tr.provider.uppercase()} · ${if (tr.connected) (tr.username ?: VesselI18n.tr("tv.set_connected")) else VesselI18n.tr("tv.set_not_connected")}",
                                             fontSize = 12.sp,
                                             color = if (tr.connected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.6f),
                                         )
                                         if (tr.connected) {
                                             TvSecondaryButton(
-                                                label = "Çıkış",
+                                                label = VesselI18n.tr("tv.set_logout"),
                                                 onClick = {
                                                     scope.launch {
                                                         runCatching { repo.disconnectTracker(tr.provider) }
@@ -942,12 +942,12 @@ fun TvSettingsScreen(
                                     }
                                 }
                                 TvSecondaryButton(
-                                    label = "Bekleyen Kuyruğu Gönder",
+                                    label = VesselI18n.tr("tv.set_flush_queue"),
                                     icon = Icons.Rounded.Refresh,
                                     onClick = {
                                         scope.launch {
                                             val n = runCatching { repo.flushTrackerQueue() }.getOrDefault(0)
-                                            repo.notify("$n kayıt eşitlendi")
+                                            repo.notify(VesselI18n.trf("tv.set_queue_synced", "count" to n))
                                         }
                                     },
                                 )
@@ -958,39 +958,39 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.NETWORK_META -> {
                     item {
-                        TvSettingsCard(title = "Ağ, Proxy & Metadata") {
-                            TvSettingsToggleRow("Her Zaman Yerel Proxy Kullan", engineInfo?.alwaysProxy == true) { v ->
+                        TvSettingsCard(title = VesselI18n.tr("tv.set_tab_network")) {
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_always_proxy"), engineInfo?.alwaysProxy == true) { v ->
                                 scope.launch { runCatching { repo.setAlwaysProxy(v) } }
                             }
-                            TvSettingsToggleRow("WebView Doğrulama Çözücüsü", webviewEnabled) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_webview_solver"), webviewEnabled) { v ->
                                 webviewEnabled = v
                                 scope.launch { runCatching { repo.setWebviewEnabled(v) } }
                             }
-                            TvSettingsToggleRow("Metadata Zenginleştirme (TMDB / AniList)", engineInfo?.metadataEnabled != false) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_metadata_enrich"), engineInfo?.metadataEnabled != false) { v ->
                                 scope.launch { runCatching { repo.setMetadataEnabled(v) } }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TvSecondaryButton(
-                                    label = "TMDB Anahtarı Gönder (QR)",
+                                    label = VesselI18n.tr("tv.set_send_tmdb_qr"),
                                     icon = Icons.Rounded.QrCode2,
                                     onClick = onOpenOnboarding,
                                 )
                                 TvSecondaryButton(
-                                    label = "WebView Oturumlarını Temizle",
+                                    label = VesselI18n.tr("settings.clear_webview_sessions"),
                                     onClick = {
                                         scope.launch {
                                             runCatching { repo.clearWebviewSessions() }
-                                            repo.notify("WebView oturumları temizlendi")
+                                            repo.notify(VesselI18n.tr("tv.set_webview_cleared"))
                                         }
                                     },
                                 )
                                 TvSecondaryButton(
-                                    label = "Önbelleği Temizle",
+                                    label = VesselI18n.tr("tv.set_clear_cache"),
                                     icon = Icons.Rounded.Delete,
                                     onClick = {
                                         scope.launch {
                                             runCatching { repo.clearRuntimeCaches() }
-                                            repo.notify("Çalışma önbelleği temizlendi")
+                                            repo.notify(VesselI18n.tr("tv.set_cache_cleared"))
                                         }
                                     },
                                 )
@@ -1002,12 +1002,12 @@ fun TvSettingsScreen(
                 TvSettingsSection.UPDATES -> {
                     item {
                         TvSettingsCard(title = "Vessel TV v${repo.appVersionName}") {
-                            TvSettingsToggleRow("Başlangıçta Güncellemeleri Otomatik Denetle", autoCheckUpdates) { v ->
+                            TvSettingsToggleRow(VesselI18n.tr("tv.set_auto_check_updates"), autoCheckUpdates) { v ->
                                 repo.setAutoCheckUpdates(v)
                             }
                             if (updateInfo?.updateAvailable == true) {
                                 Text(
-                                    text = "Yeni sürüm mevcut: v${updateInfo!!.latestVersion}",
+                                    text = VesselI18n.trf("tv.set_new_version", "ver" to updateInfo!!.latestVersion),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.accent,
@@ -1015,7 +1015,7 @@ fun TvSettingsScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TvPrimaryButton(
-                                    label = if (checkingUpdate) "Denetleniyor…" else "Güncellemeleri Denetle",
+                                    label = if (checkingUpdate) VesselI18n.tr("tv.set_checking_updates") else VesselI18n.tr("tv.set_check_updates"),
                                     icon = Icons.Rounded.Refresh,
                                     onClick = {
                                         if (!checkingUpdate) {
@@ -1025,7 +1025,7 @@ fun TvSettingsScreen(
                                 )
                                 if (updateInfo?.updateAvailable == true && !downloadingUpdate) {
                                     TvSecondaryButton(
-                                        label = "İndir ve Kur",
+                                        label = VesselI18n.tr("tv.set_download_install"),
                                         icon = Icons.Rounded.SystemUpdate,
                                         onClick = {
                                             updateInfo?.let { info ->
@@ -1040,7 +1040,7 @@ fun TvSettingsScreen(
                             }
                             engineInfo?.let { info ->
                                 Text(
-                                    text = "Kök Dizin: ${info.rootDir}\nProxy: ${info.proxyBaseUrl}",
+                                    text = VesselI18n.trf("tv.set_paths_info", "root" to info.rootDir, "proxy" to info.proxyBaseUrl),
                                     fontSize = 11.sp,
                                     color = Color.White.copy(alpha = 0.52f),
                                 )

@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Text
+import androidx.compose.material3.Text
 import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.PluginListEntry
 import dev.falsis.vessel.data.PluginSettingField
@@ -90,7 +90,7 @@ private data class TvPluginGroupUi(
 )
 
 private fun tvResolveGroupName(entry: PluginListEntry, storeNameById: Map<String, String>): String {
-    if (entry.sourceType == "builtin") return "Yerleşik"
+    if (entry.sourceType == "builtin") return VesselI18n.tr("tv.ext_builtin")
     val rid = entry.repoId?.trim()
     if (!rid.isNullOrEmpty() && rid != "Stremio & External") {
         return storeNameById[rid.lowercase()] ?: rid
@@ -109,9 +109,9 @@ private fun tvResolveGroupName(entry: PluginListEntry, storeNameById: Map<String
         return "Anthology"
     }
     if (entry.sourceType == "dev_dir") {
-        return "Yerel Geliştirme"
+        return VesselI18n.tr("tv.ext_local_dev")
     }
-    return "Bağımsız Eklentiler"
+    return VesselI18n.tr("tv.ext_standalone")
 }
 
 private fun tvResolveStoreEntryIcon(entry: ShortcodeStoreEntry): String? {
@@ -124,7 +124,7 @@ private fun tvResolveGroupIcon(
     items: List<PluginListEntry>,
     storeEntries: List<ShortcodeStoreEntry>,
 ): String? {
-    if (groupName == "Bağımsız Eklentiler" || groupName == "Yerleşik") return null
+    if (groupName == VesselI18n.tr("tv.ext_standalone") || groupName == VesselI18n.tr("tv.ext_builtin")) return null
     items.firstNotNullOfOrNull { it.repoIconUrl?.trim()?.takeIf { u -> u.isNotEmpty() } }?.let { return it }
     val normalized = groupName.trim().lowercase()
     val repoIds = items.mapNotNull { it.repoId?.trim()?.lowercase() }.toSet()
@@ -145,9 +145,9 @@ private fun capabilityLabelTr(cap: String): String = when (cap.lowercase()) {
     "search" -> "Arama"
     "catalog" -> "Katalog"
     "vod" -> "Film/Dizi"
-    "stream" -> "Yayın"
-    "live" -> "Canlı TV"
-    "subtitle", "subtitles" -> "Altyazı"
+    "stream" -> VesselI18n.tr("tv.ext_cap_stream")
+    "live" -> VesselI18n.tr("nav.live_tv")
+    "subtitle", "subtitles" -> VesselI18n.tr("tv.ext_cap_subtitle")
     "details" -> "Detay"
     else -> cap
 }
@@ -398,13 +398,13 @@ fun TvExtensionsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = VesselI18n.tr("nav.extensions", "Eklentiler"),
+                    text = VesselI18n.tr("nav.extensions"),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
                 TvFilterChip(
-                    label = "${VesselI18n.tr("extensions.installed", "Kurulu")} (${plugins.size})",
+                    label = "${VesselI18n.tr("extensions.installed")} (${plugins.size})",
                     icon = Icons.Default.Extension,
                     selected = activeTab == "installed",
                     modifier = Modifier
@@ -415,7 +415,7 @@ fun TvExtensionsScreen(
                     onClick = { activeTab = "installed" },
                 )
                 TvFilterChip(
-                    label = VesselI18n.tr("store.title", "Mağaza"),
+                    label = VesselI18n.tr("store.title"),
                     icon = Icons.Default.Storefront,
                     selected = activeTab == "store",
                     modifier = Modifier.focusProperties {
@@ -428,7 +428,7 @@ fun TvExtensionsScreen(
                                 storeLoading = true
                                 runCatching { repo.listShortcodeStore() }
                                     .onSuccess { storeEntries = it }
-                                    .onFailure { repo.notifyError(it, "Eklenti mağazası yüklenemedi") }
+                                    .onFailure { repo.notifyError(it, VesselI18n.tr("store.load_failed")) }
                                 storeLoading = false
                             }
                         }
@@ -437,25 +437,25 @@ fun TvExtensionsScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvPrimaryButton(
-                    label = "Kod / URL",
+                    label = VesselI18n.tr("tv.ext_code_url"),
                     icon = Icons.Default.Add,
                     onClick = { showAddSourceDialog = true },
                 )
                 TvSecondaryButton(
-                    label = "QR Kurulum",
+                    label = VesselI18n.tr("tv.ext_qr_setup"),
                     icon = Icons.Default.QrCode2,
                     onClick = { showLanSetup = true },
                 )
                 TvSecondaryButton(
-                    label = if (updatingAll) "Güncelleniyor…" else "Güncelle",
+                    label = if (updatingAll) VesselI18n.tr("tv.ext_updating") else VesselI18n.tr("tv.ext_update"),
                     icon = Icons.Default.Refresh,
                     onClick = {
                         if (!updatingAll) {
                             scope.launch {
                                 updatingAll = true
                                 runCatching { repo.updateAllPlugins() }
-                                    .onSuccess { repo.notify("Eklentiler güncellendi") }
-                                    .onFailure { repo.notifyError(it, "Güncelleme başarısız") }
+                                    .onSuccess { repo.notify(VesselI18n.tr("tv.ext_all_updated")) }
+                                    .onFailure { repo.notifyError(it, VesselI18n.tr("tv.update_failed")) }
                                 updatingAll = false
                             }
                         }
@@ -472,18 +472,18 @@ fun TvExtensionsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Henüz eklenti kurulmadı. Mağaza'dan veya QR ile depo ekleyebilirsiniz.",
+                            text = VesselI18n.tr("tv.ext_empty_hint"),
                             fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.72f),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TvPrimaryButton(
-                                label = "Eklenti Mağazasını Aç",
+                                label = VesselI18n.tr("tv.ext_open_store"),
                                 icon = Icons.Default.Storefront,
                                 onClick = { activeTab = "store" },
                             )
                             TvSecondaryButton(
-                                label = "QR Kurulum",
+                                label = VesselI18n.tr("tv.ext_qr_setup"),
                                 icon = Icons.Default.QrCode2,
                                 onClick = { showLanSetup = true },
                             )
@@ -545,7 +545,7 @@ fun TvExtensionsScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "${group.enabledCount} / ${group.items.size} eklenti aktif · Açmak için OK'a basın",
+                                        text = VesselI18n.trf("tv.ext_group_summary", "enabled" to group.enabledCount, "total" to group.items.size),
                                         fontSize = 11.sp,
                                         color = Color.White.copy(alpha = 0.62f),
                                         maxLines = 1,
@@ -587,9 +587,9 @@ fun TvExtensionsScreen(
             } else if (storeEntries.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Mağaza deposu bulunamadı", fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f))
+                        Text(VesselI18n.tr("tv.ext_store_empty"), fontSize = 14.sp, color = Color.White.copy(alpha = 0.65f))
                         TvSecondaryButton(
-                            label = "Yenile",
+                            label = VesselI18n.tr("common.refresh"),
                             icon = Icons.Default.Refresh,
                             onClick = {
                                 scope.launch {
@@ -623,7 +623,7 @@ fun TvExtensionsScreen(
                                             activeStoreIcon = entryIcon ?: res.repo?.iconUrl
                                             activeStoreResolved = res
                                         }
-                                        .onFailure { repo.notifyError(it, "Depo açılamadı") }
+                                        .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_repo_open_failed")) }
                                     resolvingStoreKey = null
                                 }
                             },
@@ -763,7 +763,7 @@ private fun TvInstalledGroupPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TvSecondaryButton(
-                label = "Geri",
+                label = VesselI18n.tr("common.back"),
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 modifier = Modifier
                     .focusRequester(firstFocus)
@@ -795,7 +795,7 @@ private fun TvInstalledGroupPage(
                 )
             }
             TvSecondaryButton(
-                label = if (group.enabledCount == group.items.size) "Hepsini Kapat" else "Hepsini Aç",
+                label = if (group.enabledCount == group.items.size) VesselI18n.tr("tv.ext_disable_all") else VesselI18n.tr("tv.ext_enable_all"),
                 onClick = {
                     val nextState = group.enabledCount != group.items.size
                     scope.launch {
@@ -806,7 +806,7 @@ private fun TvInstalledGroupPage(
                 },
             )
             TvSecondaryButton(
-                label = if (updatingGroup) "Güncelleniyor…" else "Depoyu Güncelle",
+                label = if (updatingGroup) VesselI18n.tr("tv.ext_updating") else VesselI18n.tr("tv.ext_update_repo"),
                 icon = Icons.Default.Refresh,
                 onClick = {
                     if (updatingGroup) return@TvSecondaryButton
@@ -816,7 +816,7 @@ private fun TvInstalledGroupPage(
                         group.items.forEach { p ->
                             runCatching { repo.updatePlugin(p.manifest.id) }.onSuccess { ok++ }
                         }
-                        repo.notify("${group.name}: $ok eklenti güncellendi")
+                        repo.notify(VesselI18n.trf("tv.ext_repo_updated", "repo" to group.name, "count" to ok))
                         updatingGroup = false
                     }
                 },
@@ -899,7 +899,7 @@ private fun TvInstalledGroupPage(
                         if (plugin.manifest.settingsSchema.isNotEmpty()) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
-                                contentDescription = "Ayarları var",
+                                contentDescription = VesselI18n.tr("tv.ext_has_settings"),
                                 tint = palette.accent.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp),
                             )
@@ -913,7 +913,7 @@ private fun TvInstalledGroupPage(
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = if (plugin.enabled) "Açık" else "Kapalı",
+                                text = if (plugin.enabled) VesselI18n.tr("tv.ext_on") else VesselI18n.tr("tv.ext_off"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (plugin.enabled) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.6f),
@@ -985,7 +985,7 @@ private fun TvPluginDetailPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TvSecondaryButton(
-                label = "Geri",
+                label = VesselI18n.tr("common.back"),
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = onBack,
@@ -1020,38 +1020,38 @@ private fun TvPluginDetailPage(
                 )
             }
             TvPrimaryButton(
-                label = if (plugin.enabled) "Devre Dışı Bırak" else "Etkinleştir",
+                label = if (plugin.enabled) VesselI18n.tr("common.disable") else VesselI18n.tr("common.enable"),
                 icon = Icons.Default.Check,
                 onClick = {
                     scope.launch { runCatching { repo.setPluginEnabled(plugin.manifest.id, !plugin.enabled) } }
                 },
             )
             TvSecondaryButton(
-                label = if (updating) "Güncelleniyor…" else "Güncelle",
+                label = if (updating) VesselI18n.tr("tv.ext_updating") else VesselI18n.tr("tv.ext_update"),
                 icon = Icons.Default.Refresh,
                 onClick = {
                     if (updating) return@TvSecondaryButton
                     updating = true
                     scope.launch {
                         runCatching { repo.updatePlugin(plugin.manifest.id) }
-                            .onSuccess { repo.notify("${plugin.manifest.name} güncellendi") }
-                            .onFailure { repo.notifyError(it, "Güncelleme başarısız") }
+                            .onSuccess { repo.notify(VesselI18n.trf("tv.ext_updated_one", "name" to plugin.manifest.name)) }
+                            .onFailure { repo.notifyError(it, VesselI18n.tr("tv.update_failed")) }
                         updating = false
                     }
                 },
             )
             if (plugin.sourceType != "builtin") {
                 TvSecondaryButton(
-                    label = "Kaldır",
+                    label = VesselI18n.tr("common.remove"),
                     icon = Icons.Default.Delete,
                     onClick = {
                         scope.launch {
                             runCatching { repo.uninstallPlugin(plugin.manifest.id) }
                                 .onSuccess {
-                                    repo.notify("${plugin.manifest.name} kaldırıldı")
+                                    repo.notify(VesselI18n.trf("tv.ext_removed_one", "name" to plugin.manifest.name))
                                     onUninstalled()
                                 }
-                                .onFailure { repo.notifyError(it, "Kaldırılamadı") }
+                                .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_remove_failed")) }
                         }
                     },
                 )
@@ -1124,7 +1124,7 @@ private fun TvPluginDetailPage(
                         val domains = (plugin.manifest.domains + plugin.allowedDomains).distinct()
                         if (domains.isNotEmpty()) {
                             Text(
-                                text = "İzinli Alan Adları (${domains.size}): ${domains.take(8).joinToString(", ")}${if (domains.size > 8) "…" else ""}",
+                                text = VesselI18n.trf("tv.ext_allowed_domains", "count" to domains.size, "list" to (domains.take(8).joinToString(", ") + if (domains.size > 8) "…" else "")),
                                 fontSize = 11.sp,
                                 color = Color.White.copy(alpha = 0.54f),
                                 maxLines = 2,
@@ -1156,22 +1156,22 @@ private fun TvPluginDetailPage(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Eklenti Ayarları",
+                                text = VesselI18n.tr("tv.ext_settings_title"),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                             )
                         }
                         TvPrimaryButton(
-                            label = if (savingSettings) "Kaydediliyor…" else "Ayarları Kaydet",
+                            label = if (savingSettings) VesselI18n.tr("tv.ext_saving") else VesselI18n.tr("tv.ext_save_settings"),
                             icon = Icons.Default.Check,
                             onClick = {
                                 if (savingSettings) return@TvPrimaryButton
                                 savingSettings = true
                                 scope.launch {
                                     runCatching { repo.setPluginSettingsMap(plugin.manifest.id, values.toMap()) }
-                                        .onSuccess { repo.notify("Eklenti ayarları kaydedildi") }
-                                        .onFailure { repo.notifyError(it, "Ayarlar kaydedilemedi") }
+                                        .onSuccess { repo.notify(VesselI18n.tr("tv.ext_settings_saved")) }
+                                        .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_settings_failed")) }
                                     savingSettings = false
                                 }
                             },
@@ -1203,7 +1203,7 @@ private fun TvPluginDetailPage(
                             val rawTxt = curEl?.jsonPrimitive?.contentOrNull.orEmpty()
                             val isSecret = field.type == "secret" || field.type == "password"
                             val displayTxt = when {
-                                rawTxt.isBlank() -> field.placeholder?.takeIf { it.isNotBlank() } ?: "Ayarlanmadı"
+                                rawTxt.isBlank() -> field.placeholder?.takeIf { it.isNotBlank() } ?: VesselI18n.tr("tv.ext_unset")
                                 isSecret -> "••••••••"
                                 else -> rawTxt
                             }
@@ -1243,7 +1243,7 @@ private fun TvPluginDetailPage(
                                     }
                                     Icon(
                                         imageVector = Icons.Default.Edit,
-                                        contentDescription = "Düzenle",
+                                        contentDescription = VesselI18n.tr("common.edit"),
                                         tint = Color.White.copy(alpha = 0.72f),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -1312,7 +1312,7 @@ private fun TvStoreRepoDetailPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TvSecondaryButton(
-                label = "Geri",
+                label = VesselI18n.tr("common.back"),
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = onBack,
@@ -1340,7 +1340,7 @@ private fun TvStoreRepoDetailPage(
                 )
             }
             TvPrimaryButton(
-                label = if (installingAll) (progressText ?: "Kuruluyor…") else "Tümünü Kur",
+                label = if (installingAll) (progressText ?: VesselI18n.tr("tv.ext_installing")) else VesselI18n.tr("tv.ext_install_all"),
                 icon = Icons.Default.Download,
                 onClick = {
                     if (installingAll || repoIndex == null) return@TvPrimaryButton
@@ -1353,7 +1353,7 @@ private fun TvStoreRepoDetailPage(
                             runCatching { repo.installSource(src, repoId = repoIndex.id) }
                                 .onSuccess { ok++ }
                         }
-                        repo.notify("$ok eklenti kuruldu")
+                        repo.notify(VesselI18n.trf("tv.ext_installed_count", "count" to ok))
                         installingAll = false
                         progressText = null
                     }
@@ -1376,8 +1376,8 @@ private fun TvStoreRepoDetailPage(
                         installingId = item.id
                         scope.launch {
                             runCatching { repo.installSource(src, repoId = repoIndex?.id) }
-                                .onSuccess { repo.notify("${item.name} kuruldu") }
-                                .onFailure { repo.notifyError(it, "Kurulamadı") }
+                                .onSuccess { repo.notify(VesselI18n.trf("tv.ext_installed_one", "name" to item.name)) }
+                                .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_install_failed")) }
                             installingId = null
                         }
                     },
@@ -1496,9 +1496,9 @@ private fun TvAddSourceModal(
     }
 
     TvModalDialog(onDismissRequest = onDismiss, maxWidth = 520.dp) {
-        Text("Depo veya Eklenti Ekle", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(VesselI18n.tr("tv.ext_add_source_title"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text(
-            text = "Kısa kod (örn. anthology), GitHub repo veya manifest URL'si girin.",
+            text = VesselI18n.tr("tv.ext_add_source_desc"),
             fontSize = 12.sp,
             color = Color.White.copy(alpha = 0.70f),
         )
@@ -1517,7 +1517,7 @@ private fun TvAddSourceModal(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvPrimaryButton(
-                label = if (busy) "Kontrol ediliyor…" else "İncele & Kur",
+                label = if (busy) VesselI18n.tr("tv.ext_checking") else VesselI18n.tr("tv.ext_inspect_install"),
                 onClick = {
                     val raw = input.trim()
                     if (raw.isEmpty() || busy) return@TvPrimaryButton
@@ -1530,18 +1530,18 @@ private fun TvAddSourceModal(
                                 } else {
                                     runCatching { repo.installSource(raw) }
                                         .onSuccess {
-                                            repo.notify("Eklenti kuruldu: ${it.pluginId}")
+                                            repo.notify(VesselI18n.trf("tv.ext_installed_one", "name" to it.pluginId))
                                             onDismiss()
                                         }
-                                        .onFailure { repo.notifyError(it, "Kurulum başarısız") }
+                                        .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_install_failed")) }
                                 }
                             }
-                            .onFailure { repo.notifyError(it, "Kaynak çözümlenemedi") }
+                            .onFailure { repo.notifyError(it, VesselI18n.tr("tv.ext_resolve_failed")) }
                         busy = false
                     }
                 },
             )
-            TvSecondaryButton(label = "Kapat", onClick = onDismiss)
+            TvSecondaryButton(label = VesselI18n.tr("common.close"), onClick = onDismiss)
         }
     }
 }
@@ -1584,8 +1584,8 @@ private fun TvSettingTextInputModal(
         )
         Spacer(Modifier.height(2.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvPrimaryButton(label = "Uygula", icon = Icons.Default.Check, onClick = { onSave(text.trim()) })
-            TvSecondaryButton(label = "İptal", onClick = onDismiss)
+            TvPrimaryButton(label = VesselI18n.tr("common.apply"), icon = Icons.Default.Check, onClick = { onSave(text.trim()) })
+            TvSecondaryButton(label = VesselI18n.tr("common.cancel"), onClick = onDismiss)
         }
     }
 }

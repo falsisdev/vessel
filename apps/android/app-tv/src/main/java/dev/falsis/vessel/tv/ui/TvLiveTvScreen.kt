@@ -255,7 +255,7 @@ fun TvLiveTvScreen(
                 }
                 .onFailure {
                     sections = emptyList()
-                    repo.notifyError(it, "Canlı TV kanalları yüklenemedi")
+                    repo.notifyError(it, VesselI18n.tr("tv.live_load_failed"))
                 }
             loading = false
         }
@@ -309,7 +309,7 @@ fun TvLiveTvScreen(
                 }
                 val streams = repo.getStreams(pid, ep.streamId)
                 if (streams.streams.isEmpty()) {
-                    repo.notify("${ch.title} için yayın akışı bulunamadı")
+                    repo.notify(VesselI18n.trf("tv.player_no_channel_stream", "title" to ch.title))
                 } else {
                     val preferredIdx = repo.getPreferredLiveStreamIndex(pid, detail.nativeId, ep.streamId, streams.streams)
                     val zapList = siblings.map { (st, sCh) ->
@@ -338,7 +338,7 @@ fun TvLiveTvScreen(
                         preferredIdx,
                     )
                 }
-            }.onFailure { repo.notifyError(it, "${ch.title} açılamadı") }
+            }.onFailure { repo.notifyError(it, VesselI18n.trf("tv.live_open_failed", "title" to ch.title)) }
             launchingChannelId = null
         }
     }
@@ -450,8 +450,8 @@ fun TvLiveTvScreen(
                 title = ch.name,
                 poster = ch.logoUrl,
                 backdrop = ch.logoUrl,
-                synopsis = epgNowNext?.now?.let { "Şimdi: ${it.title}" } ?: ch.groupTitle,
-                genres = listOfNotNull(ch.groupTitle?.takeIf { it.isNotBlank() } ?: "Canlı TV"),
+                synopsis = epgNowNext?.now?.let { VesselI18n.trf("tv.live_now", "title" to it.title) } ?: ch.groupTitle,
+                genres = listOfNotNull(ch.groupTitle?.takeIf { it.isNotBlank() } ?: VesselI18n.tr("nav.live_tv")),
                 episodes = episodes,
             )
             onPlayLive("iptv", detail, activeEp, StreamResult(streams = candidates), zapList, zapIdx, preferredIdx)
@@ -499,19 +499,19 @@ fun TvLiveTvScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = VesselI18n.tr("nav.live_tv", "Canlı TV"),
+                    text = VesselI18n.tr("nav.live_tv"),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
                 TvFilterChip(
-                    label = VesselI18n.tr("iptv.tab_plugins", "Eklenti Kanalları"),
+                    label = VesselI18n.tr("iptv.tab_plugins"),
                     selected = mode == "plugins",
                     modifier = Modifier.focusRequester(firstFocusRequester),
                     onClick = { mode = "plugins" },
                 )
                 TvFilterChip(
-                    label = "${VesselI18n.tr("iptv.tab_playlists", "IPTV")} (${iptvProfiles.size})",
+                    label = "${VesselI18n.tr("iptv.tab_playlists")} (${iptvProfiles.size})",
                     selected = mode == "iptv",
                     onClick = { mode = "iptv" },
                 )
@@ -522,7 +522,7 @@ fun TvLiveTvScreen(
             ) {
                 val activeQuery = if (mode == "plugins") pluginFilterQuery else iptvQuery
                 TvSecondaryButton(
-                    label = activeQuery.ifBlank { "Ara" },
+                    label = activeQuery.ifBlank { VesselI18n.tr("nav.search") },
                     icon = Icons.Default.Search,
                     onClick = { showSearchDialog = true },
                 )
@@ -537,7 +537,7 @@ fun TvLiveTvScreen(
                 }
                 val favOnly = if (mode == "plugins") livePrefs.pluginFavoritesOnly else livePrefs.favoritesOnly
                 TvFilterChip(
-                    label = "Favori",
+                    label = VesselI18n.tr("tv.live_fav"),
                     icon = if (favOnly) Icons.Default.Star else Icons.Default.StarBorder,
                     selected = favOnly,
                     onClick = {
@@ -552,13 +552,13 @@ fun TvLiveTvScreen(
                 )
                 if (mode == "plugins" && (livePlugins.size > 1 || orderedSections.size > 1)) {
                     TvSecondaryButton(
-                        label = "Sırala",
+                        label = VesselI18n.tr("tv.live_reorder"),
                         icon = Icons.Default.SwapVert,
                         onClick = { showReorderDialog = true },
                     )
                 }
                 TvPrimaryButton(
-                    label = "Görünüm",
+                    label = VesselI18n.tr("common.options"),
                     icon = Icons.Default.Tune,
                     onClick = { showViewDialog = true },
                 )
@@ -584,7 +584,7 @@ fun TvLiveTvScreen(
                     ) {
                         Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(15.dp))
                         Text(
-                            text = "${VesselI18n.tr("iptv.favorites_section", "Favori Kanallar")} ($totalFavs)",
+                            text = "${VesselI18n.tr("iptv.favorites_section")} ($totalFavs)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -692,7 +692,7 @@ fun TvLiveTvScreen(
             if (livePlugins.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = VesselI18n.tr("iptv.no_live_plugins", "Etkin Canlı TV eklentisi bulunamadı"),
+                        text = VesselI18n.tr("iptv.no_live_plugins"),
                         fontSize = 14.sp,
                         color = Color.White.copy(alpha = 0.65f),
                     )
@@ -738,7 +738,7 @@ fun TvLiveTvScreen(
                     LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item(key = "sec:all") {
                             TvFilterChip(
-                                label = VesselI18n.tr("common.all", "Tümü"),
+                                label = VesselI18n.tr("common.all"),
                                 selected = selectedSectionId == null,
                                 onClick = { selectedSectionId = null },
                             )
@@ -760,7 +760,7 @@ fun TvLiveTvScreen(
                 } else if (filteredSections.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = VesselI18n.tr("common.empty", "Kanal bulunamadı"),
+                            text = VesselI18n.tr("common.empty"),
                             fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.6f),
                         )
@@ -829,7 +829,7 @@ fun TvLiveTvScreen(
                                 ) {
                                     item(key = "sp:all") {
                                         TvSplitCategoryRow(
-                                            title = VesselI18n.tr("common.all", "Tümü"),
+                                            title = VesselI18n.tr("common.all"),
                                             count = orderedSections.sumOf { it.items.size },
                                             selected = selectedSectionId == null,
                                             onClick = { selectedSectionId = null },
@@ -866,14 +866,14 @@ fun TvLiveTvScreen(
                 ) {
                     item(key = "iptv:add") {
                         TvPrimaryButton(
-                            label = "Profil Ekle",
+                            label = VesselI18n.tr("tv.live_add_profile"),
                             icon = Icons.Default.Add,
                             onClick = { showAddProfileDialog = true },
                         )
                     }
                     item(key = "iptv:qr") {
                         TvSecondaryButton(
-                            label = "QR ile Ekle",
+                            label = VesselI18n.tr("tv.live_add_qr"),
                             icon = Icons.Default.QrCode2,
                             onClick = onOpenOnboarding,
                         )
@@ -892,7 +892,7 @@ fun TvLiveTvScreen(
                 activeProfileId?.let { pid ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TvSecondaryButton(
-                            label = if (syncingProfileId == pid) "Eşitleniyor…" else "Eşitle",
+                            label = if (syncingProfileId == pid) VesselI18n.tr("tv.live_syncing") else VesselI18n.tr("tv.live_sync"),
                             icon = Icons.Default.Refresh,
                             onClick = {
                                 if (syncingProfileId != null) return@TvSecondaryButton
@@ -902,15 +902,15 @@ fun TvLiveTvScreen(
                                         val count = repo.syncIptvProfile(pid)
                                         runCatching { repo.syncIptvEpg(pid) }
                                         reloadIptv()
-                                        repo.notify("$count kanal eşitlendi")
-                                    }.onFailure { repo.notifyError(it, "Eşitleme başarısız") }
+                                        repo.notify(VesselI18n.trf("tv.live_synced_count", "count" to count))
+                                    }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.live_sync_failed")) }
                                     syncingProfileId = null
                                 }
                             },
                         )
                         val confirming = confirmDeleteProfileId == pid
                         TvSecondaryButton(
-                            label = if (confirming) "Tekrar Bas (Sil)" else "Sil",
+                            label = if (confirming) VesselI18n.tr("tv.live_confirm_delete") else VesselI18n.tr("common.delete"),
                             icon = Icons.Default.Delete,
                             onClick = {
                                 if (!confirming) {
@@ -921,7 +921,7 @@ fun TvLiveTvScreen(
                                         repo.deleteIptvProfile(pid)
                                         activeProfileId = null
                                         reloadIptv()
-                                        repo.notify("IPTV profili silindi")
+                                        repo.notify(VesselI18n.tr("tv.live_profile_deleted"))
                                     }
                                 }
                             },
@@ -936,10 +936,10 @@ fun TvLiveTvScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Henüz IPTV (M3U+ / Xtream) profili eklenmedi", fontSize = 15.sp, color = Color.White.copy(alpha = 0.72f))
+                        Text(VesselI18n.tr("tv.live_no_profiles"), fontSize = 15.sp, color = Color.White.copy(alpha = 0.72f))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvPrimaryButton(label = "M3U+ / Xtream Ekle", icon = Icons.Default.Add, onClick = { showAddProfileDialog = true })
-                            TvSecondaryButton(label = "Telefonla Ekle (QR)", icon = Icons.Default.QrCode2, onClick = onOpenOnboarding)
+                            TvPrimaryButton(label = VesselI18n.tr("tv.live_add_m3u"), icon = Icons.Default.Add, onClick = { showAddProfileDialog = true })
+                            TvSecondaryButton(label = VesselI18n.tr("tv.live_add_phone_qr"), icon = Icons.Default.QrCode2, onClick = onOpenOnboarding)
                         }
                     }
                 }
@@ -960,10 +960,10 @@ fun TvLiveTvScreen(
                             ) {
                                 Text(ch.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 guide.now?.let {
-                                    Text("Şimdi: ${it.title}", fontSize = 11.sp, color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(VesselI18n.trf("tv.live_now", "title" to it.title), fontSize = 11.sp, color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 guide.next?.let {
-                                    Text("Sonra: ${it.title}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(VesselI18n.trf("tv.live_next", "title" to it.title), fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -974,7 +974,7 @@ fun TvLiveTvScreen(
                     LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item(key = "grp:all") {
                             TvFilterChip(
-                                label = VesselI18n.tr("common.all", "Tümü"),
+                                label = VesselI18n.tr("common.all"),
                                 selected = activeGroup == null,
                                 onClick = { activeGroup = null },
                             )
@@ -991,7 +991,7 @@ fun TvLiveTvScreen(
 
                 if (iptvChannels.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(VesselI18n.tr("common.empty", "Kanal bulunamadı"), color = Color.White.copy(alpha = 0.62f))
+                        Text(VesselI18n.tr("common.empty"), color = Color.White.copy(alpha = 0.62f))
                     }
                 } else {
                     @Composable
@@ -1043,7 +1043,7 @@ fun TvLiveTvScreen(
                                 ) {
                                     item(key = "isp:all") {
                                         TvSplitCategoryRow(
-                                            title = VesselI18n.tr("common.all", "Tümü"),
+                                            title = VesselI18n.tr("common.all"),
                                             count = null,
                                             selected = activeGroup == null,
                                             onClick = { activeGroup = null },
@@ -1103,8 +1103,8 @@ fun TvLiveTvScreen(
                         val count = repo.syncIptvProfile(created.id)
                         runCatching { repo.syncIptvEpg(created.id) }
                         reloadIptv()
-                        repo.notify("${created.name}: $count kanal eklendi")
-                    }.onFailure { repo.notifyError(it, "Profil eklenemedi") }
+                        repo.notify(VesselI18n.trf("tv.live_profile_added", "name" to created.name, "count" to count))
+                    }.onFailure { repo.notifyError(it, VesselI18n.tr("tv.live_profile_add_failed")) }
                 }
             },
         )
@@ -1361,7 +1361,7 @@ private fun TvLiveChannelCard(
                                         .background(Color(0xFFEF4444).copy(alpha = 0.85f))
                                         .padding(horizontal = 6.dp, vertical = 1.dp),
                                 ) {
-                                    Text("CANLI", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text(VesselI18n.tr("tv.live_badge"), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                             if (isLaunching) {
@@ -1422,9 +1422,9 @@ private fun TvLiveTvCustomizeDialog(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Canlı TV Görünüm Özelleştirme", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(VesselI18n.tr("tv.live_customize_title"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
             TvSecondaryButton(
-                label = "Kapat",
+                label = VesselI18n.tr("common.close"),
                 icon = Icons.Default.Close,
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = onDismiss,
@@ -1437,15 +1437,15 @@ private fun TvLiveTvCustomizeDialog(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Görünüm Düzeni", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_layout_label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
-                            "grid" to "Izgara",
-                            "compact_list" to "Kompakt Liste",
-                            "showcase_tiles" to "Vitrin Karoları",
-                            "guide_rows" to "Rehber Satırları",
-                            "logo_wall" to "Logo Duvarı",
-                            "split_directory" to "Bölünmüş Dizin",
+                            "grid" to VesselI18n.tr("iptv.layout_grid"),
+                            "compact_list" to VesselI18n.tr("iptv.layout_compact_list"),
+                            "showcase_tiles" to VesselI18n.tr("iptv.layout_showcase_tiles"),
+                            "guide_rows" to VesselI18n.tr("iptv.layout_guide_rows"),
+                            "logo_wall" to VesselI18n.tr("iptv.layout_logo_wall"),
+                            "split_directory" to VesselI18n.tr("iptv.layout_split_directory"),
                         ).forEach { (k, lbl) ->
                             TvFilterChip(label = lbl, selected = livePrefs.viewMode == k, onClick = { onSave(livePrefs.copy(viewMode = k)) })
                         }
@@ -1454,9 +1454,9 @@ private fun TvLiveTvCustomizeDialog(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Yoğunluk", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_density_label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("compact" to "Kompakt", "comfortable" to "Rahat", "spacious" to "Ferah").forEach { (k, lbl) ->
+                        listOf("compact" to VesselI18n.tr("tv.live_density_compact"), "comfortable" to VesselI18n.tr("tv.live_density_comfortable"), "spacious" to VesselI18n.tr("tv.live_density_spacious")).forEach { (k, lbl) ->
                             TvFilterChip(label = lbl, selected = livePrefs.density == k, onClick = { onSave(livePrefs.copy(density = k)) })
                         }
                     }
@@ -1464,20 +1464,20 @@ private fun TvLiveTvCustomizeDialog(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Sütun Sayısı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_columns_label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TvFilterChip(label = "Otomatik", selected = livePrefs.columns == null, onClick = { onSave(livePrefs.copy(columns = null)) })
+                        TvFilterChip(label = VesselI18n.tr("tv.live_columns_auto"), selected = livePrefs.columns == null, onClick = { onSave(livePrefs.copy(columns = null)) })
                         listOf(2, 3, 4, 5).forEach { c ->
-                            TvFilterChip(label = "$c Sütun", selected = livePrefs.columns == c, onClick = { onSave(livePrefs.copy(columns = c)) })
+                            TvFilterChip(label = VesselI18n.trf("tv.live_columns_n", "n" to c), selected = livePrefs.columns == c, onClick = { onSave(livePrefs.copy(columns = c)) })
                         }
                     }
                 }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Logo Stili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_logo_style"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("rounded" to "Yuvarlatılmış", "circle" to "Daire", "square" to "Kare", "plain" to "Çerçevesiz").forEach { (k, lbl) ->
+                        listOf("rounded" to VesselI18n.tr("tv.live_logo_rounded"), "circle" to VesselI18n.tr("tv.live_logo_circle"), "square" to VesselI18n.tr("tv.live_logo_square"), "plain" to VesselI18n.tr("tv.live_logo_plain")).forEach { (k, lbl) ->
                             TvFilterChip(label = lbl, selected = livePrefs.logoStyle == k, onClick = { onSave(livePrefs.copy(logoStyle = k)) })
                         }
                     }
@@ -1485,9 +1485,9 @@ private fun TvLiveTvCustomizeDialog(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Kart En-Boy Oranı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_aspect_label"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("auto" to "Otomatik", "square" to "Kare (1:1)", "wide_16x9" to "Geniş (16:9)", "classic_4x3" to "Klasik (4:3)").forEach { (k, lbl) ->
+                        listOf("auto" to VesselI18n.tr("tv.live_columns_auto"), "square" to VesselI18n.tr("tv.live_aspect_square"), "wide_16x9" to VesselI18n.tr("tv.live_aspect_wide"), "classic_4x3" to VesselI18n.tr("tv.live_aspect_classic")).forEach { (k, lbl) ->
                             TvFilterChip(label = lbl, selected = livePrefs.cardAspect == k, onClick = { onSave(livePrefs.copy(cardAspect = k)) })
                         }
                     }
@@ -1495,9 +1495,9 @@ private fun TvLiveTvCustomizeDialog(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Başlık Satır Sayısı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(VesselI18n.tr("tv.live_title_lines"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(1 to "1 Satır", 2 to "2 Satır").forEach { (n, lbl) ->
+                        listOf(1 to VesselI18n.trf("tv.live_lines_n", "n" to 1), 2 to VesselI18n.trf("tv.live_lines_n", "n" to 2)).forEach { (n, lbl) ->
                             TvFilterChip(label = lbl, selected = livePrefs.titleLines == n, onClick = { onSave(livePrefs.copy(titleLines = n)) })
                         }
                     }
@@ -1505,13 +1505,13 @@ private fun TvLiveTvCustomizeDialog(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Görünürlük Seçenekleri", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                    TvModalToggleRow("Logoları Göster", checked = livePrefs.showLogos) { onSave(livePrefs.copy(showLogos = !livePrefs.showLogos)) }
-                    TvModalToggleRow("Kategorileri Göster", checked = livePrefs.showCategories) { onSave(livePrefs.copy(showCategories = !livePrefs.showCategories)) }
-                    TvModalToggleRow("Kanal Numaralarını Göster", checked = livePrefs.showChannelNumbers) { onSave(livePrefs.copy(showChannelNumbers = !livePrefs.showChannelNumbers)) }
-                    TvModalToggleRow("Favoriler Çubuğunu Göster", checked = livePrefs.showFavoritesBar) { onSave(livePrefs.copy(showFavoritesBar = !livePrefs.showFavoritesBar)) }
-                    TvModalToggleRow("Bölüm Başlıklarını Göster", checked = livePrefs.showSectionHeaders) { onSave(livePrefs.copy(showSectionHeaders = !livePrefs.showSectionHeaders)) }
-                    TvModalToggleRow("Eylem Butonlarını Göster", checked = livePrefs.showActionButtons) { onSave(livePrefs.copy(showActionButtons = !livePrefs.showActionButtons)) }
+                    Text(VesselI18n.tr("tv.live_visibility"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_logos"), checked = livePrefs.showLogos) { onSave(livePrefs.copy(showLogos = !livePrefs.showLogos)) }
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_categories"), checked = livePrefs.showCategories) { onSave(livePrefs.copy(showCategories = !livePrefs.showCategories)) }
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_channel_numbers"), checked = livePrefs.showChannelNumbers) { onSave(livePrefs.copy(showChannelNumbers = !livePrefs.showChannelNumbers)) }
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_favorites_bar"), checked = livePrefs.showFavoritesBar) { onSave(livePrefs.copy(showFavoritesBar = !livePrefs.showFavoritesBar)) }
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_section_headers"), checked = livePrefs.showSectionHeaders) { onSave(livePrefs.copy(showSectionHeaders = !livePrefs.showSectionHeaders)) }
+                    TvModalToggleRow(VesselI18n.tr("iptv.show_action_buttons"), checked = livePrefs.showActionButtons) { onSave(livePrefs.copy(showActionButtons = !livePrefs.showActionButtons)) }
                 }
             }
         }
@@ -1545,10 +1545,10 @@ private fun TvLiveTvReorderDialog(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Eklenti & Kategori Sıralama", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(VesselI18n.tr("tv.live_reorder_title"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvSecondaryButton(
-                    label = "Sıfırla",
+                    label = VesselI18n.tr("common.reset"),
                     icon = Icons.Default.RestartAlt,
                     onClick = {
                         val map = livePrefs.sectionOrderByPlugin.toMutableMap()
@@ -1557,7 +1557,7 @@ private fun TvLiveTvReorderDialog(
                         onDismiss()
                     },
                 )
-                TvPrimaryButton(label = "Kapat", modifier = Modifier.focusRequester(firstFocus), onClick = onDismiss)
+                TvPrimaryButton(label = VesselI18n.tr("common.close"), modifier = Modifier.focusRequester(firstFocus), onClick = onDismiss)
             }
         }
 
@@ -1566,7 +1566,7 @@ private fun TvLiveTvReorderDialog(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (pluginDraft.size > 1) {
-                item { Text("Canlı TV Eklentileri", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent) }
+                item { Text(VesselI18n.tr("tv.live_plugins_header"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent) }
                 itemsIndexed(pluginDraft, key = { _, id -> "p:$id" }) { idx, pid ->
                     TvReorderRow(
                         title = pluginMap[pid]?.manifest?.name ?: pid,
@@ -1587,7 +1587,7 @@ private fun TvLiveTvReorderDialog(
             }
             if (sectionDraft.size > 1 && activePluginId != null) {
                 if (pluginDraft.size > 1) item { HorizontalDivider(color = Color.White.copy(alpha = 0.12f)) }
-                item { Text("Kategoriler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent) }
+                item { Text(VesselI18n.tr("tv.live_categories_header"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent) }
                 itemsIndexed(sectionDraft, key = { _, id -> "s:$id" }) { idx, sid ->
                     TvReorderRow(
                         title = sectionMap[sid]?.title ?: sid,
@@ -1657,7 +1657,7 @@ private fun TvAddIptvProfileDialog(
     }
 
     TvModalDialog(onDismissRequest = onDismiss, maxWidth = 540.dp) {
-        Text("IPTV Profili Ekle", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(VesselI18n.tr("tv.live_add_profile_title"), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TvFilterChip(label = "M3U+", selected = !isXtream, modifier = Modifier.focusRequester(firstFocus), onClick = { isXtream = false })
             TvFilterChip(label = "Xtream Codes", selected = isXtream, onClick = { isXtream = true })
@@ -1668,16 +1668,16 @@ private fun TvAddIptvProfileDialog(
             focusedBorderColor = palette.accent,
             unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
         )
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Profil Adı") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text(if (isXtream) "Sunucu URL" else "M3U URL") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(VesselI18n.tr("tv.live_profile_name")) }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text(if (isXtream) VesselI18n.tr("tv.live_server_url") else VesselI18n.tr("tv.live_m3u_url")) }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
         if (isXtream) {
-            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Kullanıcı Adı") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Şifre") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(VesselI18n.tr("tv.live_username")) }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(VesselI18n.tr("tv.live_password")) }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
         }
-        OutlinedTextField(value = epgUrl, onValueChange = { epgUrl = it }, label = { Text("EPG URL (isteğe bağlı)") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = epgUrl, onValueChange = { epgUrl = it }, label = { Text(VesselI18n.tr("tv.live_epg_optional")) }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvPrimaryButton(
-                label = "Kaydet & Eşitle",
+                label = VesselI18n.tr("tv.live_save_sync"),
                 onClick = {
                     if (name.isBlank() || serverUrl.isBlank()) return@TvPrimaryButton
                     onSave(
@@ -1693,7 +1693,7 @@ private fun TvAddIptvProfileDialog(
                     )
                 },
             )
-            TvSecondaryButton(label = "İptal", onClick = onDismiss)
+            TvSecondaryButton(label = VesselI18n.tr("common.cancel"), onClick = onDismiss)
         }
     }
 }
@@ -1712,12 +1712,12 @@ private fun TvLiveChannelSearchDialog(
         runCatching { firstFocus.requestFocus() }
     }
     TvModalDialog(onDismissRequest = onDismiss, maxWidth = 480.dp) {
-        Text("Kanal Ara", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(VesselI18n.tr("tv.live_search_title"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            placeholder = { Text("TRT, ATV, Haber…", color = Color.White.copy(alpha = 0.45f)) },
+            placeholder = { Text(VesselI18n.tr("tv.live_search_hint"), color = Color.White.copy(alpha = 0.45f)) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
@@ -1727,9 +1727,9 @@ private fun TvLiveChannelSearchDialog(
             modifier = Modifier.fillMaxWidth().focusRequester(firstFocus),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvPrimaryButton(label = "Ara", icon = Icons.Default.Search, onClick = { onApply(text.trim()) })
-            TvSecondaryButton(label = "Temizle", onClick = { onApply("") })
-            TvSecondaryButton(label = "Kapat", onClick = onDismiss)
+            TvPrimaryButton(label = VesselI18n.tr("nav.search"), icon = Icons.Default.Search, onClick = { onApply(text.trim()) })
+            TvSecondaryButton(label = VesselI18n.tr("common.clear"), onClick = { onApply("") })
+            TvSecondaryButton(label = VesselI18n.tr("common.close"), onClick = onDismiss)
         }
     }
 }

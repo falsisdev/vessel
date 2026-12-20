@@ -52,7 +52,7 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.tv.material3.Text
+import androidx.compose.material3.Text
 import dev.falsis.vessel.data.ContinueWatchingEntry
 import dev.falsis.vessel.data.HomeSection
 import dev.falsis.vessel.data.MediaSummary
@@ -192,13 +192,13 @@ fun TvHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = VesselI18n.tr("home.no_plugins", "Henüz eklenti kurulmadı"),
+                    text = VesselI18n.tr("home.no_plugins"),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
                 TvPrimaryButton(
-                    label = "QR / LAN Kurulumu",
+                    label = VesselI18n.tr("tv.qr_lan_setup"),
                     modifier = Modifier.focusRequester(firstFocusRequester),
                     onClick = onOpenOnboarding,
                 )
@@ -278,18 +278,18 @@ fun TvHomeScreen(
                                     modifier = Modifier.padding(top = 4.dp),
                                 ) {
                                     TvPrimaryButton(
-                                        label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
+                                        label = VesselI18n.tr("home.watch_now"),
                                         icon = Icons.Default.PlayArrow,
                                         modifier = Modifier.focusRequester(firstFocusRequester),
                                         onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
                                     )
                                     TvSecondaryButton(
-                                        label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                        label = VesselI18n.tr("home.edit_feeds"),
                                         icon = Icons.Default.Tune,
                                         onClick = { showEditHomeModal = true },
                                     )
                                     TvSecondaryButton(
-                                        label = VesselI18n.tr("common.refresh", "Yenile"),
+                                        label = VesselI18n.tr("common.refresh"),
                                         icon = Icons.Default.Refresh,
                                         onClick = {
                                             scope.launch {
@@ -320,9 +320,9 @@ fun TvHomeScreen(
                                     }
                                     Text(
                                         text = if (loading) {
-                                            VesselI18n.tr("common.loading", "İçerikler yükleniyor…")
+                                            VesselI18n.tr("common.loading")
                                         } else {
-                                            VesselI18n.tr("home.empty_title", "Ana sayfa akışı boş")
+                                            VesselI18n.tr("home.empty_title")
                                         },
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
@@ -340,7 +340,7 @@ fun TvHomeScreen(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     TvPrimaryButton(
-                                        label = VesselI18n.tr("common.refresh", "Yenile"),
+                                        label = VesselI18n.tr("common.refresh"),
                                         icon = Icons.Default.Refresh,
                                         modifier = Modifier.focusRequester(firstFocusRequester),
                                         onClick = {
@@ -352,7 +352,7 @@ fun TvHomeScreen(
                                         },
                                     )
                                     TvSecondaryButton(
-                                        label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                        label = VesselI18n.tr("home.edit_feeds"),
                                         icon = Icons.Default.Tune,
                                         onClick = { showEditHomeModal = true },
                                     )
@@ -369,20 +369,20 @@ fun TvHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = VesselI18n.tr("nav.home", "Ana Sayfa"),
+                            text = VesselI18n.tr("nav.home"),
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TvSecondaryButton(
-                                label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                label = VesselI18n.tr("home.edit_feeds"),
                                 icon = Icons.Default.Tune,
                                 modifier = Modifier.focusRequester(firstFocusRequester),
                                 onClick = { showEditHomeModal = true },
                             )
                             TvSecondaryButton(
-                                label = VesselI18n.tr("common.refresh", "Yenile"),
+                                label = VesselI18n.tr("common.refresh"),
                                 icon = Icons.Default.Refresh,
                                 onClick = {
                                     scope.launch {
@@ -400,7 +400,7 @@ fun TvHomeScreen(
                     item(key = "tv-cw") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = VesselI18n.tr("home.continue_watching", "İzlemeye Devam Et"),
+                                text = VesselI18n.tr("home.continue_watching"),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -470,8 +470,8 @@ fun TvHomeScreen(
                                         add(
                                             when {
                                                 item.isAnime -> "Anime"
-                                                item.type == "movie" -> VesselI18n.tr("common.movie", "Film")
-                                                else -> VesselI18n.tr("common.series", "Dizi")
+                                                item.type == "movie" -> VesselI18n.tr("common.movie")
+                                                else -> VesselI18n.tr("common.series")
                                             },
                                         )
                                     }
@@ -542,13 +542,13 @@ private fun TvHomeFeedManagerDialog(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = VesselI18n.tr("home.edit_feeds", "Ana Sayfa Akışlarını Düzenle"),
+                text = VesselI18n.tr("home.edit_feeds"),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
             )
             TvSecondaryButton(
-                label = VesselI18n.tr("common.close", "Kapat"),
+                label = VesselI18n.tr("common.close"),
                 icon = Icons.Default.Close,
                 onClick = onDismiss,
             )
@@ -556,18 +556,18 @@ private fun TvHomeFeedManagerDialog(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TvFilterChip(
-                label = VesselI18n.tr("nav.extensions", "Eklentiler"),
+                label = VesselI18n.tr("nav.extensions"),
                 selected = tab == "plugins",
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = { tab = "plugins" },
             )
             TvFilterChip(
-                label = VesselI18n.tr("home.shelves", "Raflar & Sıralama"),
+                label = VesselI18n.tr("home.shelves"),
                 selected = tab == "shelves",
                 onClick = { tab = "shelves" },
             )
             TvFilterChip(
-                label = VesselI18n.tr("common.options", "Görünüm"),
+                label = VesselI18n.tr("common.options"),
                 selected = tab == "options",
                 onClick = { tab = "options" },
             )
@@ -631,7 +631,7 @@ private fun TvHomeFeedManagerDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TvFilterChip(
-                                    label = if (hidden) "Gizli" else "Görünür",
+                                    label = if (hidden) VesselI18n.tr("common.hidden") else VesselI18n.tr("common.visible"),
                                     selected = !hidden,
                                     onClick = {
                                         val nextHidden = if (hidden) home.hiddenSections - key else home.hiddenSections + key
@@ -679,8 +679,8 @@ private fun TvHomeFeedManagerDialog(
             "options" -> {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvModalToggleRow(
-                        title = VesselI18n.tr("home.continue_watching", "İzlemeye Devam Et Rafı"),
-                        subtitle = "Ana sayfanın en üstünde yarım kalan içerikleri göster",
+                        title = VesselI18n.tr("home.continue_watching"),
+                        subtitle = VesselI18n.tr("home.continue_watching_desc"),
                         checked = home.showContinueWatching,
                         onClick = {
                             scope.launch {
@@ -689,12 +689,16 @@ private fun TvHomeFeedManagerDialog(
                         },
                     )
                     Text(
-                        text = VesselI18n.tr("settings.hero_banner", "Vitrin Bannerı"),
+                        text = VesselI18n.tr("settings.hero_banner"),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.7f),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("full" to "Tam", "compact" to "Kompakt", "off" to "Kapalı").forEach { (k, lbl) ->
+                        listOf(
+                            "full" to VesselI18n.tr("tv.banner_full"),
+                            "compact" to VesselI18n.tr("tv.banner_compact"),
+                            "off" to VesselI18n.tr("tv.banner_off"),
+                        ).forEach { (k, lbl) ->
                             TvFilterChip(
                                 label = lbl,
                                 selected = home.heroBanner == k,
@@ -738,9 +742,22 @@ fun TvModalToggleRow(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (checked) {

@@ -38,10 +38,12 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,12 +61,15 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.tv.material3.LocalContentColor as TvLocalContentColor
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 import dev.falsis.vessel.data.DomainPermissionPrompt
@@ -101,16 +106,15 @@ import kotlinx.coroutines.launch
 private enum class TvDestination(
     val key: String,
     val labelKey: String,
-    val fallback: String,
     val icon: ImageVector,
 ) {
-    HOME("home", "nav.home", "Ana Sayfa", Icons.Rounded.Home),
-    DISCOVER("discover", "nav.discover", "Keşfet", Icons.Rounded.Explore),
-    LIBRARY("library", "nav.library", "Kütüphane", Icons.Rounded.Bookmarks),
-    LIVE_TV("live_tv", "nav.live_tv", "Canlı TV", Icons.Rounded.LiveTv),
-    EXTENSIONS("extensions", "nav.extensions", "Eklentiler", Icons.Rounded.Extension),
-    NOTIFICATIONS("notifications", "notifications.title", "Bildirimler", Icons.Rounded.Notifications),
-    SETTINGS("settings", "nav.settings", "Ayarlar", Icons.Rounded.Settings),
+    HOME("home", "nav.home", Icons.Rounded.Home),
+    DISCOVER("discover", "nav.discover", Icons.Rounded.Explore),
+    LIBRARY("library", "nav.library", Icons.Rounded.Bookmarks),
+    LIVE_TV("live_tv", "nav.live_tv", Icons.Rounded.LiveTv),
+    EXTENSIONS("extensions", "nav.extensions", Icons.Rounded.Extension),
+    NOTIFICATIONS("notifications", "notifications.title", Icons.Rounded.Notifications),
+    SETTINGS("settings", "nav.settings", Icons.Rounded.Settings),
 }
 
 private data class TvDetailsTarget(
@@ -139,6 +143,9 @@ class TvMainActivity : ComponentActivity() {
 
         setContent {
             val activeTheme by repo.activeTheme.collectAsState()
+            val activeLocale by repo.locale.collectAsState()
+            @Suppress("UNUSED_VARIABLE")
+            val i18nRevision = VesselI18n.revision
             val isReady by repo.isReady.collectAsState()
             val initError by repo.initError.collectAsState()
             val voiceQuery by voiceQueryFlow.collectAsState()
@@ -177,6 +184,12 @@ class TvMainActivity : ComponentActivity() {
                         contentColor = Color.White,
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val layoutDir = if (VesselI18n.isRtl(activeLocale)) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        CompositionLocalProvider(
+                            LocalContentColor provides Color.White,
+                            TvLocalContentColor provides Color.White,
+                            LocalLayoutDirection provides layoutDir,
+                        ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             when {
                                 initError != null -> TvInitErrorScreen(error = initError!!)
@@ -198,6 +211,7 @@ class TvMainActivity : ComponentActivity() {
                                 VesselSplashOverlay(onDone = { splashAnimDone = true })
                             }
                         }
+                        }
                     }
                 }
             }
@@ -208,7 +222,7 @@ class TvMainActivity : ComponentActivity() {
         runCatching {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, VesselI18n.tr("search.voicePrompt", "Aramak için konuşun"))
+                putExtra(RecognizerIntent.EXTRA_PROMPT, VesselI18n.tr("search.voicePrompt"))
             }
             voiceSearchLauncher.launch(intent)
         }
@@ -229,7 +243,7 @@ private fun TvInitErrorScreen(error: String) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Vessel TV Initialization Error",
+                text = VesselI18n.tr("tv.init_error_title"),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.error,
@@ -376,7 +390,7 @@ private fun TvAppShell(
                             TvDestination.entries.forEach { dest ->
                                 val req = navFocusRequesters[dest] ?: FocusRequester()
                                 TvFilterChip(
-                                    label = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                    label = VesselI18n.tr(dest.labelKey),
                                     icon = dest.icon,
                                     selected = dest == currentDest,
                                     modifier = Modifier
@@ -550,7 +564,7 @@ private fun TvAppShell(
                                         }
                                         if (isExpanded) {
                                             Text(
-                                                text = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                                text = VesselI18n.tr(dest.labelKey),
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -640,7 +654,7 @@ private fun TvAppShell(
                                 startPositionMs = 0L,
                             )
                         } else {
-                            repo.notify("Bölüm ${nextEp.episode} için akış bulunamadı")
+                            repo.notify(VesselI18n.tr("tv.no_streams_found"))
                         }
                     }
                 },
@@ -706,7 +720,7 @@ private fun NavDestIcon(
     Box {
         Icon(
             imageVector = dest.icon,
-            contentDescription = VesselI18n.tr(dest.labelKey, dest.fallback),
+            contentDescription = VesselI18n.tr(dest.labelKey),
             modifier = Modifier.size(size),
         )
         if (dest == TvDestination.NOTIFICATIONS && unreadNotifs > 0) {
@@ -802,13 +816,13 @@ private fun TvDomainPermissionDialog(
         maxWidth = 500.dp,
     ) {
         Text(
-            text = VesselI18n.tr("domain.title", "Alan Adı Erişim İsteği"),
+            text = VesselI18n.tr("domain.title"),
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
         Text(
-            text = "${prompt.pluginId} eklentisi şu alan adına bağlanmak istiyor:",
+            text = VesselI18n.trf("domain.desc", "plugin" to prompt.pluginId),
             fontSize = 13.sp,
             color = Color.White.copy(alpha = 0.78f),
         )
@@ -830,16 +844,16 @@ private fun TvDomainPermissionDialog(
             modifier = Modifier.padding(top = 4.dp),
         ) {
             TvPrimaryButton(
-                label = VesselI18n.tr("domain.allow_always", "Her Zaman İzin Ver"),
+                label = VesselI18n.tr("domain.allow_always"),
                 modifier = Modifier.focusRequester(firstFocus),
                 onClick = onAllowAlways,
             )
             TvSecondaryButton(
-                label = VesselI18n.tr("domain.allow_once", "Bir Kez İzin Ver"),
+                label = VesselI18n.tr("domain.allow_once"),
                 onClick = onAllowOnce,
             )
             TvSecondaryButton(
-                label = VesselI18n.tr("domain.deny", "Reddet"),
+                label = VesselI18n.tr("domain.deny"),
                 onClick = onDeny,
             )
         }

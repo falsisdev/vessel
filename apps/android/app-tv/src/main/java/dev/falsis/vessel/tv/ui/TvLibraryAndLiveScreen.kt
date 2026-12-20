@@ -80,26 +80,26 @@ fun TvLibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = VesselI18n.tr("nav.library", "Kütüphane"),
+                text = VesselI18n.tr("nav.library"),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${VesselI18n.tr("common.all", "Tümü")}: ${stats.totalItems}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.68f))
-                Text("${VesselI18n.tr("library.watching", "İzleniyor")}: ${stats.watching}", fontSize = 12.sp, color = palette.accent)
-                Text("${VesselI18n.tr("library.completed", "Tamamlandı")}: ${stats.completed}", fontSize = 12.sp, color = Color(0xFF4ADE80))
+                Text("${VesselI18n.tr("common.all")}: ${stats.totalItems}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.68f))
+                Text("${VesselI18n.tr("library.watching")}: ${stats.watching}", fontSize = 12.sp, color = palette.accent)
+                Text("${VesselI18n.tr("library.completed")}: ${stats.completed}", fontSize = 12.sp, color = Color(0xFF4ADE80))
             }
         }
 
         LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val libFilters = listOf(
-                null to VesselI18n.tr("common.all", "Tümü"),
-                "watching" to VesselI18n.tr("library.watching", "İzleniyor"),
-                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch", "İzlenecek"),
-                "completed" to VesselI18n.tr("library.completed", "Tamamlandı"),
-                "on_hold" to VesselI18n.tr("library.on_hold", "Beklemede"),
-                "dropped" to VesselI18n.tr("library.dropped", "Bırakıldı"),
+                null to VesselI18n.tr("common.all"),
+                "watching" to VesselI18n.tr("library.watching"),
+                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch"),
+                "completed" to VesselI18n.tr("library.completed"),
+                "on_hold" to VesselI18n.tr("library.on_hold"),
+                "dropped" to VesselI18n.tr("library.dropped"),
             )
             items(libFilters) { (key, label) ->
                 TvFilterChip(
@@ -114,7 +114,7 @@ fun TvLibraryScreen(
         if (items.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = VesselI18n.tr("library.empty", "Kütüphaneniz boş"),
+                    text = VesselI18n.tr("library.empty"),
                     fontSize = 14.sp,
                     color = Color.White.copy(alpha = 0.6f),
                 )
@@ -173,19 +173,19 @@ fun TvNotificationsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = VesselI18n.tr("notifications.title", "Bildirimler"),
+                text = VesselI18n.tr("notifications.title"),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvSecondaryButton(
-                    label = VesselI18n.tr("notifications.mark_all_read", "Tümünü Okundu Yap"),
+                    label = VesselI18n.tr("notifications.mark_all_read"),
                     icon = Icons.Default.DoneAll,
                     onClick = { repo.markAllNotificationsRead() },
                 )
                 TvSecondaryButton(
-                    label = VesselI18n.tr("notifications.clear_all", "Temizle"),
+                    label = VesselI18n.tr("notifications.clear_all"),
                     icon = Icons.Default.Delete,
                     onClick = { repo.clearNotifications() },
                 )
@@ -194,10 +194,10 @@ fun TvNotificationsScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                "all" to "${VesselI18n.tr("common.all", "Tümü")} (${notifications.size})",
-                "unread" to "${VesselI18n.tr("notifications.unread", "Okunmamış")} (${notifications.count { !it.read }})",
-                "episodes" to VesselI18n.tr("notifications.filter_episodes", "Yeni Bölümler"),
-                "updates" to VesselI18n.tr("notifications.filter_updates", "Güncellemeler"),
+                "all" to "${VesselI18n.tr("common.all")} (${notifications.size})",
+                "unread" to "${VesselI18n.tr("notifications.unread")} (${notifications.count { !it.read }})",
+                "episodes" to VesselI18n.tr("notifications.filter_episodes"),
+                "updates" to VesselI18n.tr("notifications.filter_updates"),
             ).forEach { (k, lbl) ->
                 TvFilterChip(
                     label = lbl,
@@ -216,7 +216,7 @@ fun TvNotificationsScreen(
                 ) {
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = Color.White.copy(alpha = 0.25f), modifier = Modifier.size(36.dp))
                     Text(
-                        text = VesselI18n.tr("notifications.empty", "Bildirim bulunmuyor"),
+                        text = VesselI18n.tr("notifications.empty"),
                         fontSize = 14.sp,
                         color = Color.White.copy(alpha = 0.6f),
                     )
@@ -246,7 +246,7 @@ fun TvNotificationsScreen(
                             }
                             if (!item.pluginId.isNullOrBlank() && !item.nativeId.isNullOrBlank()) {
                                 TvPrimaryButton(
-                                    label = VesselI18n.tr("common.open", "Aç"),
+                                    label = VesselI18n.tr("common.open"),
                                     onClick = {
                                         repo.setNotificationRead(item.id, true)
                                         onOpenDetails(item.pluginId!!, item.nativeId!!)
@@ -254,7 +254,7 @@ fun TvNotificationsScreen(
                                 )
                             }
                             TvSecondaryButton(
-                                label = if (item.read) "Okunmadı" else "Okundu",
+                                label = if (item.read) VesselI18n.tr("notifications.mark_unread") else VesselI18n.tr("notifications.mark_read"),
                                 icon = Icons.Default.Check,
                                 onClick = { repo.setNotificationRead(item.id, !item.read) },
                             )

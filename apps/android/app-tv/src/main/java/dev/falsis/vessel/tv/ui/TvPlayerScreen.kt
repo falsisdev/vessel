@@ -109,6 +109,7 @@ import dev.falsis.vessel.data.PlaybackProgress
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.SubtitleTrack
 import dev.falsis.vessel.data.VesselRepository
+import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -368,7 +369,7 @@ fun TvPlayerScreen(
                         ch.candidates.getOrNull(pref) ?: ch.candidates.first()
                     } else if (!ch.pluginId.isNullOrBlank() && !ch.nativeId.isNullOrBlank()) {
                         val sr = repo.getStreams(ch.pluginId, ch.nativeId)
-                        if (sr.streams.isEmpty()) throw IllegalStateException("${ch.title} için yayın bulunamadı")
+                        if (sr.streams.isEmpty()) throw IllegalStateException(VesselI18n.trf("tv.player_no_channel_stream", "title" to ch.title))
                         activeStreams = sr.streams
                         val pref = repo.getPreferredLiveStreamIndex(ch.pluginId, ch.nativeId, ch.nativeId, sr.streams)
                         activeStreamIndex = pref
@@ -383,7 +384,7 @@ fun TvPlayerScreen(
             }
 
             if (targetCandidate == null || targetCandidate.url.isBlank()) {
-                throw IllegalStateException("Oynatılabilir yayın adresi bulunamadı")
+                throw IllegalStateException(VesselI18n.tr("tv.player_no_playable_url"))
             }
 
             val shouldProxy = forceProxyRetry ||
@@ -412,7 +413,7 @@ fun TvPlayerScreen(
             resolvedKind = kind
             resolving = false
         }.onFailure { err ->
-            errorMessage = err.message ?: "Yayın hazırlanamadı"
+            errorMessage = err.message ?: VesselI18n.tr("tv.player_prepare_failed")
             resolving = false
             isBuffering = false
             hudVisible = true
@@ -554,7 +555,7 @@ fun TvPlayerScreen(
                     return
                 }
                 isBuffering = false
-                errorMessage = "Oynatma hatası: ${error.localizedMessage ?: error.errorCodeName}"
+                errorMessage = VesselI18n.trf("tv.player_error_prefix", "msg" to (error.localizedMessage ?: error.errorCodeName))
                 hudVisible = true
             }
         }
@@ -756,7 +757,7 @@ fun TvPlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
                     Text(
-                        text = if (resolving) "Yayın hazırlanıyor…" else "Yükleniyor…",
+                        text = if (resolving) VesselI18n.tr("tv.player_preparing") else VesselI18n.tr("common.loading"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.White,
@@ -798,9 +799,9 @@ fun TvPlayerScreen(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(40.dp),
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Sonraki Bölüm ($sec sn)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
-                        Text("S%02dE%02d · %s".format(nextEp.season, nextEp.episode, nextEp.title ?: "Bölüm ${nextEp.episode}"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        Text("OK: Hemen Aç  •  Geri: İptal", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                        Text(VesselI18n.trf("tv.next_ep_countdown", "sec" to sec), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        Text("S%02dE%02d · %s".format(nextEp.season, nextEp.episode, nextEp.title ?: VesselI18n.trf("tv.episode_n", "n" to nextEp.episode)), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(VesselI18n.tr("tv.next_ep_hint"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
                     }
                 }
             }
@@ -819,11 +820,11 @@ fun TvPlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Yayın Hatası", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5))
+                    Text(VesselI18n.tr("tv.player_error_title"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5))
                     Text(errorMessage.orEmpty(), fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvPrimaryButton(
-                            label = "Tekrar Dene",
+                            label = VesselI18n.tr("common.retry"),
                             icon = Icons.Rounded.Refresh,
                             onClick = {
                                 forceProxyRetry = true
@@ -832,13 +833,13 @@ fun TvPlayerScreen(
                         )
                         if (activeStreams.size > 1) {
                             TvSecondaryButton(
-                                label = "Kaynak Değiştir",
+                                label = VesselI18n.tr("tv.switch_source"),
                                 icon = Icons.Rounded.Settings,
                                 onClick = { drawerTab = TvPlayerDrawerTab.SOURCES },
                             )
                         }
                         TvSecondaryButton(
-                            label = "Geri",
+                            label = VesselI18n.tr("common.back"),
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
                             onClick = onBack,
                         )
@@ -892,7 +893,7 @@ fun TvPlayerScreen(
                                         .background(Color(0xFFDC2626))
                                         .padding(horizontal = 12.dp, vertical = 5.dp),
                                 ) {
-                                    Text("● CANLI", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("● ${VesselI18n.tr("tv.live_badge")}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -940,9 +941,9 @@ fun TvPlayerScreen(
                                 }
                                 Text(
                                     text = if (request.isLive) {
-                                        "◄/► & CH± Kanal Değiştir  •  ▼ Kanallar & Kaynaklar  •  OK Oynat/Duraklat"
+                                        VesselI18n.tr("tv.live_hud_hint")
                                     } else {
-                                        "◄/► ±10sn  •  OK Oynat/Duraklat  •  ▼ Kaynaklar, Altyazı & Ayarlar"
+                                        VesselI18n.tr("tv.vod_hud_hint")
                                     },
                                     fontSize = 12.sp,
                                     color = Color.White.copy(alpha = 0.80f),
@@ -983,24 +984,24 @@ fun TvPlayerScreen(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (activeStreams.isNotEmpty()) {
-                            TvFilterChip("Kaynaklar (${activeStreams.size})", drawerTab == TvPlayerDrawerTab.SOURCES, Icons.Rounded.Settings) { drawerTab = TvPlayerDrawerTab.SOURCES }
+                            TvFilterChip("${VesselI18n.tr("tv.sources_btn")} (${activeStreams.size})", drawerTab == TvPlayerDrawerTab.SOURCES, Icons.Rounded.Settings) { drawerTab = TvPlayerDrawerTab.SOURCES }
                         }
                         if (!request.isLive) {
-                            TvFilterChip("Altyazı (${availableSubtitles.size})", drawerTab == TvPlayerDrawerTab.SUBTITLES, Icons.Rounded.Subtitles) { drawerTab = TvPlayerDrawerTab.SUBTITLES }
+                            TvFilterChip(VesselI18n.trf("tv.player_subtitles_tab", "count" to availableSubtitles.size), drawerTab == TvPlayerDrawerTab.SUBTITLES, Icons.Rounded.Subtitles) { drawerTab = TvPlayerDrawerTab.SUBTITLES }
                         }
                         if (audioTracks.isNotEmpty()) {
-                            TvFilterChip("Ses (${audioTracks.size})", drawerTab == TvPlayerDrawerTab.AUDIO, Icons.Rounded.Audiotrack) { drawerTab = TvPlayerDrawerTab.AUDIO }
+                            TvFilterChip(VesselI18n.trf("tv.player_audio_tab", "count" to audioTracks.size), drawerTab == TvPlayerDrawerTab.AUDIO, Icons.Rounded.Audiotrack) { drawerTab = TvPlayerDrawerTab.AUDIO }
                         }
                         if (request.episodes.isNotEmpty() && !request.isLive) {
-                            TvFilterChip("Bölümler (${request.episodes.size})", drawerTab == TvPlayerDrawerTab.EPISODES, Icons.AutoMirrored.Rounded.PlaylistPlay) { drawerTab = TvPlayerDrawerTab.EPISODES }
+                            TvFilterChip(VesselI18n.trf("tv.player_episodes_tab", "count" to request.episodes.size), drawerTab == TvPlayerDrawerTab.EPISODES, Icons.AutoMirrored.Rounded.PlaylistPlay) { drawerTab = TvPlayerDrawerTab.EPISODES }
                         }
                         if (request.isLive && request.liveChannels.isNotEmpty()) {
-                            TvFilterChip("Kanallar (${request.liveChannels.size})", drawerTab == TvPlayerDrawerTab.LIVE_CHANNELS, Icons.Rounded.LiveTv) { drawerTab = TvPlayerDrawerTab.LIVE_CHANNELS }
+                            TvFilterChip(VesselI18n.trf("tv.player_channels_tab", "count" to request.liveChannels.size), drawerTab == TvPlayerDrawerTab.LIVE_CHANNELS, Icons.Rounded.LiveTv) { drawerTab = TvPlayerDrawerTab.LIVE_CHANNELS }
                         }
-                        TvFilterChip("Görünüm & Hız", drawerTab == TvPlayerDrawerTab.SETTINGS, Icons.Rounded.AspectRatio) { drawerTab = TvPlayerDrawerTab.SETTINGS }
+                        TvFilterChip(VesselI18n.tr("tv.player_view_speed"), drawerTab == TvPlayerDrawerTab.SETTINGS, Icons.Rounded.AspectRatio) { drawerTab = TvPlayerDrawerTab.SETTINGS }
                         Spacer(Modifier.weight(1f))
                         if (nextEpisode != null) {
-                            TvPrimaryButton("Sonraki Bölüm", Icons.Rounded.SkipNext) {
+                            TvPrimaryButton(VesselI18n.tr("tv.player_next_ep"), Icons.Rounded.SkipNext) {
                                 drawerTab = TvPlayerDrawerTab.NONE
                                 onSelectEpisode(nextEpisode)
                             }
@@ -1012,7 +1013,7 @@ fun TvPlayerScreen(
                             LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 itemsIndexed(activeStreams) { idx, stream ->
                                     TvDrawerOptionCard(
-                                        title = stream.label.ifBlank { "Kaynak ${idx + 1}" },
+                                        title = stream.label.ifBlank { VesselI18n.trf("tv.source_n", "n" to (idx + 1)) },
                                         subtitle = listOfNotNull(stream.pluginName, stream.quality, stream.kind.uppercase(Locale.US)).joinToString(" • "),
                                         selected = idx == activeStreamIndex,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
@@ -1036,8 +1037,8 @@ fun TvPlayerScreen(
                             LazyRow(modifier = Modifier.tvLazyFocusPassThrough(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 item {
                                     TvDrawerOptionCard(
-                                        title = "Kapalı",
-                                        subtitle = "Altyazıyı gizle",
+                                        title = VesselI18n.tr("tv.banner_off"),
+                                        subtitle = VesselI18n.tr("tv.player_hide_subs"),
                                         selected = activeSubtitleIndex == -1,
                                         modifier = Modifier.focusRequester(drawerFocusRequester),
                                         onClick = {
@@ -1065,7 +1066,7 @@ fun TvPlayerScreen(
                                 itemsIndexed(audioTracks) { idx, tr ->
                                     TvDrawerOptionCard(
                                         title = tr.label,
-                                        subtitle = "Ses İzi ${tr.id + 1}",
+                                        subtitle = VesselI18n.trf("tv.player_audio_track", "n" to (tr.id + 1)),
                                         selected = tr.id == activeAudioTrackId,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
@@ -1087,7 +1088,7 @@ fun TvPlayerScreen(
                                     val isCur = ep.streamId == request.episode?.streamId
                                     TvDrawerOptionCard(
                                         title = "S%02d · E%02d".format(ep.season, ep.episode),
-                                        subtitle = ep.title?.ifBlank { null } ?: "Bölüm ${ep.episode}",
+                                        subtitle = ep.title?.ifBlank { null } ?: VesselI18n.trf("tv.episode_n", "n" to ep.episode),
                                         selected = isCur,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
@@ -1107,7 +1108,7 @@ fun TvPlayerScreen(
                                 itemsIndexed(request.liveChannels) { idx, ch ->
                                     TvDrawerOptionCard(
                                         title = ch.title,
-                                        subtitle = if (idx == activeLiveIndex) "Şu An Oynatılıyor" else (ch.subtitle ?: "Kanal ${idx + 1}"),
+                                        subtitle = if (idx == activeLiveIndex) VesselI18n.tr("tv.player_now_playing") else (ch.subtitle ?: VesselI18n.trf("tv.channel_n", "n" to (idx + 1))),
                                         selected = idx == activeLiveIndex,
                                         modifier = Modifier.fillMaxWidth().then(if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier),
                                         onClick = {
@@ -1122,11 +1123,11 @@ fun TvPlayerScreen(
                         TvPlayerDrawerTab.SETTINGS -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Ekran Oranı:", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
+                                    Text(VesselI18n.tr("tv.player_aspect_label"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
                                     listOf(
-                                        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Sığdır",
-                                        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Doldur",
-                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Yakınlaştır",
+                                        AspectRatioFrameLayout.RESIZE_MODE_FIT to VesselI18n.tr("tv.player_aspect_fit"),
+                                        AspectRatioFrameLayout.RESIZE_MODE_FILL to VesselI18n.tr("tv.player_aspect_fill"),
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to VesselI18n.tr("tv.player_aspect_zoom"),
                                     ).forEachIndexed { idx, (mode, lbl) ->
                                         TvFilterChip(
                                             label = lbl,
@@ -1138,7 +1139,7 @@ fun TvPlayerScreen(
                                 }
                                 if (!request.isLive) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Oynatma Hızı:", fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
+                                        Text(VesselI18n.tr("tv.player_speed_label"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
                                         listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
                                             TvFilterChip(
                                                 label = "${spd}x",
