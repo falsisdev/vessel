@@ -174,7 +174,6 @@ import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.isLiveTvPlugin
 import dev.falsis.vessel.ui.resolveLiveGroupName
-import dev.falsis.vessel.ui.theme.LocalFloatingTopBarActive
 import dev.falsis.vessel.ui.theme.LocalTopBarEnabled
 import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -314,7 +313,6 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val nestedScrollConn = LocalVesselNestedScroll.current
     val topBarActive = LocalTopBarEnabled.current
-    val floatingTopBarActive = LocalFloatingTopBarActive.current
     val isReady by repo.isReady.collectAsState()
     val initError by repo.initError.collectAsState()
     val plugins by repo.plugins.collectAsState()
@@ -1445,19 +1443,11 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                            // Hero Prev/Next arrows: move to bottom-center below Details when floating top bar is active (non-TV)
-                            val moveHeroArrowsBottom = floatingTopBarActive && !isTv && !isTvLayout
                             Row(
-                                modifier = if (moveHeroArrowsBottom) {
-                                    Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 26.dp)
-                                } else {
-                                    Modifier
-                                        .align(Alignment.TopStart)
-                                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

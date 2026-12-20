@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,12 +56,17 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.Tab
+import androidx.tv.material3.TabDefaults
 import androidx.tv.material3.TabRow
+import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 import androidx.tv.material3.rememberDrawerState
+import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.data.DomainPermissionPrompt
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.tv.ui.TvDetailsScreen
@@ -91,7 +95,7 @@ private enum class TvDestination(
     HOME("nav.home", "Home", Icons.Rounded.Home),
     DISCOVER("nav.discover", "Discover & Search", Icons.Rounded.Explore),
     LIBRARY("nav.library", "Library", Icons.Rounded.Bookmarks),
-    LIVE_TV("nav.liveTv", "Live TV", Icons.Rounded.LiveTv),
+    LIVE_TV("nav.live_tv", "Live TV", Icons.Rounded.LiveTv),
     EXTENSIONS("nav.extensions", "Extensions", Icons.Rounded.Extension),
     SETTINGS("nav.settings", "Settings", Icons.Rounded.Settings),
 }
@@ -134,19 +138,41 @@ class TvMainActivity : ComponentActivity() {
             }
 
             VesselTheme(themeSpec = activeTheme) {
-                Surface(
-                    color = Color(0xFF0A0C12),
-                    modifier = Modifier.fillMaxSize(),
+                val palette = LocalVesselPalette.current
+                TvMaterialTheme(
+                    colorScheme = tvDarkColorScheme(
+                        primary = palette.accent,
+                        onPrimary = Color.White,
+                        primaryContainer = palette.accent.copy(alpha = 0.24f),
+                        onPrimaryContainer = Color.White,
+                        secondary = palette.accent,
+                        onSecondary = Color.White,
+                        background = Color(0xFF0A0C12),
+                        onBackground = Color.White,
+                        surface = Color(0xFF121622),
+                        onSurface = Color.White,
+                        surfaceVariant = Color(0xFF1A2030),
+                        onSurfaceVariant = Color.White.copy(alpha = 0.78f),
+                        border = Color.White.copy(alpha = 0.16f),
+                        error = Color(0xFFEF4444),
+                        onError = Color.White,
+                    ),
                 ) {
-                    when {
-                        !isReady -> TvSplashScreen()
-                        initError != null -> TvInitErrorScreen(error = initError!!)
-                        else -> TvAppShell(
-                            repo = repo,
-                            voiceQuery = voiceQuery,
-                            onConsumeVoiceQuery = { voiceQueryFlow.value = null },
-                            onRequestVoiceSearch = { launchVoiceSearch() },
-                        )
+                    Surface(
+                        color = Color(0xFF0A0C12),
+                        contentColor = Color.White,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        when {
+                            !isReady -> TvSplashScreen()
+                            initError != null -> TvInitErrorScreen(error = initError!!)
+                            else -> TvAppShell(
+                                repo = repo,
+                                voiceQuery = voiceQuery,
+                                onConsumeVoiceQuery = { voiceQueryFlow.value = null },
+                                onRequestVoiceSearch = { launchVoiceSearch() },
+                            )
+                        }
                     }
                 }
             }
@@ -225,6 +251,7 @@ private fun TvAppShell(
 ) {
     val scope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     val prefs by repo.uiPreferences.collectAsState()
     val domainPrompts by repo.domainPrompts.collectAsState()
 
@@ -281,6 +308,12 @@ private fun TvAppShell(
                                 selected = dest == currentDest,
                                 onFocus = { currentDest = dest },
                                 onClick = { currentDest = dest },
+                                colors = TabDefaults.pillIndicatorTabColors(
+                                    contentColor = Color.White.copy(alpha = 0.72f),
+                                    selectedContentColor = Color.White,
+                                    focusedContentColor = Color(0xFF0A0C12),
+                                    focusedSelectedContentColor = Color(0xFF0A0C12),
+                                ),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -292,7 +325,7 @@ private fun TvAppShell(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Text(
+                                    androidx.tv.material3.Text(
                                         text = VesselI18n.tr(dest.labelKey, dest.fallback),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
@@ -332,55 +365,67 @@ private fun TvAppShell(
             NavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = { drawerValue ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .background(Color(0xF20D1018))
-                            .padding(horizontal = 12.dp, vertical = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (drawerValue == DrawerValue.Open) {
-                            Text(
-                                text = "VESSEL TV",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Black,
-                                color = scheme.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.height(36.dp))
-                        }
-                        TvDestination.entries.forEach { dest ->
-                            NavigationDrawerItem(
-                                selected = currentDest == dest,
-                                onClick = {
-                                    currentDest = dest
-                                    if (navLayout != "expanded_sidebar") {
-                                        drawerState.setValue(DrawerValue.Closed)
-                                    }
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = dest.icon,
-                                        contentDescription = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                },
-                                colors = NavigationDrawerItemDefaults.colors(
-                                    selectedContainerColor = scheme.primary.copy(alpha = 0.22f),
-                                    selectedContentColor = scheme.primary,
-                                    focusedContainerColor = scheme.primary,
-                                    focusedContentColor = scheme.onPrimary,
-                                    contentColor = Color.White.copy(alpha = 0.78f),
-                                ),
-                            ) {
+                    Row(modifier = Modifier.fillMaxHeight()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .background(Color(0xFF0D1019))
+                                .padding(horizontal = 12.dp, vertical = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (drawerValue == DrawerValue.Open) {
                                 Text(
-                                    text = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = "VESSEL TV",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 )
+                            } else {
+                                Spacer(modifier = Modifier.height(36.dp))
+                            }
+                            TvDestination.entries.forEach { dest ->
+                                NavigationDrawerItem(
+                                    selected = currentDest == dest,
+                                    onClick = {
+                                        currentDest = dest
+                                        if (navLayout != "expanded_sidebar") {
+                                            drawerState.setValue(DrawerValue.Closed)
+                                        }
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = dest.icon,
+                                            contentDescription = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    },
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        containerColor = Color.Transparent,
+                                        contentColor = Color.White.copy(alpha = 0.68f),
+                                        selectedContainerColor = palette.accent.copy(alpha = 0.24f),
+                                        selectedContentColor = Color.White,
+                                        focusedContainerColor = Color.White,
+                                        focusedContentColor = Color(0xFF0A0C12),
+                                        focusedSelectedContainerColor = Color.White,
+                                        focusedSelectedContentColor = Color(0xFF0A0C12),
+                                    ),
+                                ) {
+                                    androidx.tv.material3.Text(
+                                        text = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp)
+                                .background(Color.White.copy(alpha = 0.08f)),
+                        )
                     }
                 },
             ) {

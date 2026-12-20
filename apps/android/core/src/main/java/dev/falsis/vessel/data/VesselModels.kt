@@ -682,6 +682,7 @@ data class DiscoverPreferences(
     val showRoulette: Boolean = true,
     val showPluginWidgets: Boolean = true,
     val showInNav: Boolean = true,
+    val showSearchBar: Boolean = true,
 )
 
 @Serializable

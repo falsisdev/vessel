@@ -618,7 +618,10 @@
     "bottom_bar_section": "Bottom Bar",
     "bottom_bar_tabs": "Bottom Bar Pages",
     "bottom_bar_tabs_desc": "Choose which pages appear in the bottom bar",
-    "tv_nav_preview": "TV Navigation Preview"
+    "tv_nav_preview": "TV Navigation Preview",
+    "startup_section": "Startup",
+    "discover_show_search_bar": "Show search bar in Discover",
+    "discover_show_search_bar_desc": "Show the search bar, recent history, and popular searches at the top of Discover"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",

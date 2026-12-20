@@ -104,7 +104,6 @@ import dev.falsis.vessel.ui.components.DebridSettingsSection
 import dev.falsis.vessel.ui.components.ContinueWatchingPreviewSkeleton
 import dev.falsis.vessel.ui.components.DetailsEpisodesPreviewSkeleton
 import dev.falsis.vessel.ui.components.HomeAppearancePreviewSkeleton
-import dev.falsis.vessel.ui.components.TvNavPreviewSkeleton
 import dev.falsis.vessel.ui.components.UiAppearancePreviewSkeleton
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
@@ -659,7 +658,6 @@ fun SettingsSubPageScreen(
         localSub == "other_appearance" -> VesselI18n.tr("settings.sub_other_appearance")
         localSub == "subtitles" -> VesselI18n.tr("settings.sub_subtitles")
         localSub == "bars" -> VesselI18n.tr("settings.sub_bars")
-        localSub == "startup_tv" -> VesselI18n.tr("settings.sub_startup_tv")
         localSub == "playback_behavior" -> VesselI18n.tr("settings.sub_playback_behavior")
         localSub == "downloads_notifs" -> VesselI18n.tr("settings.sub_downloads_notifs")
         localSub == "network_proxy" -> VesselI18n.tr("settings.sub_network_proxy")
@@ -1360,6 +1358,19 @@ fun SettingsSubPageScreen(
                                     }
                                 },
                             )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("settings.discover_show_search_bar", "Show search bar in Discover"),
+                                subtitle = VesselI18n.tr("settings.discover_show_search_bar_desc", "Show the search bar, recent history, and popular searches at the top of Discover"),
+                                checked = prefs.discover.showSearchBar,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        repo.updateUiPreferences { cur ->
+                                            cur.copy(discover = cur.discover.copy(showSearchBar = enabled))
+                                        }
+                                    }
+                                },
+                            )
                                 }
                             }
                         }
@@ -1715,265 +1726,190 @@ fun SettingsSubPageScreen(
             }
 
             SettingsSubSection.TOP_BAR_NAV -> {
-                when (animatedSub) {
-                    null -> {
-                        item {
-                            NavBarPreviewMini(
-                                isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom",
-                                topBarEnabled = topBar.enabled,
+                item {
+                    NavBarPreviewMini(
+                        isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom",
+                        topBarEnabled = topBar.enabled,
+                    )
+                }
+                item {
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = VesselI18n.tr("settings.top_bar_section"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent,
                             )
-                        }
-                        item {
-                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    SettingsMenuRow(
-                                        icon = Icons.Default.Tune,
-                                        title = VesselI18n.tr("settings.sub_bars"),
-                                        subtitle = VesselI18n.tr("settings.sub_bars_desc"),
-                                        onClick = { localSub = "bars" },
-                                    )
-                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                                    SettingsMenuRow(
-                                        icon = Icons.Default.Tv,
-                                        title = VesselI18n.tr("settings.sub_startup_tv"),
-                                        subtitle = VesselI18n.tr("settings.sub_startup_tv_desc"),
-                                        onClick = { localSub = "startup_tv" },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    "bars" -> {
-                        item {
-                            NavBarPreviewMini(
-                                isFloatingBottom = prefs.shell.mobileNavLayout == "floating_bottom",
-                                topBarEnabled = topBar.enabled,
+                            VesselSwitchRow(
+                                title = VesselI18n.tr("topbar.title", "Top Bar"),
+                                subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
+                                checked = topBar.enabled,
+                                onCheckedChange = { enabled -> saveTopBar { it.copy(enabled = enabled) } },
                             )
-                        }
-                        item {
-                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                        text = VesselI18n.tr("settings.top_bar_section"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.accent,
+                            Text(
+                                VesselI18n.tr("topbar.scroll_behavior", "Scroll Behavior"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "enter_always" to VesselI18n.tr("topbar.scroll_auto_hide", "Auto Hide"),
+                                    "pinned" to VesselI18n.tr("topbar.scroll_pinned", "Pinned"),
+                                    "hidden" to VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = topBar.scrollBehavior == key,
+                                        onClick = { saveTopBar { it.copy(scrollBehavior = key) } },
+                                        label = label,
                                     )
-                                    VesselSwitchRow(
-                                        title = VesselI18n.tr("topbar.title", "Top Bar"),
-                                        subtitle = VesselI18n.tr("v066.top_bar_nav_desc"),
-                                        checked = topBar.enabled,
-                                        onCheckedChange = { enabled -> saveTopBar { it.copy(enabled = enabled) } },
-                                    )
-                                    Text(
-                                        VesselI18n.tr("topbar.scroll_behavior", "Scroll Behavior"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textMuted,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            "enter_always" to VesselI18n.tr("topbar.scroll_auto_hide", "Auto Hide"),
-                                            "pinned" to VesselI18n.tr("topbar.scroll_pinned", "Pinned"),
-                                            "hidden" to VesselI18n.tr("topbar.scroll_hidden", "Hidden"),
-                                        ).forEach { (key, label) ->
-                                            VesselFilterChip(
-                                                selected = topBar.scrollBehavior == key,
-                                                onClick = { saveTopBar { it.copy(scrollBehavior = key) } },
-                                                label = label,
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        VesselI18n.tr("topbar.quick_actions", "Quick Actions"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textMuted,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            "search" to VesselI18n.tr("nav.search"),
-                                            "feeds" to VesselI18n.tr("topbar.action_feeds", "Feeds"),
-                                            "downloads" to VesselI18n.tr("nav.downloads"),
-                                            "notifications" to VesselI18n.tr("topbar.action_notifications", "Notifications"),
-                                            "extensions" to VesselI18n.tr("nav.extensions"),
-                                            "refresh" to VesselI18n.tr("common.refresh", "Refresh"),
-                                        ).forEach { (act, label) ->
-                                            val on = topBar.actions.contains(act)
-                                            VesselFilterChip(
-                                                selected = on,
-                                                onClick = {
-                                                    saveTopBar { cur ->
-                                                        val nextActs = if (cur.actions.contains(act)) cur.actions - act else cur.actions + act
-                                                        cur.copy(actions = nextActs)
-                                                    }
-                                                },
-                                                label = label,
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        VesselI18n.tr("settings.top_bar_layout", "Top Bar Layout"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textMuted,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            "standard" to VesselI18n.tr("settings.nav_standard", "Standard"),
-                                            "floating" to VesselI18n.tr("settings.layout_floating_top", "Floating Top Bar"),
-                                        ).forEach { (key, label) ->
-                                            VesselFilterChip(
-                                                selected = prefs.shell.mobileTopBarLayout == key,
-                                                onClick = {
-                                                    scope.launch {
-                                                        repo.updateUiPreferences { cur ->
-                                                            cur.copy(shell = cur.shell.copy(mobileTopBarLayout = key))
-                                                        }
-                                                    }
-                                                },
-                                                label = label,
-                                            )
-                                        }
-                                    }
                                 }
                             }
-                        }
-                        item {
-                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                        text = VesselI18n.tr("settings.bottom_bar_section"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.accent,
-                                    )
-                                    Text(
-                                        VesselI18n.tr("settings.nav_layout"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textMuted,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            "standard" to VesselI18n.tr("settings.nav_standard"),
-                                            "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
-                                        ).forEach { (key, label) ->
-                                            VesselFilterChip(
-                                                selected = prefs.shell.mobileNavLayout == key,
-                                                onClick = {
-                                                    scope.launch {
-                                                        repo.updateUiPreferences { cur ->
-                                                            cur.copy(shell = cur.shell.copy(mobileNavLayout = key))
-                                                        }
-                                                    }
-                                                },
-                                                label = label,
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                                    Text(
-                                        VesselI18n.tr("settings.bottom_bar_tabs"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textMuted,
-                                    )
-                                    Text(
-                                        VesselI18n.tr("settings.bottom_bar_tabs_desc"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                    )
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        val activeTabs = prefs.shell.mobileBottomTabs.ifEmpty {
-                                            listOf("home", "discover", "library", "live_tv", "settings")
-                                        }
-                                        listOf(
-                                            "discover" to VesselI18n.tr("nav.discover"),
-                                            "search" to VesselI18n.tr("nav.search"),
-                                            "library" to VesselI18n.tr("nav.library"),
-                                            "live_tv" to VesselI18n.tr("nav.live_tv"),
-                                        ).forEach { (key, label) ->
-                                            val enabled = activeTabs.contains(key)
-                                            VesselFilterChip(
-                                                selected = enabled,
-                                                onClick = {
-                                                    val next = if (enabled) activeTabs.filterNot { it == key } else (activeTabs + key)
-                                                    scope.launch {
-                                                        repo.updateUiPreferences { cur ->
-                                                            cur.copy(
-                                                                shell = cur.shell.copy(mobileBottomTabs = next),
-                                                                discover = if (key == "discover") cur.discover.copy(showInNav = !enabled) else cur.discover,
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                                label = label,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "startup_tv" -> {
-                        item {
-                            TvNavPreviewSkeleton(tvNavLayout = prefs.shell.tvNavLayout)
-                        }
-                        item {
-                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(VesselI18n.tr("settings.startup_tab", "Startup tab"), modifier = Modifier.weight(1f))
-                                        Box {
-                                            val startTabOptions = listOf(
-                                                "home" to VesselI18n.tr("nav.home"),
-                                                "discover" to VesselI18n.tr("nav.discover"),
-                                                "search" to VesselI18n.tr("nav.search"),
-                                                "library" to VesselI18n.tr("nav.library"),
-                                                "live_tv" to VesselI18n.tr("nav.live_tv"),
-                                                "last_visited" to VesselI18n.tr("settings.start_tab_last_visited"),
-                                            )
-                                            val startLabel = startTabOptions.firstOrNull { it.first == prefs.shell.startTab }?.second
-                                                ?: VesselI18n.tr("nav.home")
-                                            VesselOutlinedButton(onClick = { showStartTabMenu = true }, height = tokens.compactButtonHeight) {
-                                                Text(startLabel, style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                VesselI18n.tr("topbar.quick_actions", "Quick Actions"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "search" to VesselI18n.tr("nav.search"),
+                                    "feeds" to VesselI18n.tr("topbar.action_feeds", "Feeds"),
+                                    "downloads" to VesselI18n.tr("nav.downloads"),
+                                    "notifications" to VesselI18n.tr("topbar.action_notifications", "Notifications"),
+                                    "extensions" to VesselI18n.tr("nav.extensions"),
+                                    "refresh" to VesselI18n.tr("common.refresh", "Refresh"),
+                                ).forEach { (act, label) ->
+                                    val on = topBar.actions.contains(act)
+                                    VesselFilterChip(
+                                        selected = on,
+                                        onClick = {
+                                            saveTopBar { cur ->
+                                                val nextActs = if (cur.actions.contains(act)) cur.actions - act else cur.actions + act
+                                                cur.copy(actions = nextActs)
                                             }
-                                            DropdownMenu(expanded = showStartTabMenu, onDismissRequest = { showStartTabMenu = false }) {
-                                                startTabOptions.forEach { (tabKey, lbl) ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(lbl) },
-                                                        onClick = {
-                                                            showStartTabMenu = false
-                                                            scope.launch {
-                                                                repo.updateUiPreferences { cur ->
-                                                                    cur.copy(shell = cur.shell.copy(startTab = tabKey))
-                                                                }
-                                                            }
-                                                        },
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = VesselI18n.tr("settings.bottom_bar_section"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent,
+                            )
+                            Text(
+                                VesselI18n.tr("settings.nav_layout"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "standard" to VesselI18n.tr("settings.nav_standard"),
+                                    "floating_bottom" to VesselI18n.tr("settings.layout_floating_bottom"),
+                                ).forEach { (key, label) ->
+                                    VesselFilterChip(
+                                        selected = prefs.shell.mobileNavLayout == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(shell = cur.shell.copy(mobileNavLayout = key))
+                                                }
+                                            }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                            Text(
+                                VesselI18n.tr("settings.bottom_bar_tabs"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            Text(
+                                VesselI18n.tr("settings.bottom_bar_tabs_desc"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val activeTabs = prefs.shell.mobileBottomTabs.ifEmpty {
+                                    listOf("home", "discover", "library", "live_tv", "settings")
+                                }
+                                listOf(
+                                    "discover" to VesselI18n.tr("nav.discover"),
+                                    "search" to VesselI18n.tr("nav.search"),
+                                    "library" to VesselI18n.tr("nav.library"),
+                                    "live_tv" to VesselI18n.tr("nav.live_tv"),
+                                ).forEach { (key, label) ->
+                                    val enabled = activeTabs.contains(key)
+                                    VesselFilterChip(
+                                        selected = enabled,
+                                        onClick = {
+                                            val next = if (enabled) activeTabs.filterNot { it == key } else (activeTabs + key)
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(
+                                                        shell = cur.shell.copy(mobileBottomTabs = next),
+                                                        discover = if (key == "discover") cur.discover.copy(showInNav = !enabled) else cur.discover,
                                                     )
                                                 }
                                             }
-                                        }
+                                        },
+                                        label = label,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = VesselI18n.tr("settings.startup_section", "Startup"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(VesselI18n.tr("settings.startup_tab", "Startup tab"), modifier = Modifier.weight(1f))
+                                Box {
+                                    val startTabOptions = listOf(
+                                        "home" to VesselI18n.tr("nav.home"),
+                                        "discover" to VesselI18n.tr("nav.discover"),
+                                        "search" to VesselI18n.tr("nav.search"),
+                                        "library" to VesselI18n.tr("nav.library"),
+                                        "live_tv" to VesselI18n.tr("nav.live_tv"),
+                                        "last_visited" to VesselI18n.tr("settings.start_tab_last_visited"),
+                                    )
+                                    val startLabel = startTabOptions.firstOrNull { it.first == prefs.shell.startTab }?.second
+                                        ?: VesselI18n.tr("nav.home")
+                                    VesselOutlinedButton(onClick = { showStartTabMenu = true }, height = tokens.compactButtonHeight) {
+                                        Text(startLabel, style = MaterialTheme.typography.labelMedium)
                                     }
-                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                                    Text(VesselI18n.tr("settings.tv_nav_layout"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf(
-                                            "collapsed_rail" to VesselI18n.tr("settings.tv_layout_collapsed"),
-                                            "expanded_sidebar" to VesselI18n.tr("settings.tv_layout_expanded"),
-                                            "pinned_sidebar" to VesselI18n.tr("settings.tv_layout_pinned"),
-                                            "top_navbar" to VesselI18n.tr("settings.tv_layout_top"),
-                                        ).forEach { (key, label) ->
-                                            VesselFilterChip(
-                                                selected = prefs.shell.tvNavLayout == key,
+                                    DropdownMenu(expanded = showStartTabMenu, onDismissRequest = { showStartTabMenu = false }) {
+                                        startTabOptions.forEach { (tabKey, lbl) ->
+                                            DropdownMenuItem(
+                                                text = { Text(lbl) },
                                                 onClick = {
+                                                    showStartTabMenu = false
                                                     scope.launch {
                                                         repo.updateUiPreferences { cur ->
-                                                            cur.copy(shell = cur.shell.copy(tvNavLayout = key))
+                                                            cur.copy(shell = cur.shell.copy(startTab = tabKey))
                                                         }
                                                     }
                                                 },
-                                                label = label,
                                             )
                                         }
                                     }

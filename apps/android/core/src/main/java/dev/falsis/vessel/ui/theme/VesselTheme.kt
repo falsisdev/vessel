@@ -84,7 +84,6 @@ val LocalIsTvDevice = staticCompositionLocalOf { false }
 val LocalIsTvLayout = staticCompositionLocalOf { false }
 val LocalVesselNestedScroll = staticCompositionLocalOf<NestedScrollConnection?> { null }
 val LocalTopBarEnabled = staticCompositionLocalOf { false }
-val LocalFloatingTopBarActive = staticCompositionLocalOf { false }
 val LocalIsInPipMode = staticCompositionLocalOf { false }
 val LocalEnterPipMode = staticCompositionLocalOf<(() -> Unit)?> { null }
 

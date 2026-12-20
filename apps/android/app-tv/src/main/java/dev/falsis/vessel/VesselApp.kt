@@ -10,6 +10,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowHardware
 import coil3.request.allowRgb565
 import coil3.request.crossfade
@@ -18,6 +19,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the exact `dev.falsis.vessel.VesselApp` class name so the Rust JNI symbol
@@ -44,21 +47,41 @@ class VesselApp : Application(), SingletonImageLoader.Factory {
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val okHttp = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    )
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+
         return ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { okHttp }))
+            }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.08)
+                    .maxSizePercent(context, 0.12)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("coil_image_cache"))
-                    .maxSizeBytes(32L * 1024L * 1024L)
+                    .maxSizeBytes(64L * 1024L * 1024L)
                     .build()
             }
-            .allowHardware(true)
-            .allowRgb565(true)
-            .crossfade(0)
+            // Software ARGB_8888 avoids blank hardware-bitmap textures on Android TV GPUs/emulators
+            .allowHardware(false)
+            .allowRgb565(false)
+            .crossfade(180)
             .build()
     }
 

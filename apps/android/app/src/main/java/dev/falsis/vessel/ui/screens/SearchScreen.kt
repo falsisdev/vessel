@@ -142,7 +142,6 @@ fun SearchScreen(
     searchScope: CoroutineScope = rememberCoroutineScope(),
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onPlayLiveStream: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult, initialStreamIndex: Int) -> Unit = { _, _, _, _, _ -> },
-    discoverContent: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -453,7 +452,7 @@ fun SearchScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             if (showEmpty) {
                 val history = prefs.searchHistory.take(MAX_SEARCH_HISTORY)
-                if (history.isNotEmpty() || prefs.showSearchTrends || discoverContent != null) {
+                if (history.isNotEmpty() || prefs.showSearchTrends) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -552,11 +551,6 @@ fun SearchScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                        if (discoverContent != null) {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                discoverContent()
                             }
                         }
                     }

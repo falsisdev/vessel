@@ -618,7 +618,10 @@
     "bottom_bar_section": "Alt Çubuk",
     "bottom_bar_tabs": "Alt Çubuk Sayfaları",
     "bottom_bar_tabs_desc": "Alt gezinme çubuğunda görünecek sayfaları seç",
-    "tv_nav_preview": "TV Gezinme Önizlemesi"
+    "tv_nav_preview": "TV Gezinme Önizlemesi",
+    "startup_section": "Başlangıç",
+    "discover_show_search_bar": "Keşfet'te arama çubuğunu göster",
+    "discover_show_search_bar_desc": "Keşfet sayfasının üstünde arama çubuğu, geçmiş ve popüler aramaları göster"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",

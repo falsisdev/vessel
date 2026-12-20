@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -43,6 +44,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,10 +75,15 @@ import coil3.compose.AsyncImage
 import dev.falsis.vessel.data.DiscoverCatalogMosaic
 import dev.falsis.vessel.data.DiscoverItem
 import dev.falsis.vessel.data.DiscoverLayoutEngine
+import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.HomeSection
 import dev.falsis.vessel.data.LibraryItem
+import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
+import dev.falsis.vessel.data.MediaSummary
+import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
+import dev.falsis.vessel.ui.components.MediaPosterCard
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselCompactIconButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
@@ -86,19 +94,37 @@ import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.components.vesselTopSafeInset
 import dev.falsis.vessel.ui.i18n.VesselI18n
+import dev.falsis.vessel.ui.isLiveMediaSummary
+import dev.falsis.vessel.ui.isLiveTvPlugin
+import dev.falsis.vessel.ui.isNonCatalogPlugin
 import dev.falsis.vessel.ui.theme.LocalVesselFloatingNavInset
 import dev.falsis.vessel.ui.theme.LocalVesselNestedScroll
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
+import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val DISCOVER_TRENDING_SEARCHES = listOf(
+    "Breaking Bad",
+    "Interstellar",
+    "Attack on Titan",
+    "Dune",
+    "Inception",
+    "Stranger Things",
+    "The Last of Us",
+    "One Piece",
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverScreen(
     repo: VesselRepository,
     initialPluginId: String? = null,
-    embedded: Boolean = false,
+    searchState: SearchSessionState = remember { SearchSessionState() },
+    searchScope: CoroutineScope = rememberCoroutineScope(),
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
+    onPlayLiveStream: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult, initialStreamIndex: Int) -> Unit = { _, _, _, _, _ -> },
 ) {
     val palette = LocalVesselPalette.current
     val nestedScrollConn = LocalVesselNestedScroll.current
@@ -116,6 +142,19 @@ fun DiscoverScreen(
                 !p.manifest.capabilities.all { it == "live_tv" }
         }
     }
+    val searchablePlugins = remember(plugins) {
+        plugins.filter { it.enabled && !isNonCatalogPlugin(it) }
+    }
+    val pluginMap = remember(plugins) { plugins.associateBy { it.manifest.id } }
+    val pluginNameMap = remember(plugins) { plugins.associate { it.manifest.id to it.manifest.name } }
+    val searchExcludedSet = remember(prefs.searchExcludedPluginIds) { prefs.searchExcludedPluginIds.toSet() }
+    val orderedSearchPlugins = remember(searchablePlugins, prefs.searchPluginOrder) {
+        if (prefs.searchPluginOrder.isEmpty()) searchablePlugins
+        else {
+            val rank = prefs.searchPluginOrder.withIndex().associate { it.value to it.index }
+            searchablePlugins.sortedBy { rank[it.manifest.id] ?: Int.MAX_VALUE }
+        }
+    }
 
     var selectedPluginId by remember(initialPluginId) { mutableStateOf(initialPluginId) }
     var typeFilter by remember { mutableStateOf("all") }
@@ -124,6 +163,114 @@ fun DiscoverScreen(
     var activeMosaic by remember { mutableStateOf<DiscoverCatalogMosaic?>(null) }
     var roulettePick by remember { mutableStateOf<DiscoverItem?>(null) }
     var rouletteSpinning by remember { mutableStateOf(false) }
+    var libraryStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var launchingLiveKey by remember { mutableStateOf<String?>(null) }
+
+    val showSearchBar = discoverPrefs.showSearchBar
+    val hasActiveSearch = showSearchBar && (
+        searchState.query.isNotBlank() ||
+            searchState.searching ||
+            searchState.results.isNotEmpty()
+        )
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            libraryStatusMap = repo.listLibrary().associate {
+                "${it.media.pluginId}:${it.media.nativeId}" to it.status
+            }
+        }
+    }
+
+    LaunchedEffect(repo, searchState) {
+        repo.searchEvents.collect { ev ->
+            if (ev.searchId != searchState.activeSearchId) return@collect
+            if (ev.done) {
+                searchState.searching = false
+            } else if (ev.items.isNotEmpty()) {
+                val incoming = ev.items.map { ev.pluginId to it }
+                val existingKeys = searchState.results.mapTo(HashSet()) { "${it.first}:${it.second.nativeId}" }
+                val uniqueNew = incoming.filter { existingKeys.add("${it.first}:${it.second.nativeId}") }
+                if (uniqueNew.isNotEmpty()) {
+                    searchState.results = searchState.results + uniqueNew
+                }
+            }
+        }
+    }
+
+    fun recordSearchHistory(term: String) {
+        val clean = term.trim()
+        if (clean.isEmpty()) return
+        val next = (listOf(clean) + prefs.searchHistory.filterNot { it.equals(clean, ignoreCase = true) }).take(10)
+        searchScope.launch { runCatching { repo.saveUiPreferences(prefs.copy(searchHistory = next)) } }
+    }
+
+    fun removeHistoryItem(term: String) {
+        val next = prefs.searchHistory.filterNot { it == term }
+        searchScope.launch { runCatching { repo.saveUiPreferences(prefs.copy(searchHistory = next)) } }
+    }
+
+    fun clearSearchHistory() {
+        searchScope.launch { runCatching { repo.saveUiPreferences(prefs.copy(searchHistory = emptyList())) } }
+    }
+
+    fun stopSearch() {
+        searchState.searching = false
+        searchState.activeSearchId = null
+        searchScope.launch { runCatching { repo.cancelSearch() } }
+    }
+
+    fun resetSearch() {
+        stopSearch()
+        searchState.reset()
+    }
+
+    fun triggerSearch(overrideQuery: String? = null) {
+        val q = (overrideQuery ?: searchState.query).trim()
+        if (q.isEmpty()) return
+        if (overrideQuery != null) searchState.query = q
+        recordSearchHistory(q)
+        searchState.results = emptyList()
+        val targetPluginIds: List<String>? = when {
+            selectedPluginId != null -> listOf(selectedPluginId!!)
+            searchExcludedSet.isNotEmpty() -> orderedSearchPlugins
+                .filterNot { it.manifest.id in searchExcludedSet }
+                .map { it.manifest.id }
+            else -> null
+        }
+        val canSearch = searchablePlugins.isNotEmpty() && (targetPluginIds == null || targetPluginIds.isNotEmpty())
+        searchState.searching = canSearch
+        searchScope.launch {
+            runCatching {
+                repo.cancelSearch()
+                if (canSearch) {
+                    searchState.activeSearchId = repo.searchStreams(query = q, pluginIds = targetPluginIds)
+                } else {
+                    searchState.searching = false
+                }
+            }.onFailure {
+                searchState.searching = false
+                repo.notifyError(it, "Search failed")
+            }
+        }
+    }
+
+    val filteredSearchBuckets = remember(searchState.results, typeFilter, selectedPluginId, pluginNameMap, orderedSearchPlugins) {
+        val filtered = searchState.results.filter { (pid, item) ->
+            val typeOk = when (typeFilter) {
+                "movie" -> item.type == "movie" && !item.isAnime
+                "series" -> item.type == "series" && !item.isAnime
+                "anime" -> item.isAnime
+                else -> true
+            }
+            val plugOk = selectedPluginId == null || pid == selectedPluginId
+            typeOk && plugOk
+        }
+        val orderRank = orderedSearchPlugins.withIndex().associate { it.value.manifest.id to it.index }
+        filtered.groupBy { it.first }
+            .entries
+            .sortedBy { orderRank[it.key] ?: Int.MAX_VALUE }
+            .map { (pid, pairs) -> Triple(pid, pluginNameMap[pid] ?: pid, pairs.map { it.second }) }
+    }
 
     val feedsByPlugin = remember(shelves) {
         val map = LinkedHashMap<String, List<HomeSection>>()
@@ -196,18 +343,19 @@ fun DiscoverScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (embedded) Modifier else Modifier.background(palette.bgBase).vesselTopSafeInset())
+            .background(palette.bgBase)
+            .vesselTopSafeInset()
             .then(nestedScrollConn?.let { Modifier.nestedScroll(it) } ?: Modifier),
         contentPadding = PaddingValues(
-            start = if (embedded) 0.dp else 16.dp,
-            top = if (embedded) 6.dp else 14.dp,
-            end = if (embedded) 0.dp else 16.dp,
+            start = 16.dp,
+            top = 14.dp,
+            end = 16.dp,
             bottom = 38.dp + LocalVesselFloatingNavInset.current,
         ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header
-        item {
+        // Single unified Header
+        item(key = "discover-header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,34 +373,211 @@ fun DiscoverScreen(
                         color = palette.textMuted,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    VesselCompactIconButton(
-                        size = 36.dp,
-                        containerColor = palette.bgSurface,
-                        borderColor = palette.border.copy(alpha = 0.6f),
-                        onClick = {
-                            scope.launch {
-                                val ids = vodPlugins.map { it.manifest.id }
-                                if (ids.isNotEmpty()) repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
-                    }
-                    VesselCompactIconButton(
-                        size = 36.dp,
-                        containerColor = palette.bgSurface,
-                        borderColor = palette.border.copy(alpha = 0.6f),
-                        onClick = { showBlocksDialog = true },
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = VesselI18n.tr("discover.blocks_settings"), tint = palette.accent, modifier = Modifier.size(18.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (searchState.searching) {
+                        VesselTextButton(onClick = { stopSearch() }, height = 32.dp) {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(VesselI18n.tr("common.cancel"))
+                        }
+                    } else {
+                        VesselCompactIconButton(
+                            size = 36.dp,
+                            containerColor = palette.bgSurface,
+                            borderColor = palette.border.copy(alpha = 0.6f),
+                            onClick = {
+                                scope.launch {
+                                    val ids = vodPlugins.map { it.manifest.id }
+                                    if (ids.isNotEmpty()) repo.loadHomeFeedsProgressive(ids, forceRefresh = true)
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
+                        }
+                        VesselCompactIconButton(
+                            size = 36.dp,
+                            containerColor = palette.bgSurface,
+                            borderColor = palette.border.copy(alpha = 0.6f),
+                            onClick = { showBlocksDialog = true },
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = VesselI18n.tr("discover.blocks_settings"), tint = palette.accent, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
         }
 
-        // Plugin Capsules
-        item {
+        // Scrollable Search Bar + History + Trending (all inside the SAME LazyColumn!)
+        if (showSearchBar) {
+            item(key = "discover-search-bar") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hasActiveSearch) {
+                            VesselOutlinedButton(
+                                onClick = { resetSearch() },
+                                height = LocalVesselUiTokens.current.searchFieldHeight,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = VesselI18n.tr("common.back"),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = VesselI18n.tr("common.back"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        VesselSearchField(
+                            value = searchState.query,
+                            onValueChange = { next ->
+                                searchState.query = next
+                                if (next.isBlank()) {
+                                    searchState.results = emptyList()
+                                    stopSearch()
+                                }
+                            },
+                            placeholder = VesselI18n.tr("search.placeholder"),
+                            imeAction = ImeAction.Search,
+                            onSearch = { triggerSearch() },
+                            onClear = {
+                                searchState.results = emptyList()
+                                stopSearch()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (searchState.searching) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = palette.accent,
+                        )
+                    }
+                }
+            }
+
+            if (!hasActiveSearch) {
+                val history = prefs.searchHistory.take(10)
+                if (history.isNotEmpty()) {
+                    item(key = "discover-search-history") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Default.History, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = VesselI18n.tr("search.recent_searches"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                VesselTextButton(onClick = { clearSearchHistory() }, height = 28.dp) {
+                                    Text(VesselI18n.tr("search.clear_history"))
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                history.forEach { term ->
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = palette.bgSurface,
+                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(start = 2.dp, end = 4.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                                    .clickable { triggerSearch(term) }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = term,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            VesselCompactIconButton(
+                                                onClick = { removeHistoryItem(term) },
+                                                size = 24.dp,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = VesselI18n.tr("common.remove"),
+                                                    tint = palette.textMuted,
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (prefs.showSearchTrends) {
+                    item(key = "discover-search-trends") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = VesselI18n.tr("search.trending_title", "Popular Searches"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                DISCOVER_TRENDING_SEARCHES.forEach { term ->
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = palette.bgSurface,
+                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .vesselFocusBorder(RoundedCornerShape(999.dp))
+                                            .clickable { triggerSearch(term) },
+                                    ) {
+                                        Text(
+                                            text = term,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Plugin Capsules (work for both Discover and active Search!)
+        item(key = "discover-plugin-capsules") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,7 +586,10 @@ fun DiscoverScreen(
             ) {
                 VesselFilterChip(
                     selected = selectedPluginId == null,
-                    onClick = { selectedPluginId = null },
+                    onClick = {
+                        selectedPluginId = null
+                        if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
+                    },
                     label = VesselI18n.tr("discover.all_plugins"),
                 )
                 vodPlugins.forEach { plug ->
@@ -269,6 +597,7 @@ fun DiscoverScreen(
                         selected = selectedPluginId == plug.manifest.id,
                         onClick = {
                             selectedPluginId = if (selectedPluginId == plug.manifest.id) null else plug.manifest.id
+                            if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
                         },
                         label = plug.manifest.name,
                     )
@@ -277,7 +606,7 @@ fun DiscoverScreen(
         }
 
         // Type Filter Chips
-        item {
+        item(key = "discover-type-filters") {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -297,7 +626,85 @@ fun DiscoverScreen(
             }
         }
 
-        if (layout.roulettePool.isEmpty()) {
+        if (hasActiveSearch) {
+            // Search Results mode inside the same scrollable LazyColumn
+            if (filteredSearchBuckets.isEmpty() && !searchState.searching) {
+                item(key = "discover-search-empty") {
+                    Surface(shape = RoundedCornerShape(16.dp), color = palette.bgSurface) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(VesselI18n.tr("search.no_results", "No results found"), color = palette.textMuted)
+                        }
+                    }
+                }
+            } else {
+                filteredSearchBuckets.forEach { (pluginId, pluginName, itemsList) ->
+                    item(key = "search-bucket-$pluginId") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = pluginName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "${itemsList.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textMuted,
+                                )
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                itemsIndexed(itemsList, key = { idx, it -> "$pluginId:${it.nativeId}:$idx" }) { _, media: MediaSummary ->
+                                    val libKey = "$pluginId:${media.nativeId}"
+                                    val plug = pluginMap[pluginId]
+                                    val isLiveItem = isLiveMediaSummary(media) || (plug != null && isLiveTvPlugin(plug))
+                                    MediaPosterCard(
+                                        item = if (isLiveItem) media.copy(type = "live") else media,
+                                        cards = prefs.cards,
+                                        currentStatus = if (isLiveItem) null else libraryStatusMap[libKey],
+                                        fillGridWidth = false,
+                                        onClick = {
+                                            if (isLiveItem) {
+                                                if (launchingLiveKey == libKey) return@MediaPosterCard
+                                                launchingLiveKey = libKey
+                                                scope.launch {
+                                                    runCatching {
+                                                        val detail = repo.getDetails(pluginId, media.nativeId)
+                                                        val ep = detail.episodes.firstOrNull() ?: Episode(
+                                                            streamId = media.nativeId,
+                                                            season = 0,
+                                                            episode = 0,
+                                                            title = detail.title,
+                                                        )
+                                                        val sr = repo.getStreams(pluginId, ep.streamId)
+                                                        if (sr.streams.isNotEmpty()) {
+                                                            onPlayLiveStream(pluginId, detail, ep, sr, 0)
+                                                        } else {
+                                                            onOpenDetails(pluginId, media.nativeId)
+                                                        }
+                                                    }.onFailure {
+                                                        onOpenDetails(pluginId, media.nativeId)
+                                                    }
+                                                    launchingLiveKey = null
+                                                }
+                                            } else {
+                                                onOpenDetails(pluginId, media.nativeId)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (layout.roulettePool.isEmpty()) {
             item {
                 Surface(shape = RoundedCornerShape(16.dp), color = palette.bgSurface) {
                     Column(
@@ -758,6 +1165,7 @@ fun DiscoverScreen(
                             repo.updateUiPreferences { cur -> cur.copy(discover = transform(cur.discover)) }
                         }
                     }
+                    VesselSwitchRow(title = VesselI18n.tr("settings.discover_show_search_bar", "Show search bar in Discover"), checked = discoverPrefs.showSearchBar, onCheckedChange = { v -> updateDiscover { it.copy(showSearchBar = v) } })
                     VesselSwitchRow(title = VesselI18n.tr("discover.block_spotlight"), checked = discoverPrefs.showSpotlight, onCheckedChange = { v -> updateDiscover { it.copy(showSpotlight = v) } })
                     VesselSwitchRow(title = VesselI18n.tr("discover.block_bento"), checked = discoverPrefs.showBento, onCheckedChange = { v -> updateDiscover { it.copy(showBento = v) } })
                     VesselSwitchRow(title = VesselI18n.tr("discover.block_top10"), checked = discoverPrefs.showTop10, onCheckedChange = { v -> updateDiscover { it.copy(showTop10 = v) } })

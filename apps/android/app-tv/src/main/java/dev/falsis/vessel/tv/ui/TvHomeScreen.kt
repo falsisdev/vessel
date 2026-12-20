@@ -18,7 +18,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.tv.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -159,12 +159,12 @@ fun TvHomeScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TvPrimaryButton(
-                                label = VesselI18n.tr("details.watch_now", "Watch Now"),
+                                label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
                                 icon = Icons.Default.PlayArrow,
                                 onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
                             )
                             TvSecondaryButton(
-                                label = VesselI18n.tr("common.refresh", "Refresh"),
+                                label = VesselI18n.tr("common.refresh", "Yenile"),
                                 icon = Icons.Default.Refresh,
                                 onClick = {
                                     scope.launch {
