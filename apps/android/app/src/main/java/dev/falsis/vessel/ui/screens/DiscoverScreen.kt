@@ -692,7 +692,7 @@ fun DiscoverScreen(
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (!active.summary.poster.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = active.summary.poster,
+                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 720, 420),
                                     contentDescription = active.summary.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -891,7 +891,7 @@ fun DiscoverScreen(
                                         Box {
                                             if (!item.summary.poster.isNullOrBlank()) {
                                                 AsyncImage(
-                                                    model = item.summary.poster,
+                                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(item.summary.poster, 320, 480),
                                                     contentDescription = item.summary.title,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize(),
@@ -956,7 +956,7 @@ fun DiscoverScreen(
                             ) {
                                 if (!pick.summary.poster.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = pick.summary.poster,
+                                        model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(pick.summary.poster, 360, 540),
                                         contentDescription = pick.summary.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize().alpha(if (rouletteSpinning) 0.55f else 1f),
@@ -1029,7 +1029,7 @@ fun DiscoverScreen(
                                         // Tilted 3-poster collage on right
                                         mosaic.previewPosters.take(3).forEachIndexed { i, url ->
                                             AsyncImage(
-                                                model = url,
+                                                model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(url, 220, 320),
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
@@ -1234,7 +1234,7 @@ fun DiscoverScreen(
                             ) {
                                 if (!item.summary.poster.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = item.summary.poster,
+                                        model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(item.summary.poster, 260, 390),
                                         contentDescription = item.summary.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
@@ -1274,7 +1274,7 @@ private fun BentoTile(
         Box(modifier = Modifier.fillMaxSize()) {
             if (!item.summary.poster.isNullOrBlank()) {
                 AsyncImage(
-                    model = item.summary.poster,
+                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(item.summary.poster, 260, 390),
                     contentDescription = item.summary.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

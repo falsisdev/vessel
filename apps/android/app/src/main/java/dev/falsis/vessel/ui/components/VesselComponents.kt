@@ -117,6 +117,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -126,6 +139,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Precision
+import coil3.size.Scale
 import dev.falsis.vessel.data.CardPreferences
 import dev.falsis.vessel.data.ContinueWatchingEntry
 import dev.falsis.vessel.data.DomainPermissionPrompt
@@ -136,15 +152,83 @@ import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import dev.falsis.vessel.ui.theme.LocalVesselUiTokens
 import java.util.Locale
 
+@Composable
+fun rememberSizedImageRequest(
+    url: String?,
+    maxWidthDp: Int = 360,
+    maxHeightDp: Int = 540,
+): ImageRequest? {
+    if (url.isNullOrBlank()) return null
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val widthPx = (maxWidthDp * density.density).toInt().coerceIn(96, 1280)
+    val heightPx = (maxHeightDp * density.density).toInt().coerceIn(96, 1280)
+    return remember(url, widthPx, heightPx) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .size(widthPx, heightPx)
+            .precision(Precision.INEXACT)
+            .scale(Scale.FILL)
+            .build()
+    }
+}
+
+/**
+ * Zero-allocation Modifier.Node focus border for TV remotes and keyboard navigation.
+ * Avoids `Modifier.composed` subcomposition overhead on every card inside lazy grids/rows.
+ */
 fun Modifier.vesselFocusBorder(
     shape: Shape = RoundedCornerShape(12.dp),
     width: Dp = 2.dp,
-): Modifier = composed {
-    val palette = LocalVesselPalette.current
-    var focused by remember { mutableStateOf(false) }
-    this
-        .onFocusChanged { focused = it.isFocused || it.hasFocus }
-        .border(width, if (focused) palette.accent else Color.Transparent, shape)
+): Modifier = this.then(VesselFocusBorderElement(shape, width))
+
+private data class VesselFocusBorderElement(
+    val shape: Shape,
+    val width: Dp,
+) : ModifierNodeElement<VesselFocusBorderNode>() {
+    override fun create(): VesselFocusBorderNode = VesselFocusBorderNode(shape, width)
+
+    override fun update(node: VesselFocusBorderNode) {
+        if (node.shape != shape || node.width != width) {
+            node.shape = shape
+            node.width = width
+            node.invalidateDraw()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "vesselFocusBorder"
+        properties["shape"] = shape
+        properties["width"] = width
+    }
+}
+
+private class VesselFocusBorderNode(
+    var shape: Shape,
+    var width: Dp,
+) : Modifier.Node(), FocusEventModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private var focused = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        val next = focusState.isFocused || focusState.hasFocus
+        if (next != focused) {
+            focused = next
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (!focused) return
+        val palette = currentValueOf(LocalVesselPalette)
+        val strokePx = width.toPx()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        drawOutline(
+            outline = outline,
+            color = palette.accent,
+            style = Stroke(width = strokePx),
+        )
+    }
 }
 
 @Composable
@@ -901,7 +985,6 @@ fun MediaPosterCard(
     val isTv = LocalIsTvDevice.current
     var showMenu by remember { mutableStateOf(false) }
     val targetAspect = cardAspectRatioValue(cards.aspectRatio)
-    val isLandscape = targetAspect >= (4f / 3f - 0.01f)
     val cardScale = cards.scalePercent.coerceIn(70, 150) / 100f
     val rowWidth = when (cards.aspectRatio) {
         "cinema_21x9" -> 220.dp
@@ -910,16 +993,20 @@ fun MediaPosterCard(
         "square" -> 136.dp
         else -> 124.dp
     } * cardScale
-    val posterAspect by animateFloatAsState(
-        targetValue = targetAspect,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "card_aspect",
-    )
+    val posterAspect = if (isTv) {
+        targetAspect
+    } else {
+        animateFloatAsState(
+            targetValue = targetAspect,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            label = "card_aspect",
+        ).value
+    }
 
     val widthModifier = if (fillGridWidth) {
         modifier.fillMaxWidth()
     } else {
-        modifier.width(if (isLandscape) rowWidth else rowWidth)
+        modifier.width(rowWidth)
     }
 
     Box(modifier = widthModifier) {
@@ -943,8 +1030,13 @@ fun MediaPosterCard(
                     .border(1.dp, palette.border.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
             ) {
                 if (!item.poster.isNullOrBlank()) {
+                    val imgModel = rememberSizedImageRequest(
+                        url = item.poster,
+                        maxWidthDp = if (fillGridWidth) 260 else (rowWidth.value.toInt() + 40),
+                        maxHeightDp = if (fillGridWidth) 390 else ((rowWidth.value / targetAspect).toInt() + 60),
+                    )
                     AsyncImage(
-                        model = item.poster,
+                        model = imgModel,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -1270,8 +1362,13 @@ fun ContinueWatchingCard(
                 ) {
                     val thumb = p.backdropUrl ?: p.posterUrl
                     if (!thumb.isNullOrBlank()) {
+                        val thumbModel = rememberSizedImageRequest(
+                            url = thumb,
+                            maxWidthDp = stripThumbW.value.toInt() + 32,
+                            maxHeightDp = stripThumbH.value.toInt() + 32,
+                        )
                         AsyncImage(
-                            model = thumb,
+                            model = thumbModel,
                             contentDescription = p.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -1405,8 +1502,13 @@ fun ContinueWatchingCard(
                         p.backdropUrl ?: p.posterUrl
                     }
                     if (!thumb.isNullOrBlank()) {
+                        val thumbModel = rememberSizedImageRequest(
+                            url = thumb,
+                            maxWidthDp = (baseWidthDp * cwScale * sizeMul).value.toInt() + 40,
+                            maxHeightDp = (((baseWidthDp * cwScale * sizeMul).value / thumbAspect).toInt() + 40),
+                        )
                         AsyncImage(
-                            model = thumb,
+                            model = thumbModel,
                             contentDescription = p.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

@@ -2105,7 +2105,7 @@ onActivated(() => {
             @keydown.esc="showIncludeSourcesModal = false"
           >
             <div v-if="detail?.backdrop || detail?.poster" class="fullpage-backdrop-wrap" aria-hidden="true">
-              <img :src="detail.backdrop || detail.poster" alt="" class="fullpage-backdrop-img" />
+              <img :src="detail.backdrop || detail.poster" alt="" class="fullpage-backdrop-img" decoding="async" />
               <div class="fullpage-backdrop-scrim" />
             </div>
 

@@ -130,7 +130,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
             ← Mağazaya Dön
           </button>
           <div class="sc-detail-hero">
-            <img v-if="selectedEntry.iconUrl" :src="selectedEntry.iconUrl" alt="" class="sc-icon-lg" />
+            <img v-if="selectedEntry.iconUrl" :src="selectedEntry.iconUrl" alt="" class="sc-icon-lg" loading="lazy" decoding="async" />
             <div v-else class="sc-icon-lg sc-icon-fallback"><Package :size="24" /></div>
             <div style="flex: 1; min-width: 0;">
               <div class="sc-name-row">
@@ -160,7 +160,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
 
           <div v-if="selectedEntry.pluginsPreview.length" class="sc-preview-grid">
             <div v-for="p in selectedEntry.pluginsPreview" :key="p.id" class="sc-preview-item">
-              <img v-if="p.iconUrl" :src="p.iconUrl" alt="" class="sc-icon-sm" />
+              <img v-if="p.iconUrl" :src="p.iconUrl" alt="" class="sc-icon-sm" loading="lazy" decoding="async" />
               <div v-else class="sc-icon-sm sc-icon-fallback"><Package :size="14" /></div>
               <div style="flex: 1; min-width: 0;">
                 <strong class="sc-truncate">{{ p.name }}</strong>
@@ -181,7 +181,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
             @click="selectedEntry = entry"
           >
             <div class="sc-card-top">
-              <img v-if="entry.iconUrl" :src="entry.iconUrl" alt="" class="sc-icon" />
+              <img v-if="entry.iconUrl" :src="entry.iconUrl" alt="" class="sc-icon" loading="lazy" decoding="async" />
               <div v-else class="sc-icon sc-icon-fallback"><Package :size="20" /></div>
               <div class="sc-card-title">
                 <strong class="sc-truncate">{{ entry.name }}</strong>

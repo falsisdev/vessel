@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
 
     <div class="lp-meta">
       <div class="lp-info">
-        <img v-if="logo" :src="logo" :alt="title" class="lp-logo" />
+        <img v-if="logo" :src="logo" :alt="title" class="lp-logo" loading="lazy" decoding="async" />
         <div v-else class="lp-logo lp-logo-fallback">
           <Tv :size="16" aria-hidden="true" />
         </div>

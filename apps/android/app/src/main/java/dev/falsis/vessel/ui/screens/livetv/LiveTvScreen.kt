@@ -636,7 +636,7 @@ fun LiveTvScreen(
                                         ) {
                                             if (!fav.poster.isNullOrBlank()) {
                                                 AsyncImage(
-                                                    model = fav.poster,
+                                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(fav.poster, 160, 120),
                                                     contentDescription = fav.title,
                                                     contentScale = ContentScale.Fit,
                                                     modifier = Modifier.fillMaxSize().padding(3.dp),
@@ -696,7 +696,7 @@ fun LiveTvScreen(
                                         ) {
                                             if (!ch.logoUrl.isNullOrBlank()) {
                                                 AsyncImage(
-                                                    model = ch.logoUrl,
+                                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.logoUrl, 160, 120),
                                                     contentDescription = ch.name,
                                                     contentScale = ContentScale.Fit,
                                                     modifier = Modifier.fillMaxSize().padding(3.dp),
@@ -992,7 +992,7 @@ fun LiveTvScreen(
                                                 ) {
                                                     if (!ch.logoUrl.isNullOrBlank()) {
                                                         AsyncImage(
-                                                            model = ch.logoUrl,
+                                                            model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.logoUrl, 160, 120),
                                                             contentDescription = ch.name,
                                                             contentScale = ContentScale.Fit,
                                                             modifier = Modifier.fillMaxSize().padding(6.dp),
@@ -1071,7 +1071,7 @@ fun LiveTvScreen(
                                                 ) {
                                                     if (!ch.logoUrl.isNullOrBlank()) {
                                                         AsyncImage(
-                                                            model = ch.logoUrl,
+                                                            model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.logoUrl, 160, 120),
                                                             contentDescription = ch.name,
                                                             contentScale = ContentScale.Fit,
                                                             modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -1445,7 +1445,7 @@ fun LiveTvScreen(
                                                             ) {
                                                                 if (!ch.poster.isNullOrBlank()) {
                                                                     AsyncImage(
-                                                                        model = ch.poster,
+                                                                        model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.poster, 160, 120),
                                                                         contentDescription = ch.title,
                                                                         contentScale = ContentScale.Fit,
                                                                         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -1510,7 +1510,7 @@ fun LiveTvScreen(
                                                             ) {
                                                                 if (!ch.poster.isNullOrBlank()) {
                                                                     AsyncImage(
-                                                                        model = ch.poster,
+                                                                        model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.poster, 160, 120),
                                                                         contentDescription = ch.title,
                                                                         contentScale = ContentScale.Fit,
                                                                         modifier = Modifier.fillMaxSize().padding(10.dp),
@@ -1563,7 +1563,7 @@ fun LiveTvScreen(
                                                             ) {
                                                                 if (!ch.poster.isNullOrBlank()) {
                                                                     AsyncImage(
-                                                                        model = ch.poster,
+                                                                        model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(ch.poster, 160, 120),
                                                                         contentDescription = ch.title,
                                                                         contentScale = ContentScale.Fit,
                                                                         modifier = Modifier.fillMaxSize().padding(8.dp),

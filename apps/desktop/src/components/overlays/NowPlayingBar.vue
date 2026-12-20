@@ -73,7 +73,7 @@ async function shiftDelay(deltaMs: number): Promise<void> {
     <div v-if="active && state" class="now-playing">
       <div class="np-info">
         <div class="np-thumb" :title="displayTitle">
-          <img v-if="displayPoster" :src="displayPoster" :alt="displayTitle" class="np-thumb-img" />
+          <img v-if="displayPoster" :src="displayPoster" :alt="displayTitle" class="np-thumb-img" loading="lazy" decoding="async" />
           <Film v-else :size="14" aria-hidden="true" />
         </div>
         <span class="np-url">{{ displayTitle }}</span>

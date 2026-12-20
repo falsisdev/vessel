@@ -1090,7 +1090,7 @@ fun HomeScreen(
 
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = if (isTv) 0 else 1,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
                             val logicalIdx = ((page % poolCount) + poolCount) % poolCount
@@ -1107,19 +1107,20 @@ fun HomeScreen(
 
                             val fallbackUrl = detail?.poster?.takeIf { it.isNotBlank() } ?: hero.summary.poster
                             val backdropUrl = detail?.backdrop?.takeIf { it.isNotBlank() && it != fallbackUrl }
+                            val activeHeroImageUrl = backdropUrl ?: fallbackUrl
 
-                            // Slow cinematic Ken Burns zoom on the active slide
+                            // Slow cinematic Ken Burns zoom on the active slide (disabled on TV to reduce GPU churn)
                             val zoomAnim = remember(page) { Animatable(1.01f) }
                             val isActiveSlide = pagerState.settledPage == page
-                            LaunchedEffect(isActiveSlide, page, poolCount, isActive) {
-                                if (isActiveSlide && isActive) {
+                            LaunchedEffect(isActiveSlide, page, poolCount, isActive, isTv) {
+                                if (!isTv && isActiveSlide && isActive) {
                                     zoomAnim.snapTo(1.01f)
                                     zoomAnim.animateTo(
                                         targetValue = 1.08f,
                                         animationSpec = tween(durationMillis = 5200, easing = LinearEasing),
                                     )
                                 } else {
-                                    zoomAnim.snapTo(1.01f)
+                                    zoomAnim.snapTo(1f)
                                 }
                             }
 
@@ -1135,44 +1136,28 @@ fun HomeScreen(
                                         else Modifier.clickable { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
                                     ),
                             ) {
-                                if (!fallbackUrl.isNullOrBlank()) {
+                                if (!activeHeroImageUrl.isNullOrBlank()) {
+                                    val heroImgModel = dev.falsis.vessel.ui.components.rememberSizedImageRequest(
+                                        url = activeHeroImageUrl,
+                                        maxWidthDp = if (isTv) 960 else 720,
+                                        maxHeightDp = if (isTv) 540 else 560,
+                                    )
                                     AsyncImage(
-                                        model = fallbackUrl,
+                                        model = heroImgModel,
                                         contentDescription = hero.summary.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .graphicsLayer {
-                                                scaleX = zoomAnim.value
-                                                scaleY = zoomAnim.value
+                                                val s = if (isTv) 1f else zoomAnim.value
+                                                scaleX = s
+                                                scaleY = s
                                                 translationX = pageOffset * size.width * 0.14f
                                                 alpha = slideAlpha
                                             },
                                     )
                                 }
-                                AnimatedVisibility(
-                                    visible = !backdropUrl.isNullOrBlank(),
-                                    enter = fadeIn(tween(500, easing = FastOutSlowInEasing)),
-                                    exit = fadeOut(tween(300)),
-                                    modifier = Modifier.fillMaxSize(),
-                                ) {
-                                    if (!backdropUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = backdropUrl,
-                                            contentDescription = hero.summary.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer {
-                                                    scaleX = zoomAnim.value
-                                                    scaleY = zoomAnim.value
-                                                    translationX = pageOffset * size.width * 0.14f
-                                                    alpha = slideAlpha
-                                                },
-                                        )
-                                    }
-                                }
-                                if (fallbackUrl.isNullOrBlank() && backdropUrl.isNullOrBlank()) {
+                                if (activeHeroImageUrl.isNullOrBlank()) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
