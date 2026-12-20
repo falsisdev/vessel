@@ -13,9 +13,11 @@ import {
   Search,
   SlidersHorizontal,
   Star,
+  Trash2,
   X,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import MediaCard from '@/components/media/MediaCard.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { useUiPreferences } from '@/composables/useUiPreferences'
@@ -35,13 +37,53 @@ const { setMediaStatus } = useLibraryState()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { searchBuckets, isSearching, startSearch, resetSearch } = useVesselEvents()
 
-const TRENDING_TERMS = ['Breaking Bad', 'Interstellar', 'Attack on Titan', 'Inception', 'Dark', 'One Piece']
+const TRENDING_TERMS = [
+  'Breaking Bad',
+  'Interstellar',
+  'Attack on Titan',
+  'Dune',
+  'Inception',
+  'Stranger Things',
+  'The Last of Us',
+  'One Piece',
+]
 const searchInput = shallowRef('')
 const activeSearchQuery = shallowRef('')
-const showSearchResults = computed(() => activeSearchQuery.value.trim().length > 0)
+const showSearchResults = computed(() => activeSearchQuery.value.trim().length > 0 || isSearching.value)
 const searchBucketEntries = computed(() =>
-  Object.entries(searchBuckets.value).filter(([, list]) => list.length > 0),
+  Object.entries(searchBuckets.value)
+    .filter(([pid]) => !selectedPluginId.value || pid === selectedPluginId.value)
+    .map(([pid, list]) => {
+      const tf = typeFilter.value
+      const filtered = tf === 'all'
+        ? list
+        : list.filter((item) => {
+            if (tf === 'movie') return item.type === 'movie'
+            if (tf === 'anime') return item.isAnime === true
+            if (tf === 'series') return item.type === 'series' && !item.isAnime
+            return true
+          })
+      return [pid, filtered] as const
+    })
+    .filter(([, list]) => list.length > 0),
 )
+
+async function stopDiscoverSearch(): Promise<void> {
+  try {
+    await vesselApi.cancelSearch()
+    isSearching.value = false
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+function onPluginSelectChange(event: Event): void {
+  const val = (event.target as HTMLSelectElement).value
+  selectedPluginId.value = val || null
+  if (showSearchResults.value && activeSearchQuery.value.trim()) {
+    void runDiscoverSearch(activeSearchQuery.value)
+  }
+}
 
 function pluginNameFor(pid: string): string {
   return plugins.value.find((p) => p.manifest.id === pid)?.manifest.name ?? pid
@@ -106,6 +148,7 @@ const roulettePick = ref<DiscoverItem | null>(null)
 const rouletteSpinning = shallowRef(false)
 
 const discoverPrefs = computed(() => ({
+  showSearchBar: uiPreferences.value.discover?.showSearchBar ?? true,
   showSpotlight: uiPreferences.value.discover?.showSpotlight ?? true,
   showBento: uiPreferences.value.discover?.showBento ?? true,
   showTop10: uiPreferences.value.discover?.showTop10 ?? true,
@@ -281,57 +324,124 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- Unified Search Bar -->
-    <form class="discover-search-form" @submit.prevent="runDiscoverSearch()">
-      <Search :size="17" class="search-icon" aria-hidden="true" />
-      <input
-        v-model="searchInput"
-        type="search"
-        class="discover-search-input"
-        :placeholder="t('search.placeholder')"
-        @input="onSearchInput"
-      />
-      <button v-if="searchInput || activeSearchQuery" type="button" class="v-btn v-btn-sm" @click="clearDiscoverSearch">
-        <X :size="14" aria-hidden="true" />
-      </button>
-      <button type="submit" class="v-btn v-btn-primary v-btn-sm">
-        {{ t('nav.search') }}
-      </button>
-    </form>
-
-    <!-- Search History & Trending (when idle) -->
-    <div
-      v-if="!showSearchResults && ((uiPreferences.searchHistory?.length ?? 0) > 0 || uiPreferences.showSearchTrends !== false)"
-      class="discover-search-chips"
-    >
-      <div v-if="uiPreferences.searchHistory?.length" class="chip-strip">
-        <span class="chip-label"><History :size="13" aria-hidden="true" /> {{ t('search.recent_searches') }}</span>
-        <span v-for="term in uiPreferences.searchHistory.slice(0, 8)" :key="term" class="capsule-chip small history-chip">
-          <button type="button" class="chip-text-btn" @click="runDiscoverSearch(term)">{{ term }}</button>
-          <button type="button" class="chip-remove-btn" @click="removeHistoryTerm(term)">
-            <X :size="11" aria-hidden="true" />
-          </button>
-        </span>
-        <button type="button" class="chip-clear-btn" @click="clearHistoryTerms">{{ t('search.clear_history') }}</button>
-      </div>
-      <div v-if="uiPreferences.showSearchTrends !== false" class="chip-strip">
-        <span class="chip-label">{{ t('search.trending_title') }}</span>
+    <!-- Unified Search Bar (identical look to SearchView) -->
+    <template v-if="discoverPrefs.showSearchBar">
+      <form class="v-card search-bar" @submit.prevent="runDiscoverSearch()">
         <button
-          v-for="term in TRENDING_TERMS"
-          :key="term"
+          v-if="showSearchResults"
           type="button"
-          class="capsule-chip small"
-          @click="runDiscoverSearch(term)"
+          class="v-btn search-back-btn"
+          :aria-label="t('common.back')"
+          :title="t('common.back')"
+          @click="clearDiscoverSearch"
         >
-          {{ term }}
+          <ArrowLeft :size="16" aria-hidden="true" />
+          <span>{{ t('common.back') }}</span>
+        </button>
+        <input
+          v-model="searchInput"
+          type="search"
+          name="searchQuery"
+          autocomplete="off"
+          :aria-label="t('common.search')"
+          class="v-input"
+          :placeholder="t('search.placeholder')"
+          @input="onSearchInput"
+        />
+        <select
+          v-if="vodPlugins.length"
+          :value="selectedPluginId ?? ''"
+          aria-label="Filter by plugin"
+          class="v-select search-plugin-select"
+          @change="onPluginSelectChange"
+        >
+          <option value="">{{ t('search.all_plugins') }}</option>
+          <option v-for="p in vodPlugins" :key="p.manifest.id" :value="p.manifest.id">
+            {{ p.manifest.name }}
+          </option>
+        </select>
+        <button type="submit" class="v-btn v-btn-primary" :disabled="isSearching">
+          <Loader2 v-if="isSearching" :size="15" class="spin" aria-hidden="true" />
+          <Search v-else :size="15" aria-hidden="true" />
+          <span>{{ isSearching ? t('search.searching') : t('common.search') }}</span>
+        </button>
+        <button v-if="isSearching" type="button" class="v-btn" @click="stopDiscoverSearch">
+          <X :size="15" aria-hidden="true" /> {{ t('common.cancel') }}
+        </button>
+      </form>
+
+      <div v-if="isSearching" class="search-progress-bar" aria-hidden="true" />
+
+      <div class="type-pills" role="group" aria-label="Filter by media type">
+        <button
+          v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
+          :key="tf"
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-primary': typeFilter === tf }"
+          @click="typeFilter = tf"
+        >
+          {{ t(`discover.type_${tf}`) }}
         </button>
       </div>
-    </div>
+
+      <!-- Recent Searches card -->
+      <div
+        v-if="!showSearchResults && (uiPreferences.searchHistory?.length ?? 0) > 0"
+        class="v-card history-card"
+      >
+        <div class="history-head">
+          <span class="history-title">
+            <History :size="15" aria-hidden="true" />
+            {{ t('search.recent_searches') }}
+          </span>
+          <button type="button" class="v-btn v-btn-sm" @click="clearHistoryTerms">
+            <Trash2 :size="13" aria-hidden="true" /> {{ t('search.clear_history') }}
+          </button>
+        </div>
+        <div class="history-chips">
+          <div v-for="term in (uiPreferences.searchHistory ?? []).slice(0, 10)" :key="term" class="history-chip">
+            <button type="button" class="history-chip-trigger" @click="runDiscoverSearch(term)">
+              {{ term }}
+            </button>
+            <button
+              type="button"
+              class="history-chip-remove"
+              :aria-label="t('common.remove')"
+              @click="removeHistoryTerm(term)"
+            >
+              <X :size="12" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Popular Searches card -->
+      <div
+        v-if="!showSearchResults && uiPreferences.showSearchTrends !== false"
+        class="v-card history-card"
+      >
+        <div class="history-head">
+          <span class="history-title">
+            <Search :size="15" aria-hidden="true" />
+            {{ t('search.trending_title') }}
+          </span>
+        </div>
+        <div class="history-chips">
+          <div v-for="term in TRENDING_TERMS" :key="`trend-${term}`" class="history-chip">
+            <button type="button" class="history-chip-trigger" @click="runDiscoverSearch(term)">
+              {{ term }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
 
     <!-- Live Search Results (replaces Discover while searching) -->
     <div v-if="showSearchResults" class="discover-search-results">
-      <div v-if="isSearching" class="v-card discover-empty">
+      <div v-if="isSearching && !searchBucketEntries.length" class="v-card discover-empty">
         <Loader2 :size="22" class="spin" aria-hidden="true" />
+        <p class="v-muted">{{ t('search.searching') }}</p>
       </div>
       <div v-else-if="!searchBucketEntries.length" class="v-card discover-empty">
         <p class="v-muted">{{ t('search.empty') }}</p>
@@ -339,58 +449,18 @@ onMounted(() => {
       <section v-for="[pid, items] in searchBucketEntries" :key="pid" class="discover-block">
         <h3>{{ pluginNameFor(pid) }} ({{ items.length }})</h3>
         <div class="catalog-grid">
-          <article
+          <MediaCard
             v-for="item in items"
             :key="`${pid}:${item.nativeId}`"
-            class="catalog-tile"
-            @click="router.push({ name: 'details', params: { pluginId: pid, nativeId: item.nativeId } })"
-          >
-            <div class="catalog-poster">
-              <img v-if="item.poster" :src="item.poster" :alt="item.title" loading="lazy" />
-            </div>
-            <span class="catalog-title">{{ item.title }}</span>
-          </article>
+            :item="{ ...item, pluginId: item.pluginId ?? pid }"
+            :cards="uiPreferences.cards"
+            :on-open="() => router.push({ name: 'details', params: { pluginId: pid, nativeId: item.nativeId } })"
+          />
         </div>
       </section>
     </div>
 
     <template v-else>
-    <!-- Plugin Capsules -->
-    <div class="chip-strip">
-      <button
-        type="button"
-        class="capsule-chip"
-        :class="{ active: selectedPluginId === null }"
-        @click="selectedPluginId = null"
-      >
-        {{ t('discover.all_plugins') }}
-      </button>
-      <button
-        v-for="plug in vodPlugins"
-        :key="plug.manifest.id"
-        type="button"
-        class="capsule-chip"
-        :class="{ active: selectedPluginId === plug.manifest.id }"
-        @click="selectedPluginId = selectedPluginId === plug.manifest.id ? null : plug.manifest.id"
-      >
-        {{ plug.manifest.name }}
-      </button>
-    </div>
-
-    <!-- Type Filter -->
-    <div class="chip-strip secondary">
-      <button
-        v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
-        :key="tf"
-        type="button"
-        class="capsule-chip small"
-        :class="{ active: typeFilter === tf }"
-        @click="typeFilter = tf"
-      >
-        {{ t(`discover.type_${tf}`) }}
-      </button>
-    </div>
-
     <div v-if="!layout.roulettePool.length" class="v-card discover-empty">
       <Loader2 v-if="loading" :size="24" class="spin" aria-hidden="true" />
       <p class="v-muted">{{ loading ? t('discover.loading') : t('discover.empty') }}</p>
@@ -576,13 +646,13 @@ onMounted(() => {
           </button>
         </div>
         <div class="v-setting-row" v-for="row in ([
+          ['showSearchBar', 'settings.discover_show_search_bar'],
           ['showSpotlight', 'discover.block_spotlight'],
           ['showBento', 'discover.block_bento'],
           ['showTop10', 'discover.block_top10'],
           ['showCatalogMosaics', 'discover.block_mosaics'],
           ['showRoulette', 'discover.block_roulette'],
           ['showPluginWidgets', 'discover.block_plugin_widgets'],
-          ['showInNav', 'discover.show_in_nav'],
         ] as const)" :key="row[0]">
           <span>{{ t(row[1]) }}</span>
           <label class="v-switch">
@@ -676,32 +746,134 @@ onMounted(() => {
   display: flex;
   gap: 8px;
 }
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.search-bar .v-input {
+  flex: 1;
+  min-width: 240px;
+}
+.search-plugin-select {
+  width: auto;
+  min-width: 175px;
+  max-width: 240px;
+}
+.search-progress-bar {
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--vessel-accent) 45%,
+    var(--vessel-accent-secondary) 75%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: discoverProgressSlide 1.05s linear infinite;
+}
+@keyframes discoverProgressSlide {
+  0% { background-position: 120% 0; }
+  100% { background-position: -80% 0; }
+}
+.type-pills {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.history-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--vessel-text-primary);
+}
+.history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.history-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--vessel-border-strong);
+  background: var(--vessel-bg-elevated);
+  border-radius: 999px;
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.history-chip:hover {
+  border-color: var(--vessel-accent);
+  background: color-mix(in srgb, var(--vessel-accent) 12%, var(--vessel-bg-elevated));
+}
+.history-chip-trigger {
+  border: 0;
+  background: transparent;
+  color: var(--vessel-text-primary);
+  padding: 0.34rem 0.6rem 0.34rem 0.8rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.history-chip-trigger:hover {
+  color: var(--vessel-accent);
+}
+.history-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--vessel-text-muted);
+  padding: 0.34rem 0.6rem 0.34rem 0.25rem;
+  cursor: pointer;
+}
+.history-chip-remove:hover {
+  color: var(--vessel-danger);
+}
 .chip-strip {
   display: flex;
   flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
 }
 .capsule-chip {
   flex-shrink: 0;
   padding: 7px 14px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
-  color: var(--text-muted);
+  border: 1px solid var(--vessel-border-strong);
+  background: var(--vessel-bg-elevated);
+  color: var(--vessel-text-primary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.capsule-chip:hover {
+  border-color: var(--vessel-accent);
 }
 .capsule-chip.small {
   padding: 5px 12px;
   font-size: 12px;
 }
 .capsule-chip.active {
-  background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
-  border-color: var(--accent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--vessel-accent) 22%, var(--vessel-bg-surface));
+  border-color: var(--vessel-accent);
+  color: var(--vessel-accent);
   font-weight: 600;
 }
 .discover-empty {
@@ -713,10 +885,10 @@ onMounted(() => {
 }
 .spotlight-card {
   position: relative;
-  height: 310px;
+  height: 320px;
   border-radius: 20px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--vessel-accent) 28%, var(--vessel-border));
   cursor: pointer;
 }
 .spotlight-bg {
@@ -737,7 +909,7 @@ onMounted(() => {
   left: 16px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--vessel-accent);
   color: #09090b;
   font-size: 11px;
   font-weight: 800;
@@ -792,7 +964,7 @@ onMounted(() => {
 }
 .dot-btn.active {
   width: 22px;
-  background: var(--accent);
+  background: var(--vessel-accent);
 }
 .discover-block h3 {
   margin: 0 0 10px;
@@ -809,7 +981,7 @@ onMounted(() => {
   position: relative;
   border-radius: 16px;
   overflow: hidden;
-  background: var(--bg-surface);
+  background: var(--vessel-bg-surface);
   cursor: pointer;
 }
 .bento-tile.is-lead {
@@ -840,7 +1012,7 @@ onMounted(() => {
 }
 .bento-plugin {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--vessel-accent);
   font-weight: 600;
 }
 .top10-rail {
@@ -863,7 +1035,7 @@ onMounted(() => {
   font-size: 98px;
   font-weight: 900;
   line-height: 1;
-  color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: color-mix(in srgb, var(--vessel-accent) 30%, transparent);
   user-select: none;
 }
 .top10-poster {
@@ -874,7 +1046,7 @@ onMounted(() => {
   height: 196px;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: var(--vessel-bg-elevated);
 }
 .top10-poster img {
   width: 100%;
@@ -899,8 +1071,8 @@ onMounted(() => {
   gap: 18px;
   padding: 18px;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, var(--bg-surface)), var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--vessel-accent) 35%, var(--vessel-border));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--vessel-accent) 14%, var(--vessel-bg-surface)), var(--vessel-bg-surface));
 }
 .roulette-poster {
   width: 96px;
@@ -925,7 +1097,7 @@ onMounted(() => {
   gap: 6px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--vessel-accent);
 }
 .roulette-copy h3 {
   margin: 0;
@@ -952,8 +1124,8 @@ onMounted(() => {
   padding: 16px;
   border-radius: 18px;
   flex-shrink: 0;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  border: 1px solid var(--vessel-border-strong);
+  background: color-mix(in srgb, var(--vessel-bg-surface) 92%, var(--vessel-bg-elevated));
   backdrop-filter: blur(12px);
   cursor: pointer;
   overflow: hidden;
@@ -966,7 +1138,7 @@ onMounted(() => {
 }
 .mosaic-plugin {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--vessel-accent);
   font-weight: 600;
 }
 .mosaic-collage {
@@ -997,34 +1169,39 @@ onMounted(() => {
 }
 .widget-tag {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--vessel-accent);
 }
 .discover-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
 }
 .discover-modal-card {
-  width: min(440px, 94vw);
-  border-radius: 16px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  padding: 18px;
+  width: min(460px, 94vw);
+  border-radius: 18px;
+  background: var(--vessel-bg-elevated);
+  border: 1px solid var(--vessel-border-strong);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  color: var(--vessel-text-primary);
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .catalog-modal-card {
   width: min(960px, 96vw);
   max-height: 88vh;
   border-radius: 18px;
-  background: var(--bg-base);
-  border: 1px solid var(--border);
+  background: var(--vessel-bg-surface);
+  border: 1px solid var(--vessel-border-strong);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  color: var(--vessel-text-primary);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -1036,6 +1213,11 @@ onMounted(() => {
   justify-content: space-between;
   gap: 10px;
 }
+.modal-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
 .catalog-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1044,7 +1226,7 @@ onMounted(() => {
 }
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
   gap: 14px;
   overflow-y: auto;
   padding-right: 4px;
@@ -1059,7 +1241,7 @@ onMounted(() => {
   aspect-ratio: 2 / 3;
   border-radius: 10px;
   overflow: hidden;
-  background: var(--bg-surface);
+  background: var(--vessel-bg-elevated);
 }
 .catalog-poster img {
   width: 100%;
@@ -1069,6 +1251,7 @@ onMounted(() => {
 .catalog-title {
   font-size: 12.5px;
   font-weight: 500;
+  color: var(--vessel-text-primary);
 }
 .spin {
   animation: discover-spin 0.9s linear infinite;
@@ -1077,63 +1260,6 @@ onMounted(() => {
   to {
     transform: rotate(360deg);
   }
-}
-.discover-search-form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 6px 14px;
-  border-radius: 14px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-}
-.discover-search-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 14px;
-}
-.search-icon {
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.discover-search-chips {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.chip-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 600;
-  flex-shrink: 0;
-  align-self: center;
-}
-.history-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 6px;
-}
-.chip-text-btn,
-.chip-remove-btn,
-.chip-clear-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-}
-.chip-clear-btn {
-  font-size: 12px;
-  color: var(--accent);
-  flex-shrink: 0;
 }
 .discover-search-results {
   display: flex;

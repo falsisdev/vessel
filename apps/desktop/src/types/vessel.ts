@@ -703,6 +703,7 @@ export interface DiscoverPreferences {
   showRoulette: boolean
   showPluginWidgets: boolean
   showInNav: boolean
+  showSearchBar?: boolean
 }
 
 export interface UiPreferences {

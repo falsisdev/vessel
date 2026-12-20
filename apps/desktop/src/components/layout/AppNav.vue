@@ -10,14 +10,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Puzzle,
-  Search,
   Settings,
   Tv,
 } from 'lucide-vue-next'
 import VesselLogo from '@/components/brand/VesselLogo.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useStudio } from '@/composables/useStudio'
-import { useUiPreferences } from '@/composables/useUiPreferences'
 
 const props = defineProps<{
   collapsed: boolean
@@ -32,15 +30,11 @@ const emit = defineEmits<{
 const route = useRoute()
 const { t } = useI18n()
 const { themeStudioOpen } = useStudio()
-const { uiPreferences } = useUiPreferences()
 const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
 
 const mainItems = computed(() => [
   { key: 'home', path: '/', label: t('nav.home'), icon: Home },
-  ...(uiPreferences.value.discover?.showInNav !== false
-    ? [{ key: 'discover', path: '/discover', label: t('nav.discover'), icon: Compass }]
-    : []),
-  { key: 'search', path: '/search', label: t('nav.search'), icon: Search },
+  { key: 'discover', path: '/discover', label: t('nav.discover'), icon: Compass },
   { key: 'library', path: '/library', label: t('nav.library'), icon: Library },
   { key: 'iptv', path: '/iptv', label: t('nav.live_tv'), icon: Tv },
   { key: 'downloads', path: '/downloads', label: t('nav.downloads'), icon: Download },

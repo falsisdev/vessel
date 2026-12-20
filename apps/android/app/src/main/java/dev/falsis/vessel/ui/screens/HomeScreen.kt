@@ -1032,10 +1032,15 @@ fun HomeScreen(
         effectiveHomeLayoutWidgets.forEach { studioWidget ->
             when (studioWidget.widgetId) {
                 "core.home.hero" -> if (hasEnabledPlugins && prefs.home.heroBanner != "hidden") {
-            val heroHeight = if (prefs.home.heroBanner == "compact") 280.dp else 400.dp
             item(key = "spotlight-hero") {
                 val isTv = LocalIsTvDevice.current
                 val isTvLayout = LocalIsTvLayout.current
+                val isMobilePortraitHero = !isTv && !isTvLayout
+                val heroHeight = when {
+                    prefs.home.heroBanner == "compact" -> if (isMobilePortraitHero) 340.dp else 280.dp
+                    isMobilePortraitHero -> 530.dp
+                    else -> 400.dp
+                }
                 val heroTopTokens = LocalVesselUiTokens.current
                 val heroPrevFocus = heroEntryFocusRequester ?: rememberSafeFocusRequester()
                 val heroNextFocus = rememberSafeFocusRequester()
@@ -1196,116 +1201,283 @@ fun HomeScreen(
                                         ),
                                 )
 
-                                // Seamless CloudStream-style bottom gradient dissolving into bgBase
+                                // Seamless bottom gradient dissolving into bgBase
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
                                                 0.0f to Color.Transparent,
-                                                0.38f to Color.Black.copy(alpha = 0.22f),
-                                                0.74f to palette.bgBase.copy(alpha = 0.84f),
+                                                0.32f to Color.Transparent,
+                                                0.58f to palette.bgBase.copy(alpha = if (!isTv && !isTvLayout) 0.42f else 0.30f),
+                                                0.82f to palette.bgBase.copy(alpha = 0.88f),
                                                 1.0f to palette.bgBase,
                                             ),
                                         ),
                                 )
 
+                                val useCenteredShowcase = !isTv && !isTvLayout
                                 Column(
                                     modifier = Modifier
-                                        .align(if (!isTv && !isTvLayout) Alignment.BottomCenter else Alignment.BottomStart)
+                                        .align(if (useCenteredShowcase) Alignment.BottomCenter else Alignment.BottomStart)
                                         .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = if (loopEnabled) 28.dp else 14.dp),
-                                    horizontalAlignment = if (!isTv && !isTvLayout) Alignment.CenterHorizontally else Alignment.Start,
-                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                        .padding(
+                                            start = 20.dp,
+                                            end = 20.dp,
+                                            bottom = if (loopEnabled) (if (useCenteredShowcase) 34.dp else 28.dp) else 16.dp,
+                                        ),
+                                    horizontalAlignment = if (useCenteredShowcase) Alignment.CenterHorizontally else Alignment.Start,
+                                    verticalArrangement = Arrangement.spacedBy(if (useCenteredShowcase) 9.dp else 7.dp),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    ) {
-                                        Surface(
-                                            color = palette.accent.copy(alpha = 0.9f),
-                                            shape = RoundedCornerShape(6.dp),
-                                        ) {
-                                            Text(
-                                                text = if (hero.summary.isAnime) "ANIME" else hero.summary.type.uppercase(Locale.US),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF11111B),
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                        val year = detail?.year ?: hero.summary.year
-                                        if (year != null) {
-                                            Text(
-                                                text = year.toString(),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White.copy(alpha = 0.9f),
-                                            )
-                                        }
-                                        val rating = detail?.rating ?: hero.summary.rating
-                                        if (rating != null) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Star,
-                                                    contentDescription = null,
-                                                    tint = palette.warning,
-                                                    modifier = Modifier.size(13.dp),
-                                                )
-                                                Text(
-                                                    text = String.format(Locale.US, "%.1f", rating),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White,
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            color = Color.Black.copy(alpha = 0.45f),
-                                            shape = RoundedCornerShape(6.dp),
-                                        ) {
-                                            Text(
-                                                text = hero.pluginName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White.copy(alpha = 0.88f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = hero.summary.title,
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        textAlign = if (!isTv && !isTvLayout) TextAlign.Center else TextAlign.Start,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-
-                                    val subLine = detail?.genres?.take(3)?.takeIf { it.isNotEmpty() }?.joinToString(" • ")
-                                        ?: detail?.synopsis?.takeIf { it.isNotBlank() }
-                                    if (!subLine.isNullOrBlank()) {
+                                    if (useCenteredShowcase) {
+                                        // Centered cinematic title
                                         Text(
-                                            text = subLine,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(alpha = 0.78f),
-                                            textAlign = if (!isTv && !isTvLayout) TextAlign.Center else TextAlign.Start,
+                                            text = hero.summary.title,
+                                            style = MaterialTheme.typography.headlineLarge.copy(
+                                                shadow = androidx.compose.ui.graphics.Shadow(
+                                                    color = Color.Black.copy(alpha = 0.65f),
+                                                    blurRadius = 14f,
+                                                ),
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+
+                                        // Clean inline meta line (Type · Genres · Year)
+                                        val typeLabel = when {
+                                            hero.summary.isAnime -> VesselI18n.tr("discover.type_anime", "Anime")
+                                            hero.summary.type == "movie" -> VesselI18n.tr("discover.type_movie", "Movie")
+                                            else -> VesselI18n.tr("discover.type_series", "Series")
+                                        }
+                                        val metaLine = buildList {
+                                            add(typeLabel)
+                                            detail?.genres?.take(2)?.forEach { add(it) }
+                                            (detail?.year ?: hero.summary.year)?.let { add(it.toString()) }
+                                        }.joinToString("  •  ")
+                                        Text(
+                                            text = metaLine,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Color.White.copy(alpha = 0.86f),
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+
+                                        // Outlined status/source badge + rating pill
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                        ) {
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.34f),
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                                            ) {
+                                                Text(
+                                                    text = (detail?.status?.takeIf { it.isNotBlank() } ?: hero.pluginName).uppercase(Locale.US),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White.copy(alpha = 0.94f),
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                            val rating = detail?.rating ?: hero.summary.rating
+                                            if (rating != null && rating > 0f) {
+                                                Text("•", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = palette.warning,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = String.format(Locale.US, "%.1f", rating),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        ) {
+                                            Surface(
+                                                color = palette.accent.copy(alpha = 0.9f),
+                                                shape = RoundedCornerShape(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = if (hero.summary.isAnime) "ANIME" else hero.summary.type.uppercase(Locale.US),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF11111B),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                            val year = detail?.year ?: hero.summary.year
+                                            if (year != null) {
+                                                Text(
+                                                    text = year.toString(),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White.copy(alpha = 0.9f),
+                                                )
+                                            }
+                                            val rating = detail?.rating ?: hero.summary.rating
+                                            if (rating != null) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = palette.warning,
+                                                        modifier = Modifier.size(13.dp),
+                                                    )
+                                                    Text(
+                                                        text = String.format(Locale.US, "%.1f", rating),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White,
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.45f),
+                                                shape = RoundedCornerShape(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = hero.pluginName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.88f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            text = hero.summary.title,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+
+                                        val subLine = detail?.genres?.take(3)?.takeIf { it.isNotEmpty() }?.joinToString(" • ")
+                                            ?: detail?.synopsis?.takeIf { it.isNotBlank() }
+                                        if (!subLine.isNullOrBlank()) {
+                                            Text(
+                                                text = subLine,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                textAlign = TextAlign.Start,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
 
                                     val isHeroLaunching = launchingHeroKey == detailKey
                                     val homeTokens = LocalVesselUiTokens.current
                                     val isCurrentHeroPage = pagerState.currentPage == page
+                                    if (useCenteredShowcase) {
+                                        Row(
+                                            modifier = Modifier.padding(top = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = palette.accent,
+                                                contentColor = Color(0xFF11111B),
+                                                shadowElevation = 6.dp,
+                                                modifier = Modifier
+                                                    .height(46.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 32.dp),
+                                                ) {
+                                                    Text(
+                                                        text = VesselI18n.tr("discover.view_details", "View Details"),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF11111B),
+                                                    )
+                                                }
+                                            }
+                                            if (heroButtonsList.contains("watch")) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.42f),
+                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                                                    modifier = Modifier
+                                                        .size(46.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable(enabled = launchingHeroKey == null) {
+                                                            watchHeroNow(hero.pluginId, hero.summary.nativeId)
+                                                        },
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        if (isHeroLaunching) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(16.dp),
+                                                                strokeWidth = 2.dp,
+                                                                color = Color.White,
+                                                            )
+                                                        } else {
+                                                            Icon(
+                                                                Icons.Default.PlayArrow,
+                                                                contentDescription = VesselI18n.tr("home.watch_now"),
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(22.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            val trailerUrl = detail?.trailerUrl?.takeIf { it.isNotBlank() }
+                                            if (heroButtonsList.contains("trailer") && trailerUrl != null) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.42f),
+                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                                                    modifier = Modifier
+                                                        .size(46.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable { activeHeroTrailer = hero.summary.title to trailerUrl },
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Default.Theaters,
+                                                            contentDescription = VesselI18n.tr("details.trailer", "Trailer"),
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(19.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
                                     Row(
                                         modifier = Modifier.padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(if (!isTv && !isTvLayout) 14.dp else 8.dp, if (!isTv && !isTvLayout) Alignment.CenterHorizontally else Alignment.Start),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (heroButtonsList.contains("watch")) {
@@ -1399,6 +1571,7 @@ fun HomeScreen(
                                             }
                                         }
                                     }
+                                    }
                                 }
                             }
                         }
@@ -1408,25 +1581,25 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    .padding(bottom = if (!isTv && !isTvLayout) 14.dp else 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 repeat(poolCount) { index ->
                                     val active = activeLogical == index
                                     val barWidth by animateDpAsState(
-                                        targetValue = if (active) 22.dp else 6.dp,
+                                        targetValue = if (active) (if (!isTv && !isTvLayout) 28.dp else 22.dp) else 6.dp,
                                         animationSpec = tween(280, easing = FastOutSlowInEasing),
                                         label = "hero_ind_w",
                                     )
                                     val barColor by animateColorAsState(
-                                        targetValue = if (active) palette.accent else Color.White.copy(alpha = 0.38f),
+                                        targetValue = if (active) (if (!isTv && !isTvLayout) Color.White else palette.accent) else Color.White.copy(alpha = 0.38f),
                                         animationSpec = tween(240),
                                         label = "hero_ind_c",
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .height(4.dp)
+                                            .height(if (!isTv && !isTvLayout) 5.dp else 4.dp)
                                             .width(barWidth)
                                             .clip(CircleShape)
                                             .background(barColor)

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -576,56 +578,6 @@ fun DiscoverScreen(
             }
         }
 
-        // Plugin Capsules (work for both Discover and active Search!)
-        item(key = "discover-plugin-capsules") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                VesselFilterChip(
-                    selected = selectedPluginId == null,
-                    onClick = {
-                        selectedPluginId = null
-                        if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
-                    },
-                    label = VesselI18n.tr("discover.all_plugins"),
-                )
-                vodPlugins.forEach { plug ->
-                    VesselFilterChip(
-                        selected = selectedPluginId == plug.manifest.id,
-                        onClick = {
-                            selectedPluginId = if (selectedPluginId == plug.manifest.id) null else plug.manifest.id
-                            if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
-                        },
-                        label = plug.manifest.name,
-                    )
-                }
-            }
-        }
-
-        // Type Filter Chips
-        item(key = "discover-type-filters") {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "all" to VesselI18n.tr("discover.type_all"),
-                    "movie" to VesselI18n.tr("discover.type_movie"),
-                    "series" to VesselI18n.tr("discover.type_series"),
-                    "anime" to VesselI18n.tr("discover.type_anime"),
-                ).forEach { (key, label) ->
-                    VesselFilterChip(
-                        selected = typeFilter == key,
-                        onClick = { typeFilter = key },
-                        label = label,
-                    )
-                }
-            }
-        }
-
         if (hasActiveSearch) {
             // Search Results mode inside the same scrollable LazyColumn
             if (filteredSearchBuckets.isEmpty() && !searchState.searching) {
@@ -1159,11 +1111,46 @@ fun DiscoverScreen(
             onDismissRequest = { showBlocksDialog = false },
             title = { Text(VesselI18n.tr("discover.blocks_settings")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     fun updateDiscover(transform: (dev.falsis.vessel.data.DiscoverPreferences) -> dev.falsis.vessel.data.DiscoverPreferences) {
                         scope.launch {
                             repo.updateUiPreferences { cur -> cur.copy(discover = transform(cur.discover)) }
                         }
+                    }
+                    if (vodPlugins.isNotEmpty()) {
+                        Text(
+                            text = VesselI18n.tr("search.all_plugins", "Source Plugin"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            VesselFilterChip(
+                                selected = selectedPluginId == null,
+                                onClick = {
+                                    selectedPluginId = null
+                                    if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
+                                },
+                                label = VesselI18n.tr("discover.all_plugins"),
+                            )
+                            vodPlugins.forEach { plug ->
+                                VesselFilterChip(
+                                    selected = selectedPluginId == plug.manifest.id,
+                                    onClick = {
+                                        selectedPluginId = if (selectedPluginId == plug.manifest.id) null else plug.manifest.id
+                                        if (hasActiveSearch && searchState.query.isNotBlank()) triggerSearch()
+                                    },
+                                    label = plug.manifest.name,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 4.dp))
                     }
                     VesselSwitchRow(title = VesselI18n.tr("settings.discover_show_search_bar", "Show search bar in Discover"), checked = discoverPrefs.showSearchBar, onCheckedChange = { v -> updateDiscover { it.copy(showSearchBar = v) } })
                     VesselSwitchRow(title = VesselI18n.tr("discover.block_spotlight"), checked = discoverPrefs.showSpotlight, onCheckedChange = { v -> updateDiscover { it.copy(showSpotlight = v) } })
