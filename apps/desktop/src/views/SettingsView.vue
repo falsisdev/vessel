@@ -183,6 +183,65 @@ async function clearWebviewSessions(): Promise<void> {
   }
 }
 
+async function clearRuntimeCaches(): Promise<void> {
+  try {
+    await vesselApi.clearRuntimeCaches()
+    pushToast('info', t('settings.caches_cleared'))
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+function applyAppearancePreset(kind: 'cinematic' | 'minimal' | 'compact' | 'oled'): void {
+  if (kind === 'cinematic') {
+    uiPreferences.value.home.heroBanner = 'full'
+    uiPreferences.value.shell.density = 'spacious'
+    uiPreferences.value.shell.cornerStyle = 'rounded'
+    uiPreferences.value.cards.scalePercent = 115
+  } else if (kind === 'minimal') {
+    uiPreferences.value.home.heroBanner = 'compact'
+    uiPreferences.value.shell.density = 'comfortable'
+    uiPreferences.value.shell.cornerStyle = 'pill'
+    uiPreferences.value.cards.scalePercent = 100
+  } else if (kind === 'compact') {
+    uiPreferences.value.home.heroBanner = 'hidden'
+    uiPreferences.value.shell.density = 'compact'
+    uiPreferences.value.shell.cornerStyle = 'sharp'
+    uiPreferences.value.cards.scalePercent = 85
+  } else if (kind === 'oled') {
+    selectTheme('amoled-black')
+    uiPreferences.value.home.heroBanner = 'full'
+    uiPreferences.value.shell.density = 'comfortable'
+    uiPreferences.value.shell.cornerStyle = 'rounded'
+  }
+  void persistUi()
+}
+
+function applySubtitlePreset(kind: 'netflix' | 'cinema' | 'contrast' | 'minimal'): void {
+  if (kind === 'netflix') {
+    uiPreferences.value.subtitles.textColor = '#ffffff'
+    uiPreferences.value.subtitles.outlineStyle = 'shadow'
+    uiPreferences.value.subtitles.backgroundOpacity = 0
+    uiPreferences.value.subtitles.bold = true
+  } else if (kind === 'cinema') {
+    uiPreferences.value.subtitles.textColor = '#ffe500'
+    uiPreferences.value.subtitles.outlineStyle = 'outline'
+    uiPreferences.value.subtitles.backgroundOpacity = 0
+    uiPreferences.value.subtitles.bold = true
+  } else if (kind === 'contrast') {
+    uiPreferences.value.subtitles.textColor = '#ffffff'
+    uiPreferences.value.subtitles.outlineStyle = 'box'
+    uiPreferences.value.subtitles.backgroundOpacity = 75
+    uiPreferences.value.subtitles.bold = true
+  } else {
+    uiPreferences.value.subtitles.textColor = '#e5e7eb'
+    uiPreferences.value.subtitles.outlineStyle = 'none'
+    uiPreferences.value.subtitles.backgroundOpacity = 0
+    uiPreferences.value.subtitles.bold = false
+  }
+  void persistUi()
+}
+
 async function toggleMetadataEnabled(): Promise<void> {
   metadataEnabled.value = !metadataEnabled.value
   await vesselApi.setMetadataEnabled(metadataEnabled.value)
@@ -543,23 +602,23 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       </div>
 
       <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('settings.appearance_presets') }}</strong>
+          <span class="v-muted">{{ t('settings.appearance_presets_desc') }}</span>
+        </div>
+        <div class="inline-row">
+          <button type="button" class="v-btn v-btn-sm" @click="applyAppearancePreset('cinematic')">{{ t('settings.preset_cinematic') }}</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applyAppearancePreset('minimal')">{{ t('settings.preset_minimal') }}</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applyAppearancePreset('compact')">{{ t('settings.preset_compact') }}</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applyAppearancePreset('oled')">OLED</button>
+        </div>
+      </div>
+
+      <div class="v-setting-row">
         <span class="setting-copy"><strong>{{ t('settings.hero_trailer') }}</strong></span>
         <label class="v-switch">
           <input
             v-model="uiPreferences.home.heroAutoPlayTrailer"
-            type="checkbox"
-            class="v-switch-input"
-            @change="persistUi"
-          />
-          <span class="v-switch-track" aria-hidden="true" />
-        </label>
-      </div>
-
-      <div class="v-setting-row">
-        <span class="setting-copy"><strong>{{ t('settings.details_trailer') }}</strong></span>
-        <label class="v-switch">
-          <input
-            v-model="uiPreferences.details.autoPlayTrailer"
             type="checkbox"
             class="v-switch-input"
             @change="persistUi"
@@ -581,24 +640,6 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
           <option value="rail">{{ t('home.view_rail') }}</option>
           <option value="grid">{{ t('home.view_grid') }}</option>
           <option value="compact_list">{{ t('home.view_compact_list') }}</option>
-        </select>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.startup_tab') }}</strong>
-        </div>
-        <select
-          v-model="uiPreferences.shell.startTab"
-          :aria-label="t('settings.startup_tab')"
-          class="v-select v-setting-control"
-          @change="persistUi"
-        >
-          <option value="home">{{ t('nav.home') }}</option>
-          <option value="search">{{ t('nav.search') }}</option>
-          <option value="library">{{ t('nav.library') }}</option>
-          <option value="live_tv">{{ t('nav.live_tv') }}</option>
-          <option value="last_visited">{{ t('settings.start_tab_last_visited') }}</option>
         </select>
       </div>
 
@@ -722,6 +763,20 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             v-model="uiPreferences.details.hideEpisodeOverviews"
             type="checkbox"
             class="v-switch-input"
+            @change="persistUi"
+          />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div class="v-setting-row">
+        <span class="setting-copy"><strong>{{ t('settings.spoiler_thumbnails') }}</strong></span>
+        <label class="v-switch">
+          <input
+            v-model="uiPreferences.details.hideEpisodeThumbnails"
+            type="checkbox"
+            class="v-switch-input"
+            @change="persistUi"
           />
           <span class="v-switch-track" aria-hidden="true" />
         </label>
@@ -766,6 +821,13 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
 
       <div class="sub-prefs-box">
         <h4 class="sub-prefs-title">{{ t('settings.subtitles_title') }}</h4>
+
+        <div class="inline-row" style="margin-bottom: 0.65rem; flex-wrap: wrap;">
+          <button type="button" class="v-btn v-btn-sm" @click="applySubtitlePreset('netflix')">Netflix</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applySubtitlePreset('cinema')">{{ t('subtitles.preset_cinema') }}</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applySubtitlePreset('contrast')">{{ t('subtitles.preset_contrast') }}</button>
+          <button type="button" class="v-btn v-btn-sm" @click="applySubtitlePreset('minimal')">{{ t('subtitles.preset_minimal') }}</button>
+        </div>
 
         <div class="sub-preview-stage" :style="{ paddingBottom: subtitlePreviewStageOffset }">
           <span class="sub-preview-badge">{{ t('subtitles.preview_title') }}</span>
@@ -895,11 +957,18 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             @change="persistUi"
           >
             <option value="home">{{ t('nav.home') }}</option>
-            <option value="search">{{ t('nav.search') }}</option>
+            <option value="search">{{ t('nav.discover') }}</option>
             <option value="library">{{ t('nav.library') }}</option>
             <option value="live_tv">{{ t('nav.live_tv') }}</option>
             <option value="last_visited">{{ t('settings.start_tab_last_visited') }}</option>
           </select>
+        </div>
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('shortcuts.title') }}</strong>
+            <span class="v-muted">{{ t('shortcuts.press_hint') }}</span>
+          </div>
+          <kbd class="v-kbd">?</kbd>
         </div>
       </div>
 
@@ -1373,6 +1442,11 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
       <div v-if="engineInfo" class="v-muted paths-info">
         <span>Root: <code>{{ engineInfo.rootDir }}</code></span> ·
         <span>Proxy: <code>{{ engineInfo.proxyBaseUrl }}</code></span>
+      </div>
+      <div class="inline-row" style="margin-top: 0.5rem;">
+        <button type="button" class="v-btn v-btn-sm" @click="clearRuntimeCaches">
+          {{ t('settings.clear_cache') }}
+        </button>
       </div>
       </div>
     </div>

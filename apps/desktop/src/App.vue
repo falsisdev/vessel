@@ -21,8 +21,11 @@ const PlayerView = defineAsyncComponent(() => import('@/views/PlayerView.vue'))
 const ThemeStudioModal = defineAsyncComponent(() => import('@/components/studio/ThemeStudioModal.vue'))
 const AutomationRulesModal = defineAsyncComponent(() => import('@/components/studio/AutomationRulesModal.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/overlays/CommandPalette.vue'))
+const OnboardingModal = defineAsyncComponent(() => import('@/components/overlays/OnboardingModal.vue'))
+const ShortcutsModal = defineAsyncComponent(() => import('@/components/overlays/ShortcutsModal.vue'))
 
 const SIDEBAR_COLLAPSED_KEY = 'vessel_sidebar_collapsed'
+const ONBOARDING_DONE_KEY = 'vessel_onboarding_done'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,6 +34,8 @@ const sidebarCollapsed = shallowRef<boolean>(
   typeof localStorage !== 'undefined' && localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
 )
 const commandPaletteOpen = shallowRef(false)
+const shortcutsModalOpen = shallowRef(false)
+const onboardingOpen = shallowRef(false)
 const hasPluginUpdate = shallowRef(false)
 const mountedPlayer = shallowRef<{
   pluginId: string
@@ -66,6 +71,15 @@ const {
 } = useVesselEvents()
 
 let updateCheckTimer: number | null = null
+
+function finishOnboarding(openStore: boolean): void {
+  onboardingOpen.value = false
+  if (typeof localStorage !== 'undefined') localStorage.setItem(ONBOARDING_DONE_KEY, '1')
+  if (isTauriRuntime()) void vesselApi.setAppSetting('app_setting:onboarding_done', 'true').catch(() => {})
+  if (openStore) {
+    void router.push({ path: '/extensions', query: { store: '1' } })
+  }
+}
 
 function setSidebarCollapsed(value: boolean): void {
   sidebarCollapsed.value = value
@@ -154,6 +168,19 @@ function handleGlobalShortcut(ev: KeyboardEvent): void {
     target?.tagName === 'SELECT' ||
     target?.isContentEditable
 
+  // ? -> toggle Keyboard Shortcuts Cheatsheet
+  if (!inEditable && !mod && ev.key === '?' && !isPlayerRoute.value) {
+    ev.preventDefault()
+    shortcutsModalOpen.value = !shortcutsModalOpen.value
+    return
+  }
+
+  if (ev.key === 'Escape' && shortcutsModalOpen.value) {
+    ev.preventDefault()
+    shortcutsModalOpen.value = false
+    return
+  }
+
   // Cmd/Ctrl + K -> toggle Global Command Palette (Spotlight overlay)
   if (mod && key === 'k' && !isPlayerRoute.value) {
     ev.preventDefault()
@@ -240,6 +267,23 @@ onMounted(async () => {
       : Promise.resolve(),
   ])
   void evaluateAutomationTrigger('app_launch')
+  const localOb = typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_DONE_KEY) === '1'
+  if (!localOb) {
+    let remoteOb = false
+    if (isTauriRuntime()) {
+      try {
+        const raw = await vesselApi.getAppSetting('app_setting:onboarding_done')
+        if (raw) remoteOb = Boolean(JSON.parse(raw))
+      } catch {
+        // Non-fatal
+      }
+    }
+    if (remoteOb) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(ONBOARDING_DONE_KEY, '1')
+    } else {
+      onboardingOpen.value = true
+    }
+  }
   if (route.name === 'home') {
     const startPref = uiPreferences.value.shell.startTab ?? 'home'
     let targetRoute: 'home' | 'discover' | 'library' | 'iptv' = 'home'
@@ -416,6 +460,14 @@ onUnmounted(() => {
       :open="commandPaletteOpen"
       @close="commandPaletteOpen = false"
       @toggle-sidebar="setSidebarCollapsed(!sidebarCollapsed)"
+    />
+
+    <ShortcutsModal v-if="shortcutsModalOpen" @close="shortcutsModalOpen = false" />
+
+    <OnboardingModal
+      v-if="onboardingOpen && !showSplash"
+      @done="finishOnboarding(false)"
+      @open-store="finishOnboarding(true)"
     />
 
     <NowPlayingBar

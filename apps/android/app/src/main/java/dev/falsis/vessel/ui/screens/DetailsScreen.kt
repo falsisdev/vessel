@@ -192,6 +192,7 @@ fun DetailsScreen(
     isActive: Boolean = true,
     onBack: () -> Unit,
     onOpenDebridSettings: () -> Unit = {},
+    onOpenPluginStore: () -> Unit = {},
     onPlayStream: (detail: MediaDetail, episode: Episode, streams: StreamResult?, selectedIdx: Int, resumePosMs: Long) -> Unit,
     onPlayLiveReplace: ((detail: MediaDetail, episode: Episode, streams: StreamResult, selectedIdx: Int) -> Unit)? = null,
 ) {
@@ -2302,8 +2303,20 @@ fun DetailsScreen(
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold,
                                         )
-                                        VesselButton(onClick = { openEpisodeSources(epSheet) }) {
-                                            Text(VesselI18n.tr("common.retry", "Retry"))
+                                        Text(
+                                            text = VesselI18n.tr("details.no_streams_cta_desc"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textMuted,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            VesselButton(onClick = {
+                                                onOpenPluginStore()
+                                            }) {
+                                                Text(VesselI18n.tr("details.open_plugin_store"))
+                                            }
+                                            VesselOutlinedButton(onClick = { openEpisodeSources(epSheet) }) {
+                                                Text(VesselI18n.tr("common.retry", "Retry"))
+                                            }
                                         }
                                     }
                                 }

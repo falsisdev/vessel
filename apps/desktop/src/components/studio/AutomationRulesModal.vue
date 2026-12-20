@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { Download, Play, Plus, QrCode, Trash2, Upload, X, Zap } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { useI18n } from '@/composables/useI18n'
 import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { pushToast } from '@/composables/useVesselEvents'
@@ -16,6 +17,7 @@ import type {
   StudioScreenKind,
 } from '@/types/vessel'
 
+const { t } = useI18n()
 const { activeTheme, themes } = useTheme()
 const {
   studioState,
@@ -26,7 +28,7 @@ const {
   activateProfile,
   saveRules,
   savePlayerProfiles,
-  evaluateAutomationTrigger,
+  runRuleActions,
 } = useStudio()
 
 function handleAutomationKeydown(ev: KeyboardEvent): void {
@@ -412,30 +414,30 @@ function addQuickTemplate(kind: 'night' | 'playback' | 'tv' | 'arc'): void {
     },
     tv: {
       id: `rule-${Date.now()}`,
-      name: 'Canlı TV Açılınca Kodi Paneli',
+      name: t('automation.recipe_anime'),
       enabled: true,
-      trigger: { type: 'screen_enter', screen: 'live_tv' },
+      trigger: { type: 'playback_start' },
       conditionLogic: 'all',
-      conditions: [],
+      conditions: [{ type: 'media_type_is', mediaType: 'anime' }],
       actions: [
-        { type: 'switch_workspace_profile', profileId: 'kodi_dashboard' },
+        { type: 'set_audio_language', language: 'ja' },
+        { type: 'set_subtitles_enabled', enabled: true },
       ],
     },
     arc: {
       id: `rule-${Date.now()}`,
-      name: 'Açılışta Çoklu Sekmeli Arc Çalışma Alanı',
+      name: t('automation.recipe_cinema_oled'),
       enabled: true,
-      trigger: { type: 'app_launch' },
+      trigger: { type: 'time_schedule', timeHhmm: '22:00', days: [] },
       conditionLogic: 'all',
       conditions: [],
       actions: [
-        { type: 'switch_workspace_profile', profileId: 'arc_station' },
-        { type: 'toggle_browser_tabs', enabled: true },
+        { type: 'apply_theme', themeId: 'amoled-black' },
       ],
     },
   }
   void saveRules([...automationRules.value, templates[kind]])
-  pushToast('info', `${templates[kind].name} eklendi.`)
+  pushToast('info', `${templates[kind].name}`)
 }
 
 function toggleRule(ruleId: string): void {
@@ -449,8 +451,8 @@ function removeRule(ruleId: string): void {
 }
 
 async function runRuleNow(rule: AutomationRule): Promise<void> {
-  await evaluateAutomationTrigger(rule.trigger.type)
-  pushToast('info', `Kural çalıştırıldı: ${rule.name}`)
+  await runRuleActions(rule)
+  pushToast('info', `${rule.name}`)
 }
 
 async function exportActivePreset(): Promise<void> {
@@ -623,8 +625,8 @@ async function startCompanionTvShare(): Promise<void> {
               <span class="v-muted" style="font-size: 0.76rem">Hızlı Şablonlar:</span>
               <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('night')">+ Gece Sineması</button>
               <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('playback')">+ Oynatma Odak</button>
-              <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('tv')">+ Canlı TV Kodi</button>
-              <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('arc')">+ Açılış Arc Sekmeler</button>
+              <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('tv')">+ {{ t('automation.recipe_anime') }}</button>
+              <button type="button" class="v-btn v-btn-sm" @click="addQuickTemplate('arc')">+ {{ t('automation.recipe_cinema_oled') }}</button>
             </div>
 
             <div class="am-builder-grid">

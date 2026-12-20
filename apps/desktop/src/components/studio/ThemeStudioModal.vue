@@ -3,14 +3,16 @@ import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { Palette, Save, X } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { applyThemeCssVars, useTheme } from '@/composables/useTheme'
+import { useI18n } from '@/composables/useI18n'
 import { useStudio } from '@/composables/useStudio'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { ThemeColors, ThemeSpec } from '@/types/vessel'
 
+const { t } = useI18n()
 const { activeTheme, refreshThemes, selectTheme } = useTheme()
 const { themeStudioOpen, activeProfile, mutateActiveProfile } = useStudio()
 
-const themeName = ref('Özel Temam')
+const themeName = ref(t('theme_studio.default_name'))
 const isDark = ref(true)
 const colors = reactive<ThemeColors>({ ...activeTheme.value.colors })
 
@@ -105,18 +107,18 @@ async function saveAsTheme(): Promise<void> {
   }
 }
 
-const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
-  { key: 'bgBase', label: 'Ana Arka Plan' },
-  { key: 'bgSurface', label: 'Kart Yüzeyi' },
-  { key: 'bgElevated', label: 'Yükseltilmiş Yüzey' },
-  { key: 'textPrimary', label: 'Ana Metin' },
-  { key: 'textMuted', label: 'İkincil Metin' },
-  { key: 'accent', label: 'Ana Vurgu (Accent)' },
-  { key: 'accentSecondary', label: 'İkincil Vurgu' },
-  { key: 'border', label: 'Kenarlık' },
-  { key: 'success', label: 'Başarı' },
-  { key: 'warning', label: 'Uyarı' },
-  { key: 'danger', label: 'Tehlike' },
+const colorKeys: Array<{ key: keyof ThemeColors; labelKey: string }> = [
+  { key: 'bgBase', labelKey: 'theme_studio.bg_base' },
+  { key: 'bgSurface', labelKey: 'theme_studio.bg_surface' },
+  { key: 'bgElevated', labelKey: 'theme_studio.bg_elevated' },
+  { key: 'textPrimary', labelKey: 'theme_studio.text_primary' },
+  { key: 'textMuted', labelKey: 'theme_studio.text_muted' },
+  { key: 'accent', labelKey: 'theme_studio.accent' },
+  { key: 'accentSecondary', labelKey: 'theme_studio.accent_secondary' },
+  { key: 'border', labelKey: 'theme_studio.border' },
+  { key: 'success', labelKey: 'theme_studio.success' },
+  { key: 'warning', labelKey: 'theme_studio.warning' },
+  { key: 'danger', labelKey: 'theme_studio.danger' },
 ]
 </script>
 
@@ -128,24 +130,24 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
           <div class="ts-head">
             <div class="ts-title">
               <Palette :size="18" />
-              <strong>Canlı Tema Stüdyosu</strong>
+              <strong>{{ t('studio.theme_studio') }}</strong>
             </div>
             <button type="button" class="v-btn v-btn-sm" @click="closeWithoutSaving">
-              <X :size="14" /> Kapat
+              <X :size="14" /> {{ t('common.close') }}
             </button>
           </div>
 
           <div class="ts-top-row">
-            <input v-model="themeName" type="text" class="v-input" placeholder="Tema Adı" />
+            <input v-model="themeName" type="text" class="v-input" :placeholder="t('theme_studio.name_placeholder')" />
             <label class="ts-check">
               <input v-model="isDark" type="checkbox" @change="previewLive" />
-              <span>Karanlık Mod</span>
+              <span>{{ t('theme_studio.dark_mode') }}</span>
             </label>
           </div>
 
           <div class="ts-colors-grid">
             <label v-for="item in colorKeys" :key="item.key" class="ts-color-cell">
-              <span>{{ item.label }}</span>
+              <span>{{ t(item.labelKey) }}</span>
               <div class="color-pair">
                 <input v-model="colors[item.key]" type="color" @input="previewLive" />
                 <input
@@ -162,10 +164,10 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
           </div>
 
           <div class="ts-appearance-box">
-            <strong>Görünüm & Efektler (Performans Dostu)</strong>
+            <strong>{{ t('theme_studio.effects_title') }}</strong>
             <div class="ts-sliders">
               <label>
-                Köşe Yuvarlaklığı ({{ activeProfile.appearance.borderRadiusPx }}px)
+                {{ t('theme_studio.border_radius') }} ({{ activeProfile.appearance.borderRadiusPx }}px)
                 <input
                   :value="activeProfile.appearance.borderRadiusPx"
                   type="range"
@@ -180,7 +182,7 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
                 />
               </label>
               <label>
-                Arayüz Ölçeği ({{ activeProfile.appearance.uiScalePct }}%)
+                {{ t('theme_studio.ui_scale') }} ({{ activeProfile.appearance.uiScalePct }}%)
                 <input
                   :value="activeProfile.appearance.uiScalePct"
                   type="range"
@@ -207,7 +209,7 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
                     }))
                   "
                 />
-                <span>Glassmorphism Blur Efektini Aç (Opsiyonel)</span>
+                <span>{{ t('theme_studio.glass_blur') }}</span>
               </label>
               <label class="ts-check">
                 <input
@@ -220,14 +222,14 @@ const colorKeys: Array<{ key: keyof ThemeColors; label: string }> = [
                     }))
                   "
                 />
-                <span>Afişten Dinamik Vurgu Rengi (Opsiyonel)</span>
+                <span>{{ t('theme_studio.adaptive_accent') }}</span>
               </label>
             </div>
           </div>
 
           <div class="ts-foot">
             <button type="button" class="v-btn v-btn-primary" @click="saveAsTheme">
-              <Save :size="14" /> Temayı Kaydet ve Uygula
+              <Save :size="14" /> {{ t('theme_studio.save_apply') }}
             </button>
           </div>
         </div>

@@ -132,8 +132,10 @@ import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
+import androidx.compose.foundation.layout.FlowRow
 import dev.falsis.vessel.ui.components.DomainPromptDialog
 import dev.falsis.vessel.ui.components.VesselButton
+import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
@@ -372,6 +374,8 @@ fun VesselAndroidApp(
     val prompts by repo.domainPrompts.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val isReady by repo.isReady.collectAsState()
+    val onboardingDone by repo.onboardingDone.collectAsState()
+    var onboardingStep by remember { mutableIntStateOf(1) }
     val initError by repo.initError.collectAsState()
     val autoCheckUpdates by repo.autoCheckUpdates.collectAsState()
     val showUpdateDialog by repo.showUpdateDialog.collectAsState()
@@ -646,6 +650,9 @@ fun VesselAndroidApp(
                                     onBack = { popOverlay() },
                                     onOpenDebridSettings = {
                                         pushOverlay(OverlayRoute.SettingsSubPage(SettingsSubSection.DEBRID))
+                                    },
+                                    onOpenPluginStore = {
+                                        pushOverlay(OverlayRoute.Extensions())
                                     },
                                     onPlayStream = { detail, ep, streams, idx, posMs ->
                                         pushOverlay(
@@ -1458,6 +1465,83 @@ fun VesselAndroidApp(
                 if (showSplash) {
                     VesselSplashOverlay(onDone = { splashAnimDone = true })
                 }
+            }
+
+            if (isReady && !showSplash && !onboardingDone) {
+                val palette = LocalVesselPalette.current
+                val themes by repo.themes.collectAsState()
+                AlertDialog(
+                    onDismissRequest = { repo.markOnboardingDone() },
+                    title = {
+                        Text(
+                            text = when (onboardingStep) {
+                                1 -> VesselI18n.tr("onboarding.welcome_title")
+                                2 -> VesselI18n.tr("onboarding.plugins_title")
+                                else -> VesselI18n.tr("onboarding.ready_title")
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            when (onboardingStep) {
+                                1 -> {
+                                    Text(VesselI18n.tr("onboarding.welcome_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                    Text(VesselI18n.tr("settings.language"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("en" to "English", "tr" to "Türkçe", "es" to "Español", "de" to "Deutsch", "fr" to "Français", "ar" to "العربية").forEach { (code, label) ->
+                                            VesselFilterChip(
+                                                selected = locale == code,
+                                                onClick = { scope.launch { repo.setLocale(code) } },
+                                                label = label,
+                                            )
+                                        }
+                                    }
+                                    Text(VesselI18n.tr("settings.theme"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        themes.take(4).forEach { th ->
+                                            VesselFilterChip(
+                                                selected = theme.id == th.id,
+                                                onClick = { repo.selectTheme(th.id) },
+                                                label = th.name,
+                                            )
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    Text(VesselI18n.tr("onboarding.plugins_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                    VesselButton(
+                                        onClick = {
+                                            repo.markOnboardingDone()
+                                            pushOverlay(OverlayRoute.Extensions())
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(VesselI18n.tr("details.open_plugin_store"))
+                                    }
+                                    Text(VesselI18n.tr("onboarding.plugins_hint"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                }
+                                else -> {
+                                    Text(VesselI18n.tr("onboarding.ready_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        VesselButton(onClick = {
+                            if (onboardingStep < 3) onboardingStep++ else repo.markOnboardingDone()
+                        }) {
+                            Text(if (onboardingStep < 3) VesselI18n.tr("onboarding.next") else VesselI18n.tr("onboarding.start_exploring"))
+                        }
+                    },
+                    dismissButton = {
+                        VesselTextButton(onClick = {
+                            if (onboardingStep > 1) onboardingStep-- else repo.markOnboardingDone()
+                        }) {
+                            Text(if (onboardingStep > 1) VesselI18n.tr("common.back") else VesselI18n.tr("onboarding.skip"))
+                        }
+                    },
+                )
             }
 
             prompts.firstOrNull()?.let { prompt ->

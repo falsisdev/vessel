@@ -2,8 +2,11 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { Check, Download, ExternalLink, Package, RefreshCw, Search, ShieldCheck, Sparkles, Tag, X } from 'lucide-vue-next'
 import { vesselApi } from '@/api/vessel'
+import { useI18n } from '@/composables/useI18n'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { ShortcodeStoreEntry } from '@/types/vessel'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -67,18 +70,18 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
           <div class="sc-head-title">
             <Sparkles :size="18" class="sc-accent" />
             <div>
-              <strong>Kısa Kodlu Eklenti Mağazası</strong>
+              <strong>{{ t('shortcode_store.title') }}</strong>
               <p class="v-muted sc-sub">
-                Her kısa kod yalnızca tek bir eklenti/depoya aittir; bir eklenti birden fazla kısa koda sahip olabilir.
+                {{ t('shortcode_store.subtitle') }}
               </p>
             </div>
           </div>
           <div class="sc-head-actions">
             <button type="button" class="v-btn v-btn-sm" :disabled="loading" @click="loadStore">
-              <RefreshCw :size="14" :class="{ spin: loading }" /> Yenile
+              <RefreshCw :size="14" :class="{ spin: loading }" /> {{ t('common.refresh') }}
             </button>
             <button type="button" class="v-btn v-btn-sm" @click="emit('close')">
-              <X :size="14" /> Kapat
+              <X :size="14" /> {{ t('common.close') }}
             </button>
           </div>
         </header>
@@ -90,7 +93,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
               v-model="query"
               type="text"
               class="sc-search-input"
-              placeholder="Kısa kod (ör. anthology, tr, cinemata) veya eklenti adı ara…"
+              :placeholder="t('shortcode_store.search_placeholder')"
             />
           </div>
           <div class="sc-chips">
@@ -100,7 +103,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
               :class="{ 'v-btn-primary': filterKind === 'all' }"
               @click="filterKind = 'all'"
             >
-              Tümü ({{ entries.length }})
+              {{ t('common.all') }} ({{ entries.length }})
             </button>
             <button
               type="button"
@@ -108,7 +111,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
               :class="{ 'v-btn-primary': filterKind === 'official' }"
               @click="filterKind = 'official'"
             >
-              Resmi
+              {{ t('shortcode_store.official') }}
             </button>
             <button
               type="button"
@@ -116,7 +119,7 @@ async function handleInstall(entry: ShortcodeStoreEntry): Promise<void> {
               :class="{ 'v-btn-primary': filterKind === 'community' }"
               @click="filterKind = 'community'"
             >
-              Topluluk
+              {{ t('shortcode_store.community') }}
             </button>
           </div>
         </div>

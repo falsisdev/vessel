@@ -634,6 +634,25 @@ fun SettingsSubPageScreen(
         confirmResetBackup = false
     }
 
+    val backupExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val exported = repo.exportBackupJson(includeSecretsInBackup)
+                    localContext.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(exported.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot write backup file")
+                }.onSuccess {
+                    repo.notify(VesselI18n.tr("settings.backup_exported"))
+                }.onFailure {
+                    repo.notifyError(it, "Export failed")
+                }
+            }
+        }
+    }
+
     val backupFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -1302,13 +1321,6 @@ fun SettingsSubPageScreen(
                         item {
                             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                VesselSwitchRow(
-                                    title = VesselI18n.tr("settings.details_trailer", "Play background trailer on Details"),
-                                    checked = prefs.details.autoPlayTrailer,
-                                    onCheckedChange = { v ->
-                                        scope.launch { repo.updateUiPreferences { cur -> cur.copy(details = cur.details.copy(autoPlayTrailer = v)) } }
-                                    },
-                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1462,6 +1474,37 @@ fun SettingsSubPageScreen(
                                 }
                             }
 
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    Triple("Netflix", "#FFFFFF", Pair("shadow", 0)),
+                                    Triple(VesselI18n.tr("subtitles.preset_cinema", "Yellow Cinema"), "#FFE500", Pair("outline", 0)),
+                                    Triple(VesselI18n.tr("subtitles.preset_contrast", "High Contrast"), "#FFFFFF", Pair("box", 75)),
+                                    Triple(VesselI18n.tr("subtitles.preset_minimal", "Minimal"), "#E5E7EB", Pair("none", 0)),
+                                ).forEach { (presetLabel, presetColor, styleAndBg) ->
+                                    VesselFilterChip(
+                                        selected = sub.textColor.equals(presetColor, ignoreCase = true) && sub.outlineStyle == styleAndBg.first,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(
+                                                        subtitles = cur.subtitles.copy(
+                                                            textColor = presetColor,
+                                                            outlineStyle = styleAndBg.first,
+                                                            backgroundOpacity = styleAndBg.second,
+                                                            bold = presetLabel != VesselI18n.tr("subtitles.preset_minimal", "Minimal"),
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        label = presetLabel,
+                                    )
+                                }
+                            }
                             Text("${VesselI18n.tr("subtitles.font_size")}: ${sub.fontSizePx}px", style = MaterialTheme.typography.labelMedium)
                             VesselSlider(
                                 value = sub.fontSizePx.toFloat(),
@@ -2586,10 +2629,14 @@ fun SettingsSubPageScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VesselButton(onClick = {
                                         scope.launch {
-                                            repo.setTmdbApiKey(tmdbKey.ifBlank { null })
-                                            repo.setSimklClientId(simklClientId.ifBlank { null })
-                                            tmdbKey = ""
-                                            simklClientId = ""
+                                            if (tmdbKey.isNotBlank()) {
+                                                repo.setTmdbApiKey(tmdbKey.trim())
+                                                tmdbKey = ""
+                                            }
+                                            if (simklClientId.isNotBlank()) {
+                                                repo.setSimklClientId(simklClientId.trim())
+                                                simklClientId = ""
+                                            }
                                             repo.notify(VesselI18n.tr("settings.tmdb_saved"))
                                         }
                                     }) {
@@ -2664,14 +2711,7 @@ fun SettingsSubPageScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         VesselButton(onClick = {
-                            scope.launch {
-                                runCatching { repo.exportBackupJson(includeSecretsInBackup) }
-                                    .onSuccess { exported ->
-                                        copyToClipboard("backup", exported)
-                                        repo.notify("${VesselI18n.tr("settings.backup_exported")} (${VesselI18n.tr("common.copied")})")
-                                    }
-                                    .onFailure { repo.notifyError(it, "Export failed") }
-                            }
+                            backupExportLauncher.launch("vessel-backup.backup.vessel")
                         }) {
                             Text(VesselI18n.tr("common.export"))
                         }

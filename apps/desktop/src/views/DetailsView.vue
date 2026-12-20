@@ -2294,9 +2294,21 @@ onActivated(() => {
                   <AlertTriangle :size="28" class="warn-icon" aria-hidden="true" />
                   <strong>{{ t('details.no_streams') }}</strong>
                   <p class="v-muted resolver-err-msg">
-                    {{ resolverError || t('details.no_streams') }}
+                    {{ resolverError || t('details.no_streams_cta_desc') }}
                   </p>
                   <div class="resolver-err-actions">
+                    <button
+                      type="button"
+                      class="v-btn v-btn-primary v-btn-sm"
+                      @click="
+                        () => {
+                          closeSourceResolver()
+                          void router.push({ path: '/extensions', query: { store: '1' } })
+                        }
+                      "
+                    >
+                      {{ t('details.open_plugin_store') }}
+                    </button>
                     <button
                       type="button"
                       class="v-btn v-btn-sm"

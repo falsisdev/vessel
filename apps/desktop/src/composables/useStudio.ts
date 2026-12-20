@@ -761,6 +761,46 @@ export function useStudio() {
     sessionPlayerOverrides.value = null
   }
 
+  async function runRuleActions(rule: AutomationRule): Promise<void> {
+    for (const act of rule.actions) {
+      if (act.type === 'switch_workspace_profile') {
+        await activateProfile(act.profileId)
+      } else if (act.type === 'apply_theme') {
+        selectTheme(act.themeId)
+      } else if (act.type === 'set_nav_layout') {
+        await savePreferences({
+          ...uiPreferences.value,
+          shell: {
+            ...uiPreferences.value.shell,
+            layout: act.layout,
+            navPosition: act.position ?? uiPreferences.value.shell.navPosition,
+          },
+        })
+      } else if (act.type === 'toggle_browser_tabs') {
+        setTabsEnabled(act.enabled)
+      } else if (act.type === 'navigate_screen') {
+        pendingNavigateScreen.value = act.screen
+      } else if (act.type === 'show_notification') {
+        pushToast('info', `${act.title}: ${act.message}`)
+      } else if (act.type === 'set_subtitles_enabled') {
+        mergeSessionPlayerOverrides({ subtitlesEnabled: act.enabled })
+      } else if (act.type === 'set_subtitle_language') {
+        mergeSessionPlayerOverrides({ preferredSubtitleLanguage: act.language })
+      } else if (act.type === 'set_subtitle_source') {
+        mergeSessionPlayerOverrides({ preferredSubtitleSource: act.source })
+      } else if (act.type === 'set_audio_language') {
+        mergeSessionPlayerOverrides({ preferredAudioLanguage: act.language })
+      } else if (act.type === 'set_playback_speed') {
+        mergeSessionPlayerOverrides({ playbackSpeed: act.speed })
+      } else if (act.type === 'set_aspect_mode') {
+        mergeSessionPlayerOverrides({ aspectMode: act.mode })
+      } else if (act.type === 'apply_player_profile') {
+        const found = playerProfiles.value.find((p) => p.id === act.profileId)
+        if (found) mergeSessionPlayerOverrides(found.settings)
+      }
+    }
+  }
+
   async function evaluateAutomationTrigger(
     triggerType: AutomationRule['trigger']['type'],
     ctx: { screen?: StudioScreenKind; mediaType?: string; pluginId?: string; fullscreen?: boolean } = {},
@@ -783,44 +823,7 @@ export function useStudio() {
           ? rule.conditions.every((c) => matchCondition(c, ctx))
           : rule.conditions.some((c) => matchCondition(c, ctx)))
       if (!pass) continue
-
-      for (const act of rule.actions) {
-        if (act.type === 'switch_workspace_profile') {
-          await activateProfile(act.profileId)
-        } else if (act.type === 'apply_theme') {
-          selectTheme(act.themeId)
-        } else if (act.type === 'set_nav_layout') {
-          await savePreferences({
-            ...uiPreferences.value,
-            shell: {
-              ...uiPreferences.value.shell,
-              layout: act.layout,
-              navPosition: act.position ?? uiPreferences.value.shell.navPosition,
-            },
-          })
-        } else if (act.type === 'toggle_browser_tabs') {
-          setTabsEnabled(act.enabled)
-        } else if (act.type === 'navigate_screen') {
-          pendingNavigateScreen.value = act.screen
-        } else if (act.type === 'show_notification') {
-          pushToast('info', `${act.title}: ${act.message}`)
-        } else if (act.type === 'set_subtitles_enabled') {
-          mergeSessionPlayerOverrides({ subtitlesEnabled: act.enabled })
-        } else if (act.type === 'set_subtitle_language') {
-          mergeSessionPlayerOverrides({ preferredSubtitleLanguage: act.language })
-        } else if (act.type === 'set_subtitle_source') {
-          mergeSessionPlayerOverrides({ preferredSubtitleSource: act.source })
-        } else if (act.type === 'set_audio_language') {
-          mergeSessionPlayerOverrides({ preferredAudioLanguage: act.language })
-        } else if (act.type === 'set_playback_speed') {
-          mergeSessionPlayerOverrides({ playbackSpeed: act.speed })
-        } else if (act.type === 'set_aspect_mode') {
-          mergeSessionPlayerOverrides({ aspectMode: act.mode })
-        } else if (act.type === 'apply_player_profile') {
-          const found = playerProfiles.value.find((p) => p.id === act.profileId)
-          if (found) mergeSessionPlayerOverrides(found.settings)
-        }
-      }
+      await runRuleActions(rule)
     }
   }
 
@@ -841,7 +844,12 @@ export function useStudio() {
       for (const r of automationRules.value) {
         if (!r.enabled || r.trigger.type !== 'time_schedule') continue
         if (r.trigger.timeHhmm === hhmm && (r.trigger.days.length === 0 || r.trigger.days.includes(day))) {
-          void evaluateAutomationTrigger('time_schedule')
+          const pass =
+            r.conditions.length === 0 ||
+            (r.conditionLogic === 'all'
+              ? r.conditions.every((c) => matchCondition(c, {}))
+              : r.conditions.some((c) => matchCondition(c, {})))
+          if (pass) void runRuleActions(r)
         }
       }
     }, 60_000)
@@ -858,6 +866,7 @@ export function useStudio() {
     savePlayerProfiles,
     studioLoaded,
     studioEditMode,
+    runRuleActions,
     widgetStoreOpen,
     themeStudioOpen,
     automationModalOpen,

@@ -219,7 +219,9 @@
     "scanning_all_sources": "Scanning all sources…",
     "episodes_update_failed": "Failed to update episodes",
     "download_season": "Download Season",
-    "season_queued": "Queued {count} episodes for download"
+    "season_queued": "Queued {count} episodes for download",
+    "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
+    "open_plugin_store": "Open Plugin Store"
   },
   "library": {
     "title": "Library",
@@ -671,7 +673,13 @@
     "night_mode_drc": "Night mode / Volume normalization",
     "audio_passthrough": "Audio passthrough (AC3 / DTS)",
     "tv_frame_rate": "TV Frame-Rate Matching",
-    "deinterlace_live": "Deinterlace Live TV"
+    "deinterlace_live": "Deinterlace Live TV",
+    "appearance_presets": "Quick Appearance Presets",
+    "appearance_presets_desc": "Apply a curated visual layout in one tap.",
+    "preset_cinematic": "Cinematic",
+    "preset_minimal": "Minimal",
+    "preset_compact": "Compact",
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",
@@ -702,7 +710,10 @@
     "letter_spacing": "Letter spacing",
     "line_height": "Line spacing",
     "preview_sample_2": "Second line preview",
-    "toggle_preview_bg": "Toggle preview background"
+    "toggle_preview_bg": "Toggle preview background",
+    "preset_cinema": "Yellow Cinema",
+    "preset_contrast": "High Contrast",
+    "preset_minimal": "Minimal"
   },
   "player": {
     "audio": "Audio",
@@ -846,7 +857,7 @@
     "uncached_desc": "This torrent is not yet cached on {provider}. Do you want to add it to your Debrid cloud and track download progress?",
     "queue_cloud": "Download to Cloud",
     "no_provider_title": "Debrid Account Required",
-    "no_provider_desc": "Connect Real-Debrid, TorBox, or a community Debrid plugin in Settings > Debrid to play torrent magnets (native P2P arrives in v0.6.0).",
+    "no_provider_desc": "Connect Real-Debrid, TorBox, AllDebrid, Premiumize, or Debrid-Link in Settings > Debrid to play torrent magnets securely.",
     "open_debrid_settings": "Open Debrid Settings",
     "auto_stream_addon": "Auto IMDb Streams",
     "configure_addon": "Configure"
@@ -1151,34 +1162,21 @@
     "mark_up_to_here": "Mark watched up to this episode"
   },
   "shortcuts": {
-    "templates_title": "Quick Templates",
-    "new_rule": "New Rule",
-    "edit_rule": "Edit Rule",
-    "rule_name_placeholder": "Shortcut name…",
-    "section_when": "WHEN (Trigger)",
-    "section_if": "IF (Optional Conditions)",
-    "section_do": "DO (Actions — chainable)",
-    "trig_manual": "Manual Shortcut",
-    "trig_app_launch": "App Launch",
-    "trig_screen_enter": "Screen Enter",
-    "trig_playback_start": "Playback Start",
-    "trig_playback_end": "Playback End",
-    "cond_time_range": "Time of day",
-    "cond_network": "Network type",
-    "cond_device": "Device type",
-    "net_cellular": "Mobile Data",
-    "act_theme": "Theme",
-    "act_check_episodes": "Check New Episodes",
-    "act_notify": "Notify",
-    "act_notify_hint": "Custom notification message…",
-    "actions_count": "actions",
-    "run_now": "Run now",
-    "ran_rule": "Ran: {name}",
-    "empty_hint": "No shortcuts yet. Pick a template above or create a custom rule.",
-    "tpl_night_cinema": "Night Cinema (22:00-07:00)",
-    "tpl_anime_mode": "Anime Big Subtitles",
-    "tpl_cellular_ask": "Ask Source on Mobile Data",
-    "tpl_maintenance": "Quick Maintenance & Episodes"
+    "title": "Keyboard Shortcuts",
+    "press_hint": "Press ? anywhere to open the shortcuts cheatsheet.",
+    "group_global": "Navigation",
+    "group_player": "Player",
+    "command_palette": "Open Command Palette",
+    "toggle_sidebar": "Toggle Sidebar",
+    "switch_tabs": "Switch Main Tabs",
+    "history_nav": "Back / Forward",
+    "open_help": "Show Keyboard Shortcuts",
+    "play_pause": "Play / Pause",
+    "seek_step": "Seek Backward / Forward",
+    "volume": "Volume Up / Down",
+    "mute": "Mute / Unmute",
+    "fullscreen": "Toggle Fullscreen",
+    "subtitles": "Toggle Subtitles"
   },
   "shortcuts.title": "Shortcuts & Automation",
   "shortcuts.tab_rules": "Shortcuts",
@@ -1311,5 +1309,50 @@
     "filter_year": "Year",
     "any_rating": "Any Rating",
     "load_more": "Load More"
+  },
+  "onboarding": {
+    "welcome_title": "Welcome to Vessel",
+    "welcome_desc": "Choose your language and theme to get started.",
+    "skip": "Skip",
+    "next": "Next",
+    "plugins_title": "Add Streaming Sources",
+    "plugins_desc": "Vessel ships clean with built-in catalog metadata. Install community plugins from the Shortcode Store to watch movies, shows, and anime.",
+    "plugins_hint": "You can add or manage plugins anytime in Extensions.",
+    "ready_title": "You're All Set",
+    "ready_desc": "Explore trending catalogs, customize your workspace, and sync across devices.",
+    "start_exploring": "Start Exploring"
+  },
+  "theme_studio": {
+    "default_name": "My Custom Theme",
+    "name_placeholder": "Theme Name",
+    "dark_mode": "Dark Mode",
+    "bg_base": "Base Background",
+    "bg_surface": "Card Surface",
+    "bg_elevated": "Elevated Surface",
+    "text_primary": "Primary Text",
+    "text_muted": "Secondary Text",
+    "accent": "Primary Accent",
+    "accent_secondary": "Secondary Accent",
+    "border": "Border",
+    "success": "Success",
+    "warning": "Warning",
+    "danger": "Danger",
+    "effects_title": "Appearance & Effects",
+    "border_radius": "Corner Radius",
+    "ui_scale": "UI Scale",
+    "glass_blur": "Enable Glassmorphism Blur (Optional)",
+    "adaptive_accent": "Dynamic Poster Accent Color (Optional)",
+    "save_apply": "Save & Apply Theme"
+  },
+  "shortcode_store": {
+    "title": "Shortcode Plugin Store",
+    "subtitle": "Install verified community repositories and plugins using shortcodes.",
+    "search_placeholder": "Search by shortcode (e.g. anthology, tr) or plugin name…",
+    "official": "Official",
+    "community": "Community"
+  },
+  "automation": {
+    "recipe_anime": "Anime Mode (JA Audio + Subtitles)",
+    "recipe_cinema_oled": "Night Cinema (AMOLED at 22:00)"
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Activity,
   ArrowLeft,
@@ -56,6 +57,8 @@ function openStoreSource(code: string): void {
 }
 
 const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { invalidateHomeCache } = useHomeCache()
 
@@ -573,7 +576,21 @@ async function updateAllOutdated(): Promise<void> {
 
 onMounted(() => {
   void refreshPlugins().then(() => checkUpdates(true))
+  if (route.query.store === '1') {
+    showShortcodeStore.value = true
+    void router.replace({ path: '/extensions' })
+  }
 })
+
+watch(
+  () => route.query.store,
+  (val) => {
+    if (val === '1') {
+      showShortcodeStore.value = true
+      void router.replace({ path: '/extensions' })
+    }
+  },
+)
 </script>
 
 <template>

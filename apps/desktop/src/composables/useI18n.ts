@@ -30,14 +30,28 @@ const BUNDLED_LOCALES: Record<string, NestedDict> = {
   fa: faLocale,
 }
 
-const currentLang = shallowRef<string>(
-  (typeof localStorage !== 'undefined' && localStorage.getItem('vessel_locale')) || 'en',
-)
+function detectInitialLocale(): string {
+  if (typeof localStorage !== 'undefined') {
+    const saved = localStorage.getItem('vessel_locale')
+    if (saved) return saved
+  }
+  if (typeof navigator !== 'undefined' && navigator.language) {
+    const code = navigator.language.toLowerCase().split(/[-_]/)[0] || 'en'
+    if (code in BUNDLED_LOCALES) return code
+  }
+  return 'en'
+}
+
+const initialLang = detectInitialLocale()
+const currentLang = shallowRef<string>(initialLang)
 const availableLocales = ref<string[]>(Object.keys(BUNDLED_LOCALES))
-const customDict = ref<NestedDict | null>(null)
+const customDict = ref<NestedDict | null>(initialLang === 'en' ? null : (BUNDLED_LOCALES[initialLang] ?? null))
 
 function lookupPath(source: NestedDict | null, dottedKey: string): string | null {
   if (!source) return null
+  if (dottedKey in source && typeof source[dottedKey] === 'string') {
+    return source[dottedKey] as string
+  }
   const parts = dottedKey.split('.')
   let cur: unknown = source
   for (const part of parts) {
@@ -53,7 +67,10 @@ function lookupPath(source: NestedDict | null, dottedKey: string): string | null
 function applyDocumentLang(lang: string): void {
   if (typeof document === 'undefined') return
   document.documentElement.lang = lang
+  document.documentElement.dir = lang === 'ar' || lang === 'fa' ? 'rtl' : 'ltr'
 }
+
+applyDocumentLang(initialLang)
 
 export function useI18n() {
   function t(

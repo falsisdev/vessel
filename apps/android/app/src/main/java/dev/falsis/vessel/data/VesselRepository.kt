@@ -299,6 +299,14 @@ class VesselRepository private constructor(private val appContext: Context) {
     private var studioStateLoaded = false
     private val _lastVisitedTab = MutableStateFlow("home")
     val lastVisitedTab: StateFlow<String> = _lastVisitedTab.asStateFlow()
+    private val _onboardingDone = MutableStateFlow(true)
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+
+    fun markOnboardingDone() {
+        _onboardingDone.value = true
+        prefsStore.edit().putBoolean("onboarding_done", true).apply()
+        syncAppSettingToSqliteAsync("app_setting:onboarding_done", "true")
+    }
     private val liveStreamPrefsLock = Any()
     private var liveStreamPrefsMap: MutableMap<String, LiveChannelStreamPref> = mutableMapOf()
 
@@ -306,10 +314,16 @@ class VesselRepository private constructor(private val appContext: Context) {
         if (core != null) return@withContext
         loadPersistedNotifications()
         pruneAndroidUserDataBloat()
-        val savedLocale = prefsStore.getString("locale", "en") ?: "en"
+        val savedLocale = prefsStore.getString("locale", null) ?: run {
+            val sysLang = java.util.Locale.getDefault().language.lowercase()
+            val detected = if (sysLang in VesselI18n.bundledCodes) sysLang else "en"
+            prefsStore.edit().putString("locale", detected).apply()
+            detected
+        }
         _autoCheckUpdates.value = prefsStore.getBoolean("auto_check_updates", true)
         _skippedUpdateVersion.value = prefsStore.getString("skipped_update_version", null)
         _lastVisitedTab.value = prefsStore.getString("last_visited_tab", "home") ?: "home"
+        _onboardingDone.value = prefsStore.getBoolean("onboarding_done", false)
         prefsStore.getString("live_channel_preferred_streams", null)?.let { raw ->
             runCatching {
                 synchronized(liveStreamPrefsLock) {

@@ -219,7 +219,9 @@
     "scanning_all_sources": "Tüm kaynaklar taranıyor…",
     "episodes_update_failed": "Bölümler güncellenemedi",
     "download_season": "Sezonu İndir",
-    "season_queued": "{count} bölüm indirme kuyruğuna eklendi"
+    "season_queued": "{count} bölüm indirme kuyruğuna eklendi",
+    "no_streams_cta_desc": "Bu içerik için yayın kaynağı bulunamadı. İzlemek için mağazadan bir yayın eklentisi kurun.",
+    "open_plugin_store": "Eklenti Mağazasını Aç"
   },
   "library": {
     "title": "Kütüphane",
@@ -671,7 +673,13 @@
     "night_mode_drc": "Gece modu / Ses dengeleme (DRC)",
     "audio_passthrough": "Ses passthrough (AC3 / DTS)",
     "tv_frame_rate": "TV Yenileme Hızı Eşleme",
-    "deinterlace_live": "Canlı TV Deinterlacing"
+    "deinterlace_live": "Canlı TV Deinterlacing",
+    "appearance_presets": "Hızlı Görünüm Profilleri",
+    "appearance_presets_desc": "Tek tıkla hazır görünüm düzeni uygulayın.",
+    "preset_cinematic": "Sinematik",
+    "preset_minimal": "Minimal",
+    "preset_compact": "Kompakt",
+    "spoiler_thumbnails": "İzlenmemiş bölüm kapaklarını bulanıklaştır"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
@@ -702,7 +710,10 @@
     "letter_spacing": "Harf aralığı",
     "line_height": "Satır aralığı",
     "preview_sample_2": "İkinci satır önizlemesi",
-    "toggle_preview_bg": "Önizleme arka planını değiştir"
+    "toggle_preview_bg": "Önizleme arka planını değiştir",
+    "preset_cinema": "Sarı Sinema",
+    "preset_contrast": "Yüksek Kontrast",
+    "preset_minimal": "Minimal"
   },
   "player": {
     "audio": "Ses",
@@ -846,7 +857,7 @@
     "uncached_desc": "Bu torrent henüz {provider} önbelleğinde değil. Debrid bulutuna indirilmesini başlatıp ilerlemeyi takip etmek ister misiniz?",
     "queue_cloud": "Buluta İndir",
     "no_provider_title": "Debrid Hesabı Gerekli",
-    "no_provider_desc": "Torrent/magnet akışlarını oynatmak için Ayarlar > Debrid bölümünden bir hesap bağlayın (Saf P2P motoru v0.6.0'da gelecek).",
+    "no_provider_desc": "Torrent/magnet akışlarını güvenle oynatmak için Ayarlar > Debrid bölümünden bir Debrid hesabı bağlayın.",
     "open_debrid_settings": "Debrid Ayarlarını Aç",
     "auto_stream_addon": "Otomatik IMDb Akışı",
     "configure_addon": "Yapılandır"
@@ -1151,34 +1162,21 @@
     "mark_up_to_here": "Bu bölüme kadar izlenmiş olarak işaretle"
   },
   "shortcuts": {
-    "templates_title": "Hazır Şablonlar",
-    "new_rule": "Yeni Kural",
-    "edit_rule": "Kuralı Düzenle",
-    "rule_name_placeholder": "Kestirme adı…",
-    "section_when": "NE ZAMAN? (Tetikleyici)",
-    "section_if": "EĞER... (İsteğe Bağlı Koşullar)",
-    "section_do": "BUNLARI YAP (Zincirlenebilir Eylemler)",
-    "trig_manual": "Manuel Kestirme",
-    "trig_app_launch": "Uygulama Açıldığında",
-    "trig_screen_enter": "Ekran Açıldığında",
-    "trig_playback_start": "Oynatma Başladığında",
-    "trig_playback_end": "Oynatma Bittiğinde",
-    "cond_time_range": "Saat aralığı",
-    "cond_network": "Ağ türü",
-    "cond_device": "Cihaz türü",
-    "net_cellular": "Mobil Veri",
-    "act_theme": "Tema",
-    "act_check_episodes": "Yeni Bölümleri Tara",
-    "act_notify": "Bildirim",
-    "act_notify_hint": "Özel bildirim mesajı…",
-    "actions_count": "eylem",
-    "run_now": "Şimdi çalıştır",
-    "ran_rule": "Çalıştırıldı: {name}",
-    "empty_hint": "Henüz kestirme yok. Yukarıdan hazır şablon ekle veya kendi kuralını oluştur.",
-    "tpl_night_cinema": "Gece Sineması (22:00-07:00)",
-    "tpl_anime_mode": "Büyük Altyazı Modu",
-    "tpl_cellular_ask": "Mobil Veride Kaynak Sor",
-    "tpl_maintenance": "Hızlı Bakım & Bölüm Kontrolü"
+    "title": "Klavye Kısayolları",
+    "press_hint": "Kısayol listesini açmak için herhangi bir yerde ? tuşuna basın.",
+    "group_global": "Gezinme",
+    "group_player": "Oynatıcı",
+    "command_palette": "Komut Paletini Aç",
+    "toggle_sidebar": "Kenar Çubuğunu Aç/Kapat",
+    "switch_tabs": "Ana Sekmelere Geç",
+    "history_nav": "Geri / İleri",
+    "open_help": "Klavye Kısayollarını Göster",
+    "play_pause": "Oynat / Duraklat",
+    "seek_step": "Geri / İleri Sar",
+    "volume": "Sesi Artır / Azalt",
+    "mute": "Sesi Kapat / Aç",
+    "fullscreen": "Tam Ekran",
+    "subtitles": "Altyazıları Aç/Kapat"
   },
   "shortcuts.title": "Kestirmeler & Otomasyon",
   "shortcuts.tab_rules": "Kestirmeler",
@@ -1311,5 +1309,50 @@
     "filter_year": "Yıl",
     "any_rating": "Tüm Puanlar",
     "load_more": "Daha Fazla Yükle"
+  },
+  "onboarding": {
+    "welcome_title": "Vessel'a Hoş Geldiniz",
+    "welcome_desc": "Başlamak için dilinizi ve temanızı seçin.",
+    "skip": "Atla",
+    "next": "İleri",
+    "plugins_title": "Yayın Kaynakları Ekleyin",
+    "plugins_desc": "Vessel yerleşik katalog verileriyle temiz başlar. Film, dizi ve anime izlemek için Kısa Kod Mağazasından topluluk eklentileri kurun.",
+    "plugins_hint": "Eklentileri istediğiniz zaman Eklentiler sekmesinden yönetebilirsiniz.",
+    "ready_title": "Her Şey Hazır",
+    "ready_desc": "Trend katalogları keşfedin, arayüzü kişiselleştirin ve cihazlarınız arasında eşitleyin.",
+    "start_exploring": "Keşfetmeye Başla"
+  },
+  "theme_studio": {
+    "default_name": "Özel Temam",
+    "name_placeholder": "Tema Adı",
+    "dark_mode": "Karanlık Mod",
+    "bg_base": "Ana Arka Plan",
+    "bg_surface": "Kart Yüzeyi",
+    "bg_elevated": "Yükseltilmiş Yüzey",
+    "text_primary": "Ana Metin",
+    "text_muted": "İkincil Metin",
+    "accent": "Ana Vurgu (Accent)",
+    "accent_secondary": "İkincil Vurgu",
+    "border": "Kenarlık",
+    "success": "Başarı",
+    "warning": "Uyarı",
+    "danger": "Tehlike",
+    "effects_title": "Görünüm & Efektler",
+    "border_radius": "Köşe Yuvarlaklığı",
+    "ui_scale": "Arayüz Ölçeği",
+    "glass_blur": "Glassmorphism Blur Efektini Aç (Opsiyonel)",
+    "adaptive_accent": "Afişten Dinamik Vurgu Rengi (Opsiyonel)",
+    "save_apply": "Temayı Kaydet ve Uygula"
+  },
+  "shortcode_store": {
+    "title": "Kısa Kodlu Eklenti Mağazası",
+    "subtitle": "Kısa kodlarla topluluk depolarını ve eklentilerini tek tıkla kurun.",
+    "search_placeholder": "Kısa kod (ör. anthology, tr) veya eklenti adı ara…",
+    "official": "Resmi",
+    "community": "Topluluk"
+  },
+  "automation": {
+    "recipe_anime": "Anime Modu (Japonca Ses + Altyazı)",
+    "recipe_cinema_oled": "Gece Sineması (22:00 AMOLED)"
   }
 }
