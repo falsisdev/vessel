@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,8 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -487,6 +492,43 @@ fun TvModalDialog(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun TvVesselLogoMark(modifier: Modifier = Modifier) {
+    val palette = LocalVesselPalette.current
+    Canvas(modifier = modifier) {
+        // Exact 24x24 Bow "V" Monolith cargo ship mark from VesselLogo
+        val s = minOf(size.width, size.height) / 24f
+        drawRoundRect(
+            color = palette.accent,
+            topLeft = Offset(8.5f * s, 3.5f * s),
+            size = Size(7f * s, 3f * s),
+            cornerRadius = CornerRadius(0.9f * s, 0.9f * s),
+        )
+        drawRoundRect(
+            color = palette.accentSecondary,
+            topLeft = Offset(6f * s, 7.5f * s),
+            size = Size(5.5f * s, 3.2f * s),
+            cornerRadius = CornerRadius(0.9f * s, 0.9f * s),
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.92f),
+            topLeft = Offset(12.5f * s, 7.5f * s),
+            size = Size(5.5f * s, 3.2f * s),
+            cornerRadius = CornerRadius(0.9f * s, 0.9f * s),
+        )
+        val hull = Path().apply {
+            moveTo(3.5f * s, 12f * s)
+            lineTo(12f * s, 20.8f * s)
+            lineTo(20.5f * s, 12f * s)
+            lineTo(16.2f * s, 12f * s)
+            lineTo(12f * s, 16.4f * s)
+            lineTo(7.8f * s, 12f * s)
+            close()
+        }
+        drawPath(path = hull, color = Color.White)
     }
 }
 

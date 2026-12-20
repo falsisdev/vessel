@@ -1,5 +1,6 @@
 package dev.falsis.vessel.tv.ui
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,19 +100,25 @@ fun TvHomeScreen(
 
     val vodPlugins = remember(plugins) {
         plugins.filter { p ->
-            p.enabled && (p.manifest.capabilities.contains("vod") || p.manifest.capabilities.contains("search")) &&
-                !p.manifest.capabilities.all { it == "live_tv" }
+            val caps = p.manifest.capabilities
+            val isLiveOnly = caps.isNotEmpty() && caps.all { it == "live_tv" }
+            val isSubOnly = caps.isNotEmpty() && caps.all { it == "subtitles" || it == "streams" }
+            p.enabled && !isLiveOnly && !isSubOnly
         }
     }
 
     val activePluginIds = remember(vodPlugins, homePrefs.selectedPlugins) {
-        val sel = homePrefs.selectedPlugins
-        if (sel == null) vodPlugins.map { it.manifest.id }
-        else vodPlugins.map { it.manifest.id }.filter { it in sel }
+        val sel = homePrefs.selectedPlugins?.takeIf { it.isNotEmpty() }
+        val filtered = if (sel == null) {
+            vodPlugins.take(6).map { it.manifest.id }
+        } else {
+            vodPlugins.map { it.manifest.id }.filter { it in sel }
+        }
+        filtered.ifEmpty { vodPlugins.take(6).map { it.manifest.id } }
     }
 
     LaunchedEffect(activePluginIds) {
-        if (shelves.isEmpty() && activePluginIds.isNotEmpty()) {
+        if (activePluginIds.isNotEmpty() && (shelves.isEmpty() || shelves.none { it.pluginId in activePluginIds && it.sections.isNotEmpty() })) {
             repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = false)
         }
     }
@@ -263,12 +270,62 @@ fun TvHomeScreen(
                                 )
                             }
                         }
-                    } else if (loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.Center).size(28.dp),
-                            strokeWidth = 2.5.dp,
-                            color = palette.accent,
-                        )
+                    } else {
+                        val shelfErrors = shelves.filter { !it.error.isNullOrBlank() }
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomStart),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (loading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = palette.accent,
+                                    )
+                                }
+                                Text(
+                                    text = if (loading) {
+                                        VesselI18n.tr("common.loading", "İçerikler yükleniyor…")
+                                    } else {
+                                        VesselI18n.tr("home.empty_title", "Ana sayfa akışı boş")
+                                    },
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                            if (!loading && shelfErrors.isNotEmpty()) {
+                                Text(
+                                    text = shelfErrors.take(2).joinToString(" · ") { "${it.pluginName}: ${it.error}" },
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFFCA5A5),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvPrimaryButton(
+                                    label = VesselI18n.tr("common.refresh", "Yenile"),
+                                    icon = Icons.Default.Refresh,
+                                    onClick = {
+                                        scope.launch {
+                                            if (activePluginIds.isNotEmpty()) {
+                                                repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                            }
+                                        }
+                                    },
+                                )
+                                TvSecondaryButton(
+                                    label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                    icon = Icons.Default.Tune,
+                                    onClick = { showEditHomeModal = true },
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -362,8 +419,13 @@ fun TvHomeScreen(
 
                 items(orderedRows, key = { "tv-shelf:${it.key}" }) { row ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val shelfHeading = if (row.section.title.contains(row.pluginName, ignoreCase = true)) {
+                            row.section.title
+                        } else {
+                            "${row.section.title} · ${row.pluginName}"
+                        }
                         Text(
-                            text = "${row.section.title} · ${row.pluginName}",
+                            text = shelfHeading,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,

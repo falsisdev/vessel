@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -54,26 +56,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
-import androidx.tv.material3.NavigationDrawer
-import androidx.tv.material3.NavigationDrawerItem
-import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabDefaults
 import androidx.tv.material3.TabRow
 import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
-import androidx.tv.material3.rememberDrawerState
 import dev.falsis.vessel.data.DomainPermissionPrompt
 import dev.falsis.vessel.data.Episode
 import dev.falsis.vessel.data.MediaDetail
@@ -94,6 +93,7 @@ import dev.falsis.vessel.tv.ui.TvPlayerScreen
 import dev.falsis.vessel.tv.ui.TvPrimaryButton
 import dev.falsis.vessel.tv.ui.TvSecondaryButton
 import dev.falsis.vessel.tv.ui.TvSettingsScreen
+import dev.falsis.vessel.tv.ui.TvVesselLogoMark
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
@@ -186,6 +186,7 @@ class TvMainActivity : ComponentActivity() {
                                 initError != null -> TvInitErrorScreen(error = initError!!)
                                 isReady -> TvAppShell(
                                     repo = repo,
+                                    splashFinished = splashAnimDone,
                                     voiceQuery = voiceQuery,
                                     onConsumeVoiceQuery = { voiceQueryFlow.value = null },
                                     onRequestVoiceSearch = { launchVoiceSearch() },
@@ -250,6 +251,7 @@ private fun TvInitErrorScreen(error: String) {
 @Composable
 private fun TvAppShell(
     repo: VesselRepository,
+    splashFinished: Boolean,
     voiceQuery: String?,
     onConsumeVoiceQuery: () -> Unit,
     onRequestVoiceSearch: () -> Unit,
@@ -272,6 +274,17 @@ private fun TvAppShell(
     var showOnboarding by remember { mutableStateOf(false) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
+    val navFocusRequesters = remember { TvDestination.entries.associateWith { FocusRequester() } }
+
+    // Guarantee initial D-Pad focus as soon as splash finishes (and when returning from overlays)
+    val hasFullOverlay = playbackRequest != null || detailsTarget != null || showOnboarding
+    LaunchedEffect(splashFinished, hasFullOverlay, prefs.shell.tvNavLayout) {
+        if (splashFinished && !hasFullOverlay) {
+            delay(100)
+            runCatching { navFocusRequesters[currentDest]?.requestFocus() }
+        }
+    }
+
     LaunchedEffect(currentDest) {
         repo.setLastVisitedTab(currentDest.key)
     }
@@ -283,8 +296,6 @@ private fun TvAppShell(
             if (toastMessage == msg) toastMessage = null
         }
     }
-
-    val hasFullOverlay = playbackRequest != null || detailsTarget != null || showOnboarding
 
     BackHandler(enabled = hasFullOverlay) {
         when {
@@ -321,282 +332,185 @@ private fun TvAppShell(
                 .focusProperties { canFocus = !hasFullOverlay },
         ) {
             val navLayout = prefs.shell.tvNavLayout
-            when (navLayout) {
-                "top_navbar" -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
+            if (navLayout == "top_navbar") {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF0D1019))
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TvVesselLogoMark(modifier = Modifier.size(26.dp))
+                            Text(
+                                text = "Vessel",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                        }
+                        TabRow(selectedTabIndex = TvDestination.entries.indexOf(currentDest)) {
+                            TvDestination.entries.forEach { dest ->
+                                val req = navFocusRequesters[dest] ?: FocusRequester()
+                                Tab(
+                                    selected = dest == currentDest,
+                                    onFocus = { currentDest = dest },
+                                    onClick = { currentDest = dest },
+                                    modifier = Modifier.focusRequester(req),
+                                    colors = TabDefaults.pillIndicatorTabColors(
+                                        contentColor = Color.White.copy(alpha = 0.72f),
+                                        selectedContentColor = Color.White,
+                                        focusedContentColor = Color(0xFF0A0C12),
+                                        focusedSelectedContentColor = Color(0xFF0A0C12),
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        NavDestIcon(dest, unreadNotifs, size = 16.dp)
+                                        androidx.tv.material3.Text(
+                                            text = VesselI18n.tr(dest.labelKey, dest.fallback),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        TvDestinationContent(
+                            dest = currentDest,
+                            repo = repo,
+                            voiceQuery = voiceQuery,
+                            onConsumeVoiceQuery = onConsumeVoiceQuery,
+                            onRequestVoiceSearch = onRequestVoiceSearch,
+                            onOpenDetails = openDetails,
+                            onOpenOnboarding = { showOnboarding = true },
+                            onPlayLive = playLiveCallback,
+                        )
+                    }
+                }
+            } else {
+                // Pixel-aligned Side Navigation Rail supporting:
+                // - "pinned_rail": fixed 64dp closed icon rail
+                // - "collapsed_rail": 64dp closed, smoothly expands to 190dp when D-Pad focuses rail
+                // - "expanded_sidebar": fixed 190dp expanded sidebar
+                var railHasFocus by remember { mutableStateOf(false) }
+                val isExpanded = when (navLayout) {
+                    "pinned_rail" -> false
+                    "expanded_sidebar" -> true
+                    else -> railHasFocus
+                }
+                val railWidth by animateDpAsState(
+                    targetValue = if (isExpanded) 190.dp else 64.dp,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "tv_rail_width",
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .width(railWidth)
+                            .fillMaxHeight()
+                            .background(Color(0xFF0D1019))
+                            .onFocusChanged { railHasFocus = it.hasFocus }
+                            .padding(vertical = 18.dp, horizontal = 11.dp),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        // Exact Vessel Bow "V" Monolith Cargo Ship Logo — centered at 42dp box (matches icon center!)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF0D1019))
-                                .padding(horizontal = 28.dp, vertical = 10.dp),
+                                .height(42.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
-                            Text(
-                                text = "VESSEL",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.5.sp,
-                                color = palette.accent,
-                            )
-                            TabRow(
-                                selectedTabIndex = TvDestination.entries.indexOf(currentDest),
+                            Box(
+                                modifier = Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                TvDestination.entries.forEach { dest ->
-                                    Tab(
-                                        selected = dest == currentDest,
-                                        onFocus = { currentDest = dest },
-                                        onClick = { currentDest = dest },
-                                        colors = TabDefaults.pillIndicatorTabColors(
-                                            contentColor = Color.White.copy(alpha = 0.72f),
-                                            selectedContentColor = Color.White,
-                                            focusedContentColor = Color(0xFF0A0C12),
-                                            focusedSelectedContentColor = Color(0xFF0A0C12),
-                                        ),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            NavDestIcon(dest, unreadNotifs, size = 16.dp)
-                                            androidx.tv.material3.Text(
-                                                text = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                    }
-                                }
+                                TvVesselLogoMark(modifier = Modifier.size(28.dp))
+                            }
+                            if (isExpanded) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Vessel",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip,
+                                )
                             }
                         }
-                        Box(modifier = Modifier.weight(1f)) {
-                            TvDestinationContent(
-                                dest = currentDest,
-                                repo = repo,
-                                voiceQuery = voiceQuery,
-                                onConsumeVoiceQuery = onConsumeVoiceQuery,
-                                onRequestVoiceSearch = onRequestVoiceSearch,
-                                onOpenDetails = openDetails,
-                                onOpenOnboarding = { showOnboarding = true },
-                                onPlayLive = playLiveCallback,
-                            )
-                        }
-                    }
-                }
 
-                "pinned_rail" -> {
-                    // Fixed closed icon-only rail (never expands on focus — maximum screen space!)
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .width(58.dp)
-                                .fillMaxHeight()
-                                .background(Color(0xFF0D1019))
-                                .padding(vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "V",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black,
-                                color = palette.accent,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            TvDestination.entries.forEach { dest ->
-                                val selected = currentDest == dest
-                                androidx.tv.material3.Surface(
-                                    onClick = { currentDest = dest },
-                                    modifier = Modifier.size(40.dp),
-                                    shape = ClickableSurfaceDefaults.shape(CircleShape),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = if (selected) palette.accent.copy(alpha = 0.25f) else Color.Transparent,
-                                        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
-                                        focusedContainerColor = Color.White,
-                                        focusedContentColor = Color(0xFF0A0C12),
-                                    ),
-                                    border = ClickableSurfaceDefaults.border(
-                                        focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CircleShape),
-                                    ),
-                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        NavDestIcon(dest, unreadNotifs, size = 19.dp)
-                                    }
-                                }
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(1.dp)
-                                .background(Color.White.copy(alpha = 0.08f)),
-                        )
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            TvDestinationContent(
-                                dest = currentDest,
-                                repo = repo,
-                                voiceQuery = voiceQuery,
-                                onConsumeVoiceQuery = onConsumeVoiceQuery,
-                                onRequestVoiceSearch = onRequestVoiceSearch,
-                                onOpenDetails = openDetails,
-                                onOpenOnboarding = { showOnboarding = true },
-                                onPlayLive = playLiveCallback,
-                            )
-                        }
-                    }
-                }
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                "expanded_sidebar" -> {
-                    // Always-open slim labeled sidebar
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .width(178.dp)
-                                .fillMaxHeight()
-                                .background(Color(0xFF0D1019))
-                                .padding(horizontal = 10.dp, vertical = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                text = "VESSEL TV",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.2.sp,
-                                color = palette.accent,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                            TvDestination.entries.forEach { dest ->
-                                val selected = currentDest == dest
-                                androidx.tv.material3.Surface(
-                                    onClick = { currentDest = dest },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
-                                        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
-                                        focusedContainerColor = Color.White,
-                                        focusedContentColor = Color(0xFF0A0C12),
+                        TvDestination.entries.forEach { dest ->
+                            val selected = currentDest == dest
+                            val req = navFocusRequesters[dest] ?: FocusRequester()
+                            androidx.tv.material3.Surface(
+                                onClick = { currentDest = dest },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .focusRequester(req),
+                                shape = ClickableSurfaceDefaults.shape(
+                                    if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
+                                ),
+                                colors = ClickableSurfaceDefaults.colors(
+                                    containerColor = if (selected) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
+                                    contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.66f),
+                                    focusedContainerColor = Color.White,
+                                    focusedContentColor = Color(0xFF0A0C12),
+                                ),
+                                border = ClickableSurfaceDefaults.border(
+                                    focusedBorder = Border(
+                                        BorderStroke(2.dp, Color.White),
+                                        shape = if (isExpanded) RoundedCornerShape(10.dp) else CircleShape,
                                     ),
-                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+                                ),
+                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    Box(
+                                        modifier = Modifier.size(42.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        NavDestIcon(dest, unreadNotifs, size = 18.dp)
+                                        NavDestIcon(dest, unreadNotifs, size = 20.dp)
+                                    }
+                                    if (isExpanded) {
                                         androidx.tv.material3.Text(
                                             text = VesselI18n.tr(dest.labelKey, dest.fallback),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(end = 10.dp),
                                         )
                                     }
                                 }
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(1.dp)
-                                .background(Color.White.copy(alpha = 0.08f)),
-                        )
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            TvDestinationContent(
-                                dest = currentDest,
-                                repo = repo,
-                                voiceQuery = voiceQuery,
-                                onConsumeVoiceQuery = onConsumeVoiceQuery,
-                                onRequestVoiceSearch = onRequestVoiceSearch,
-                                onOpenDetails = openDetails,
-                                onOpenOnboarding = { showOnboarding = true },
-                                onPlayLive = playLiveCallback,
-                            )
                         }
                     }
-                }
-
-                else -> {
-                    // Default: Collapsible Left Drawer (expands when focused, collapses to icon rail)
-                    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-                    NavigationDrawer(
-                        drawerState = drawerState,
-                        drawerContent = { drawerValue ->
-                            Row(modifier = Modifier.fillMaxHeight()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .background(Color(0xFF0D1019))
-                                        .padding(horizontal = 8.dp, vertical = 18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (drawerValue == DrawerValue.Open) {
-                                        Text(
-                                            text = "VESSEL TV",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = 1.2.sp,
-                                            color = palette.accent,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .padding(bottom = 4.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = "V",
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = palette.accent,
-                                            )
-                                        }
-                                    }
-                                    TvDestination.entries.forEach { dest ->
-                                        NavigationDrawerItem(
-                                            selected = currentDest == dest,
-                                            onClick = {
-                                                currentDest = dest
-                                                drawerState.setValue(DrawerValue.Closed)
-                                            },
-                                            leadingContent = {
-                                                NavDestIcon(dest, unreadNotifs, size = 19.dp)
-                                            },
-                                            colors = NavigationDrawerItemDefaults.colors(
-                                                containerColor = Color.Transparent,
-                                                contentColor = Color.White.copy(alpha = 0.70f),
-                                                selectedContainerColor = palette.accent.copy(alpha = 0.24f),
-                                                selectedContentColor = Color.White,
-                                                focusedContainerColor = Color.White,
-                                                focusedContentColor = Color(0xFF0A0C12),
-                                                focusedSelectedContainerColor = Color.White,
-                                                focusedSelectedContentColor = Color(0xFF0A0C12),
-                                            ),
-                                        ) {
-                                            androidx.tv.material3.Text(
-                                                text = VesselI18n.tr(dest.labelKey, dest.fallback),
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width(1.dp)
-                                        .background(Color.White.copy(alpha = 0.08f)),
-                                )
-                            }
-                        },
-                    ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(Color.White.copy(alpha = 0.08f)),
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         TvDestinationContent(
                             dest = currentDest,
                             repo = repo,
@@ -721,7 +635,7 @@ private fun TvAppShell(
 private fun NavDestIcon(
     dest: TvDestination,
     unreadNotifs: Int,
-    size: androidx.compose.ui.unit.Dp,
+    size: Dp,
 ) {
     Box {
         Icon(
