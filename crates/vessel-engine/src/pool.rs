@@ -278,6 +278,18 @@ impl PluginPool {
         policy.allow_domain(domain)
     }
 
+    /// Revokes `domain` on a registered plugin's active `DomainPolicy`.
+    pub async fn revoke_domain(&self, plugin_id: &PluginId, domain: &str) -> VesselResult<()> {
+        let policy = {
+            let guard = self.inner.lock().await;
+            let Some(reg) = guard.registered.get(plugin_id) else {
+                return Err(VesselError::NotFound(format!("plugin '{plugin_id}'")));
+            };
+            Arc::clone(&reg.domain_policy)
+        };
+        policy.revoke_domain(domain)
+    }
+
     /// Replaces user-configured settings exposed to `plugin_id` via `vessel.storage.getSetting`.
     pub async fn set_settings(
         &self,

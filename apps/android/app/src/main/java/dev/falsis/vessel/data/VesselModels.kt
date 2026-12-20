@@ -293,6 +293,12 @@ data class LocalPlaybackBundle(
 )
 
 @Serializable
+data class PluginSettingOption(
+    val value: String = "",
+    val label: String = "",
+)
+
+@Serializable
 data class PluginSettingField(
     val key: String,
     val label: String,
@@ -300,6 +306,7 @@ data class PluginSettingField(
     val required: Boolean = false,
     val placeholder: String? = null,
     val default: JsonElement? = null,
+    val options: List<PluginSettingOption> = emptyList(),
 )
 
 @Serializable
@@ -1273,5 +1280,64 @@ data class CompanionShareOffer(
     val pin: String,
     val expiresAtEpochMs: Long,
     val profileName: String = "",
+)
+
+@Serializable
+data class PluginHealthReport(
+    val pluginId: String,
+    val pluginName: String,
+    val ok: Boolean,
+    val latencyMs: Long = 0,
+    val sectionCount: Int = 0,
+    val error: String? = null,
+)
+
+@Serializable
+data class DiscoverCatalogQuery(
+    val mediaType: String = "movie",
+    val genre: String? = null,
+    val year: Int? = null,
+    val sort: String = "popular",
+    val language: String? = null,
+    val minRating: Int? = null,
+    val page: Int = 1,
+)
+
+@Serializable
+data class DiscoverCatalogItem(
+    val canonicalId: String,
+    val nativeId: String,
+    val provider: String,
+    val title: String,
+    val mediaType: String = "movie",
+    val isAnime: Boolean = false,
+    val poster: String? = null,
+    val backdrop: String? = null,
+    val year: Int? = null,
+    val rating: Float? = null,
+    val synopsis: String? = null,
+    val genres: List<String> = emptyList(),
+)
+
+@Serializable
+data class DiscoverCatalogPage(
+    val items: List<DiscoverCatalogItem> = emptyList(),
+    val page: Int = 1,
+    val hasMore: Boolean = false,
+    val source: String = "",
+)
+
+@Serializable
+data class AiringScheduleEntry(
+    val id: String,
+    val title: String,
+    val mediaType: String = "series",
+    val isAnime: Boolean = true,
+    val poster: String? = null,
+    val episode: Int? = null,
+    val airingAtEpochMs: Long = 0L,
+    val source: String = "anilist",
+    val pluginId: String = "titles-container",
+    val nativeId: String = "",
 )
 

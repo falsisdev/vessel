@@ -99,7 +99,8 @@ export function buildDiscoverLayout(
   const bentoPool = withPoster.filter((it) => !spotlightKeys.has(it.key))
   const bentoItems = (bentoPool.length >= 5 ? bentoPool : withPoster).slice(0, 5)
 
-  const top10 = ratedDesc.slice(0, 10)
+  const nonSpotlightRated = ratedDesc.filter((it) => !spotlightKeys.has(it.key))
+  const top10 = (nonSpotlightRated.length >= 10 ? nonSpotlightRated : ratedDesc).slice(0, 10)
 
   return {
     spotlights,

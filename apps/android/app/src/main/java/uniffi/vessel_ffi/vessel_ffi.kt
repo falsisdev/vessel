@@ -1116,6 +1116,16 @@ internal open class UniffiVTableCallbackInterfaceNativeSecretBridge(
 
 
 
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -1143,6 +1153,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_new_episodes_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_plugin_updates_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_plugins_health_json(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_notifications(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_runtime_caches(
@@ -1169,6 +1181,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_disconnect_google_drive(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_disconnect_tracker(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_discover_catalog_json(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_discover_cross_source_matches_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_dispatch_plugin_ui_action_json(
@@ -1177,9 +1191,13 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_enqueue_download_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_export_backup_json(
 ): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_export_plugin_pack_json(
+): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_fetch_companion_tv_blueprint_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_flush_tracker_queue(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_airing_schedule_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_app_setting_json(
 ): Short
@@ -1310,6 +1328,8 @@ fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_resolve_subtitle_json(
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_resolve_torrent_candidate_json(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_resume_download_json(
+): Short
+fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_revoke_plugin_domain(
 ): Short
 fun uniffi_vessel_ffi_checksum_method_vesselmobilecore_save_debrid_api_key(
 ): Short
@@ -1511,6 +1531,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_new_episodes_json(`ptr`: 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugin_updates_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugins_health_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_clear_notifications(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_clear_runtime_caches(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1537,6 +1559,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_disconnect_google_drive(`ptr`: 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_disconnect_tracker(`ptr`: Pointer,`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_discover_catalog_json(`ptr`: Pointer,`queryJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_discover_cross_source_matches_json(`ptr`: Pointer,`excludePluginId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`originalTitle`: RustBuffer.ByValue,`year`: RustBuffer.ByValue,`mediaType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_dispatch_plugin_ui_action_json(`ptr`: Pointer,`pluginId`: RustBuffer.ByValue,`moduleId`: RustBuffer.ByValue,`actionId`: RustBuffer.ByValue,`payloadJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1545,10 +1569,14 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_enqueue_download_json(`ptr`: Po
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_export_backup_json(`ptr`: Pointer,`includeSecrets`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_export_plugin_pack_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_fetch_companion_tv_blueprint_json(`ptr`: Pointer,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_flush_tracker_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_airing_schedule_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_app_setting_json(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_get_cached_home_feeds_json(`ptr`: Pointer,`pluginIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1679,6 +1707,8 @@ fun uniffi_vessel_ffi_fn_method_vesselmobilecore_resolve_torrent_candidate_json(
 ): RustBuffer.ByValue
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_resume_download_json(`ptr`: Pointer,`downloadId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_vessel_ffi_fn_method_vesselmobilecore_revoke_plugin_domain(`ptr`: Pointer,`pluginId`: RustBuffer.ByValue,`domain`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_save_debrid_api_key(`ptr`: Pointer,`provider`: RustBuffer.ByValue,`apiKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_vessel_ffi_fn_method_vesselmobilecore_save_oauth_client_config(`ptr`: Pointer,`provider`: RustBuffer.ByValue,`clientId`: RustBuffer.ByValue,`clientSecret`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1937,6 +1967,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_plugin_updates_json() != 19450.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_check_plugins_health_json() != 8809.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_clear_notifications() != 920.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1976,6 +2009,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_disconnect_tracker() != 23464.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_discover_catalog_json() != 57864.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_discover_cross_source_matches_json() != 23598.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1988,10 +2024,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_export_backup_json() != 47409.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_export_plugin_pack_json() != 35337.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_fetch_companion_tv_blueprint_json() != 54808.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_flush_tracker_queue() != 33724.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_airing_schedule_json() != 58479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_get_app_setting_json() != 22774.toShort()) {
@@ -2187,6 +2229,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_resume_download_json() != 14564.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_revoke_plugin_domain() != 40107.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_vessel_ffi_checksum_method_vesselmobilecore_save_debrid_api_key() != 20572.toShort()) {
@@ -2865,6 +2910,8 @@ public interface VesselMobileCoreInterface {
     
     fun `checkPluginUpdatesJson`(): kotlin.String
     
+    fun `checkPluginsHealthJson`(): kotlin.String
+    
     fun `clearNotifications`()
     
     fun `clearRuntimeCaches`()
@@ -2894,6 +2941,8 @@ public interface VesselMobileCoreInterface {
     
     fun `disconnectTracker`(`provider`: kotlin.String)
     
+    fun `discoverCatalogJson`(`queryJson`: kotlin.String): kotlin.String
+    
     fun `discoverCrossSourceMatchesJson`(`excludePluginId`: kotlin.String?, `title`: kotlin.String, `originalTitle`: kotlin.String?, `year`: kotlin.UShort?, `mediaType`: kotlin.String): kotlin.String
     
     fun `dispatchPluginUiActionJson`(`pluginId`: kotlin.String, `moduleId`: kotlin.String, `actionId`: kotlin.String, `payloadJson`: kotlin.String): kotlin.String
@@ -2902,9 +2951,13 @@ public interface VesselMobileCoreInterface {
     
     fun `exportBackupJson`(`includeSecrets`: kotlin.Boolean): kotlin.String
     
+    fun `exportPluginPackJson`(): kotlin.String
+    
     fun `fetchCompanionTvBlueprintJson`(`url`: kotlin.String): kotlin.String
     
     fun `flushTrackerQueue`(): kotlin.UInt
+    
+    fun `getAiringScheduleJson`(): kotlin.String
     
     fun `getAppSettingJson`(`key`: kotlin.String): kotlin.String?
     
@@ -3041,6 +3094,8 @@ public interface VesselMobileCoreInterface {
     fun `resolveTorrentCandidateJson`(`requestJson`: kotlin.String): kotlin.String
     
     fun `resumeDownloadJson`(`downloadId`: kotlin.String): kotlin.String
+    
+    fun `revokePluginDomain`(`pluginId`: kotlin.String, `domain`: kotlin.String)
     
     fun `saveDebridApiKey`(`provider`: kotlin.String, `apiKey`: kotlin.String)
     
@@ -3318,6 +3373,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    @Throws(FfiException::class)override fun `checkPluginsHealthJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_check_plugins_health_json(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `clearNotifications`()
         = 
     callWithPointer {
@@ -3478,6 +3546,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    @Throws(FfiException::class)override fun `discoverCatalogJson`(`queryJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_discover_catalog_json(
+        it, FfiConverterString.lower(`queryJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `discoverCrossSourceMatchesJson`(`excludePluginId`: kotlin.String?, `title`: kotlin.String, `originalTitle`: kotlin.String?, `year`: kotlin.UShort?, `mediaType`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -3530,6 +3611,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     
 
     
+    @Throws(FfiException::class)override fun `exportPluginPackJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_export_plugin_pack_json(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(FfiException::class)override fun `fetchCompanionTvBlueprintJson`(`url`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -3548,6 +3642,19 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     callWithPointer {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_flush_tracker_queue(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `getAiringScheduleJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_get_airing_schedule_json(
         it, _status)
 }
     }
@@ -4393,6 +4500,18 @@ open class VesselMobileCore: Disposable, AutoCloseable, VesselMobileCoreInterfac
     }
     )
     }
+    
+
+    
+    @Throws(FfiException::class)override fun `revokePluginDomain`(`pluginId`: kotlin.String, `domain`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_vessel_ffi_fn_method_vesselmobilecore_revoke_plugin_domain(
+        it, FfiConverterString.lower(`pluginId`),FfiConverterString.lower(`domain`),_status)
+}
+    }
+    
     
 
     

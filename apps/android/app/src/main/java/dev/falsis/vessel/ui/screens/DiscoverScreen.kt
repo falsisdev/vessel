@@ -1,6 +1,10 @@
 package dev.falsis.vessel.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -74,7 +78,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.falsis.vessel.data.AiringScheduleEntry
+import dev.falsis.vessel.data.DiscoverCatalogItem
 import dev.falsis.vessel.data.DiscoverCatalogMosaic
+import dev.falsis.vessel.data.DiscoverCatalogQuery
 import dev.falsis.vessel.data.DiscoverItem
 import dev.falsis.vessel.data.DiscoverLayoutEngine
 import dev.falsis.vessel.data.Episode
@@ -84,6 +91,7 @@ import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.MediaRef
 import dev.falsis.vessel.data.MediaSummary
 import dev.falsis.vessel.data.StreamResult
+import dev.falsis.vessel.data.UiDslDocument
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.components.MediaPosterCard
 import dev.falsis.vessel.ui.components.VesselButton
@@ -160,6 +168,19 @@ fun DiscoverScreen(
 
     var selectedPluginId by remember(initialPluginId) { mutableStateOf(initialPluginId) }
     var typeFilter by remember { mutableStateOf("all") }
+    var activeMode by remember { mutableStateOf("editorial") }
+    var catalogMediaType by remember { mutableStateOf("movie") }
+    var catalogGenre by remember { mutableStateOf("") }
+    var catalogSort by remember { mutableStateOf("popular") }
+    var catalogMinRating by remember { mutableIntStateOf(0) }
+    var catalogPage by remember { mutableIntStateOf(1) }
+    var catalogHasMore by remember { mutableStateOf(false) }
+    var catalogSource by remember { mutableStateOf("") }
+    var catalogLoading by remember { mutableStateOf(false) }
+    var catalogItems by remember { mutableStateOf<List<DiscoverCatalogItem>>(emptyList()) }
+    var calendarLoading by remember { mutableStateOf(false) }
+    var calendarEntries by remember { mutableStateOf<List<AiringScheduleEntry>>(emptyList()) }
+    val widgetDocs = remember { mutableStateMapOf<String, UiDslDocument>() }
     var spotlightIndex by remember { mutableIntStateOf(0) }
     var showBlocksDialog by remember { mutableStateOf(false) }
     var activeMosaic by remember { mutableStateOf<DiscoverCatalogMosaic?>(null) }
@@ -299,6 +320,55 @@ fun DiscoverScreen(
         if (spotlightIndex >= layout.spotlights.size) spotlightIndex = 0
     }
 
+    fun loadExternalCatalog(reset: Boolean = true) {
+        if (reset) {
+            catalogPage = 1
+            catalogItems = emptyList()
+        }
+        val targetPage = catalogPage
+        catalogLoading = true
+        scope.launch {
+            runCatching {
+                repo.discoverCatalog(
+                    DiscoverCatalogQuery(
+                        mediaType = catalogMediaType,
+                        genre = catalogGenre.takeIf { it.isNotBlank() },
+                        sort = catalogSort,
+                        minRating = catalogMinRating.takeIf { it > 0 },
+                        page = targetPage,
+                    ),
+                )
+            }.onSuccess { res ->
+                catalogSource = res.source
+                catalogHasMore = res.hasMore
+                catalogItems = if (reset) {
+                    res.items
+                } else {
+                    val seen = catalogItems.map { it.canonicalId }.toSet()
+                    catalogItems + res.items.filter { it.canonicalId !in seen }
+                }
+            }.onFailure {
+                repo.notifyError(it, "Catalog load failed")
+            }
+            catalogLoading = false
+        }
+    }
+
+    fun loadAiringCalendar() {
+        calendarLoading = true
+        scope.launch {
+            runCatching { repo.getAiringSchedule() }
+                .onSuccess { calendarEntries = it }
+                .onFailure { repo.notifyError(it, "Calendar load failed") }
+            calendarLoading = false
+        }
+    }
+
+    LaunchedEffect(activeMode) {
+        if (activeMode == "catalog" && catalogItems.isEmpty()) loadExternalCatalog(reset = true)
+        if (activeMode == "calendar" && calendarEntries.isEmpty()) loadAiringCalendar()
+    }
+
     fun addToLibrary(item: DiscoverItem) {
         scope.launch {
             runCatching {
@@ -339,6 +409,17 @@ fun DiscoverScreen(
         vodPlugins.filter { p ->
             (selectedPluginId == null || p.manifest.id == selectedPluginId) &&
                 p.manifest.uiModules.any { m -> m.slot == "discover_widget" }
+        }
+    }
+
+    LaunchedEffect(pluginDiscoverWidgets) {
+        pluginDiscoverWidgets.forEach { plug ->
+            val mod = plug.manifest.uiModules.firstOrNull { it.slot == "discover_widget" } ?: return@forEach
+            val key = "${plug.manifest.id}::${mod.id}"
+            if (key !in widgetDocs) {
+                runCatching { repo.renderPluginUiModule(plug.manifest.id, mod.id) }
+                    .getOrNull()?.let { doc -> widgetDocs[key] = doc }
+            }
         }
     }
 
@@ -407,6 +488,49 @@ fun DiscoverScreen(
                         ) {
                             Icon(Icons.Default.Tune, contentDescription = VesselI18n.tr("discover.blocks_settings"), tint = palette.accent, modifier = Modifier.size(18.dp))
                         }
+                    }
+                }
+            }
+        }
+
+        // 3-Mode Discover Switcher (Editorial / Filtered Catalog / Airing Calendar)
+        item(key = "discover-mode-tabs") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "editorial" to VesselI18n.tr("discover.mode_editorial", "Editorial"),
+                    "catalog" to VesselI18n.tr("discover.mode_catalog", "Catalog"),
+                    "calendar" to VesselI18n.tr("discover.mode_calendar", "Calendar"),
+                ).forEach { (mode, label) ->
+                    VesselFilterChip(
+                        selected = activeMode == mode,
+                        onClick = { activeMode = mode },
+                        label = label,
+                    )
+                }
+            }
+        }
+
+        // Media Type Filter Chips (previously missing UI for `typeFilter`!)
+        if (activeMode == "editorial" || hasActiveSearch) {
+            item(key = "discover-type-chips") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "all" to VesselI18n.tr("discover.type_all", "All"),
+                        "movie" to VesselI18n.tr("discover.type_movie", "Movies"),
+                        "series" to VesselI18n.tr("discover.type_series", "Series"),
+                        "anime" to VesselI18n.tr("discover.type_anime", "Anime"),
+                    ).forEach { (tf, label) ->
+                        VesselFilterChip(
+                            selected = typeFilter == tf,
+                            onClick = { typeFilter = tf },
+                            label = label,
+                        )
                     }
                 }
             }
@@ -578,7 +702,181 @@ fun DiscoverScreen(
             }
         }
 
-        if (hasActiveSearch) {
+        if (!hasActiveSearch && activeMode == "catalog") {
+            item(key = "discover-catalog-filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "movie" to VesselI18n.tr("discover.type_movie", "Movies"),
+                            "series" to VesselI18n.tr("discover.type_series", "Series"),
+                            "anime" to VesselI18n.tr("discover.type_anime", "Anime"),
+                        ).forEach { (mt, lbl) ->
+                            VesselFilterChip(
+                                selected = catalogMediaType == mt,
+                                onClick = { catalogMediaType = mt; loadExternalCatalog(reset = true) },
+                                label = lbl,
+                            )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "popular" to VesselI18n.tr("discover.sort_popular", "Popular"),
+                            "rating" to VesselI18n.tr("discover.sort_rating", "Top Rated"),
+                            "latest" to VesselI18n.tr("discover.sort_latest", "Latest"),
+                        ).forEach { (s, lbl) ->
+                            VesselFilterChip(
+                                selected = catalogSort == s,
+                                onClick = { catalogSort = s; loadExternalCatalog(reset = true) },
+                                label = lbl,
+                            )
+                        }
+                        if (catalogSource.isNotBlank()) {
+                            Surface(shape = RoundedCornerShape(999.dp), color = palette.bgElevated) {
+                                Text(
+                                    catalogSource.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("", "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Romance", "Sci-Fi", "Thriller").forEach { g ->
+                            VesselFilterChip(
+                                selected = catalogGenre == g,
+                                onClick = { catalogGenre = g; loadExternalCatalog(reset = true) },
+                                label = if (g.isEmpty()) VesselI18n.tr("discover.all_genres", "All Genres") else g,
+                            )
+                        }
+                    }
+                }
+            }
+            if (catalogLoading && catalogItems.isEmpty()) {
+                item(key = "discover-catalog-loading") {
+                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    }
+                }
+            } else {
+                val rows = catalogItems.chunked(3)
+                items(rows.size, key = { "cat-row-$it" }) { idx ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows[idx].forEach { item ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenDetails("titles-container", item.nativeId) },
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(2f / 3f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.bgSurface),
+                                ) {
+                                    if (!item.poster.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = item.poster,
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                    item.rating?.takeIf { it > 0f }?.let { r ->
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                        ) {
+                                            Text(
+                                                "★ ${String.format("%.1f", r)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFFACC15),
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(item.title, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        repeat((3 - rows[idx].size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (catalogHasMore) {
+                    item(key = "discover-catalog-more") {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            VesselButton(
+                                enabled = !catalogLoading,
+                                onClick = {
+                                    catalogPage += 1
+                                    loadExternalCatalog(reset = false)
+                                },
+                            ) {
+                                Text(VesselI18n.tr("discover.load_more", "Load More"))
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (!hasActiveSearch && activeMode == "calendar") {
+            if (calendarLoading) {
+                item(key = "discover-cal-loading") {
+                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    }
+                }
+            } else if (calendarEntries.isEmpty()) {
+                item(key = "discover-cal-empty") {
+                    Surface(shape = RoundedCornerShape(16.dp), color = palette.bgSurface) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                            Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+                        }
+                    }
+                }
+            } else {
+                items(calendarEntries, key = { it.id }) { entry ->
+                    val formatted = remember(entry.airingAtEpochMs) {
+                        val sdf = java.text.SimpleDateFormat("EEE, MMM d · HH:mm", java.util.Locale.getDefault())
+                        sdf.format(java.util.Date(entry.airingAtEpochMs))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.bgSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenDetails(entry.pluginId, entry.nativeId) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (!entry.poster.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = entry.poster,
+                                    contentDescription = entry.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    entry.episode?.let { ep ->
+                                        Text("EP $ep", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(formatted, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (hasActiveSearch) {
             // Search Results mode inside the same scrollable LazyColumn
             if (filteredSearchBuckets.isEmpty() && !searchState.searching) {
                 item(key = "discover-search-empty") {
@@ -693,22 +991,36 @@ fun DiscoverScreen(
                             if (!active.summary.poster.isNullOrBlank()) {
                                 AsyncImage(
                                     model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 720, 420),
-                                    contentDescription = active.summary.title,
+                                    contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().blur(18.dp),
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.Black.copy(alpha = 0.18f),
-                                            0.5f to Color.Black.copy(alpha = 0.58f),
-                                            1.0f to Color.Black.copy(alpha = 0.92f),
+                                        Brush.horizontalGradient(
+                                            0.0f to Color.Black.copy(alpha = 0.88f),
+                                            0.62f to Color.Black.copy(alpha = 0.52f),
+                                            1.0f to Color.Black.copy(alpha = 0.72f),
                                         ),
                                     ),
                             )
+                            if (!active.summary.poster.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 320, 480),
+                                    contentDescription = active.summary.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 14.dp, top = 16.dp, bottom = 16.dp)
+                                        .fillMaxHeight()
+                                        .aspectRatio(2f / 3f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = palette.accent.copy(alpha = 0.9f),
@@ -1084,18 +1396,46 @@ fun DiscoverScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         pluginDiscoverWidgets.forEach { plug ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = palette.bgSurface,
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f)),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                            val mod = plug.manifest.uiModules.firstOrNull { it.slot == "discover_widget" }
+                            val key = mod?.let { "${plug.manifest.id}::${it.id}" }
+                            val doc = key?.let { widgetDocs[it] }
+                            if (doc != null && mod != null) {
+                                dev.falsis.vessel.ui.components.PluginDslComposeRenderer(
+                                    node = doc.root,
+                                    onAction = { actionObj ->
+                                        val kind = (actionObj["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                        when (kind) {
+                                            "open_details" -> {
+                                                val nid = (actionObj["nativeId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                                if (!nid.isNullOrBlank()) onOpenDetails(plug.manifest.id, nid)
+                                            }
+                                            "show_toast" -> {
+                                                val msg = (actionObj["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                                if (!msg.isNullOrBlank()) repo.notify(msg)
+                                            }
+                                        }
+                                    },
+                                    onInteract = { actionId, payload ->
+                                        scope.launch {
+                                            repo.dispatchPluginUiAction(plug.manifest.id, mod.id, actionId, payload.toString())
+                                                ?.let { updated -> widgetDocs[key] = updated }
+                                        }
+                                    },
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = palette.bgSurface,
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f)),
                                 ) {
-                                    Text(plug.manifest.name, fontWeight = FontWeight.SemiBold)
-                                    Text("discover_widget", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(plug.manifest.name, fontWeight = FontWeight.SemiBold)
+                                        Text(mod?.title ?: "discover_widget", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                    }
                                 }
                             }
                         }

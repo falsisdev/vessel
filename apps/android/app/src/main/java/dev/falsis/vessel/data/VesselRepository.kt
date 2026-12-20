@@ -1210,6 +1210,27 @@ class VesselRepository private constructor(private val appContext: Context) {
         refreshCoreState()
     }
 
+    suspend fun revokePluginDomain(pluginId: String, domain: String) = withContext(Dispatchers.IO) {
+        requireCore().revokePluginDomain(pluginId, domain)
+        refreshCoreState()
+    }
+
+    suspend fun checkPluginsHealth(): List<PluginHealthReport> = withContext(Dispatchers.IO) {
+        json.decodeFromString(requireCore().checkPluginsHealthJson())
+    }
+
+    suspend fun exportPluginPack(): String = withContext(Dispatchers.IO) {
+        requireCore().exportPluginPackJson()
+    }
+
+    suspend fun discoverCatalog(query: DiscoverCatalogQuery): DiscoverCatalogPage = withContext(Dispatchers.IO) {
+        json.decodeFromString(requireCore().discoverCatalogJson(json.encodeToString(query)))
+    }
+
+    suspend fun getAiringSchedule(): List<AiringScheduleEntry> = withContext(Dispatchers.IO) {
+        json.decodeFromString(requireCore().getAiringScheduleJson())
+    }
+
     suspend fun listDownloads(): List<StoredDownload> = withContext(Dispatchers.IO) {
         val c = core ?: return@withContext emptyList()
         json.decodeFromString(c.listDownloadsJson())

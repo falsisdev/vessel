@@ -1030,6 +1030,11 @@ impl MetadataClients {
         Self { http, endpoints }
     }
 
+    /// Borrows the configured metadata upstream endpoints.
+    pub fn endpoints(&self) -> &MetaEndpoints {
+        &self.endpoints
+    }
+
     /// Resolves canonical metadata via exact IDs first, then safe confidence-scored search.
     pub async fn resolve_for_detail(
         &self,

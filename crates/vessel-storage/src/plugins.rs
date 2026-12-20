@@ -419,6 +419,23 @@ impl SqliteStorage {
             .await
     }
 
+    /// Revokes a previously persisted allowed domain for `plugin_id`.
+    pub async fn revoke_domain(&self, plugin_id: &PluginId, domain: &str) -> VesselResult<()> {
+        let id = plugin_id.as_str().to_owned();
+        let normalized = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        self.actor()
+            .execute(move |db| {
+                db.conn()
+                    .execute(
+                        "DELETE FROM plugin_allowed_domains WHERE plugin_id = ?1 AND domain = ?2",
+                        (&id, &normalized),
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
     /// Lists all persisted allowed domains for `plugin_id`.
     pub async fn list_allowed_domains(&self, plugin_id: &PluginId) -> VesselResult<Vec<String>> {
         let id = plugin_id.as_str().to_owned();

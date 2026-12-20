@@ -172,7 +172,7 @@ function handleGlobalShortcut(ev: KeyboardEvent): void {
   if (mod && !ev.shiftKey && !ev.altKey && !isPlayerRoute.value) {
     const quickRoutes: Record<string, string> = {
       '1': 'home',
-      '2': 'search',
+      '2': 'discover',
       '3': 'library',
       '4': 'iptv',
       '5': 'downloads',
@@ -242,9 +242,11 @@ onMounted(async () => {
   void evaluateAutomationTrigger('app_launch')
   if (route.name === 'home') {
     const startPref = uiPreferences.value.shell.startTab ?? 'home'
-    let targetRoute: 'home' | 'search' | 'library' | 'iptv' = 'home'
-    if (startPref === 'search' || startPref === 'library') {
-      targetRoute = startPref
+    let targetRoute: 'home' | 'discover' | 'library' | 'iptv' = 'home'
+    if (startPref === 'search') {
+      targetRoute = 'discover'
+    } else if (startPref === 'library') {
+      targetRoute = 'library'
     } else if (startPref === 'live_tv') {
       targetRoute = 'iptv'
     } else if (startPref === 'last_visited') {
@@ -260,7 +262,8 @@ onMounted(async () => {
       if (!savedTab && typeof localStorage !== 'undefined') {
         savedTab = localStorage.getItem('vessel_last_visited_tab')
       }
-      if (savedTab === 'search' || savedTab === 'library') targetRoute = savedTab
+      if (savedTab === 'search' || savedTab === 'discover') targetRoute = 'discover'
+      else if (savedTab === 'library') targetRoute = 'library'
       else if (savedTab === 'live_tv' || savedTab === 'iptv') targetRoute = 'iptv'
     }
     if (targetRoute !== 'home') {
@@ -305,7 +308,7 @@ watch(pendingNavigateScreen, (scr) => {
   pendingNavigateScreen.value = null
   const routeMap: Partial<Record<StudioScreenKind, string>> = {
     home: '/',
-    search: '/search',
+    search: '/discover',
     library: '/library',
     live_tv: '/iptv',
     downloads: '/downloads',
@@ -320,6 +323,7 @@ watch(
   (name) => {
     const screenMap: Record<string, StudioScreenKind> = {
       home: 'home',
+      discover: 'search',
       search: 'search',
       details: 'details',
       library: 'library',
@@ -334,8 +338,8 @@ watch(
       void evaluateAutomationTrigger('screen_enter', { screen: mappedScreen })
     }
     const tabKey =
-      name === 'home' || name === 'search' || name === 'library'
-        ? name
+      name === 'home' || name === 'discover' || name === 'search' || name === 'library'
+        ? (name === 'discover' ? 'search' : name)
         : name === 'iptv'
           ? 'live_tv'
           : null
@@ -380,7 +384,7 @@ onUnmounted(() => {
             mode="out-in"
             appear
           >
-            <KeepAlive :include="['HomeView', 'SearchView', 'LibraryView', 'ExtensionsView']">
+            <KeepAlive :include="['HomeView', 'DiscoverView', 'LibraryView', 'ExtensionsView']">
               <component
                 :is="Component"
                 :key="

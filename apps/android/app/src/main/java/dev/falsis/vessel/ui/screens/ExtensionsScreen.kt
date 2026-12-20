@@ -1455,12 +1455,31 @@ fun ExtensionsScreen(
                             ) {
                                 selectedSinglePlugin.allowedDomains.forEach { domain ->
                                     Surface(shape = RoundedCornerShape(8.dp), color = palette.bgElevated) {
-                                        Text(
-                                            text = domain,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = domain,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                            )
+                                            Text(
+                                                text = "×",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = palette.danger,
+                                                modifier = Modifier
+                                                    .clickable {
+                                                        scope.launch {
+                                                            runCatching { repo.revokePluginDomain(selectedSinglePlugin.manifest.id, domain) }
+                                                                .onSuccess { repo.notify("${VesselI18n.tr("extensions.domain_revoked", "Domain revoked")}: $domain") }
+                                                                .onFailure { repo.notifyError(it, "Failed to revoke domain") }
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 3.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1714,6 +1733,53 @@ fun ExtensionsScreen(
                 title = VesselI18n.tr("extensions.title"),
                 onBack = onBack,
             )
+        }
+
+        // Quick Health Check & Export Plugin Pack row
+        if (plugins.isNotEmpty()) {
+            item {
+                var checkingHealth by remember { mutableStateOf(false) }
+                val clipboardMgr = androidx.compose.ui.platform.LocalClipboardManager.current
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VesselOutlinedButton(
+                        enabled = !checkingHealth,
+                        onClick = {
+                            checkingHealth = true
+                            scope.launch {
+                                runCatching { repo.checkPluginsHealth() }
+                                    .onSuccess { reports ->
+                                        val okCount = reports.count { it.ok }
+                                        repo.notify("${VesselI18n.tr("extensions.health_check", "Health Check")}: $okCount/${reports.size} OK")
+                                    }
+                                    .onFailure { repo.notifyError(it, "Health check failed") }
+                                checkingHealth = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (checkingHealth) VesselI18n.tr("common.loading") else VesselI18n.tr("extensions.health_check", "Health Check"),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    VesselOutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                runCatching { repo.exportPluginPack() }
+                                    .onSuccess { pack ->
+                                        clipboardMgr.setText(androidx.compose.ui.text.AnnotatedString(pack))
+                                        repo.notify(VesselI18n.tr("extensions.pack_exported", "Plugin pack copied to clipboard"))
+                                    }
+                                    .onFailure { repo.notifyError(it, "Export failed") }
+                            }
+                        },
+                    ) {
+                        Text(VesselI18n.tr("extensions.export_pack", "Export Pack"), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
 
         // Settings-Style Entry for Shortcode Store
@@ -2254,28 +2320,71 @@ private fun InlinePluginSettingsSection(
         } else {
             for (field in manifest.settingsSchema) {
                 val curVal = values[field.key]
-                if (field.type == "toggle") {
-                    val checked = curVal?.jsonPrimitive?.booleanOrNull ?: false
-                    VesselSwitchRow(
-                        title = field.label,
-                        checked = checked,
-                        onCheckedChange = { values[field.key] = JsonPrimitive(it) },
-                    )
-                } else {
-                    val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = field.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textMuted,
+                when (field.type) {
+                    "toggle" -> {
+                        val checked = curVal?.jsonPrimitive?.booleanOrNull ?: false
+                        VesselSwitchRow(
+                            title = field.label,
+                            checked = checked,
+                            onCheckedChange = { values[field.key] = JsonPrimitive(it) },
                         )
-                        VesselOutlinedTextField(
-                            value = strVal,
-                            onValueChange = { values[field.key] = JsonPrimitive(it) },
-                            placeholder = field.placeholder?.takeIf { it.isNotBlank() }?.let { ph -> { Text(ph) } },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    }
+                    "select" -> {
+                        val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = field.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                field.options.forEach { opt ->
+                                    VesselFilterChip(
+                                        selected = strVal == opt.value,
+                                        onClick = { values[field.key] = JsonPrimitive(opt.value) },
+                                        label = opt.label,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "secret" -> {
+                        val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = field.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            VesselOutlinedTextField(
+                                value = strVal,
+                                onValueChange = { values[field.key] = JsonPrimitive(it) },
+                                placeholder = field.placeholder?.takeIf { it.isNotBlank() }?.let { ph -> { Text(ph) } },
+                                singleLine = true,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    else -> {
+                        val strVal = curVal?.jsonPrimitive?.contentOrNull.orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = field.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                            )
+                            VesselOutlinedTextField(
+                                value = strVal,
+                                onValueChange = { values[field.key] = JsonPrimitive(it) },
+                                placeholder = field.placeholder?.takeIf { it.isNotBlank() }?.let { ph -> { Text(ph) } },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

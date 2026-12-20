@@ -93,7 +93,8 @@ object DiscoverLayoutEngine {
         val bentoPool = pool.filter { it.key !in spotlightKeys && !it.summary.poster.isNullOrBlank() }
         val bentoItems = (if (bentoPool.size >= 5) bentoPool else withPoster).take(5)
 
-        val top10 = (if (ratedDesc.isNotEmpty()) ratedDesc else pool).take(10)
+        val nonSpotlightRated = ratedDesc.filter { it.key !in spotlightKeys }
+        val top10 = (if (nonSpotlightRated.size >= 10) nonSpotlightRated else if (ratedDesc.isNotEmpty()) ratedDesc else pool).take(10)
 
         return DiscoverLayout(
             spotlights = spotlights,

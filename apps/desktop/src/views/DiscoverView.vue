@@ -3,21 +3,25 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft,
+  Calendar,
   Compass,
   Dices,
   History,
+  LayoutGrid,
   Loader2,
   Play,
   Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Trash2,
   X,
 } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import MediaCard from '@/components/media/MediaCard.vue'
+import PluginDslRenderer from '@/components/studio/PluginDslRenderer.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { useUiPreferences } from '@/composables/useUiPreferences'
@@ -28,7 +32,28 @@ import {
   type DiscoverItem,
   type DiscoverTypeFilter,
 } from '@/utils/discoverLayout'
-import type { HomeSection, PluginListEntry } from '@/types/vessel'
+import type { HomeSection, PluginListEntry, UiDslDocument } from '@/types/vessel'
+
+defineOptions({ name: 'DiscoverView' })
+
+type DiscoverMode = 'editorial' | 'catalog' | 'calendar'
+
+const CATALOG_GENRES = [
+  'Action',
+  'Adventure',
+  'Animation',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Family',
+  'Fantasy',
+  'Horror',
+  'Mystery',
+  'Romance',
+  'Sci-Fi',
+  'Thriller',
+]
 
 const route = useRoute()
 const router = useRouter()
@@ -50,23 +75,27 @@ const TRENDING_TERMS = [
 const searchInput = shallowRef('')
 const activeSearchQuery = shallowRef('')
 const showSearchResults = computed(() => activeSearchQuery.value.trim().length > 0 || isSearching.value)
-const searchBucketEntries = computed(() =>
-  Object.entries(searchBuckets.value)
-    .filter(([pid]) => !selectedPluginId.value || pid === selectedPluginId.value)
+const searchBucketEntries = computed(() => {
+  const excluded = new Set(uiPreferences.value.searchExcludedPluginIds ?? [])
+  const order = uiPreferences.value.searchPluginOrder ?? []
+  const rank = new Map(order.map((id, i) => [id, i]))
+  return Object.entries(searchBuckets.value)
+    .filter(([pid]) => (selectedPluginId.value ? pid === selectedPluginId.value : !excluded.has(pid)))
+    .sort(([a], [b]) => (rank.get(a) ?? 9999) - (rank.get(b) ?? 9999))
     .map(([pid, list]) => {
       const tf = typeFilter.value
       const filtered = tf === 'all'
         ? list
         : list.filter((item) => {
-            if (tf === 'movie') return item.type === 'movie'
+            if (tf === 'movie') return item.type === 'movie' && !item.isAnime
             if (tf === 'anime') return item.isAnime === true
             if (tf === 'series') return item.type === 'series' && !item.isAnime
             return true
           })
       return [pid, filtered] as const
     })
-    .filter(([, list]) => list.length > 0),
-)
+    .filter(([, list]) => list.length > 0)
+})
 
 async function stopDiscoverSearch(): Promise<void> {
   try {
@@ -144,6 +173,49 @@ const showBlocksModal = shallowRef(false)
 const activeMosaic = ref<DiscoverCatalogMosaic | null>(null)
 const catalogQuery = shallowRef('')
 const catalogSort = shallowRef<'default' | 'rating' | 'year'>('default')
+const activeMode = shallowRef<DiscoverMode>('editorial')
+const catalogMediaType = shallowRef<'movie' | 'series' | 'anime'>('movie')
+const catalogGenre = shallowRef('')
+const catalogYear = shallowRef<string>('')
+const extCatalogSort = shallowRef<'popular' | 'rating' | 'latest'>('popular')
+const catalogMinRating = shallowRef<number>(0)
+const catalogPage = shallowRef(1)
+const catalogHasMore = shallowRef(false)
+const catalogSource = shallowRef('')
+const catalogLoading = shallowRef(false)
+const catalogItems = ref<
+  Array<{
+    canonicalId: string
+    nativeId: string
+    provider: string
+    title: string
+    mediaType: 'movie' | 'series' | 'live'
+    isAnime: boolean
+    poster?: string
+    backdrop?: string
+    year?: number
+    rating?: number
+    synopsis?: string
+    genres: string[]
+  }>
+>([])
+const calendarLoading = shallowRef(false)
+const calendarEntries = ref<
+  Array<{
+    id: string
+    title: string
+    mediaType: 'movie' | 'series' | 'live'
+    isAnime: boolean
+    poster?: string
+    episode?: number
+    airingAtEpochMs: number
+    source: string
+    pluginId: string
+    nativeId: string
+  }>
+>([])
+const widgetDocs = ref<Record<string, UiDslDocument | null>>({})
+
 const roulettePick = ref<DiscoverItem | null>(null)
 const rouletteSpinning = shallowRef(false)
 
@@ -213,6 +285,104 @@ watch(
   },
 )
 
+watch(
+  () => route.query.q,
+  (q) => {
+    if (typeof q === 'string' && q.trim() && q.trim() !== activeSearchQuery.value) {
+      void runDiscoverSearch(q.trim())
+    }
+  },
+)
+
+async function loadExternalCatalog(reset = true): Promise<void> {
+  if (!isTauriRuntime()) return
+  if (reset) {
+    catalogPage.value = 1
+    catalogItems.value = []
+  }
+  catalogLoading.value = true
+  try {
+    const parsedYear = catalogYear.value.trim() ? Number(catalogYear.value.trim()) : null
+    const res = await vesselApi.discoverCatalog({
+      mediaType: catalogMediaType.value,
+      genre: catalogGenre.value || null,
+      year: parsedYear && Number.isFinite(parsedYear) ? parsedYear : null,
+      sort: extCatalogSort.value,
+      minRating: catalogMinRating.value > 0 ? catalogMinRating.value : null,
+      page: catalogPage.value,
+    })
+    catalogSource.value = res.source
+    catalogHasMore.value = res.hasMore
+    if (reset) {
+      catalogItems.value = res.items
+    } else {
+      const seen = new Set(catalogItems.value.map((i) => i.canonicalId))
+      catalogItems.value = [...catalogItems.value, ...res.items.filter((i) => !seen.has(i.canonicalId))]
+    }
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    catalogLoading.value = false
+  }
+}
+
+async function loadAiringCalendar(): Promise<void> {
+  if (!isTauriRuntime()) return
+  calendarLoading.value = true
+  try {
+    calendarEntries.value = await vesselApi.getAiringSchedule()
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    calendarLoading.value = false
+  }
+}
+
+async function loadDiscoverWidgets(): Promise<void> {
+  if (!isTauriRuntime()) return
+  for (const plug of pluginDiscoverWidgets.value) {
+    const mod = (plug.manifest.uiModules ?? []).find((m) => m.slot === 'discover_widget')
+    if (!mod) continue
+    const key = `${plug.manifest.id}::${mod.id}`
+    if (widgetDocs.value[key]) continue
+    try {
+      const doc = await vesselApi.renderPluginUiModule(plug.manifest.id, mod.id)
+      widgetDocs.value = { ...widgetDocs.value, [key]: doc }
+    } catch {
+      widgetDocs.value = { ...widgetDocs.value, [key]: null }
+    }
+  }
+}
+
+function handleWidgetAction(pluginId: string, action: Record<string, unknown>): void {
+  const kind = String(action.kind ?? '')
+  if (kind === 'open_details' && typeof action.nativeId === 'string') {
+    void router.push({ name: 'details', params: { pluginId, nativeId: action.nativeId } })
+  } else if (kind === 'show_toast' && typeof action.message === 'string') {
+    pushToast('info', action.message)
+  }
+}
+
+function openExternalItem(nativeId: string): void {
+  void router.push({
+    name: 'details',
+    params: { pluginId: 'titles-container', nativeId },
+  })
+}
+
+function formatAiringTime(epochMs: number): string {
+  const d = new Date(epochMs)
+  return d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+watch(activeMode, (mode) => {
+  if (mode === 'catalog' && catalogItems.value.length === 0) {
+    void loadExternalCatalog(true)
+  } else if (mode === 'calendar' && calendarEntries.value.length === 0) {
+    void loadAiringCalendar()
+  }
+})
+
 async function loadData(force = false): Promise<void> {
   if (!isTauriRuntime()) return
   loading.value = true
@@ -228,14 +398,17 @@ async function loadData(force = false): Promise<void> {
       }
       feedsByPlugin.value = next
     }
-    if (force || !Object.keys(feedsByPlugin.value).length) {
-      const fresh = await vesselApi.getHomeFeeds(ids)
+    const missingIds = ids.filter((id) => !feedsByPlugin.value[id]?.length)
+    if (force || missingIds.length > 0) {
+      const fetchIds = force ? ids : missingIds
+      const fresh = await vesselApi.getHomeFeeds(fetchIds)
       const next: Record<string, HomeSection[]> = { ...feedsByPlugin.value }
       for (const shelf of fresh) {
         if (shelf.sections?.length) next[shelf.pluginId] = shelf.sections
       }
       feedsByPlugin.value = next
     }
+    void loadDiscoverWidgets()
   } catch (err) {
     pushToast('error', String(err))
   } finally {
@@ -300,6 +473,9 @@ async function patchDiscover(key: keyof typeof discoverPrefs.value, value: boole
 
 onMounted(() => {
   void loadData(false)
+  if (typeof route.query.q === 'string' && route.query.q.trim()) {
+    void runDiscoverSearch(route.query.q.trim())
+  }
 })
 </script>
 
@@ -324,7 +500,38 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- Unified Search Bar (identical look to SearchView) -->
+    <!-- 3-Mode Discover Switcher -->
+    <div class="discover-mode-tabs" role="tablist">
+      <button
+        type="button"
+        class="v-btn v-btn-sm"
+        :class="{ 'v-btn-primary': activeMode === 'editorial' }"
+        @click="activeMode = 'editorial'"
+      >
+        <Sparkles :size="14" aria-hidden="true" />
+        {{ t('discover.mode_editorial') }}
+      </button>
+      <button
+        type="button"
+        class="v-btn v-btn-sm"
+        :class="{ 'v-btn-primary': activeMode === 'catalog' }"
+        @click="activeMode = 'catalog'"
+      >
+        <LayoutGrid :size="14" aria-hidden="true" />
+        {{ t('discover.mode_catalog') }}
+      </button>
+      <button
+        type="button"
+        class="v-btn v-btn-sm"
+        :class="{ 'v-btn-primary': activeMode === 'calendar' }"
+        @click="activeMode = 'calendar'"
+      >
+        <Calendar :size="14" aria-hidden="true" />
+        {{ t('discover.mode_calendar') }}
+      </button>
+    </div>
+
+    <!-- Unified Search Bar -->
     <template v-if="discoverPrefs.showSearchBar">
       <form class="v-card search-bar" @submit.prevent="runDiscoverSearch()">
         <button
@@ -371,19 +578,6 @@ onMounted(() => {
       </form>
 
       <div v-if="isSearching" class="search-progress-bar" aria-hidden="true" />
-
-      <div class="type-pills" role="group" aria-label="Filter by media type">
-        <button
-          v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
-          :key="tf"
-          type="button"
-          class="v-btn v-btn-sm"
-          :class="{ 'v-btn-primary': typeFilter === tf }"
-          @click="typeFilter = tf"
-        >
-          {{ t(`discover.type_${tf}`) }}
-        </button>
-      </div>
 
       <!-- Recent Searches card -->
       <div
@@ -437,6 +631,115 @@ onMounted(() => {
       </div>
     </template>
 
+    <!-- Type filters (always visible independently of Search Bar) -->
+    <div v-if="activeMode === 'editorial' || showSearchResults" class="type-pills" role="group" aria-label="Filter by media type">
+      <button
+        v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
+        :key="tf"
+        type="button"
+        class="v-btn v-btn-sm"
+        :class="{ 'v-btn-primary': typeFilter === tf }"
+        @click="typeFilter = tf"
+      >
+        {{ t(`discover.type_${tf}`) }}
+      </button>
+    </div>
+
+    <!-- Mode 2: External Filtered Catalog (TMDB / Cinemeta / AniList) -->
+    <section v-if="!showSearchResults && activeMode === 'catalog'" class="discover-block">
+      <div class="v-card catalog-filter-bar">
+        <select v-model="catalogMediaType" class="v-select" @change="loadExternalCatalog(true)">
+          <option value="movie">{{ t('discover.type_movie') }}</option>
+          <option value="series">{{ t('discover.type_series') }}</option>
+          <option value="anime">{{ t('discover.type_anime') }}</option>
+        </select>
+        <select v-model="catalogGenre" class="v-select" @change="loadExternalCatalog(true)">
+          <option value="">{{ t('discover.all_genres') }}</option>
+          <option v-for="g in CATALOG_GENRES" :key="g" :value="g">{{ g }}</option>
+        </select>
+        <select v-model="extCatalogSort" class="v-select" @change="loadExternalCatalog(true)">
+          <option value="popular">{{ t('discover.sort_popular') }}</option>
+          <option value="rating">{{ t('discover.sort_rating') }}</option>
+          <option value="latest">{{ t('discover.sort_latest') }}</option>
+        </select>
+        <input
+          v-model="catalogYear"
+          type="number"
+          min="1950"
+          max="2030"
+          class="v-input"
+          style="max-width: 110px;"
+          :placeholder="t('discover.filter_year')"
+          @change="loadExternalCatalog(true)"
+        />
+        <select v-model.number="catalogMinRating" class="v-select" @change="loadExternalCatalog(true)">
+          <option :value="0">{{ t('discover.any_rating') }}</option>
+          <option v-for="r in [5, 6, 7, 8]" :key="r" :value="r">{{ r }}+ ★</option>
+        </select>
+        <span v-if="catalogSource" class="v-badge">{{ catalogSource.toUpperCase() }}</span>
+      </div>
+      <div v-if="catalogLoading && !catalogItems.length" class="discover-empty v-card">
+        <Loader2 :size="20" class="spin" />
+        <p class="v-muted">{{ t('common.loading') }}</p>
+      </div>
+      <div v-else class="catalog-grid">
+        <MediaCard
+          v-for="item in catalogItems"
+          :key="item.canonicalId"
+          :item="{
+            nativeId: item.nativeId,
+            pluginId: 'titles-container',
+            title: item.title,
+            type: item.mediaType,
+            isAnime: item.isAnime,
+            poster: item.poster,
+            year: item.year,
+            rating: item.rating,
+          }"
+          :cards="uiPreferences.cards"
+          :on-open="() => openExternalItem(item.nativeId)"
+        />
+      </div>
+      <div v-if="catalogHasMore" style="display: flex; justify-content: center; margin-top: 12px;">
+        <button
+          type="button"
+          class="v-btn v-btn-primary"
+          :disabled="catalogLoading"
+          @click="catalogPage += 1; loadExternalCatalog(false)"
+        >
+          <Loader2 v-if="catalogLoading" :size="14" class="spin" />
+          {{ t('discover.load_more') }}
+        </button>
+      </div>
+    </section>
+
+    <!-- Mode 3: Weekly Airing Calendar -->
+    <section v-if="!showSearchResults && activeMode === 'calendar'" class="discover-block">
+      <div v-if="calendarLoading" class="discover-empty v-card">
+        <Loader2 :size="20" class="spin" />
+        <p class="v-muted">{{ t('common.loading') }}</p>
+      </div>
+      <div v-else-if="!calendarEntries.length" class="discover-empty v-card">
+        <Calendar :size="28" class="v-muted" />
+        <p class="v-muted">{{ t('common.empty') }}</p>
+      </div>
+      <div v-else class="calendar-grid">
+        <article
+          v-for="entry in calendarEntries"
+          :key="entry.id"
+          class="v-card calendar-card"
+          @click="openExternalItem(entry.nativeId)"
+        >
+          <img v-if="entry.poster" :src="entry.poster" :alt="entry.title" loading="lazy" class="calendar-poster" />
+          <div class="calendar-meta">
+            <strong>{{ entry.title }}</strong>
+            <span v-if="entry.episode" class="v-badge v-badge-accent">EP {{ entry.episode }}</span>
+            <span class="v-muted" style="font-size: 0.78rem;">{{ formatAiringTime(entry.airingAtEpochMs) }}</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <!-- Live Search Results (replaces Discover while searching) -->
     <div v-if="showSearchResults" class="discover-search-results">
       <div v-if="isSearching && !searchBucketEntries.length" class="v-card discover-empty">
@@ -460,14 +763,14 @@ onMounted(() => {
       </section>
     </div>
 
-    <template v-else>
+    <template v-else-if="activeMode === 'editorial'">
     <div v-if="!layout.roulettePool.length" class="v-card discover-empty">
       <Loader2 v-if="loading" :size="24" class="spin" aria-hidden="true" />
       <p class="v-muted">{{ loading ? t('discover.loading') : t('discover.empty') }}</p>
     </div>
 
     <template v-else>
-      <!-- 1. Editorial Spotlight -->
+      <!-- 1. Editorial Spotlight (Ambient blurred backdrop + crisp portrait foreground) -->
       <section
         v-if="discoverPrefs.showSpotlight && activeSpotlight"
         class="spotlight-card"
@@ -477,9 +780,15 @@ onMounted(() => {
           v-if="activeSpotlight.summary.poster"
           :src="activeSpotlight.summary.poster"
           :alt="activeSpotlight.summary.title"
-          class="spotlight-bg"
+          class="spotlight-bg spotlight-bg-ambient"
         />
         <div class="spotlight-scrim" aria-hidden="true" />
+        <img
+          v-if="activeSpotlight.summary.poster"
+          :src="activeSpotlight.summary.poster"
+          :alt="activeSpotlight.summary.title"
+          class="spotlight-portrait-card"
+        />
         <span class="spotlight-badge">{{ t('discover.spotlight_badge') }}</span>
         <div class="spotlight-body">
           <h2>{{ activeSpotlight.summary.title }}</h2>
@@ -627,10 +936,23 @@ onMounted(() => {
       <section v-if="discoverPrefs.showPluginWidgets && pluginDiscoverWidgets.length" class="discover-block">
         <h3>{{ t('discover.plugin_modules') }}</h3>
         <div class="widget-list">
-          <div v-for="plug in pluginDiscoverWidgets" :key="plug.manifest.id" class="v-card widget-item">
-            <strong>{{ plug.manifest.name }}</strong>
-            <span class="widget-tag">discover_widget</span>
-          </div>
+          <template v-for="plug in pluginDiscoverWidgets" :key="plug.manifest.id">
+            <template v-for="mod in (plug.manifest.uiModules ?? []).filter((m) => m.slot === 'discover_widget')" :key="mod.id">
+              <div class="v-card widget-item">
+                <PluginDslRenderer
+                  v-if="widgetDocs[`${plug.manifest.id}::${mod.id}`]"
+                  :node="widgetDocs[`${plug.manifest.id}::${mod.id}`]!.root"
+                  :plugin-id="plug.manifest.id"
+                  :module-id="mod.id"
+                  @refresh="loadDiscoverWidgets"
+                />
+                <template v-else>
+                  <strong>{{ plug.manifest.name }}</strong>
+                  <span class="widget-tag">{{ mod.title || mod.id }}</span>
+                </template>
+              </div>
+            </template>
+          </template>
         </div>
       </section>
     </template>
@@ -745,6 +1067,60 @@ onMounted(() => {
 .discover-header-actions {
   display: flex;
   gap: 8px;
+}
+.discover-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.catalog-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.calendar-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  cursor: pointer;
+}
+.calendar-poster {
+  width: 52px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.calendar-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.spotlight-bg-ambient {
+  filter: blur(24px) brightness(0.45) saturate(1.25);
+  transform: scale(1.12);
+}
+.spotlight-portrait-card {
+  position: absolute;
+  right: 28px;
+  bottom: 20px;
+  top: 20px;
+  height: calc(100% - 40px);
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  z-index: 1;
 }
 .search-bar {
   display: flex;

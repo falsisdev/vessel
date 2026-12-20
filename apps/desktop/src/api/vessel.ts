@@ -98,6 +98,52 @@ export const vesselApi = {
     call<string>('resolve_webdav_stream', { title, mediaUrl, username, password }),
   grantPluginDomain: (pluginId: string, domain: string, permanent: boolean) =>
     call<void>('grant_plugin_domain', { pluginId, domain, permanent }),
+  revokePluginDomain: (pluginId: string, domain: string) =>
+    call<void>('revoke_plugin_domain', { pluginId, domain }),
+  exportPluginPack: () => call<string>('export_plugin_pack'),
+  discoverCatalog: (query: {
+    mediaType: string
+    genre?: string | null
+    year?: number | null
+    sort: string
+    language?: string | null
+    minRating?: number | null
+    page: number
+  }) =>
+    call<{
+      items: Array<{
+        canonicalId: string
+        nativeId: string
+        provider: string
+        title: string
+        mediaType: 'movie' | 'series' | 'live'
+        isAnime: boolean
+        poster?: string
+        backdrop?: string
+        year?: number
+        rating?: number
+        synopsis?: string
+        genres: string[]
+      }>
+      page: number
+      hasMore: boolean
+      source: string
+    }>('discover_catalog', { query }),
+  getAiringSchedule: () =>
+    call<
+      Array<{
+        id: string
+        title: string
+        mediaType: 'movie' | 'series' | 'live'
+        isAnime: boolean
+        poster?: string
+        episode?: number
+        airingAtEpochMs: number
+        source: string
+        pluginId: string
+        nativeId: string
+      }>
+    >('get_airing_schedule'),
   getPluginSettings: (pluginId: string) =>
     call<Record<string, unknown>>('get_plugin_settings', { pluginId }),
   setPluginSettings: (pluginId: string, values: Record<string, unknown>) =>

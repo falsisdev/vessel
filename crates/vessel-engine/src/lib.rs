@@ -6,6 +6,9 @@ mod download_ops;
 pub mod drive_sync;
 mod health_ops;
 mod iptv_ops;
+pub use vessel_metadata::{
+    AiringScheduleEntry, DiscoverCatalogItem, DiscoverCatalogPage, DiscoverCatalogQuery,
+};
 pub use vessel_trackers::TrackerImportReport;
 pub mod notifications;
 mod offline_meta_ops;

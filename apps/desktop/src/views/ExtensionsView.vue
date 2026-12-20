@@ -312,7 +312,28 @@ async function removeGroup(group: PluginGroup): Promise<void> {
     invalidateHomeCache()
   }
   await refreshPlugins()
+  activeGroupName.value = null
   pushToast('info', `Removed '${group.name}'`)
+}
+
+async function exportPluginPack(): Promise<void> {
+  try {
+    const packJson = await vesselApi.exportPluginPack()
+    await navigator.clipboard.writeText(packJson)
+    pushToast('info', t('extensions.pack_exported'))
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+async function revokeDomain(pluginId: string, domain: string): Promise<void> {
+  try {
+    await vesselApi.revokePluginDomain(pluginId, domain)
+    await refreshPlugins()
+    pushToast('info', `${t('extensions.domain_revoked')}: ${domain}`)
+  } catch (err) {
+    pushToast('error', String(err))
+  }
 }
 
 async function refreshPlugins(): Promise<void> {
@@ -474,6 +495,9 @@ async function removePlugin(pluginId: string): Promise<void> {
       invalidateHomeCache()
     }
     await refreshPlugins()
+    if (activePluginId.value === pluginId) {
+      activePluginId.value = null
+    }
   } catch (err) {
     pushToast('error', String(err))
   }
@@ -779,6 +803,14 @@ onMounted(() => {
           <Activity :size="13" :class="{ spin: checkingHealth }" />
           {{ checkingHealth ? t('common.loading') : 'Health Check' }}
         </button>
+        <button
+          type="button"
+          class="v-btn v-btn-sm"
+          :disabled="!plugins.length"
+          @click="exportPluginPack"
+        >
+          {{ t('extensions.export_pack') }}
+        </button>
         <span class="v-badge v-badge-accent">
           <Home :size="12" /> {{ selectedHomeSet.size }} on Home
         </span>
@@ -812,8 +844,16 @@ onMounted(() => {
             {{ activePluginEntry.manifest.description }}
           </p>
           <div v-if="activePluginEntry.allowedDomains.length" style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
-            <span v-for="dom in activePluginEntry.allowedDomains" :key="dom" class="v-badge">
+            <span v-for="dom in activePluginEntry.allowedDomains" :key="dom" class="v-badge" style="display: inline-flex; align-items: center; gap: 4px;">
               <Globe :size="11" /> {{ dom }}
+              <button
+                type="button"
+                class="domain-revoke-btn"
+                :title="t('extensions.revoke_domain')"
+                @click="revokeDomain(activePluginEntry.manifest.id, dom)"
+              >
+                ×
+              </button>
             </span>
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
@@ -835,6 +875,23 @@ onMounted(() => {
             >
               <RefreshCw :size="13" :class="{ spin: updatingId === activePluginEntry.manifest.id }" /> {{ t('common.update') }}
             </button>
+            <button
+              v-if="activePluginEntry.manifest.configureUrl"
+              type="button"
+              class="v-btn v-btn-sm"
+              @click="vesselApi.openExternalUrl(activePluginEntry.manifest.configureUrl!)"
+            >
+              <ExternalLink :size="13" /> {{ t('extensions.configure_addon') }}
+            </button>
+            <button
+              v-if="activePluginEntry.manifest.capabilities.includes('stream') || activePluginEntry.manifest.capabilities.includes('vod')"
+              type="button"
+              class="v-btn v-btn-sm"
+              :class="{ 'v-btn-primary': !disabledStreamAddons.includes(activePluginEntry.manifest.id) }"
+              @click="toggleAutoStreamAddon(activePluginEntry.manifest.id)"
+            >
+              {{ !disabledStreamAddons.includes(activePluginEntry.manifest.id) ? t('extensions.auto_stream_on') : t('extensions.auto_stream_off') }}
+            </button>
             <button type="button" class="v-btn v-btn-sm" @click="toggleEnabled(activePluginEntry)">
               {{ activePluginEntry.enabled ? t('common.disable') : t('common.enable') }}
             </button>
@@ -842,9 +899,9 @@ onMounted(() => {
               v-if="activePluginEntry.sourceType !== 'builtin'"
               type="button"
               class="v-btn v-btn-sm v-btn-danger"
-              @click="removePlugin(activePluginEntry.manifest.id); activePluginId = null"
+              @click="removePlugin(activePluginEntry.manifest.id)"
             >
-              <Trash2 :size="13" /> {{ t('common.uninstall') }}
+              <Trash2 :size="13" /> {{ confirmUninstallId === activePluginEntry.manifest.id ? t('common.confirm') : t('common.uninstall') }}
             </button>
           </div>
           <PluginSettingsDrawer
@@ -963,7 +1020,7 @@ onMounted(() => {
               v-if="!isBuiltinGroup(activeGroup)"
               type="button"
               class="v-btn v-btn-sm v-btn-danger"
-              @click="removeGroup(activeGroup); activeGroupName = null"
+              @click="removeGroup(activeGroup)"
             >
               <Trash2 :size="13" />
               {{ confirmRemoveGroup === activeGroup.name ? t('common.confirm') : t('common.remove') }}
@@ -1441,5 +1498,20 @@ onMounted(() => {
   to {
     transform: rotate(360deg);
   }
+}
+
+.domain-revoke-btn {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.7;
+}
+.domain-revoke-btn:hover {
+  opacity: 1;
+  color: var(--vessel-danger, #ef4444);
 }
 </style>

@@ -645,6 +645,36 @@ pub async fn grant_plugin_domain(
 }
 
 #[tauri::command]
+pub async fn revoke_plugin_domain(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    domain: String,
+) -> Result<(), String> {
+    let pid = map_err(PluginId::new(plugin_id))?;
+    map_err(state.engine.revoke_plugin_domain(&pid, &domain).await)
+}
+
+#[tauri::command]
+pub async fn export_plugin_pack(state: State<'_, AppState>) -> Result<String, String> {
+    map_err(state.engine.export_plugin_pack().await)
+}
+
+#[tauri::command]
+pub async fn discover_catalog(
+    state: State<'_, AppState>,
+    query: vessel_engine::DiscoverCatalogQuery,
+) -> Result<vessel_engine::DiscoverCatalogPage, String> {
+    map_err(state.engine.discover_catalog(&query).await)
+}
+
+#[tauri::command]
+pub async fn get_airing_schedule(
+    state: State<'_, AppState>,
+) -> Result<Vec<vessel_engine::AiringScheduleEntry>, String> {
+    map_err(state.engine.get_airing_schedule().await)
+}
+
+#[tauri::command]
 pub async fn get_plugin_settings(
     state: State<'_, AppState>,
     plugin_id: String,

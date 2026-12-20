@@ -244,6 +244,62 @@ impl VesselEngine {
         Ok(())
     }
 
+    /// Revokes a previously granted HTTPS domain for `plugin_id` from SQLite and runtime policy.
+    pub async fn revoke_plugin_domain(
+        &self,
+        plugin_id: &PluginId,
+        domain: &str,
+    ) -> VesselResult<()> {
+        let _ = self.pool.revoke_domain(plugin_id, domain).await;
+        self.storage.revoke_domain(plugin_id, domain).await
+    }
+
+    /// Exports installed non-builtin plugin source URLs as a portable JSON share pack (no secrets).
+    pub async fn export_plugin_pack(&self) -> VesselResult<String> {
+        let plugins = self.list_plugins().await?;
+        let mut sources: Vec<String> = plugins
+            .into_iter()
+            .filter(|p| p.source_type != "builtin")
+            .filter_map(|p| p.source_url)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty() && !s.starts_with("builtin:"))
+            .collect();
+        sources.sort();
+        sources.dedup();
+        let pack = serde_json::json!({
+            "schemaVersion": 1,
+            "kind": "vessel_plugin_pack",
+            "sources": sources,
+        });
+        serde_json::to_string_pretty(&pack)
+            .map_err(|e| VesselError::Storage(format!("encode plugin pack: {e}")))
+    }
+
+    /// Queries external discovery catalogs (AniList / TMDB / Cinemeta) with filtering & pagination.
+    pub async fn discover_catalog(
+        &self,
+        query: &vessel_metadata::DiscoverCatalogQuery,
+    ) -> VesselResult<vessel_metadata::DiscoverCatalogPage> {
+        let tmdb_key = self.secrets.get("tmdb_api_key").await.ok().flatten();
+        let lang = self
+            .storage
+            .get_json_setting::<String>("locale")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "en".into());
+        self.metadata
+            .discover_catalog(query, &lang, tmdb_key.as_deref())
+            .await
+    }
+
+    /// Fetches the upcoming 7-day airing schedule (seasonal anime via AniList).
+    pub async fn get_airing_schedule(
+        &self,
+    ) -> VesselResult<Vec<vessel_metadata::AiringScheduleEntry>> {
+        self.metadata.weekly_anime_airing_schedule().await
+    }
+
     /// Lists all persisted plugins installed in SQLite.
     pub async fn list_plugins(&self) -> VesselResult<Vec<StoredPlugin>> {
         self.storage.list_plugins().await

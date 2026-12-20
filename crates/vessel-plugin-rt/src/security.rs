@@ -123,6 +123,17 @@ impl DomainPolicy {
         Ok(())
     }
 
+    /// Revokes a previously granted domain from this plugin's active policy.
+    pub fn revoke_domain(&self, domain: &str) -> VesselResult<()> {
+        let normalized = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        let mut guard = self
+            .allowed_domains
+            .write()
+            .map_err(|err| VesselError::Storage(format!("domain policy write lock: {err}")))?;
+        guard.remove(&normalized);
+        Ok(())
+    }
+
     /// Returns whether `host` is currently permitted under this plugin's policy.
     pub fn is_domain_allowed(&self, host: &str, is_https: bool) -> VesselResult<bool> {
         let normalized = host.trim_end_matches('.').to_ascii_lowercase();

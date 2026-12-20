@@ -392,7 +392,15 @@
     "show_on_home": "Show on Home",
     "imdb_auto_stream": "Auto-query IMDb Streams",
     "actions": "Actions",
-    "info_domains": "Info & Allowed Domains"
+    "info_domains": "Info & Allowed Domains",
+    "health_check": "Health Check",
+    "export_pack": "Export Pack",
+    "pack_exported": "Plugin pack copied to clipboard",
+    "revoke_domain": "Revoke domain permission",
+    "domain_revoked": "Domain revoked",
+    "configure_addon": "Configure",
+    "auto_stream_on": "Auto-Stream: On",
+    "auto_stream_off": "Auto-Stream: Off"
   },
   "settings": {
     "backups_updates_tab": "Backups & Updates",
@@ -1293,6 +1301,15 @@
     "sort_default": "Default",
     "sort_rating": "Top Rated",
     "sort_year": "Newest",
-    "open_catalog": "Open Catalog"
+    "open_catalog": "Open Catalog",
+    "mode_editorial": "Editorial",
+    "mode_catalog": "Catalog",
+    "mode_calendar": "Calendar",
+    "all_genres": "All Genres",
+    "sort_popular": "Popular",
+    "sort_latest": "Latest",
+    "filter_year": "Year",
+    "any_rating": "Any Rating",
+    "load_more": "Load More"
   }
 }

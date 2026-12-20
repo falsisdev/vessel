@@ -71,7 +71,7 @@ watch(
 
 const staticCommands = computed<PaletteEntry[]>(() => [
   { id: 'nav-home', label: t('nav.home'), subtitle: 'Cmd+1', group: 'action', icon: Home, run: () => void router.push({ name: 'home' }) },
-  { id: 'nav-search', label: t('nav.search'), subtitle: 'Cmd+2', group: 'action', icon: Search, run: () => void router.push({ name: 'search' }) },
+  { id: 'nav-search', label: t('nav.discover'), subtitle: 'Cmd+2', group: 'action', icon: Search, run: () => void router.push({ name: 'discover' }) },
   { id: 'nav-library', label: t('nav.library'), subtitle: 'Cmd+3', group: 'action', icon: Library, run: () => void router.push({ name: 'library' }) },
   { id: 'nav-iptv', label: t('nav.live_tv'), subtitle: 'Cmd+4', group: 'action', icon: Tv, run: () => void router.push({ name: 'iptv' }) },
   { id: 'nav-downloads', label: t('nav.downloads'), subtitle: 'Cmd+5', group: 'action', icon: Download, run: () => void router.push({ name: 'downloads' }) },
@@ -94,7 +94,7 @@ const entries = computed<PaletteEntry[]>(() => {
       group: 'search',
       icon: Search,
       run: () => {
-        void router.push({ name: 'search', query: { q: query.value.trim() } })
+        void router.push({ name: 'discover', query: { q: query.value.trim() } })
       },
     })
 

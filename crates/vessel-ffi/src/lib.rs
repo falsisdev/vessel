@@ -950,6 +950,34 @@ impl VesselMobileCore {
         Ok(())
     }
 
+    pub fn revoke_plugin_domain(&self, plugin_id: String, domain: String) -> Result<(), FfiError> {
+        let pid = PluginId::new(plugin_id)?;
+        self.runtime
+            .block_on(self.engine.revoke_plugin_domain(&pid, &domain))?;
+        Ok(())
+    }
+
+    pub fn check_plugins_health_json(&self) -> Result<String, FfiError> {
+        let reports = self.runtime.block_on(self.engine.check_plugins_health());
+        to_json(&reports)
+    }
+
+    pub fn export_plugin_pack_json(&self) -> Result<String, FfiError> {
+        Ok(self.runtime.block_on(self.engine.export_plugin_pack())?)
+    }
+
+    pub fn discover_catalog_json(&self, query_json: String) -> Result<String, FfiError> {
+        let query: vessel_engine::DiscoverCatalogQuery =
+            from_json(&query_json, "discover catalog query")?;
+        let page = self.runtime.block_on(self.engine.discover_catalog(&query))?;
+        to_json(&page)
+    }
+
+    pub fn get_airing_schedule_json(&self) -> Result<String, FfiError> {
+        let items = self.runtime.block_on(self.engine.get_airing_schedule())?;
+        to_json(&items)
+    }
+
     pub fn get_plugin_settings_json(&self, plugin_id: String) -> Result<String, FfiError> {
         let pid = PluginId::new(plugin_id)?;
         let map = self

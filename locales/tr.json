@@ -392,7 +392,15 @@
     "show_on_home": "Ana Sayfada Göster",
     "imdb_auto_stream": "IMDb Akışlarını Otomatik Sorgula",
     "actions": "İşlemler",
-    "info_domains": "Bilgi & İzinli Alan Adları"
+    "info_domains": "Bilgi & İzinli Alan Adları",
+    "health_check": "Sağlık Kontrolü",
+    "export_pack": "Paketi Dışa Aktar",
+    "pack_exported": "Eklenti paketi panoya kopyalandı",
+    "revoke_domain": "Alan adı iznini geri al",
+    "domain_revoked": "Alan adı izni kaldırıldı",
+    "configure_addon": "Yapılandır",
+    "auto_stream_on": "Oto-Kaynak: Açık",
+    "auto_stream_off": "Oto-Kaynak: Kapalı"
   },
   "settings": {
     "backups_updates_tab": "Yedekleme & Güncellemeler",
@@ -1293,6 +1301,15 @@
     "sort_default": "Varsayılan",
     "sort_rating": "En Yüksek Puan",
     "sort_year": "En Yeni",
-    "open_catalog": "Kataloğu Aç"
+    "open_catalog": "Kataloğu Aç",
+    "mode_editorial": "Vitrin",
+    "mode_catalog": "Katalog",
+    "mode_calendar": "Takvim",
+    "all_genres": "Tüm Türler",
+    "sort_popular": "Popüler",
+    "sort_latest": "En Yeni",
+    "filter_year": "Yıl",
+    "any_rating": "Tüm Puanlar",
+    "load_more": "Daha Fazla Yükle"
   }
 }

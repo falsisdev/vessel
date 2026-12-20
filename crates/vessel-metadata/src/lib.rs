@@ -3,6 +3,7 @@
 
 pub mod clients;
 pub mod coordinates;
+pub mod discover;
 pub mod merge;
 pub mod skip;
 
@@ -15,6 +16,10 @@ pub use clients::{
 pub use coordinates::{
     CanonicalEpisodeMeta, SeasonSpan, absolute_to_season_episode, align_episode_metadata,
     season_episode_to_absolute,
+};
+pub use discover::{
+    AiringScheduleEntry, DiscoverCatalogItem, DiscoverCatalogPage, DiscoverCatalogQuery,
+    fetch_discover_catalog, fetch_weekly_anime_airing_schedule,
 };
 pub use merge::{
     CanonicalMetadata, canonical_id_from_external_ids, merge_detail, merge_detail_with_override,
@@ -61,6 +66,21 @@ impl MetadataService {
     /// Borrows the underlying HTTP metadata client.
     pub fn clients(&self) -> &MetadataClients {
         &self.clients
+    }
+
+    /// Queries external discovery catalogs (AniList / TMDB / keyless Cinemeta) with filtering & pagination.
+    pub async fn discover_catalog(
+        &self,
+        query: &DiscoverCatalogQuery,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+    ) -> VesselResult<DiscoverCatalogPage> {
+        fetch_discover_catalog(self.clients.endpoints(), query, preferred_lang, tmdb_api_key).await
+    }
+
+    /// Fetches the upcoming 7-day seasonal anime airing schedule from AniList (keyless).
+    pub async fn weekly_anime_airing_schedule(&self) -> VesselResult<Vec<AiringScheduleEntry>> {
+        fetch_weekly_anime_airing_schedule(self.clients.endpoints()).await
     }
 
     /// Resolves verified skip segments (`intro`, `recap`, `credits`, `preview`) from plugin + external DBs.

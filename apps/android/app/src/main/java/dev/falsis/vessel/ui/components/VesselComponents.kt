@@ -934,6 +934,7 @@ fun VesselOutlinedTextField(
     supportingText: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     onSubmit: (() -> Unit)? = null,
 ) {
     val isTv = LocalIsTvDevice.current
@@ -965,6 +966,7 @@ fun VesselOutlinedTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        visualTransformation = visualTransformation,
         enabled = enabled,
         readOnly = readOnly || (isTv && !tvEditing),
         interactionSource = interactionSource,
