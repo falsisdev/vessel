@@ -160,7 +160,7 @@ class VesselRepository private constructor(private val appContext: Context) {
     val appVersionName: String
         get() = runCatching {
             appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "0.8.13"
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "0.8.40"
 
     @Volatile
     var onEnsureDownloadService: ((Context) -> Unit)? = null
