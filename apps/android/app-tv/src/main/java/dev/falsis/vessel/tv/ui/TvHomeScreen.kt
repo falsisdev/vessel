@@ -1,24 +1,35 @@
 package dev.falsis.vessel.tv.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.tv.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,17 +40,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import dev.falsis.vessel.data.ContinueWatchingEntry
+import dev.falsis.vessel.data.HomeSection
 import dev.falsis.vessel.data.MediaSummary
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class FocusedHero(
@@ -51,6 +70,15 @@ private data class FocusedHero(
     val rating: Float? = null,
 )
 
+private data class HomeShelfRow(
+    val key: String,
+    val pluginId: String,
+    val pluginName: String,
+    val section: HomeSection,
+    val items: List<MediaSummary>,
+)
+
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvHomeScreen(
     repo: VesselRepository,
@@ -63,6 +91,11 @@ fun TvHomeScreen(
     val shelves by repo.homeFeedShelves.collectAsState()
     val loading by repo.homeFeedLoading.collectAsState()
     val continueWatching by repo.continueWatching.collectAsState()
+    val prefs by repo.uiPreferences.collectAsState()
+    val homePrefs = prefs.home
+    val cardPrefs = prefs.cards
+
+    var showEditHomeModal by remember { mutableStateOf(false) }
 
     val vodPlugins = remember(plugins) {
         plugins.filter { p ->
@@ -71,28 +104,64 @@ fun TvHomeScreen(
         }
     }
 
-    LaunchedEffect(vodPlugins) {
-        if (shelves.isEmpty() && vodPlugins.isNotEmpty()) {
-            repo.loadHomeFeedsProgressive(vodPlugins.map { it.manifest.id }, forceRefresh = false)
+    val activePluginIds = remember(vodPlugins, homePrefs.selectedPlugins) {
+        val sel = homePrefs.selectedPlugins
+        if (sel == null) vodPlugins.map { it.manifest.id }
+        else vodPlugins.map { it.manifest.id }.filter { it in sel }
+    }
+
+    LaunchedEffect(activePluginIds) {
+        if (shelves.isEmpty() && activePluginIds.isNotEmpty()) {
+            repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = false)
         }
     }
 
-    val defaultHero = remember(shelves, continueWatching) {
-        continueWatching.firstOrNull()?.let { cw ->
+    val orderedRows = remember(shelves, activePluginIds, homePrefs.hiddenSections, homePrefs.catalogOrder) {
+        val raw = mutableListOf<HomeShelfRow>()
+        for (shelf in shelves) {
+            if (shelf.pluginId !in activePluginIds) continue
+            for (section in shelf.sections) {
+                val key = "${shelf.pluginId}:${section.id}"
+                if (key in homePrefs.hiddenSections) continue
+                val vodItems = section.items.filter { it.type != "live" }
+                if (vodItems.isEmpty()) continue
+                raw += HomeShelfRow(
+                    key = key,
+                    pluginId = shelf.pluginId,
+                    pluginName = shelf.pluginName,
+                    section = section,
+                    items = vodItems,
+                )
+            }
+        }
+        if (homePrefs.catalogOrder.isEmpty()) {
+            raw
+        } else {
+            val rank = homePrefs.catalogOrder.withIndex().associate { it.value to it.index }
+            raw.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+        }
+    }
+
+    val defaultHero = remember(orderedRows, continueWatching, homePrefs.showContinueWatching) {
+        if (homePrefs.showContinueWatching) {
+            continueWatching.firstOrNull()?.let { cw ->
+                FocusedHero(
+                    pluginId = cw.progress.media.pluginId,
+                    nativeId = cw.progress.media.nativeId,
+                    title = cw.title.ifBlank { cw.progress.title ?: "" },
+                    subtitle = if (cw.progress.episode > 0) "S%02d · E%02d".format(cw.progress.season, cw.progress.episode) else "",
+                    backdrop = cw.backdrop ?: cw.poster,
+                )
+            }
+        } else {
+            null
+        } ?: orderedRows.firstOrNull()?.let { row ->
+            val item = row.items.first()
             FocusedHero(
-                pluginId = cw.progress.media.pluginId,
-                nativeId = cw.progress.media.nativeId,
-                title = cw.title.ifBlank { cw.progress.title ?: "" },
-                subtitle = "S%02d · E%02d".format(cw.progress.season, cw.progress.episode),
-                backdrop = cw.backdrop ?: cw.poster,
-            )
-        } ?: shelves.firstOrNull()?.sections?.firstOrNull()?.items?.firstOrNull()?.let { item ->
-            val shelf = shelves.first()
-            FocusedHero(
-                pluginId = shelf.pluginId,
+                pluginId = row.pluginId,
                 nativeId = item.nativeId,
                 title = item.title,
-                subtitle = listOfNotNull(shelf.pluginName, item.year?.toString()).joinToString(" · "),
+                subtitle = listOfNotNull(row.pluginName, item.year?.toString()).joinToString(" · "),
                 backdrop = item.poster,
                 rating = item.rating,
             )
@@ -101,21 +170,22 @@ fun TvHomeScreen(
 
     var focusedHero by remember { mutableStateOf<FocusedHero?>(null) }
     val hero = focusedHero ?: defaultHero
+    val showHero = homePrefs.heroBanner != "off"
 
     Box(modifier = Modifier.fillMaxSize()) {
-        TvImmersiveBackdrop(imageUrl = hero?.backdrop)
+        TvImmersiveBackdrop(imageUrl = if (showHero) hero?.backdrop else null)
 
         if (vodPlugins.isEmpty()) {
             Column(
-                modifier = Modifier.align(Alignment.Center).padding(36.dp),
+                modifier = Modifier.align(Alignment.Center).padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = VesselI18n.tr("home.no_plugins", "No plugins installed yet"),
-                    fontSize = 24.sp,
+                    text = VesselI18n.tr("home.no_plugins", "Henüz eklenti kurulmadı"),
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary,
+                    color = Color.White,
                 )
                 TvPrimaryButton(label = "QR / LAN Kurulumu", onClick = onOpenOnboarding)
             }
@@ -123,89 +193,155 @@ fun TvHomeScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Immersive Hero Header (updates smoothly as D-Pad focuses any card)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .padding(horizontal = 36.dp, vertical = 22.dp),
-            ) {
-                if (hero != null) {
-                    Column(
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.68f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = hero.title,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Compact 10-foot Hero Header
+            if (showHero) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (homePrefs.heroBanner == "compact") 138.dp else 174.dp)
+                        .padding(horizontal = 26.dp, vertical = 14.dp),
+                ) {
+                    if (hero != null) {
+                        Column(
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.68f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (hero.subtitle.isNotBlank()) {
-                                Text(hero.subtitle, fontSize = 14.sp, color = Color.White.copy(alpha = 0.82f))
-                            }
-                            hero.rating?.takeIf { it > 0f }?.let { r ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
-                                    Text(String.format("%.1f", r), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(
+                                text = hero.title,
+                                fontSize = if (homePrefs.heroBanner == "compact") 22.sp else 26.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (hero.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = hero.subtitle,
+                                        fontSize = 12.sp,
+                                        color = Color.White.copy(alpha = 0.80f),
+                                        maxLines = 1,
+                                    )
+                                }
+                                hero.rating?.takeIf { it > 0f }?.let { r ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(13.dp))
+                                        Text(String.format("%.1f", r), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
                                 }
                             }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                TvPrimaryButton(
+                                    label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
+                                    icon = Icons.Default.PlayArrow,
+                                    onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
+                                )
+                                TvSecondaryButton(
+                                    label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                                    icon = Icons.Default.Tune,
+                                    onClick = { showEditHomeModal = true },
+                                )
+                                TvSecondaryButton(
+                                    label = VesselI18n.tr("common.refresh", "Yenile"),
+                                    icon = Icons.Default.Refresh,
+                                    onClick = {
+                                        scope.launch {
+                                            if (activePluginIds.isNotEmpty()) {
+                                                repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TvPrimaryButton(
-                                label = VesselI18n.tr("home.watch_now", "Şimdi İzle"),
-                                icon = Icons.Default.PlayArrow,
-                                onClick = { onOpenDetails(hero.pluginId, hero.nativeId) },
-                            )
-                            TvSecondaryButton(
-                                label = VesselI18n.tr("common.refresh", "Yenile"),
-                                icon = Icons.Default.Refresh,
-                                onClick = {
-                                    scope.launch {
-                                        repo.loadHomeFeedsProgressive(vodPlugins.map { it.manifest.id }, forceRefresh = true)
-                                    }
-                                },
-                            )
-                        }
+                    } else if (loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center).size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = palette.accent,
+                        )
                     }
-                } else if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                }
+            } else {
+                // Minimal header bar when Hero Banner is disabled
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 26.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = VesselI18n.tr("nav.home", "Ana Sayfa"),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvSecondaryButton(
+                            label = VesselI18n.tr("home.edit_feeds", "Akışları Düzenle"),
+                            icon = Icons.Default.Tune,
+                            onClick = { showEditHomeModal = true },
+                        )
+                        TvSecondaryButton(
+                            label = VesselI18n.tr("common.refresh", "Yenile"),
+                            icon = Icons.Default.Refresh,
+                            onClick = {
+                                scope.launch {
+                                    if (activePluginIds.isNotEmpty()) {
+                                        repo.loadHomeFeedsProgressive(activePluginIds, forceRefresh = true)
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
             // Shelves
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (continueWatching.isNotEmpty()) {
+                if (homePrefs.showContinueWatching && continueWatching.isNotEmpty()) {
                     item(key = "tv-cw") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = VesselI18n.tr("home.continue_watching", "Continue Watching"),
-                                fontSize = 18.sp,
+                                text = VesselI18n.tr("home.continue_watching", "İzlemeye Devam Et"),
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 36.dp),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 26.dp),
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 36.dp),
-                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                contentPadding = PaddingValues(horizontal = 26.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                items(continueWatching, key = { "cw:${it.progress.media.pluginId}:${it.progress.media.nativeId}" }) { cw: ContinueWatchingEntry ->
+                                items(
+                                    continueWatching.take(homePrefs.continueWatchingLimit.coerceIn(4, 30)),
+                                    key = { "cw:${it.progress.media.pluginId}:${it.progress.media.nativeId}" },
+                                ) { cw: ContinueWatchingEntry ->
                                     val epText = if (cw.progress.episode > 0) "S%02d · E%02d".format(cw.progress.season, cw.progress.episode) else ""
+                                    val frac = if (cw.progress.durationMs > 0L) {
+                                        (cw.progress.positionMs.toFloat() / cw.progress.durationMs.toFloat()).coerceIn(0.02f, 1f)
+                                    } else null
                                     TvMediaCard(
                                         title = cw.title.ifBlank { cw.progress.title ?: "" },
                                         posterUrl = cw.backdrop ?: cw.poster,
                                         subtitle = epText,
-                                        width = 236.dp,
+                                        progressFraction = frac,
+                                        cardPrefs = cardPrefs,
+                                        width = 190.dp,
                                         aspectRatio = 16f / 9f,
                                         onFocused = {
                                             focusedHero = FocusedHero(
@@ -224,47 +360,307 @@ fun TvHomeScreen(
                     }
                 }
 
-                for (shelf in shelves) {
-                    for (section in shelf.sections) {
-                        val vodItems = section.items.filter { it.type != "live" }
-                        if (vodItems.isEmpty()) continue
-                        item(key = "tv-shelf:${shelf.pluginId}:${section.id}") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "${section.title} · ${shelf.pluginName}",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 36.dp),
-                                )
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 36.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                ) {
-                                    items(vodItems, key = { "${shelf.pluginId}:${it.nativeId}" }) { item: MediaSummary ->
-                                        TvMediaCard(
-                                            title = item.title,
-                                            posterUrl = item.poster,
-                                            subtitle = item.year?.toString(),
-                                            rating = item.rating,
-                                            onFocused = {
-                                                focusedHero = FocusedHero(
-                                                    pluginId = shelf.pluginId,
-                                                    nativeId = item.nativeId,
-                                                    title = item.title,
-                                                    subtitle = listOfNotNull(shelf.pluginName, item.year?.toString()).joinToString(" · "),
-                                                    backdrop = item.poster,
-                                                    rating = item.rating,
-                                                )
+                items(orderedRows, key = { "tv-shelf:${it.key}" }) { row ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "${row.section.title} · ${row.pluginName}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 26.dp),
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 26.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(row.items, key = { "${row.pluginId}:${it.nativeId}" }) { item: MediaSummary ->
+                                val sub = buildList {
+                                    if (cardPrefs.showYear && item.year != null) add(item.year.toString())
+                                    if (cardPrefs.showContentType) {
+                                        add(
+                                            when {
+                                                item.isAnime -> "Anime"
+                                                item.type == "movie" -> VesselI18n.tr("common.movie", "Film")
+                                                else -> VesselI18n.tr("common.series", "Dizi")
                                             },
-                                            onClick = { onOpenDetails(shelf.pluginId, item.nativeId) },
                                         )
                                     }
+                                }.joinToString(" · ").ifBlank { null }
+                                TvMediaCard(
+                                    title = item.title,
+                                    posterUrl = item.poster,
+                                    subtitle = sub,
+                                    rating = item.rating,
+                                    badge = if (cardPrefs.showPluginBadge) row.pluginName else null,
+                                    cardPrefs = cardPrefs,
+                                    onFocused = {
+                                        focusedHero = FocusedHero(
+                                            pluginId = row.pluginId,
+                                            nativeId = item.nativeId,
+                                            title = item.title,
+                                            subtitle = listOfNotNull(row.pluginName, item.year?.toString()).joinToString(" · "),
+                                            backdrop = item.poster,
+                                            rating = item.rating,
+                                        )
+                                    },
+                                    onClick = { onOpenDetails(row.pluginId, item.nativeId) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Home Feed & Shelf Manager Modal (D-Pad focus trapped!)
+    if (showEditHomeModal) {
+        TvHomeFeedManagerDialog(
+            repo = repo,
+            vodPlugins = vodPlugins.map { it.manifest.id to it.manifest.name },
+            allRows = shelves.flatMap { s ->
+                s.sections.filter { sec -> sec.items.any { it.type != "live" } }
+                    .map { sec -> "${s.pluginId}:${sec.id}" to "${sec.title} · ${s.pluginName}" }
+            },
+            onDismiss = { showEditHomeModal = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvHomeFeedManagerDialog(
+    repo: VesselRepository,
+    vodPlugins: List<Pair<String, String>>,
+    allRows: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val prefs by repo.uiPreferences.collectAsState()
+    val home = prefs.home
+    val firstFocus = remember { FocusRequester() }
+    var tab by remember { mutableStateOf("plugins") } // plugins | shelves | options
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    TvModalDialog(onDismissRequest = onDismiss, maxWidth = 620.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = VesselI18n.tr("home.edit_feeds", "Ana Sayfa Akışlarını Düzenle"),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            TvSecondaryButton(
+                label = VesselI18n.tr("common.close", "Kapat"),
+                icon = Icons.Default.Close,
+                onClick = onDismiss,
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TvFilterChip(
+                label = VesselI18n.tr("nav.extensions", "Eklentiler"),
+                selected = tab == "plugins",
+                modifier = Modifier.focusRequester(firstFocus),
+                onClick = { tab = "plugins" },
+            )
+            TvFilterChip(
+                label = VesselI18n.tr("home.shelves", "Raflar & Sıralama"),
+                selected = tab == "shelves",
+                onClick = { tab = "shelves" },
+            )
+            TvFilterChip(
+                label = VesselI18n.tr("common.options", "Görünüm"),
+                selected = tab == "options",
+                onClick = { tab = "options" },
+            )
+        }
+
+        when (tab) {
+            "plugins" -> {
+                val activeSet = home.selectedPlugins?.toSet() ?: vodPlugins.map { it.first }.toSet()
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(vodPlugins, key = { it.first }) { (pid, name) ->
+                        val enabled = pid in activeSet
+                        TvModalToggleRow(
+                            title = name,
+                            subtitle = pid,
+                            checked = enabled,
+                            onClick = {
+                                val next = if (enabled) (activeSet - pid).toList() else (activeSet + pid).toList()
+                                scope.launch {
+                                    repo.updateUiPreferences { it.copy(home = it.home.copy(selectedPlugins = next)) }
+                                    if (next.isNotEmpty()) repo.loadHomeFeedsProgressive(next, forceRefresh = false)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            "shelves" -> {
+                val ordered = remember(allRows, home.catalogOrder) {
+                    if (home.catalogOrder.isEmpty()) allRows
+                    else {
+                        val rank = home.catalogOrder.withIndex().associate { it.value to it.index }
+                        allRows.sortedBy { rank[it.first] ?: Int.MAX_VALUE }
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(ordered, key = { _, p -> p.first }) { idx, (key, title) ->
+                        val hidden = key in home.hiddenSections
+                        Surface(
+                            color = Color.White.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = title,
+                                    fontSize = 12.sp,
+                                    color = if (hidden) Color.White.copy(alpha = 0.4f) else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TvFilterChip(
+                                    label = if (hidden) "Gizli" else "Görünür",
+                                    selected = !hidden,
+                                    onClick = {
+                                        val nextHidden = if (hidden) home.hiddenSections - key else home.hiddenSections + key
+                                        scope.launch {
+                                            repo.updateUiPreferences { it.copy(home = it.home.copy(hiddenSections = nextHidden)) }
+                                        }
+                                    },
+                                )
+                                if (idx > 0) {
+                                    TvFilterChip(
+                                        label = "",
+                                        icon = Icons.Default.ArrowUpward,
+                                        selected = false,
+                                        onClick = {
+                                            val keys = ordered.map { it.first }.toMutableList()
+                                            val cur = keys.removeAt(idx)
+                                            keys.add(idx - 1, cur)
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(home = it.home.copy(catalogOrder = keys)) }
+                                            }
+                                        },
+                                    )
+                                }
+                                if (idx < ordered.lastIndex) {
+                                    TvFilterChip(
+                                        label = "",
+                                        icon = Icons.Default.ArrowDownward,
+                                        selected = false,
+                                        onClick = {
+                                            val keys = ordered.map { it.first }.toMutableList()
+                                            val cur = keys.removeAt(idx)
+                                            keys.add(idx + 1, cur)
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(home = it.home.copy(catalogOrder = keys)) }
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            "options" -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvModalToggleRow(
+                        title = VesselI18n.tr("home.continue_watching", "İzlemeye Devam Et Rafı"),
+                        subtitle = "Ana sayfanın en üstünde yarım kalan içerikleri göster",
+                        checked = home.showContinueWatching,
+                        onClick = {
+                            scope.launch {
+                                repo.updateUiPreferences { it.copy(home = it.home.copy(showContinueWatching = !home.showContinueWatching)) }
+                            }
+                        },
+                    )
+                    Text(
+                        text = VesselI18n.tr("settings.hero_banner", "Vitrin Bannerı"),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("full" to "Tam", "compact" to "Kompakt", "off" to "Kapalı").forEach { (k, lbl) ->
+                            TvFilterChip(
+                                label = lbl,
+                                selected = home.heroBanner == k,
+                                onClick = {
+                                    scope.launch {
+                                        repo.updateUiPreferences { it.copy(home = it.home.copy(heroBanner = k)) }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun TvModalToggleRow(
+    title: String,
+    subtitle: String = "",
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalVesselPalette.current
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (checked) palette.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White.copy(alpha = 0.18f),
+            focusedContentColor = Color.White,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = if (checked) Border(BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f))) else Border.None,
+            focusedBorder = Border(BorderStroke(2.dp, Color.White)),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.62f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (checked) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
             }
         }
     }

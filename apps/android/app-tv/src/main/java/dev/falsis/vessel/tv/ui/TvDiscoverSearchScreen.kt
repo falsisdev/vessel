@@ -1,5 +1,8 @@
 package dev.falsis.vessel.tv.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,18 +11,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,19 +39,30 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import dev.falsis.vessel.data.DiscoverItem
 import dev.falsis.vessel.data.DiscoverLayoutEngine
-import dev.falsis.vessel.data.HomeSection
 import dev.falsis.vessel.data.MediaSummary
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.launch
+
+private val TV_TRENDING_SEARCHES = listOf(
+    "Breaking Bad",
+    "Interstellar",
+    "Attack on Titan",
+    "Dune",
+    "Inception",
+    "The Last of Us",
+    "One Piece",
+)
 
 @Composable
 fun TvDiscoverSearchScreen(
@@ -57,6 +77,8 @@ fun TvDiscoverSearchScreen(
     val plugins by repo.plugins.collectAsState()
     val shelves by repo.homeFeedShelves.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
+    val discoverPrefs = prefs.discover
+    val cardPrefs = prefs.cards
 
     val vodPlugins = remember(plugins) {
         plugins.filter { p ->
@@ -67,6 +89,8 @@ fun TvDiscoverSearchScreen(
     val pluginNames = remember(plugins) { plugins.associate { it.manifest.id to it.manifest.name } }
 
     var query by remember { mutableStateOf("") }
+    var selectedPluginId by remember { mutableStateOf<String?>(null) }
+    var typeFilter by remember { mutableStateOf("all") }
     var searching by remember { mutableStateOf(false) }
     var activeSearchId by remember { mutableStateOf<String?>(null) }
     var buckets by remember { mutableStateOf<Map<String, List<MediaSummary>>>(emptyMap()) }
@@ -83,10 +107,15 @@ fun TvDiscoverSearchScreen(
         query = q
         buckets = emptyMap()
         searching = true
+        val nextHist = (listOf(q) + prefs.searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(8)
         scope.launch {
+            runCatching { repo.saveUiPreferences(prefs.copy(searchHistory = nextHist)) }
             runCatching {
                 repo.cancelSearch()
-                activeSearchId = repo.searchStreams(query = q, pluginIds = null)
+                activeSearchId = repo.searchStreams(
+                    query = q,
+                    pluginIds = selectedPluginId?.let { listOf(it) },
+                )
             }.onFailure { searching = false }
         }
     }
@@ -111,86 +140,205 @@ fun TvDiscoverSearchScreen(
     val feedsByPlugin = remember(shelves) {
         shelves.associate { it.pluginId to it.sections }
     }
-    val layout = remember(vodPlugins, feedsByPlugin) {
-        DiscoverLayoutEngine.build(vodPlugins, feedsByPlugin, null, "all")
+    val layout = remember(vodPlugins, feedsByPlugin, selectedPluginId, typeFilter) {
+        DiscoverLayoutEngine.build(vodPlugins, feedsByPlugin, selectedPluginId, typeFilter)
     }
 
-    val showResults = query.isNotBlank() && (searching || buckets.isNotEmpty())
+    val showResults = discoverPrefs.showSearchBar && query.isNotBlank() && (searching || buckets.isNotEmpty())
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+    // Single unified scrollable LazyColumn — header, search bar, history, trends, and results all scroll together!
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0C12)),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Search + Voice Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TvPrimaryButton(
-                label = VesselI18n.tr("search.voice", "Voice"),
-                icon = Icons.Default.Mic,
-                onClick = onRequestVoiceSearch,
+        // Single Title Header
+        item(key = "tv-disc-title") {
+            Text(
+                text = VesselI18n.tr("discover.title", "Keşfet"),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
             )
-            OutlinedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    if (it.isBlank()) {
-                        buckets = emptyMap()
-                        searching = false
+        }
+
+        // Scrollable Search Bar + Voice + History + Trends (when enabled)
+        if (discoverPrefs.showSearchBar) {
+            item(key = "tv-disc-search") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TvPrimaryButton(
+                        label = VesselI18n.tr("search.voice", "Sesli Ara"),
+                        icon = Icons.Default.Mic,
+                        onClick = onRequestVoiceSearch,
+                    )
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = {
+                            query = it
+                            if (it.isBlank()) {
+                                buckets = emptyMap()
+                                searching = false
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = VesselI18n.tr("search.placeholder", "Film, dizi veya anime ara…"),
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.5f),
+                            )
+                        },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                            focusedContainerColor = Color(0xFF141824),
+                            unfocusedContainerColor = Color(0xFF141824),
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { triggerSearch(query) }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TvSecondaryButton(
+                        label = VesselI18n.tr("nav.search", "Ara"),
+                        icon = Icons.Default.Search,
+                        onClick = { triggerSearch(query) },
+                    )
+                    if (query.isNotBlank()) {
+                        TvSecondaryButton(
+                            label = VesselI18n.tr("common.clear", "Temizle"),
+                            icon = Icons.Default.Clear,
+                            onClick = { triggerSearch("") },
+                        )
                     }
-                },
-                placeholder = { Text(VesselI18n.tr("search.placeholder", "Search movies, series, anime…")) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { triggerSearch(query) }),
-                modifier = Modifier.weight(1f),
-            )
-            TvSecondaryButton(
-                label = VesselI18n.tr("nav.search", "Search"),
-                icon = Icons.Default.Search,
-                onClick = { triggerSearch(query) },
-            )
-            if (query.isNotBlank()) {
-                TvSecondaryButton(
-                    label = VesselI18n.tr("common.clear", "Clear"),
-                    icon = Icons.Default.Clear,
-                    onClick = { triggerSearch("") },
+                }
+            }
+
+            if (!showResults) {
+                val history = prefs.searchHistory.take(8)
+                if (history.isNotEmpty()) {
+                    item(key = "tv-disc-history") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                            history.forEach { term ->
+                                TvFilterChip(label = term, selected = false, onClick = { triggerSearch(term) })
+                            }
+                            TvFilterChip(
+                                label = VesselI18n.tr("search.clear_history", "Temizle"),
+                                icon = Icons.Default.Clear,
+                                selected = false,
+                                onClick = {
+                                    scope.launch { repo.saveUiPreferences(prefs.copy(searchHistory = emptyList())) }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (prefs.showSearchTrends) {
+                    item(key = "tv-disc-trends") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = VesselI18n.tr("search.trending_title", "Popüler:"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.65f),
+                            )
+                            TV_TRENDING_SEARCHES.forEach { term ->
+                                TvFilterChip(label = term, selected = false, onClick = { triggerSearch(term) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Plugin & Type Filter Row
+        item(key = "tv-disc-filters") {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    "all" to VesselI18n.tr("discover.type_all", "Tümü"),
+                    "movie" to VesselI18n.tr("discover.type_movie", "Film"),
+                    "series" to VesselI18n.tr("discover.type_series", "Dizi"),
+                    "anime" to VesselI18n.tr("discover.type_anime", "Anime"),
+                ).forEach { (k, lbl) ->
+                    TvFilterChip(label = lbl, selected = typeFilter == k, onClick = { typeFilter = k })
+                }
+                TvFilterChip(
+                    label = VesselI18n.tr("discover.all_plugins", "Tüm Eklentiler"),
+                    selected = selectedPluginId == null,
+                    onClick = {
+                        selectedPluginId = null
+                        if (showResults) triggerSearch(query)
+                    },
                 )
+                vodPlugins.forEach { p ->
+                    TvFilterChip(
+                        label = p.manifest.name,
+                        selected = selectedPluginId == p.manifest.id,
+                        onClick = {
+                            selectedPluginId = if (selectedPluginId == p.manifest.id) null else p.manifest.id
+                            if (showResults) triggerSearch(query)
+                        },
+                    )
+                }
             }
         }
 
         if (showResults) {
             if (searching && buckets.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                item(key = "tv-res-loading") {
+                    Box(modifier = Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(28.dp))
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    buckets.forEach { (pid, items) ->
-                        item(key = "tv-res:$pid") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "${pluginNames[pid] ?: pid} (${items.size})",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary,
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    items(items, key = { "$pid:${it.nativeId}" }) { item ->
-                                        TvMediaCard(
-                                            title = item.title,
-                                            posterUrl = item.poster,
-                                            subtitle = item.year?.toString(),
-                                            rating = item.rating,
-                                            onClick = { onOpenDetails(pid, item.nativeId) },
-                                        )
-                                    }
+                buckets.forEach { (pid, rawItems) ->
+                    val filtered = rawItems.filter { item ->
+                        when (typeFilter) {
+                            "movie" -> item.type == "movie" && !item.isAnime
+                            "series" -> item.type == "series" && !item.isAnime
+                            "anime" -> item.isAnime
+                            else -> true
+                        }
+                    }
+                    if (filtered.isEmpty()) return@forEach
+                    item(key = "tv-res:$pid") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "${pluginNames[pid] ?: pid} (${filtered.size})",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(filtered, key = { "$pid:${it.nativeId}" }) { item ->
+                                    TvMediaCard(
+                                        title = item.title,
+                                        posterUrl = item.poster,
+                                        subtitle = item.year?.toString(),
+                                        rating = item.rating,
+                                        cardPrefs = cardPrefs,
+                                        onClick = { onOpenDetails(pid, item.nativeId) },
+                                    )
                                 }
                             }
                         }
@@ -198,78 +346,96 @@ fun TvDiscoverSearchScreen(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                if (prefs.searchHistory.isNotEmpty()) {
-                    item(key = "tv-history") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(VesselI18n.tr("search.recent_searches"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textMuted)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(prefs.searchHistory.take(8)) { term ->
-                                    TvSecondaryButton(label = term, onClick = { triggerSearch(term) })
-                                }
-                            }
-                        }
-                    }
-                }
-                if (layout.roulettePool.isNotEmpty()) {
-                    item(key = "tv-roulette") {
-                        val pick = roulettePick ?: layout.roulettePool.first()
+            // Discover Editorial Content
+            if (discoverPrefs.showRoulette && layout.roulettePool.isNotEmpty()) {
+                item(key = "tv-disc-roulette") {
+                    Surface(
+                        color = Color(0xFF141824),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            TvPrimaryButton(
-                                label = VesselI18n.tr("discover.roulette_title"),
-                                icon = Icons.Default.Casino,
-                                onClick = { roulettePick = layout.roulettePool.random() },
-                            )
-                            Text(
-                                text = "${pick.summary.title} · ${pick.pluginName}",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TvSecondaryButton(
-                                label = VesselI18n.tr("discover.view_details"),
-                                onClick = { onOpenDetails(pick.pluginId, pick.summary.nativeId) },
-                            )
-                        }
-                    }
-                }
-                if (layout.top10.isNotEmpty()) {
-                    item(key = "tv-discover-top10") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(VesselI18n.tr("discover.top10_title"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(layout.top10, key = { "t10:${it.key}" }) { item ->
-                                    TvMediaCard(
-                                        title = item.summary.title,
-                                        posterUrl = item.summary.poster,
-                                        subtitle = item.pluginName,
-                                        rating = item.summary.rating,
-                                        onClick = { onOpenDetails(item.pluginId, item.summary.nativeId) },
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = VesselI18n.tr("discover.roulette_title", "Ne İzlesem?"),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = roulettePick?.let { "${it.summary.title} · ${it.pluginName}" }
+                                        ?: VesselI18n.tr("discover.roulette_subtitle", "Kurulu kaynaklarından rastgele bir içerik seç"),
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvPrimaryButton(
+                                    label = VesselI18n.tr("discover.roulette_spin", "Çevir"),
+                                    icon = Icons.Default.Casino,
+                                    onClick = { roulettePick = layout.roulettePool.random() },
+                                )
+                                roulettePick?.let { pick ->
+                                    TvSecondaryButton(
+                                        label = VesselI18n.tr("common.open", "Aç"),
+                                        onClick = { onOpenDetails(pick.pluginId, pick.summary.nativeId) },
                                     )
                                 }
                             }
                         }
                     }
                 }
-                for (mosaic in layout.mosaics.take(8)) {
+            }
+
+            if (discoverPrefs.showTop10 && layout.top10.isNotEmpty()) {
+                item(key = "tv-disc-top10") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = VesselI18n.tr("discover.top10_title", "Öne Çıkan İlk 10"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(layout.top10, key = { "top:${it.pluginId}:${it.summary.nativeId}" }) { item ->
+                                TvMediaCard(
+                                    title = item.summary.title,
+                                    posterUrl = item.summary.poster,
+                                    subtitle = item.pluginName,
+                                    rating = item.summary.rating,
+                                    badge = "#${layout.top10.indexOf(item) + 1}",
+                                    cardPrefs = cardPrefs,
+                                    onClick = { onOpenDetails(item.pluginId, item.summary.nativeId) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (discoverPrefs.showCatalogMosaics) {
+                layout.mosaics.take(10).forEach { mosaic ->
                     item(key = "tv-mosaic:${mosaic.id}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("${mosaic.sectionTitle} · ${mosaic.pluginName}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(mosaic.items.take(15), key = { it.key }) { item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "${mosaic.sectionTitle} · ${mosaic.pluginName}",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(mosaic.items.take(18), key = { "${mosaic.id}:${it.summary.nativeId}" }) { item ->
                                     TvMediaCard(
                                         title = item.summary.title,
                                         posterUrl = item.summary.poster,
                                         subtitle = item.summary.year?.toString(),
                                         rating = item.summary.rating,
+                                        cardPrefs = cardPrefs,
                                         onClick = { onOpenDetails(item.pluginId, item.summary.nativeId) },
                                     )
                                 }

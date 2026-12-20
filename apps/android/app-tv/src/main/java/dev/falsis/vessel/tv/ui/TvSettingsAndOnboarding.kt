@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,18 +24,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.tv.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,16 +42,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,12 +59,16 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import dev.falsis.vessel.data.CloudSyncStatus
-import dev.falsis.vessel.data.PluginListEntry
+import dev.falsis.vessel.data.DebridOverview
+import dev.falsis.vessel.data.RealDebridDeviceAuthStart
+import dev.falsis.vessel.data.TrackerAccountStatus
 import dev.falsis.vessel.data.VesselCloudPairingPrompt
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.tv.lan.TvLanSetupServer
 import dev.falsis.vessel.ui.i18n.VesselI18n
+import dev.falsis.vessel.ui.theme.LocalVesselPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,41 +84,42 @@ fun TvOnboardingScreen(
     repo: VesselRepository,
     onComplete: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     var mode by remember { mutableStateOf(TvOnboardingMode.CHOICE) }
     var pairingPrompt by remember { mutableStateOf<VesselCloudPairingPrompt?>(null) }
     var pairingStatus by remember { mutableStateOf<String?>(null) }
     var lanUrl by remember { mutableStateOf<String?>(null) }
     var lanLogs by remember { mutableStateOf<List<String>>(emptyList()) }
+    val firstChoiceFocus = remember { FocusRequester() }
 
     val lanServer = remember { TvLanSetupServer(repo = repo) }
-
-    DisposableEffect(Unit) {
-        onDispose { lanServer.stop() }
-    }
+    DisposableEffect(Unit) { onDispose { lanServer.stop() } }
 
     LaunchedEffect(mode) {
+        if (mode == TvOnboardingMode.CHOICE) {
+            delay(80)
+            runCatching { firstChoiceFocus.requestFocus() }
+        }
         if (mode == TvOnboardingMode.LAN_SETUP) {
             lanUrl = lanServer.start { msg -> lanLogs = (listOf(msg) + lanLogs).take(6) }
         } else {
             lanServer.stop()
         }
         if (mode == TvOnboardingMode.CLOUD_PAIRING) {
-            pairingStatus = VesselI18n.tr("cloud.generatingPin", "Generating pairing code...")
+            pairingStatus = "Eşleştirme kodu oluşturuluyor…"
             val prompt = runCatching { repo.vesselCloudStartPairing() }.getOrElse { err ->
-                pairingStatus = err.message ?: "Pairing failed"
+                pairingStatus = err.message ?: "Eşleştirme başlatılamadı"
                 null
             }
             pairingPrompt = prompt
             if (prompt != null) {
-                pairingStatus = VesselI18n.tr("cloud.waitingApproval", "Waiting for approval from your phone or PC...")
+                pairingStatus = "Telefon veya bilgisayarınızdan onay bekleniyor…"
                 while (mode == TvOnboardingMode.CLOUD_PAIRING) {
                     delay(3000L)
                     val res = runCatching { repo.vesselCloudPollPairing(prompt.pin) }.getOrNull()
                     if (res != null) {
-                        pairingStatus = VesselI18n.tr("cloud.pairedSuccess", "Connected & synced!")
+                        pairingStatus = "Bağlandı ve eşitlendi!"
                         delay(800L)
                         onComplete()
                         break
@@ -128,7 +133,7 @@ fun TvOnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0A0C12))
-            .padding(horizontal = 64.dp, vertical = 48.dp),
+            .padding(horizontal = 44.dp, vertical = 32.dp),
     ) {
         when (mode) {
             TvOnboardingMode.CHOICE -> {
@@ -137,52 +142,35 @@ fun TvOnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.Start,
                 ) {
+                    Text("Vessel TV Kurulumu", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Vessel TV",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = VesselI18n.tr(
-                            "tv.onboardingSubtitle",
-                            "Set up plugins, IPTV, and your library without typing long URLs on a remote.",
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "Kumandayla uzun adres yazmadan eklenti, IPTV ve kütüphanenizi hızla aktarın.",
+                        fontSize = 14.sp,
                         color = Color.White.copy(alpha = 0.72f),
                     )
-                    Spacer(modifier = Modifier.height(36.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         TvOnboardingOptionCard(
-                            title = VesselI18n.tr("tv.onboardingCloudTitle", "Vessel Cloud Sync"),
-                            description = VesselI18n.tr(
-                                "tv.onboardingCloudDesc",
-                                "Pair with a 6-digit PIN or QR code from Vessel Mobile/Desktop to restore everything.",
-                            ),
+                            title = "Vessel Cloud ile Eşleştir",
+                            description = "Mobil veya Masaüstü Vessel uygulamasından 6 haneli PIN/QR ile her şeyi anında aktar.",
                             icon = Icons.Rounded.CloudSync,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).focusRequester(firstChoiceFocus),
                             onClick = { mode = TvOnboardingMode.CLOUD_PAIRING },
                         )
                         TvOnboardingOptionCard(
-                            title = VesselI18n.tr("tv.onboardingLanTitle", "Setup from Phone / PC"),
-                            description = VesselI18n.tr(
-                                "tv.onboardingLanDesc",
-                                "Scan a QR code on your local Wi-Fi to paste plugin repos, IPTV M3U, and API keys.",
-                            ),
+                            title = "Telefon / PC Web Kurulum",
+                            description = "Aynı Wi-Fi ağından QR taratıp eklenti deposu, IPTV M3U ve TMDB anahtarı gönder.",
                             icon = Icons.Rounded.Wifi,
                             modifier = Modifier.weight(1f),
                             onClick = { mode = TvOnboardingMode.LAN_SETUP },
                         )
                         TvOnboardingOptionCard(
-                            title = VesselI18n.tr("tv.onboardingSkipTitle", "Start Exploring"),
-                            description = VesselI18n.tr(
-                                "tv.onboardingSkipDesc",
-                                "Skip for now and configure extensions or sync later from Settings.",
-                            ),
+                            title = "Kapat / Devam Et",
+                            description = "Kurulumu kapatıp doğrudan Vessel TV arayüzüne dön.",
                             icon = Icons.Rounded.Tv,
                             modifier = Modifier.weight(1f),
                             onClick = onComplete,
@@ -195,61 +183,40 @@ fun TvOnboardingScreen(
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(40.dp),
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        Text("Vessel Cloud Eşleştirme", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text(
-                            text = VesselI18n.tr("tv.onboardingCloudTitle", "Vessel Cloud Sync"),
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = VesselI18n.tr(
-                                "tv.onboardingCloudInstructions",
-                                "Open Vessel on your phone or computer → Settings → Sync → Approve TV PIN.",
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = "Telefon veya bilgisayarınızda Vessel → Ayarlar → Hesaplar & Sync → TV PIN Onayla bölümüne şu kodu girin:",
+                            fontSize = 14.sp,
                             color = Color.White.copy(alpha = 0.78f),
                         )
                         if (pairingPrompt != null) {
                             Surface(
-                                color = scheme.primary.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(18.dp),
+                                color = palette.accent.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(14.dp),
                             ) {
                                 Text(
                                     text = pairingPrompt!!.pin.chunked(3).joinToString(" "),
-                                    style = MaterialTheme.typography.displayMedium,
+                                    fontSize = 36.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 6.sp,
-                                    color = scheme.primary,
-                                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
+                                    color = palette.accent,
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                                 )
                             }
                         } else {
-                            CircularProgressIndicator(color = scheme.primary)
+                            CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(28.dp))
                         }
-                        if (!pairingStatus.isNullOrBlank()) {
-                            Text(
-                                text = pairingStatus.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.7f),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        TvSecondaryButton(
-                            label = VesselI18n.tr("common.back", "Back"),
-                            onClick = { mode = TvOnboardingMode.CHOICE },
-                        )
+                        pairingStatus?.let { Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.72f)) }
+                        TvSecondaryButton(label = "Geri", onClick = { mode = TvOnboardingMode.CHOICE })
                     }
                     pairingPrompt?.let { prompt ->
-                        TvQrCodeImage(
-                            content = "vessel://pair?pin=${prompt.pin}",
-                            size = 240.dp,
-                        )
+                        TvQrCodeImage(content = "vessel://pair?pin=${prompt.pin}", size = 210.dp)
                     }
                 }
             }
@@ -278,48 +245,31 @@ private fun TvOnboardingOptionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     androidx.tv.material3.Surface(
         onClick = onClick,
-        modifier = modifier.height(230.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(22.dp)),
+        modifier = modifier.height(186.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
+            containerColor = Color(0xFF141824),
             contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.14f),
+            focusedContainerColor = Color(0xFF1E2538),
             focusedContentColor = Color.White,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))),
-            focusedBorder = Border(BorderStroke(2.5.dp, scheme.primary)),
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = RoundedCornerShape(16.dp)),
+            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = RoundedCornerShape(16.dp)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(38.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Icon(imageVector = icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(text = description, fontSize = 12.sp, color = Color.White.copy(alpha = 0.70f), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -332,286 +282,77 @@ fun TvLanSetupPanel(
     onDone: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(48.dp),
+        horizontalArrangement = Arrangement.spacedBy(36.dp),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("Yerel Ağ Web Kurulumu", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(
-                text = VesselI18n.tr("tv.lanSetupTitle", "Web Setup on Local Network"),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Text(
-                text = VesselI18n.tr(
-                    "tv.lanSetupSubtitle",
-                    "Scan the QR code with your phone or open the address below in any browser on the same Wi-Fi.",
-                ),
-                style = MaterialTheme.typography.bodyLarge,
+                text = "Telefonunuzla QR kodu tarayın veya aynı Wi-Fi ağındaki tarayıcıdan aşağıdaki adresi açıp eklenti, M3U ve TMDB anahtarı gönderin.",
+                fontSize = 13.sp,
                 color = Color.White.copy(alpha = 0.78f),
             )
             Surface(
-                color = Color.White.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF141824),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             ) {
                 Text(
-                    text = lanUrl ?: "Starting local server...",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = lanUrl ?: "Yerel sunucu başlatılıyor…",
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = scheme.primary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    color = palette.accent,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
             if (logs.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     logs.forEach { entry ->
-                        Text(
-                            text = "• $entry",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF7CE38B),
-                        )
+                        Text("• $entry", fontSize = 12.sp, color = Color(0xFF4ADE80))
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvPrimaryButton(
-                    label = VesselI18n.tr("common.done", "Done"),
-                    icon = Icons.Rounded.Check,
-                    onClick = onDone,
-                )
-                TvSecondaryButton(
-                    label = VesselI18n.tr("common.back", "Back"),
-                    onClick = onBack,
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvPrimaryButton(label = "Tamam", icon = Icons.Rounded.Check, onClick = onDone)
+                TvSecondaryButton(label = "Geri", onClick = onBack)
             }
         }
         if (lanUrl != null) {
-            TvQrCodeImage(content = lanUrl, size = 250.dp)
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun TvExtensionsScreen(
-    repo: VesselRepository,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val scheme = MaterialTheme.colorScheme
-    val plugins by repo.plugins.collectAsState()
-    var updatingAll by remember { mutableStateOf(false) }
-    var showLanSetup by remember { mutableStateOf(false) }
-    var lanUrl by remember { mutableStateOf<String?>(null) }
-    var lanLogs by remember { mutableStateOf<List<String>>(emptyList()) }
-
-    val lanServer = remember { TvLanSetupServer(repo = repo) }
-
-    DisposableEffect(Unit) {
-        onDispose { lanServer.stop() }
-    }
-
-    LaunchedEffect(showLanSetup) {
-        if (showLanSetup) {
-            lanUrl = lanServer.start { msg -> lanLogs = (listOf(msg) + lanLogs).take(6) }
-        } else {
-            lanServer.stop()
-        }
-    }
-
-    if (showLanSetup) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 48.dp, vertical = 32.dp),
-        ) {
-            TvLanSetupPanel(
-                lanUrl = lanUrl,
-                logs = lanLogs,
-                onDone = {
-                    showLanSetup = false
-                    scope.launch { repo.listPlugins() }
-                },
-                onBack = { showLanSetup = false },
-            )
-        }
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 44.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                Text(
-                    text = VesselI18n.tr("nav.extensions", "Extensions"),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-                Text(
-                    text = "${plugins.size} ${VesselI18n.tr("extensions.installed", "installed")}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.65f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvPrimaryButton(
-                    label = VesselI18n.tr("tv.addViaPhone", "Add via Phone (QR)"),
-                    icon = Icons.Rounded.QrCode2,
-                    onClick = { showLanSetup = true },
-                )
-                TvSecondaryButton(
-                    label = if (updatingAll) {
-                        VesselI18n.tr("common.updating", "Updating...")
-                    } else {
-                        VesselI18n.tr("extensions.updateAll", "Update All")
-                    },
-                    icon = Icons.Rounded.Refresh,
-                    onClick = {
-                        if (!updatingAll) {
-                            scope.launch {
-                                updatingAll = true
-                                runCatching { repo.updateAllPlugins() }
-                                updatingAll = false
-                            }
-                        }
-                    },
-                )
-            }
-        }
-
-        if (plugins.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = VesselI18n.tr("extensions.empty", "No extensions installed. Use Phone QR Setup to add a repository."),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = 0.7f),
-                )
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 32.dp),
-            ) {
-                items(plugins, key = { it.manifest.id }) { plugin ->
-                    TvPluginRow(
-                        plugin = plugin,
-                        onToggle = { enabled ->
-                            scope.launch { runCatching { repo.setPluginEnabled(plugin.manifest.id, enabled) } }
-                        },
-                        onUpdate = {
-                            scope.launch { runCatching { repo.updatePlugin(plugin.manifest.id) } }
-                        },
-                        onDelete = {
-                            scope.launch { runCatching { repo.uninstallPlugin(plugin.manifest.id) } }
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun TvPluginRow(
-    plugin: PluginListEntry,
-    onToggle: (Boolean) -> Unit,
-    onUpdate: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        color = Color.White.copy(alpha = 0.06f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Extension,
-                contentDescription = null,
-                tint = if (plugin.enabled) scheme.primary else Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(28.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = plugin.manifest.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "v${plugin.manifest.version} • ${plugin.manifest.id}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.65f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TvSecondaryButton(
-                label = if (plugin.enabled) {
-                    VesselI18n.tr("common.enabled", "Enabled")
-                } else {
-                    VesselI18n.tr("common.disabled", "Disabled")
-                },
-                onClick = { onToggle(!plugin.enabled) },
-            )
-            TvSecondaryButton(
-                label = VesselI18n.tr("common.update", "Update"),
-                icon = Icons.Rounded.Refresh,
-                onClick = onUpdate,
-            )
-            TvSecondaryButton(
-                label = VesselI18n.tr("common.remove", "Remove"),
-                icon = Icons.Rounded.Delete,
-                onClick = onDelete,
-            )
+            TvQrCodeImage(content = lanUrl, size = 210.dp)
         }
     }
 }
 
 private enum class TvSettingsSection(val labelKey: String, val fallback: String, val icon: ImageVector) {
-    APPEARANCE("settings.appearance", "Appearance & Language", Icons.Rounded.Palette),
-    PLAYBACK("settings.playback", "Playback & Subtitles", Icons.Rounded.PlayCircle),
-    NAVIGATION("settings.tvNavigation", "TV Navigation", Icons.Rounded.Tv),
-    SYNC("settings.sync", "Cloud Sync & Setup", Icons.Rounded.CloudSync),
-    UPDATES("settings.updates", "Updates & About", Icons.Rounded.SystemUpdate),
+    APPEARANCE("v066.appearance_theme_cards", "Görünüm & Tema", Icons.Rounded.Palette),
+    NAVIGATION("v066.top_bar_nav", "TV Gezinme & Başlangıç", Icons.Rounded.Tv),
+    PLAYBACK("settings.playback_downloads", "Oynatma & Motor", Icons.Rounded.PlayCircle),
+    SUBTITLES("settings.sub_subtitles", "Altyazılar", Icons.Rounded.Subtitles),
+    SYNC_DEBRID("settings.accounts_sync", "Hesaplar, Debrid & Sync", Icons.Rounded.CloudSync),
+    NETWORK_META("settings.privacy_network", "Ağ, Proxy & Metadata", Icons.Rounded.Dns),
+    UPDATES("settings.backups_updates_tab", "Güncelleme & Hakkında", Icons.Rounded.SystemUpdate),
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TvSettingsScreen(
     repo: VesselRepository,
     onOpenOnboarding: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     val prefs by repo.uiPreferences.collectAsState()
     val themes by repo.themes.collectAsState()
     val activeTheme by repo.activeTheme.collectAsState()
     val locale by repo.locale.collectAsState()
+    val engineInfo by repo.engineInfo.collectAsState()
+    val autoCheckUpdates by repo.autoCheckUpdates.collectAsState()
     val updateInfo by repo.updateInfo.collectAsState()
     val checkingUpdate by repo.checkingUpdate.collectAsState()
     val downloadingUpdate by repo.downloadingUpdate.collectAsState()
@@ -619,56 +360,84 @@ fun TvSettingsScreen(
 
     var activeSection by remember { mutableStateOf(TvSettingsSection.APPEARANCE) }
     var cloudStatus by remember { mutableStateOf<CloudSyncStatus?>(null) }
+    var debridOverview by remember { mutableStateOf<DebridOverview?>(null) }
+    var trackers by remember { mutableStateOf<List<TrackerAccountStatus>>(emptyList()) }
+    var rdAuth by remember { mutableStateOf<RealDebridDeviceAuthStart?>(null) }
+    var webviewEnabled by remember { mutableStateOf(repo.isWebviewEnabled()) }
 
     LaunchedEffect(activeSection) {
-        if (activeSection == TvSettingsSection.SYNC) {
+        if (activeSection == TvSettingsSection.SYNC_DEBRID) {
             cloudStatus = runCatching { repo.getCloudSyncStatus() }.getOrNull()
+            debridOverview = runCatching { repo.getDebridOverview() }.getOrNull()
+            trackers = runCatching { repo.listTrackerAccounts() }.getOrElse { emptyList() }
+        }
+    }
+
+    // Real-Debrid Device Auth Polling on TV
+    LaunchedEffect(rdAuth?.deviceCode) {
+        val active = rdAuth ?: return@LaunchedEffect
+        val intervalMs = (active.intervalSeconds.coerceAtLeast(5L)) * 1000L
+        repeat(40) {
+            delay(intervalMs)
+            val poll = runCatching { repo.pollRealDebridDeviceAuth(active.deviceCode) }.getOrNull() ?: return@repeat
+            if (poll.authorized) {
+                rdAuth = null
+                repo.notify("Real-Debrid bağlandı${poll.username?.let { " ($it)" }.orEmpty()}")
+                debridOverview = runCatching { repo.getDebridOverview() }.getOrNull()
+                return@LaunchedEffect
+            }
+            if (!poll.pending && !poll.error.isNullOrBlank()) {
+                rdAuth = null
+                repo.notify(poll.error!!)
+                return@LaunchedEffect
+            }
         }
     }
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 44.dp, vertical = 28.dp),
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
+            .background(Color(0xFF0A0C12))
+            .padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Left category rail
+        // Left compact category rail
         Column(
             modifier = Modifier
-                .width(270.dp)
+                .width(214.dp)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = VesselI18n.tr("nav.settings", "Settings"),
-                style = MaterialTheme.typography.headlineMedium,
+                text = VesselI18n.tr("nav.settings", "Ayarlar"),
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                modifier = Modifier.padding(bottom = 10.dp),
+                modifier = Modifier.padding(bottom = 6.dp, start = 6.dp),
             )
             TvSettingsSection.entries.forEach { section ->
                 val selected = section == activeSection
                 androidx.tv.material3.Surface(
                     onClick = { activeSection = section },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (selected) scheme.primary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.05f),
-                        contentColor = if (selected) scheme.primary else Color.White.copy(alpha = 0.85f),
-                        focusedContainerColor = scheme.primary,
-                        focusedContentColor = scheme.onPrimary,
+                        containerColor = if (selected) palette.accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f),
+                        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.74f),
+                        focusedContainerColor = Color.White,
+                        focusedContentColor = Color(0xFF0A0C12),
                     ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(imageVector = section.icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Text(
+                        Icon(imageVector = section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        androidx.tv.material3.Text(
                             text = VesselI18n.tr(section.labelKey, section.fallback),
-                            style = MaterialTheme.typography.titleSmall,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -683,170 +452,488 @@ fun TvSettingsScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 28.dp),
         ) {
             when (activeSection) {
                 TvSettingsSection.APPEARANCE -> {
                     item {
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.theme", "Theme"))
-                    }
-                    items(themes, key = { it.id }) { theme ->
-                        TvSettingsChoiceRow(
-                            title = theme.name,
-                            subtitle = theme.author ?: "",
-                            selected = theme.id == activeTheme.id,
-                            onClick = { repo.selectTheme(theme.id) },
-                        )
-                    }
-                    item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.language", "Language"))
-                    }
-                    val languages = listOf(
-                        "tr" to "Türkçe",
-                        "en" to "English",
-                        "de" to "Deutsch",
-                        "es" to "Español",
-                        "fr" to "Français",
-                        "ru" to "Русский",
-                    )
-                    items(languages, key = { it.first }) { (code, name) ->
-                        TvSettingsChoiceRow(
-                            title = name,
-                            subtitle = code.uppercase(),
-                            selected = locale.equals(code, ignoreCase = true),
-                            onClick = { repo.setLocale(code) },
-                        )
-                    }
-                }
-
-                TvSettingsSection.PLAYBACK -> {
-                    item {
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.subtitles", "Subtitle Preview"))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            color = Color(0xFF151923),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.72f),
-                                    shape = RoundedCornerShape(8.dp),
-                                ) {
-                                    val sizeSp = when {
-                                        prefs.subtitles.fontSizePx <= 22 -> 16.sp
-                                        prefs.subtitles.fontSizePx >= 40 -> 32.sp
-                                        prefs.subtitles.fontSizePx >= 32 -> 26.sp
-                                        else -> 21.sp
-                                    }
-                                    Text(
-                                        text = VesselI18n.tr("settings.subtitleSample", "Sample subtitle text on TV"),
-                                        fontSize = sizeSp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        TvSettingsCard(title = VesselI18n.tr("settings.theme", "Tema")) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                themes.forEach { theme ->
+                                    TvFilterChip(
+                                        label = theme.name,
+                                        selected = theme.id == activeTheme.id,
+                                        onClick = { repo.selectTheme(theme.id) },
                                     )
                                 }
                             }
                         }
                     }
-                    val sizes = listOf(20 to "Small", 28 to "Medium", 36 to "Large", 44 to "Extra Large")
-                    items(sizes, key = { it.first }) { (px, label) ->
-                        TvSettingsChoiceRow(
-                            title = label,
-                            subtitle = VesselI18n.tr("settings.subtitleSize", "Subtitle Size"),
-                            selected = prefs.subtitles.fontSizePx == px,
-                            onClick = {
-                                scope.launch {
-                                    repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(fontSizePx = px)) }
+                    item {
+                        TvSettingsCard(title = VesselI18n.tr("settings.language", "Dil")) {
+                            val langs = listOf(
+                                "tr" to "Türkçe",
+                                "en" to "English",
+                                "de" to "Deutsch",
+                                "es" to "Español",
+                                "fr" to "Français",
+                                "it" to "Italiano",
+                                "ru" to "Русский",
+                                "pt" to "Português",
+                                "ja" to "日本語",
+                                "zh" to "中文",
+                                "ar" to "العربية",
+                                "fa" to "فارسی",
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                langs.forEach { (code, name) ->
+                                    TvFilterChip(
+                                        label = name,
+                                        selected = locale.equals(code, ignoreCase = true),
+                                        onClick = { repo.setLocale(code) },
+                                    )
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                     item {
-                        TvSettingsToggleRow(
-                            title = VesselI18n.tr("settings.autoPlayNext", "Auto-play Next Episode"),
-                            checked = prefs.playback.autoNextDelaySecs > 0,
-                            onToggle = { next ->
+                        TvSettingsCard(title = VesselI18n.tr("settings.sub_cards_ui", "Kartlar & Arayüz")) {
+                            Text("Kart Boyutu", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(85 to "Küçük (%85)", 100 to "Orta (%100)", 115 to "Büyük (%115)").forEach { (pct, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.cards.scalePercent == pct,
+                                        onClick = {
+                                            scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(scalePercent = pct)) } }
+                                        },
+                                    )
+                                }
+                            }
+                            Text("Kart En-Boy Oranı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "poster_2x3" to "Poster (2:3)",
+                                    "poster_3x4" to "Klasik (3:4)",
+                                    "landscape_16x9" to "Yatay (16:9)",
+                                    "square_1x1" to "Kare (1:1)",
+                                ).forEach { (key, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.cards.aspectRatio == key,
+                                        onClick = {
+                                            scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(aspectRatio = key)) } }
+                                        },
+                                    )
+                                }
+                            }
+                            TvSettingsToggleRow("Puan Rozetini Göster", prefs.cards.showRating) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showRating = v)) } }
+                            }
+                            TvSettingsToggleRow("Yıl Bilgisini Göster", prefs.cards.showYear) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showYear = v)) } }
+                            }
+                            TvSettingsToggleRow("Eklenti Rozetini Göster", prefs.cards.showPluginBadge) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showPluginBadge = v)) } }
+                            }
+                            TvSettingsToggleRow("İçerik Türünü Göster (Film/Dizi/Anime)", prefs.cards.showContentType) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(cards = it.cards.copy(showContentType = v)) } }
+                            }
+                        }
+                    }
+                    item {
+                        TvSettingsCard(title = "Ana Sayfa, Keşfet & Detay") {
+                            Text("Vitrin Bannerı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("full" to "Tam", "compact" to "Kompakt", "off" to "Kapalı").forEach { (k, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.home.heroBanner == k,
+                                        onClick = {
+                                            scope.launch { repo.updateUiPreferences { it.copy(home = it.home.copy(heroBanner = k)) } }
+                                        },
+                                    )
+                                }
+                            }
+                            TvSettingsToggleRow("İzlemeye Devam Et Rafını Göster", prefs.home.showContinueWatching) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(home = it.home.copy(showContinueWatching = v)) } }
+                            }
+                            TvSettingsToggleRow("Keşfet'te Arama Çubuğunu Göster", prefs.discover.showSearchBar) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(discover = it.discover.copy(showSearchBar = v)) } }
+                            }
+                            TvSettingsToggleRow("Popüler Aramaları Göster", prefs.showSearchTrends) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(showSearchTrends = v) } }
+                            }
+                            TvSettingsToggleRow("Detay Sayfası Arka Plan Görseli", prefs.details.showBackdrop) { v ->
+                                scope.launch { repo.updateUiPreferences { it.copy(details = it.details.copy(showBackdrop = v)) } }
+                            }
+                            TvSettingsToggleRow("Spoiler Korumalı Bölüm Özetleri", prefs.details.hideEpisodeOverviews) { v ->
                                 scope.launch {
                                     repo.updateUiPreferences {
-                                        it.copy(playback = it.playback.copy(autoNextDelaySecs = if (next) 10 else 0))
+                                        it.copy(details = it.details.copy(hideEpisodeOverviews = v, hideEpisodeThumbnails = v))
                                     }
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
 
                 TvSettingsSection.NAVIGATION -> {
                     item {
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.tvNavLayout", "TV Navigation Layout"))
+                        TvSettingsCard(title = "TV Gezinme Düzeni") {
+                            val layouts = listOf(
+                                Triple("pinned_rail", "Sabit Kapalı İkon Rayı", "Sadece ince ikon şeridi — odaklansa bile açılmaz, maksimum alan"),
+                                Triple("collapsed_rail", "Katlanır Sol Çekmece", "Odaklanınca etiketlerle genişleyen sol çekmece"),
+                                Triple("expanded_sidebar", "Sabit Geniş Yan Menü", "Her zaman açık, etiketli sol yan menü"),
+                                Triple("top_navbar", "Üst Sekme Çubuğu", "Ekranın üstünde yatay sekmeler"),
+                            )
+                            layouts.forEach { (id, title, desc) ->
+                                TvSettingsChoiceRow(
+                                    title = title,
+                                    subtitle = desc,
+                                    selected = prefs.shell.tvNavLayout == id,
+                                    onClick = {
+                                        scope.launch {
+                                            repo.updateUiPreferences { it.copy(shell = it.shell.copy(tvNavLayout = id)) }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
-                    val layouts = listOf(
-                        Triple("collapsed_rail", "Collapsible Left Drawer", "Icon rail that expands on focus (Recommended)"),
-                        Triple("expanded_sidebar", "Always-Expanded Sidebar", "Permanent left sidebar with labels"),
-                        Triple("top_navbar", "Top Navigation Bar", "Horizontal tabs across the top of the screen"),
-                    )
-                    items(layouts, key = { it.first }) { (id, title, desc) ->
-                        TvSettingsChoiceRow(
-                            title = title,
-                            subtitle = desc,
-                            selected = prefs.shell.tvNavLayout == id,
-                            onClick = {
-                                scope.launch {
-                                    repo.updateUiPreferences { it.copy(shell = it.shell.copy(tvNavLayout = id)) }
+                    item {
+                        TvSettingsCard(title = "Başlangıç Sayfası") {
+                            val tabs = listOf(
+                                "home" to "Ana Sayfa",
+                                "discover" to "Keşfet",
+                                "library" to "Kütüphane",
+                                "live_tv" to "Canlı TV",
+                                "last_visited" to "Son Ziyaret Edilen",
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                tabs.forEach { (key, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.shell.startTab == key,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(shell = it.shell.copy(startTab = key)) }
+                                            }
+                                        },
+                                    )
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
 
-                TvSettingsSection.SYNC -> {
+                TvSettingsSection.PLAYBACK -> {
                     item {
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.vesselCloud", "Vessel Cloud & TV Setup"))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            color = Color.White.copy(alpha = 0.06f),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = if (cloudStatus?.vesselCloudConnected == true) {
-                                        VesselI18n.tr("cloud.connected", "Vessel Cloud Connected")
-                                    } else {
-                                        VesselI18n.tr("cloud.notConnected", "Not connected to Vessel Cloud")
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (cloudStatus?.vesselCloudConnected == true) {
-                                        TvPrimaryButton(
-                                            label = VesselI18n.tr("cloud.syncNow", "Sync Now"),
-                                            icon = Icons.Rounded.CloudSync,
-                                            onClick = {
-                                                scope.launch {
-                                                    runCatching { repo.vesselCloudSyncNow() }
-                                                    cloudStatus = runCatching { repo.getCloudSyncStatus() }.getOrNull()
-                                                }
-                                            },
-                                        )
-                                    }
-                                    TvSecondaryButton(
-                                        label = VesselI18n.tr("tv.openSetupWizard", "Open QR / Phone Setup"),
-                                        icon = Icons.Rounded.QrCode2,
-                                        onClick = onOpenOnboarding,
+                        TvSettingsCard(title = "Oynatıcı Motoru & Davranış") {
+                            Text("Android Video Motoru", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("auto" to "Otomatik (Önerilen)", "exoplayer" to "ExoPlayer", "mpv" to "MPV").forEach { (k, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.playback.androidPlayerEngine == k,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(playback = it.playback.copy(androidPlayerEngine = k)) }
+                                            }
+                                        },
                                     )
                                 }
+                            }
+                            Text("Otomatik Sonraki Bölüm Süresi", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(0 to "Kapalı", 5 to "5 sn", 10 to "10 sn", 15 to "15 sn").forEach { (sec, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.playback.autoNextDelaySecs == sec,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(playback = it.playback.copy(autoNextDelaySecs = sec)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            Text("İzlendi Olarak İşaretleme Eşiği", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(80 to "%80", 90 to "%90", 95 to "%95").forEach { (pct, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.playback.watchedThresholdPercent == pct,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(playback = it.playback.copy(watchedThresholdPercent = pct)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            TvSettingsToggleRow("Yeni Bölüm Bildirimleri", prefs.playback.newEpisodeNotificationsEnabled) { v ->
+                                scope.launch {
+                                    repo.updateUiPreferences { it.copy(playback = it.playback.copy(newEpisodeNotificationsEnabled = v)) }
+                                }
+                            }
+                            TvSettingsToggleRow("Güncelleme Bildirimleri", prefs.playback.updateNotificationsEnabled) { v ->
+                                scope.launch {
+                                    repo.updateUiPreferences { it.copy(playback = it.playback.copy(updateNotificationsEnabled = v)) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TvSettingsSection.SUBTITLES -> {
+                    item {
+                        TvSettingsCard(title = "Altyazı Canlı Önizleme") {
+                            Surface(
+                                color = Color(0xFF0E121B),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().height(88.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    val bgAlpha = (prefs.subtitles.backgroundOpacity.coerceIn(0, 100) / 100f)
+                                    val txtColor = when (prefs.subtitles.textColor.lowercase()) {
+                                        "#facc15" -> Color(0xFFFACC15)
+                                        "#38bdf8" -> Color(0xFF38BDF8)
+                                        else -> Color.White
+                                    }
+                                    Surface(
+                                        color = Color.Black.copy(alpha = bgAlpha),
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Özel altyazı stilinizin TV ekranında görünümü.",
+                                            fontSize = (prefs.subtitles.fontSizePx * 0.65f).coerceIn(13f, 28f).sp,
+                                            fontWeight = if (prefs.subtitles.bold) FontWeight.Bold else FontWeight.Medium,
+                                            color = txtColor,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Text("Yazı Boyutu", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(20 to "Küçük", 28 to "Orta", 34 to "Büyük", 42 to "Çok Büyük").forEach { (px, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.subtitles.fontSizePx == px,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(fontSizePx = px)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            Text("Yazı Rengi", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("#ffffff" to "Beyaz", "#facc15" to "Sarı", "#38bdf8" to "Mavi").forEach { (hex, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.subtitles.textColor.equals(hex, ignoreCase = true),
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(textColor = hex)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            Text("Arka Plan Opaklığı", fontSize = 11.sp, color = Color.White.copy(alpha = 0.65f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(0 to "%0", 50 to "%50", 72 to "%72", 100 to "%100").forEach { (op, lbl) ->
+                                    TvFilterChip(
+                                        label = lbl,
+                                        selected = prefs.subtitles.backgroundOpacity == op,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(backgroundOpacity = op)) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            TvSettingsToggleRow("Kalın Yazı Tipi", prefs.subtitles.bold) { v ->
+                                scope.launch {
+                                    repo.updateUiPreferences { it.copy(subtitles = it.subtitles.copy(bold = v)) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TvSettingsSection.SYNC_DEBRID -> {
+                    item {
+                        TvSettingsCard(title = "Vessel Cloud Senkronizasyonu") {
+                            val connected = cloudStatus?.vesselCloudConnected == true
+                            Text(
+                                text = if (connected) {
+                                    "Bağlı · Son eşitleme: ${cloudStatus?.vesselCloudLastSyncedAt?.take(19) ?: "Yeni"}"
+                                } else {
+                                    "Vessel Cloud bağlı değil"
+                                },
+                                fontSize = 12.sp,
+                                color = if (connected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.7f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (connected) {
+                                    TvPrimaryButton(
+                                        label = "Şimdi Eşitle",
+                                        icon = Icons.Rounded.CloudSync,
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repo.vesselCloudSyncNow() }
+                                                    .onSuccess {
+                                                        cloudStatus = it.status
+                                                        repo.notify("Vessel Cloud eşitlendi")
+                                                    }
+                                            }
+                                        },
+                                    )
+                                    TvSecondaryButton(
+                                        label = "Bağlantıyı Kes",
+                                        icon = Icons.Rounded.Delete,
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repo.vesselCloudDisconnect() }
+                                                cloudStatus = runCatching { repo.getCloudSyncStatus() }.getOrNull()
+                                            }
+                                        },
+                                    )
+                                }
+                                TvSecondaryButton(
+                                    label = "QR / PIN Kurulumu",
+                                    icon = Icons.Rounded.QrCode2,
+                                    onClick = onOpenOnboarding,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        TvSettingsCard(title = "Debrid Servisleri (Real-Debrid / AllDebrid / TorBox)") {
+                            val ov = debridOverview
+                            if (ov != null) {
+                                ov.accounts.forEach { acc ->
+                                    Text(
+                                        text = "${acc.label}: ${if (acc.authenticated) "Bağlı (${acc.username ?: "Aktif"})" else "Bağlı değil"}",
+                                        fontSize = 12.sp,
+                                        color = if (acc.authenticated) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.62f),
+                                    )
+                                }
+                            }
+                            if (rdAuth != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Real-Debrid Kodu: ${rdAuth!!.userCode}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                                        Text(rdAuth!!.verificationUrl, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f))
+                                    }
+                                    TvQrCodeImage(content = rdAuth!!.directVerificationUrl ?: rdAuth!!.verificationUrl, size = 110.dp)
+                                }
+                            } else {
+                                TvPrimaryButton(
+                                    label = "Real-Debrid Cihaz Koduyla Bağla",
+                                    icon = Icons.Rounded.QrCode2,
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { repo.startRealDebridDeviceAuth() }
+                                                .onSuccess { rdAuth = it }
+                                                .onFailure { repo.notifyError(it, "Real-Debrid başlatılamadı") }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        TvSettingsCard(title = "Tracker Hesapları (AniList / MAL / Trakt / Simkl)") {
+                            if (trackers.isEmpty()) {
+                                Text("Bağlı tracker hesabı yok. Vessel Cloud ile telefon/PC hesaplarınızı aktarabilirsiniz.", fontSize = 12.sp, color = Color.White.copy(alpha = 0.65f))
+                            } else {
+                                trackers.forEach { tr ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${tr.provider.uppercase()} · ${if (tr.connected) (tr.username ?: "Bağlı") else "Bağlı değil"}",
+                                            fontSize = 12.sp,
+                                            color = if (tr.connected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.6f),
+                                        )
+                                        if (tr.connected) {
+                                            TvSecondaryButton(
+                                                label = "Çıkış",
+                                                onClick = {
+                                                    scope.launch {
+                                                        runCatching { repo.disconnectTracker(tr.provider) }
+                                                        trackers = runCatching { repo.listTrackerAccounts() }.getOrElse { emptyList() }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                TvSecondaryButton(
+                                    label = "Bekleyen Kuyruğu Gönder",
+                                    icon = Icons.Rounded.Refresh,
+                                    onClick = {
+                                        scope.launch {
+                                            val n = runCatching { repo.flushTrackerQueue() }.getOrDefault(0)
+                                            repo.notify("$n kayıt eşitlendi")
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                TvSettingsSection.NETWORK_META -> {
+                    item {
+                        TvSettingsCard(title = "Ağ, Proxy & Metadata") {
+                            TvSettingsToggleRow("Her Zaman Yerel Proxy Kullan", engineInfo?.alwaysProxy == true) { v ->
+                                scope.launch { runCatching { repo.setAlwaysProxy(v) } }
+                            }
+                            TvSettingsToggleRow("WebView Doğrulama Çözücüsü", webviewEnabled) { v ->
+                                webviewEnabled = v
+                                scope.launch { runCatching { repo.setWebviewEnabled(v) } }
+                            }
+                            TvSettingsToggleRow("Metadata Zenginleştirme (TMDB / AniList)", engineInfo?.metadataEnabled != false) { v ->
+                                scope.launch { runCatching { repo.setMetadataEnabled(v) } }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvSecondaryButton(
+                                    label = "TMDB Anahtarı Gönder (QR)",
+                                    icon = Icons.Rounded.QrCode2,
+                                    onClick = onOpenOnboarding,
+                                )
+                                TvSecondaryButton(
+                                    label = "WebView Oturumlarını Temizle",
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { repo.clearWebviewSessions() }
+                                            repo.notify("WebView oturumları temizlendi")
+                                        }
+                                    },
+                                )
+                                TvSecondaryButton(
+                                    label = "Önbelleği Temizle",
+                                    icon = Icons.Rounded.Delete,
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { repo.clearRuntimeCaches() }
+                                            repo.notify("Çalışma önbelleği temizlendi")
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -854,72 +941,48 @@ fun TvSettingsScreen(
 
                 TvSettingsSection.UPDATES -> {
                     item {
-                        TvSettingsGroupTitle(VesselI18n.tr("settings.updates", "App Updates"))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            color = Color.White.copy(alpha = 0.06f),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
+                        TvSettingsCard(title = "Vessel TV v${repo.appVersionName}") {
+                            TvSettingsToggleRow("Başlangıçta Güncellemeleri Otomatik Denetle", autoCheckUpdates) { v ->
+                                repo.setAutoCheckUpdates(v)
+                            }
+                            if (updateInfo?.updateAvailable == true) {
                                 Text(
-                                    text = "Vessel TV v${repo.appVersionName}",
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = "Yeni sürüm mevcut: v${updateInfo!!.latestVersion}",
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = palette.accent,
                                 )
-                                if (updateInfo != null && updateInfo!!.updateAvailable) {
-                                    Text(
-                                        text = "New version available: v${updateInfo!!.latestVersion}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = scheme.primary,
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    TvPrimaryButton(
-                                        label = if (checkingUpdate) {
-                                            VesselI18n.tr("updates.checking", "Checking...")
-                                        } else {
-                                            VesselI18n.tr("updates.checkNow", "Check for Updates")
-                                        },
-                                        icon = Icons.Rounded.Refresh,
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TvPrimaryButton(
+                                    label = if (checkingUpdate) "Denetleniyor…" else "Güncellemeleri Denetle",
+                                    icon = Icons.Rounded.Refresh,
+                                    onClick = {
+                                        if (!checkingUpdate) {
+                                            scope.launch { repo.checkForAppUpdates(silent = false) }
+                                        }
+                                    },
+                                )
+                                if (updateInfo?.updateAvailable == true && !downloadingUpdate) {
+                                    TvSecondaryButton(
+                                        label = "İndir ve Kur",
+                                        icon = Icons.Rounded.SystemUpdate,
                                         onClick = {
-                                            if (!checkingUpdate) {
-                                                scope.launch { repo.checkForAppUpdates(silent = false) }
+                                            updateInfo?.let { info ->
+                                                scope.launch { repo.downloadAndInstallUpdate(info) }
                                             }
                                         },
                                     )
-                                    if (updateInfo?.updateAvailable == true && !downloadingUpdate) {
-                                        TvSecondaryButton(
-                                            label = VesselI18n.tr("updates.downloadInstall", "Download & Install"),
-                                            icon = Icons.Rounded.SystemUpdate,
-                                            onClick = {
-                                                updateInfo?.let { info ->
-                                                    scope.launch { repo.downloadAndInstallUpdate(info) }
-                                                }
-                                            },
-                                        )
-                                    }
-                                    if (downloadingUpdate) {
-                                        Text(
-                                            text = "${updatePercent ?: 0}%",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = scheme.primary,
-                                            modifier = Modifier.align(Alignment.CenterVertically),
-                                        )
-                                    }
                                 }
-                                TvSecondaryButton(
-                                    label = VesselI18n.tr("settings.clearCache", "Clear Runtime Caches"),
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching { repo.clearRuntimeCaches() }
-                                            repo.notify("Caches cleared")
-                                        }
-                                    },
+                                if (downloadingUpdate) {
+                                    Text("${updatePercent ?: 0}%", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                                }
+                            }
+                            engineInfo?.let { info ->
+                                Text(
+                                    text = "Kök Dizin: ${info.rootDir}\nProxy: ${info.proxyBaseUrl}",
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.52f),
                                 )
                             }
                         }
@@ -931,13 +994,24 @@ fun TvSettingsScreen(
 }
 
 @Composable
-private fun TvSettingsGroupTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-    )
+private fun TvSettingsCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        color = Color(0xFF141824),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            content()
+        }
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -948,42 +1022,36 @@ private fun TvSettingsChoiceRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val palette = LocalVesselPalette.current
     androidx.tv.material3.Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) scheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f),
+            containerColor = if (selected) palette.accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f),
             contentColor = Color.White,
             focusedContainerColor = Color.White.copy(alpha = 0.16f),
             focusedContentColor = Color.White,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = if (selected) Border(BorderStroke(1.5.dp, scheme.primary)) else Border.None,
-            focusedBorder = Border(BorderStroke(2.5.dp, scheme.primary)),
+            border = if (selected) Border(BorderStroke(1.dp, palette.accent), shape = RoundedCornerShape(10.dp)) else Border.None,
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.68f),
-                    )
+                    Text(text = subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.64f))
                 }
             }
             if (selected) {
-                Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = scheme.primary)
+                Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -996,30 +1064,27 @@ private fun TvSettingsToggleRow(
     checked: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     androidx.tv.material3.Surface(
         onClick = { onToggle(!checked) },
         modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
+            containerColor = Color.White.copy(alpha = 0.05f),
             contentColor = Color.White,
-            focusedContainerColor = Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = Color.White.copy(alpha = 0.15f),
             focusedContentColor = Color.White,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.5.dp, scheme.primary)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Switch(checked = checked, onCheckedChange = null)
         }
     }

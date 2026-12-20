@@ -1,21 +1,40 @@
 package dev.falsis.vessel.tv.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,13 +45,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import dev.falsis.vessel.data.AppNotification
 import dev.falsis.vessel.data.Episode
+import dev.falsis.vessel.data.HomeSection
 import dev.falsis.vessel.data.LibraryItem
 import dev.falsis.vessel.data.MediaDetail
+import dev.falsis.vessel.data.MediaSummary
+import dev.falsis.vessel.data.StoredIptvChannel
+import dev.falsis.vessel.data.StoredIptvProfile
+import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
 import dev.falsis.vessel.ui.i18n.VesselI18n
@@ -45,47 +79,84 @@ fun TvLibraryScreen(
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
+    val prefs by repo.uiPreferences.collectAsState()
+    val stats by repo.libraryStats.collectAsState()
     var filter by remember { mutableStateOf<String?>(null) }
     var items by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
 
     LaunchedEffect(filter) {
-        runCatching { items = repo.listLibrary(filter) }
+        runCatching {
+            repo.refreshLibraryStats()
+            items = repo.listLibrary(filter)
+        }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0C12))
+            .padding(horizontal = 26.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(VesselI18n.tr("nav.library"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val statuses = listOf(
-                null to VesselI18n.tr("common.all", "All"),
-                "watching" to VesselI18n.tr("library.watching", "Watching"),
-                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch", "Plan to Watch"),
-                "completed" to VesselI18n.tr("library.completed", "Completed"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = VesselI18n.tr("nav.library", "Kütüphane"),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
             )
-            items(statuses) { (key, label) ->
-                if (filter == key) TvPrimaryButton(label = label, onClick = { filter = key })
-                else TvSecondaryButton(label = label, onClick = { filter = key })
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${VesselI18n.tr("common.all", "Tümü")}: ${stats.totalItems}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.68f))
+                Text("${VesselI18n.tr("library.watching", "İzleniyor")}: ${stats.watching}", fontSize = 12.sp, color = palette.accent)
+                Text("${VesselI18n.tr("library.completed", "Tamamlandı")}: ${stats.completed}", fontSize = 12.sp, color = Color(0xFF4ADE80))
             }
         }
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                null to VesselI18n.tr("common.all", "Tümü"),
+                "watching" to VesselI18n.tr("library.watching", "İzleniyor"),
+                "plan_to_watch" to VesselI18n.tr("library.plan_to_watch", "İzlenecek"),
+                "completed" to VesselI18n.tr("library.completed", "Tamamlandı"),
+                "on_hold" to VesselI18n.tr("library.on_hold", "Beklemede"),
+                "dropped" to VesselI18n.tr("library.dropped", "Bırakıldı"),
+            ).forEach { (key, label) ->
+                TvFilterChip(
+                    label = label,
+                    selected = filter == key,
+                    onClick = { filter = key },
+                )
+            }
+        }
+
         if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = VesselI18n.tr("library.empty", "Kütüphaneniz boş"),
+                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(152.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(bottom = 32.dp),
-                modifier = Modifier.fillMaxSize(),
+                columns = GridCells.Adaptive(minSize = tvCardBaseWidth(prefs.cards) + 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 items(items, key = { "${it.media.pluginId}:${it.media.nativeId}" }) { item ->
                     TvMediaCard(
                         title = item.title,
                         posterUrl = item.posterUrl,
                         subtitle = item.year?.toString(),
+                        cardPrefs = prefs.cards,
                         onClick = { onOpenDetails(item.media.pluginId, item.media.nativeId) },
                     )
                 }
@@ -94,10 +165,19 @@ fun TvLibraryScreen(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvLiveTvScreen(
     repo: VesselRepository,
-    onPlayLive: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult) -> Unit,
+    onOpenOnboarding: () -> Unit,
+    onPlayLive: (
+        pluginId: String,
+        detail: MediaDetail,
+        episode: Episode,
+        streams: StreamResult,
+        zapList: List<TvLiveZapChannel>,
+        zapIdx: Int,
+    ) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
     val scope = rememberCoroutineScope()
@@ -105,84 +185,508 @@ fun TvLiveTvScreen(
     val livePlugins = remember(plugins) {
         plugins.filter { it.enabled && it.manifest.capabilities.contains("live_tv") }
     }
-    var shelves by remember { mutableStateOf<List<dev.falsis.vessel.data.HomeShelfResult>>(emptyList()) }
-    var selectedGroup by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(livePlugins) {
-        if (livePlugins.isNotEmpty()) {
+    var mode by remember { mutableStateOf("plugins") } // plugins | iptv
+    var selectedPluginId by remember(livePlugins) { mutableStateOf(livePlugins.firstOrNull()?.manifest?.id) }
+    var sections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var selectedSectionId by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    // IPTV State
+    var iptvProfiles by remember { mutableStateOf<List<StoredIptvProfile>>(emptyList()) }
+    var activeProfileId by remember { mutableStateOf<String?>(null) }
+    var iptvGroups by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeGroup by remember { mutableStateOf<String?>(null) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var iptvChannels by remember { mutableStateOf<List<StoredIptvChannel>>(emptyList()) }
+
+    LaunchedEffect(selectedPluginId, mode) {
+        if (mode == "plugins") {
+            val pid = selectedPluginId ?: return@LaunchedEffect
+            loading = true
+            runCatching { repo.getHomeFeeds(listOf(pid)) }
+                .onSuccess { res ->
+                    sections = res.firstOrNull()?.sections.orEmpty()
+                    selectedSectionId = sections.firstOrNull()?.id
+                }
+            loading = false
+        } else {
+            loading = true
             runCatching {
-                shelves = repo.getHomeFeeds(livePlugins.map { it.manifest.id })
-                if (selectedGroup == null) {
-                    selectedGroup = shelves.firstOrNull()?.sections?.firstOrNull()?.title
+                val profs = repo.listIptvProfiles()
+                iptvProfiles = profs
+                if (activeProfileId == null || profs.none { it.id == activeProfileId }) {
+                    activeProfileId = profs.firstOrNull()?.id
                 }
             }
+            loading = false
         }
     }
 
-    val allSections = remember(shelves) {
-        shelves.flatMap { sh -> sh.sections.map { sec -> Triple(sh.pluginId, sec.title, sec.items) } }
-    }
-    val groups = remember(allSections) { allSections.map { it.second }.distinct() }
-    val activeChannels = remember(allSections, selectedGroup) {
-        val target = selectedGroup ?: groups.firstOrNull()
-        allSections.filter { it.second == target }.flatMap { (pid, _, items) -> items.map { pid to it } }
+    LaunchedEffect(activeProfileId, activeGroup, favoritesOnly, mode) {
+        if (mode != "iptv") return@LaunchedEffect
+        val pid = activeProfileId ?: return@LaunchedEffect
+        runCatching {
+            iptvGroups = repo.listIptvGroups(pid)
+            iptvChannels = repo.searchIptvChannels(
+                profileId = pid,
+                query = "",
+                groupTitle = activeGroup,
+                favoritesOnly = favoritesOnly,
+            )
+        }
     }
 
-    Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 22.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+    val activeItems: List<MediaSummary> = remember(sections, selectedSectionId) {
+        sections.firstOrNull { it.id == selectedSectionId }?.items
+            ?: sections.firstOrNull()?.items.orEmpty()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0C12))
+            .padding(horizontal = 26.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Left category column
-        LazyColumn(
-            modifier = Modifier.width(230.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
-                Text(VesselI18n.tr("nav.live_tv"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = VesselI18n.tr("nav.live_tv", "Canlı TV"),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                TvFilterChip(
+                    label = VesselI18n.tr("live.plugin_channels", "Eklenti Kanalları"),
+                    selected = mode == "plugins",
+                    onClick = { mode = "plugins" },
+                )
+                TvFilterChip(
+                    label = "IPTV (${iptvProfiles.size})",
+                    selected = mode == "iptv",
+                    onClick = { mode = "iptv" },
+                )
             }
-            items(groups) { grp ->
-                if (grp == (selectedGroup ?: groups.firstOrNull())) {
-                    TvPrimaryButton(label = grp, modifier = Modifier.fillMaxWidth(), onClick = { selectedGroup = grp })
-                } else {
-                    TvSecondaryButton(label = grp, modifier = Modifier.fillMaxWidth(), onClick = { selectedGroup = grp })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (mode == "iptv") {
+                    TvSecondaryButton(
+                        label = "M3U Ekle (QR)",
+                        icon = Icons.Default.QrCode2,
+                        onClick = onOpenOnboarding,
+                    )
+                    activeProfileId?.let { pid ->
+                        TvSecondaryButton(
+                            label = VesselI18n.tr("common.refresh", "Eşitle"),
+                            icon = Icons.Default.Refresh,
+                            onClick = {
+                                scope.launch {
+                                    loading = true
+                                    runCatching {
+                                        repo.syncIptvProfile(pid)
+                                        iptvGroups = repo.listIptvGroups(pid)
+                                        iptvChannels = repo.searchIptvChannels(pid, "", activeGroup, favoritesOnly)
+                                    }
+                                    loading = false
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
 
-        // Right channel grid
-        if (activeChannels.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(VesselI18n.tr("common.empty"), color = palette.textMuted)
+        if (mode == "plugins") {
+            if (livePlugins.size > 1) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    livePlugins.forEach { p ->
+                        TvFilterChip(
+                            label = p.manifest.name,
+                            selected = p.manifest.id == selectedPluginId,
+                            onClick = { selectedPluginId = p.manifest.id },
+                        )
+                    }
+                }
+            }
+
+            if (sections.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    sections.forEach { sec ->
+                        TvFilterChip(
+                            label = "${sec.title} (${sec.items.size})",
+                            selected = sec.id == selectedSectionId,
+                            onClick = { selectedSectionId = sec.id },
+                        )
+                    }
+                }
+            }
+
+            if (loading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(30.dp))
+                }
+            } else if (activeItems.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = VesselI18n.tr("live.empty", "Canlı TV kanalı bulunamadı"),
+                        fontSize = 14.sp,
+                        color = Color.White.copy(alpha = 0.6f),
+                    )
+                }
+            } else {
+                // Compact 5-column TV Channel Grid (sleek 72dp tall tiles, NEVER giant cards!)
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 164.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                ) {
+                    itemsIndexed(activeItems, key = { idx, it -> "${it.nativeId}:$idx" }) { _, ch ->
+                        TvCompactChannelTile(
+                            name = ch.title,
+                            category = sections.firstOrNull { it.id == selectedSectionId }?.title ?: "Canlı",
+                            logoUrl = ch.poster,
+                            isFavorite = false,
+                            onClick = {
+                                val pid = selectedPluginId ?: return@TvCompactChannelTile
+                                scope.launch {
+                                    runCatching {
+                                        val detail = repo.getDetails(pid, ch.nativeId)
+                                        val ep = detail.episodes.firstOrNull()
+                                            ?: Episode(streamId = ch.nativeId, season = 0, episode = 0, title = ch.title)
+                                        val streams = repo.getStreams(pid, ep.streamId)
+                                        if (streams.streams.isNotEmpty()) {
+                                            onPlayLive(pid, detail, ep, streams, emptyList(), 0)
+                                        } else {
+                                            repo.notify("Bu kanal için yayın akışı bulunamadı")
+                                        }
+                                    }.onFailure { repo.notifyError(it, "Canlı yayın açılamadı") }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(180.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 32.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(activeChannels, key = { (pid, ch) -> "$pid:${ch.nativeId}" }) { (pid, ch) ->
-                    TvMediaCard(
-                        title = ch.title,
-                        posterUrl = ch.poster,
-                        width = 180.dp,
-                        aspectRatio = 16f / 9f,
-                        onClick = {
-                            scope.launch {
-                                runCatching {
-                                    val sr = repo.getStreams(pid, ch.nativeId)
-                                    if (sr.streams.isNotEmpty()) {
-                                        val detail = MediaDetail(nativeId = ch.nativeId, pluginId = pid, type = "live", title = ch.title, poster = ch.poster)
-                                        val ep = Episode(streamId = ch.nativeId, season = 1, episode = 1, title = ch.title)
-                                        onPlayLive(pid, detail, ep, sr)
-                                    } else {
-                                        repo.notify(VesselI18n.tr("details.no_streams"))
-                                    }
-                                }.onFailure { repo.notifyError(it, "Stream failed") }
-                            }
-                        },
+            // IPTV Profiles + Groups + Favorites + Channel Zapping
+            if (iptvProfiles.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Henüz IPTV (M3U) profili eklenmedi", fontSize = 15.sp, color = Color.White.copy(alpha = 0.72f))
+                        TvPrimaryButton(label = "Telefonla M3U Ekle (QR)", icon = Icons.Default.QrCode2, onClick = onOpenOnboarding)
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    iptvProfiles.forEach { prof ->
+                        TvFilterChip(
+                            label = prof.name,
+                            selected = prof.id == activeProfileId,
+                            onClick = {
+                                activeProfileId = prof.id
+                                activeGroup = null
+                            },
+                        )
+                    }
+                    TvFilterChip(
+                        label = VesselI18n.tr("live.favorites", "Favoriler"),
+                        icon = Icons.Default.Star,
+                        selected = favoritesOnly,
+                        onClick = { favoritesOnly = !favoritesOnly },
                     )
+                }
+
+                if (iptvGroups.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TvFilterChip(
+                            label = VesselI18n.tr("common.all", "Tümü"),
+                            selected = activeGroup == null,
+                            onClick = { activeGroup = null },
+                        )
+                        iptvGroups.take(24).forEach { grp ->
+                            TvFilterChip(
+                                label = grp,
+                                selected = activeGroup == grp,
+                                onClick = { activeGroup = grp },
+                            )
+                        }
+                    }
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 164.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                ) {
+                    itemsIndexed(iptvChannels, key = { _, c -> c.id }) { idx, ch ->
+                        TvCompactChannelTile(
+                            name = ch.name,
+                            category = ch.groupTitle ?: "IPTV",
+                            logoUrl = ch.logoUrl,
+                            isFavorite = ch.isFavorite,
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val playUrl = repo.playIptvChannel(ch, ch.userAgent)
+                                        val detail = MediaDetail(nativeId = ch.streamUrl, type = "live", title = ch.name, poster = ch.logoUrl)
+                                        val ep = Episode(streamId = ch.streamUrl, season = 0, episode = 0, title = ch.groupTitle)
+                                        val sr = StreamResult(streams = listOf(StreamCandidate(url = playUrl, label = ch.name, isDefault = true)))
+                                        val zapList = iptvChannels.map {
+                                            TvLiveZapChannel(
+                                                title = it.name,
+                                                url = it.streamUrl,
+                                                headers = if (!it.userAgent.isNullOrBlank()) mapOf("User-Agent" to it.userAgent!!) else emptyMap(),
+                                            )
+                                        }
+                                        onPlayLive("iptv", detail, ep, sr, zapList, idx)
+                                    }.onFailure { repo.notifyError(it, "Kanal açılamadı") }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvCompactChannelTile(
+    name: String,
+    category: String,
+    logoUrl: String?,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalVesselPalette.current
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(68.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color(0xFF141824),
+            contentColor = Color.White,
+            focusedContainerColor = Color(0xFF1F2638),
+            focusedContentColor = Color.White,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), shape = RoundedCornerShape(10.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(10.dp)),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!logoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = logoUrl,
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.LiveTv,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = name,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444)),
+                    )
+                    Text(
+                        text = category,
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.56f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (isFavorite) {
+                Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun TvNotificationsScreen(
+    repo: VesselRepository,
+    onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
+) {
+    val palette = LocalVesselPalette.current
+    val notifications by repo.notifications.collectAsState()
+    var filter by remember { mutableStateOf("all") } // all | unread | episodes | updates
+
+    val filtered = remember(notifications, filter) {
+        when (filter) {
+            "unread" -> notifications.filter { !it.read }
+            "episodes" -> notifications.filter { it.kind == "new_episode" }
+            "updates" -> notifications.filter { it.kind == "app_update" || it.kind == "plugin_update" }
+            else -> notifications
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0C12))
+            .padding(horizontal = 26.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = VesselI18n.tr("notifications.title", "Bildirimler"),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvSecondaryButton(
+                    label = VesselI18n.tr("notifications.mark_all_read", "Tümünü Okundu Yap"),
+                    icon = Icons.Default.DoneAll,
+                    onClick = { repo.markAllNotificationsRead() },
+                )
+                TvSecondaryButton(
+                    label = VesselI18n.tr("notifications.clear_all", "Temizle"),
+                    icon = Icons.Default.Delete,
+                    onClick = { repo.clearNotifications() },
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "all" to "${VesselI18n.tr("common.all", "Tümü")} (${notifications.size})",
+                "unread" to "${VesselI18n.tr("notifications.unread", "Okunmamış")} (${notifications.count { !it.read }})",
+                "episodes" to VesselI18n.tr("notifications.filter_episodes", "Yeni Bölümler"),
+                "updates" to VesselI18n.tr("notifications.filter_updates", "Güncellemeler"),
+            ).forEach { (k, lbl) ->
+                TvFilterChip(label = lbl, selected = filter == k, onClick = { filter = k })
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = Color.White.copy(alpha = 0.25f), modifier = Modifier.size(36.dp))
+                    Text(
+                        text = VesselI18n.tr("notifications.empty", "Bildirim bulunmuyor"),
+                        fontSize = 14.sp,
+                        color = Color.White.copy(alpha = 0.6f),
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
+            ) {
+                items(filtered, key = { it.id }) { item: AppNotification ->
+                    Surface(
+                        color = if (item.read) Color.White.copy(alpha = 0.04f) else palette.accent.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (item.read) Color.White.copy(alpha = 0.08f) else palette.accent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.body, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (!item.pluginId.isNullOrBlank() && !item.nativeId.isNullOrBlank()) {
+                                TvPrimaryButton(
+                                    label = VesselI18n.tr("common.open", "Aç"),
+                                    onClick = {
+                                        repo.setNotificationRead(item.id, true)
+                                        onOpenDetails(item.pluginId!!, item.nativeId!!)
+                                    },
+                                )
+                            }
+                            TvSecondaryButton(
+                                label = if (item.read) "Okunmadı" else "Okundu",
+                                icon = Icons.Default.Check,
+                                onClick = { repo.setNotificationRead(item.id, !item.read) },
+                            )
+                            TvSecondaryButton(
+                                label = "",
+                                icon = Icons.Default.Delete,
+                                onClick = { repo.deleteNotification(item.id) },
+                            )
+                        }
+                    }
                 }
             }
         }
