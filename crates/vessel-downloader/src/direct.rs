@@ -126,6 +126,7 @@ pub(crate) async fn run_direct_download(
             record,
             total_len,
             &final_path,
+            cancel,
         )
         .await;
     }
@@ -151,6 +152,7 @@ pub(crate) async fn run_direct_download(
             record,
             existing_bytes,
             &final_path,
+            cancel,
         )
         .await;
     }
@@ -218,28 +220,9 @@ pub(crate) async fn run_direct_download(
 
     loop {
         let next_chunk = tokio::select! {
+            biased;
             _ = cancel.cancelled() => {
                 let _ = writer.flush().await;
-                storage
-                    .update_download_progress(
-                        &record.id,
-                        DownloadStatus::Paused,
-                        downloaded,
-                        total_bytes,
-                        0,
-                        1,
-                        None,
-                        None,
-                    )
-                    .await?;
-                event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
-                    download_id: record.id.clone(),
-                    status: DownloadStatus::Paused,
-                    bytes_downloaded: downloaded,
-                    total_bytes,
-                    segments_done: 0,
-                    segments_total: 1,
-                }));
                 return Err(VesselError::Cancelled);
             }
             res = resp.chunk() => {
@@ -297,7 +280,16 @@ pub(crate) async fn run_direct_download(
         .await
         .map_err(|err| VesselError::Storage(format!("rename completed file: {err}")))?;
 
-    finalize_direct_completion(client, storage, event_sink, record, downloaded, &final_path).await
+    finalize_direct_completion(
+        client,
+        storage,
+        event_sink,
+        record,
+        downloaded,
+        &final_path,
+        cancel,
+    )
+    .await
 }
 
 async fn finalize_direct_completion(
@@ -307,9 +299,10 @@ async fn finalize_direct_completion(
     record: &StoredDownload,
     downloaded: u64,
     final_path: &Path,
+    cancel: &CancellationToken,
 ) -> VesselResult<PathBuf> {
     let local_dir = PathBuf::from(&record.local_dir);
-    bundle_subtitles(client, &record.subtitles, &record.headers, &local_dir).await?;
+    bundle_subtitles(client, &record.subtitles, &record.headers, &local_dir, cancel).await?;
 
     let final_str = final_path.to_string_lossy().into_owned();
     storage
@@ -396,32 +389,13 @@ async fn try_multipart_direct_download(
     let parts_count = u64::try_from(DIRECT_CHUNK_CONCURRENCY).unwrap_or(4);
     let chunk_size = total_len.div_ceil(parts_count);
 
-    storage
-        .update_download_progress(
-            &record.id,
-            DownloadStatus::Downloading,
-            0,
-            Some(total_len),
-            0,
-            DIRECT_CHUNK_CONCURRENCY as u32,
-            None,
-            None,
-        )
-        .await?;
-    event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
-        download_id: record.id.clone(),
-        status: DownloadStatus::Downloading,
-        bytes_downloaded: 0,
-        total_bytes: Some(total_len),
-        segments_done: 0,
-        segments_total: DIRECT_CHUNK_CONCURRENCY as u32,
-    }));
-
     let downloaded_total = Arc::new(AtomicU64::new(0));
     let done_chunks = Arc::new(AtomicU64::new(0));
     let flush_lock = Arc::new(Mutex::new(Instant::now()));
     let mut chunk_paths = Vec::with_capacity(DIRECT_CHUNK_CONCURRENCY);
-    let mut join_set: JoinSet<VesselResult<()>> = JoinSet::new();
+    let mut chunk_plans: Vec<(usize, u64, u64, u64, PathBuf)> = Vec::new();
+    let mut initial_bytes = 0u64;
+    let mut initial_done = 0u64;
 
     for idx in 0..DIRECT_CHUNK_CONCURRENCY {
         let start = (idx as u64) * chunk_size;
@@ -429,9 +403,51 @@ async fn try_multipart_direct_download(
             break;
         }
         let end = ((idx as u64 + 1) * chunk_size - 1).min(total_len - 1);
+        let expected_len = end - start + 1;
         let chunk_path = local_dir.join(format!("chunk_{idx}.part"));
         chunk_paths.push(chunk_path.clone());
 
+        let existing_chunk_len = match fs::metadata(&chunk_path).await {
+            Ok(meta) if meta.len() <= expected_len => meta.len(),
+            _ => 0,
+        };
+        initial_bytes = initial_bytes.saturating_add(existing_chunk_len);
+        if existing_chunk_len == expected_len {
+            initial_done += 1;
+        } else {
+            chunk_plans.push((idx, start, end, existing_chunk_len, chunk_path));
+        }
+    }
+
+    downloaded_total.store(initial_bytes, Ordering::Release);
+    done_chunks.store(initial_done, Ordering::Release);
+
+    storage
+        .update_download_progress(
+            &record.id,
+            DownloadStatus::Downloading,
+            initial_bytes,
+            Some(total_len),
+            u32::try_from(initial_done).unwrap_or(0),
+            u32::try_from(chunk_paths.len()).unwrap_or(DIRECT_CHUNK_CONCURRENCY as u32),
+            None,
+            None,
+        )
+        .await?;
+    event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
+        download_id: record.id.clone(),
+        status: DownloadStatus::Downloading,
+        bytes_downloaded: initial_bytes,
+        total_bytes: Some(total_len),
+        segments_done: u32::try_from(initial_done).unwrap_or(0),
+        segments_total: u32::try_from(chunk_paths.len()).unwrap_or(DIRECT_CHUNK_CONCURRENCY as u32),
+    }));
+
+    let mut join_set: JoinSet<VesselResult<()>> = JoinSet::new();
+    let total_chunks_u32 =
+        u32::try_from(chunk_paths.len()).unwrap_or(DIRECT_CHUNK_CONCURRENCY as u32);
+
+    for (idx, start, end, existing_chunk_len, chunk_path) in chunk_plans {
         let client = client.clone();
         let storage = Arc::clone(storage);
         let event_sink = Arc::clone(event_sink);
@@ -444,9 +460,11 @@ async fn try_multipart_direct_download(
         let cancel = cancel.clone();
 
         join_set.spawn(async move {
+            let resume_start = start.saturating_add(existing_chunk_len);
             let req = apply_headers(client.get(&url), &headers)
-                .header(RANGE, format!("bytes={start}-{end}"));
+                .header(RANGE, format!("bytes={resume_start}-{end}"));
             let mut resp = tokio::select! {
+                biased;
                 _ = cancel.cancelled() => return Err(VesselError::Cancelled),
                 res = req.send() => res.map_err(|err| VesselError::Network(format!("multipart chunk {idx} failed: {err}")))?,
             };
@@ -455,10 +473,12 @@ async fn try_multipart_direct_download(
                     "server ignored Range header during multipart download".into(),
                 ));
             }
+            let append_chunk = existing_chunk_len > 0;
             let file = OpenOptions::new()
                 .create(true)
                 .write(true)
-                .truncate(true)
+                .append(append_chunk)
+                .truncate(!append_chunk)
                 .open(&chunk_path)
                 .await
                 .map_err(|err| VesselError::Storage(format!("open chunk_{idx}: {err}")))?;
@@ -466,7 +486,11 @@ async fn try_multipart_direct_download(
 
             loop {
                 let next_chunk = tokio::select! {
-                    _ = cancel.cancelled() => return Err(VesselError::Cancelled),
+                    biased;
+                    _ = cancel.cancelled() => {
+                        let _ = writer.flush().await;
+                        return Err(VesselError::Cancelled);
+                    }
                     res = resp.chunk() => res.map_err(|err| VesselError::Network(format!("read chunk_{idx}: {err}")))?,
                 };
                 let Some(bytes) = next_chunk else {
@@ -480,7 +504,8 @@ async fn try_multipart_direct_download(
                     .fetch_add(u64::try_from(bytes.len()).unwrap_or(0), Ordering::AcqRel)
                     + u64::try_from(bytes.len()).unwrap_or(0);
 
-                if let Ok(mut last) = flush_lock.try_lock()
+                if !cancel.is_cancelled()
+                    && let Ok(mut last) = flush_lock.try_lock()
                     && last.elapsed() >= PROGRESS_FLUSH_INTERVAL
                 {
                     *last = Instant::now();
@@ -492,7 +517,7 @@ async fn try_multipart_direct_download(
                             agg,
                             Some(total_len),
                             segs_done,
-                            DIRECT_CHUNK_CONCURRENCY as u32,
+                            total_chunks_u32,
                             None,
                             None,
                         )
@@ -503,7 +528,7 @@ async fn try_multipart_direct_download(
                         bytes_downloaded: agg,
                         total_bytes: Some(total_len),
                         segments_done: segs_done,
-                        segments_total: DIRECT_CHUNK_CONCURRENCY as u32,
+                        segments_total: total_chunks_u32,
                     }));
                 }
             }
@@ -522,6 +547,7 @@ async fn try_multipart_direct_download(
             biased;
             _ = cancel.cancelled() => {
                 join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
                 if first_err.is_none() {
                     first_err = Some(VesselError::Cancelled);
                 }
@@ -554,10 +580,13 @@ async fn try_multipart_direct_download(
             }
         }
     }
+    while join_set.join_next().await.is_some() {}
 
     if let Some(err) = first_err {
-        for p in &chunk_paths {
-            let _ = fs::remove_file(p).await;
+        if err != VesselError::Cancelled {
+            for p in &chunk_paths {
+                let _ = fs::remove_file(p).await;
+            }
         }
         if matches!(err, VesselError::InvalidInput(_)) {
             return Ok(None);
@@ -574,12 +603,19 @@ async fn try_multipart_direct_download(
         .map_err(|err| VesselError::Storage(format!("create assembled file: {err}")))?;
     let mut out = BufWriter::with_capacity(256 * 1024, assembled);
     for p in &chunk_paths {
+        if cancel.is_cancelled() {
+            return Err(VesselError::Cancelled);
+        }
         let mut src = fs::File::open(p)
             .await
             .map_err(|err| VesselError::Storage(format!("open chunk for merge: {err}")))?;
-        tokio::io::copy(&mut src, &mut out)
-            .await
-            .map_err(|err| VesselError::Storage(format!("merge chunk: {err}")))?;
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(VesselError::Cancelled),
+            res = tokio::io::copy(&mut src, &mut out) => {
+                res.map_err(|err| VesselError::Storage(format!("merge chunk: {err}")))?;
+            }
+        }
         let _ = fs::remove_file(p).await;
     }
     out.flush()

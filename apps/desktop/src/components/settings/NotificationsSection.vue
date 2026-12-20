@@ -245,6 +245,33 @@ defineExpose({ reload, unreadCount })
           <span class="v-switch-track" aria-hidden="true" />
         </label>
       </div>
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('notifications.check_interval') }}</strong>
+        </div>
+        <select
+          v-model.number="uiPreferences.playback.episodeCheckIntervalHours"
+          class="v-select v-setting-control"
+          @change="persistPrefs"
+        >
+          <option v-for="h in [3, 6, 12, 24]" :key="h" :value="h">{{ h }}h</option>
+        </select>
+      </div>
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ t('notifications.quiet_hours') }}</strong>
+          <span class="v-muted">{{ t('notifications.quiet_hours_desc') }}</span>
+        </div>
+        <label class="v-switch">
+          <input
+            v-model="uiPreferences.playback.quietHoursEnabled"
+            type="checkbox"
+            class="v-switch-input"
+            @change="persistPrefs"
+          />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
     </div>
 
     <div class="notif-filter-row" role="tablist">

@@ -33,6 +33,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -160,10 +162,21 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private fun loadPersistedNotifications() {
         runCatching {
+            val c = core
+            if (c != null) {
+                val raw = c.listNotificationsJson()
+                val parsed = json.decodeFromString<List<AppNotification>>(raw)
+                _notifications.value = parsed.sortedByDescending { it.createdAtEpochMs }.take(200)
+                return
+            }
             val raw = prefsStore.getString("app_notifications_v1", null) ?: return
             val parsed = json.decodeFromString<List<AppNotification>>(raw)
             _notifications.value = parsed.sortedByDescending { it.createdAtEpochMs }.take(200)
         }
+    }
+
+    suspend fun refreshNotifications() = withContext(Dispatchers.IO) {
+        loadPersistedNotifications()
     }
 
     private fun savePersistedNotifications(list: List<AppNotification>) {
@@ -183,6 +196,25 @@ class VesselRepository private constructor(private val appContext: Context) {
         downloadId: String? = null,
         posterUrl: String? = null,
     ) {
+        val c = core
+        if (c != null) {
+            runCatching {
+                val payload = buildJsonObject {
+                    put("kind", kind)
+                    put("title", title)
+                    put("body", body)
+                    if (pluginId != null) put("pluginId", pluginId)
+                    if (nativeId != null) put("nativeId", nativeId)
+                    if (downloadId != null) put("downloadId", downloadId)
+                    if (posterUrl != null) put("posterUrl", posterUrl)
+                }.toString()
+                val inserted = json.decodeFromString<AppNotification>(c.pushNotificationJson(payload))
+                _notifications.value = (listOf(inserted) + _notifications.value.filterNot { it.id == inserted.id })
+                    .sortedByDescending { it.createdAtEpochMs }
+                    .take(200)
+                return
+            }
+        }
         val now = System.currentTimeMillis()
         val entry = AppNotification(
             id = "ntf-$now-${(0..9999).random()}",
@@ -200,18 +232,34 @@ class VesselRepository private constructor(private val appContext: Context) {
     }
 
     fun setNotificationRead(id: String, read: Boolean) {
+        val c = core
+        if (c != null) {
+            runCatching { c.setNotificationRead(id, read) }
+        }
         savePersistedNotifications(_notifications.value.map { if (it.id == id) it.copy(read = read) else it })
     }
 
     fun markAllNotificationsRead() {
+        val c = core
+        if (c != null) {
+            runCatching { c.markAllNotificationsRead() }
+        }
         savePersistedNotifications(_notifications.value.map { it.copy(read = true) })
     }
 
     fun deleteNotification(id: String) {
+        val c = core
+        if (c != null) {
+            runCatching { c.deleteNotification(id) }
+        }
         savePersistedNotifications(_notifications.value.filterNot { it.id == id })
     }
 
     fun clearNotifications() {
+        val c = core
+        if (c != null) {
+            runCatching { c.clearNotifications() }
+        }
         savePersistedNotifications(emptyList())
     }
 
@@ -472,6 +520,22 @@ class VesselRepository private constructor(private val appContext: Context) {
             "streams_partial_result" -> {
                 runCatching { json.decodeFromJsonElement<StreamsProgressEvent>(obj) }
                     .onSuccess { _streamEvents.tryEmit(it.copy(done = false)) }
+            }
+            "plugin_update_available" -> {
+                if (_uiPreferences.value.playback.updateNotificationsEnabled) {
+                    val pluginName = obj["pluginName"]?.jsonPrimitive?.content
+                        ?: obj["pluginId"]?.jsonPrimitive?.content
+                        ?: "Plugin"
+                    val latestVer = obj["latestVersion"]?.jsonPrimitive?.content.orEmpty()
+                    val title = dev.falsis.vessel.ui.i18n.VesselI18n.tr("notifications.plugin_update", "Plugin Update Available")
+                    val body = if (latestVer.isNotBlank()) "$pluginName · v$latestVer" else pluginName
+                    pushNotification(
+                        kind = "plugin_update",
+                        title = title,
+                        body = body,
+                        pluginId = obj["pluginId"]?.jsonPrimitive?.content,
+                    )
+                }
             }
             "streams_completed" -> {
                 val rid = obj["requestId"]?.jsonPrimitive?.content ?: return
@@ -1167,11 +1231,18 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun pauseDownload(downloadId: String) = withContext(Dispatchers.IO) {
         requireCore().pauseDownload(downloadId)
+        _downloadsChanged.tryEmit(Unit)
+    }
+
+    suspend fun pauseAllDownloads() = withContext(Dispatchers.IO) {
+        requireCore().pauseAllDownloads()
+        _downloadsChanged.tryEmit(Unit)
     }
 
     suspend fun resumeDownload(downloadId: String): StoredDownload = withContext(Dispatchers.IO) {
         val dl = json.decodeFromString<StoredDownload>(requireCore().resumeDownloadJson(downloadId))
         runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
+        _downloadsChanged.tryEmit(Unit)
         dl
     }
 

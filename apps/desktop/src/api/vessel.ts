@@ -363,6 +363,9 @@ export const vesselApi = {
   prepareLocalDownloadPlayback: (downloadId: string) =>
     call<LocalPlaybackBundle>('prepare_local_download_playback', { downloadId }),
   pauseDownload: (downloadId: string) => call<void>('pause_download', { downloadId }),
+  pauseAllDownloads: () => call<void>('pause_all_downloads'),
+  launchExternalPlayer: (player: string, url: string, title?: string) =>
+    call<void>('launch_external_player', { player, url, title }),
   resumeDownload: (downloadId: string) => call<StoredDownload>('resume_download', { downloadId }),
   deleteDownload: (downloadId: string) => call<void>('delete_download', { downloadId }),
   getOfflineMediaDetail: (pluginId: string, nativeId: string) =>

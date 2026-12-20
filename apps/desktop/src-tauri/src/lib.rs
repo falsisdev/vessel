@@ -203,6 +203,8 @@ pub fn run() {
             commands::reorder_downloads,
             commands::prepare_local_download_playback,
             commands::pause_download,
+            commands::pause_all_downloads,
+            commands::launch_external_player,
             commands::resume_download,
             commands::delete_download,
             commands::get_offline_media_detail,

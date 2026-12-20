@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,6 +26,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -34,9 +37,13 @@ import kotlinx.coroutines.launch
 class DownloadForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var observerJob: Job? = null
+    private var isForegroundStarted: Boolean = false
+    private var lastNotifyAtMs: Long = 0L
     private var lastBytesSample: Long = 0L
     private var lastSampleAtMs: Long = 0L
     private var lastSpeedBps: Long = 0L
+    @Volatile
+    private var currentActiveDownloadId: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -46,35 +53,57 @@ class DownloadForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PAUSE_ALL -> {
+                observerJob?.cancel()
+                observerJob = null
                 serviceScope.launch {
                     val repo = VesselRepository.get(applicationContext)
-                    val active = repo.listDownloads()
-                        .filter { it.status == "downloading" || it.status == "queued" }
-                    for (dl in active) {
-                        runCatching { repo.pauseDownload(dl.id) }
-                    }
+                    runCatching { repo.initialize() }
+                    runCatching { repo.pauseAllDownloads() }
                     stopSelfSafely()
                 }
                 return START_NOT_STICKY
             }
+            ACTION_CANCEL_ACTIVE -> {
+                val targetId = intent.getStringExtra(EXTRA_DOWNLOAD_ID) ?: currentActiveDownloadId
+                serviceScope.launch {
+                    val repo = VesselRepository.get(applicationContext)
+                    runCatching { repo.initialize() }
+                    if (!targetId.isNullOrBlank()) {
+                        runCatching { repo.deleteDownload(targetId) }
+                    }
+                    val remaining = runCatching { repo.listDownloads() }
+                        .getOrDefault(emptyList())
+                        .filter { it.status == "downloading" || it.status == "queued" }
+                    if (remaining.isEmpty()) {
+                        stopSelfSafely()
+                    }
+                }
+                return START_STICKY
+            }
             ACTION_RETRY_ONE -> {
                 val dlId = intent.getStringExtra(EXTRA_DOWNLOAD_ID)
+                if (!isForegroundStarted) {
+                    startForegroundCompat(
+                        buildNotification(
+                            title = VesselI18n.tr("nav.downloads", "Downloads"),
+                            text = VesselI18n.tr("downloads.preparing", "Preparing download…"),
+                            percent = null,
+                            activeDownloadId = dlId,
+                        ),
+                    )
+                }
                 if (!dlId.isNullOrBlank()) {
-                    serviceScope.launch {
-                        val repo = VesselRepository.get(applicationContext)
-                        runCatching { repo.resumeDownload(dlId) }
-                    }
                     val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     mgr.cancel(eventNotificationId(dlId))
+                    serviceScope.launch {
+                        val repo = VesselRepository.get(applicationContext)
+                        runCatching { repo.initialize() }
+                        runCatching { repo.resumeDownload(dlId) }
+                        startObserving()
+                    }
+                } else {
+                    startObserving()
                 }
-                startForegroundCompat(
-                    buildNotification(
-                        title = VesselI18n.tr("nav.downloads", "Downloads"),
-                        text = VesselI18n.tr("downloads.preparing", "Preparing download…"),
-                        percent = null,
-                    ),
-                )
-                startObserving()
                 return START_STICKY
             }
             ACTION_STOP -> {
@@ -83,38 +112,62 @@ class DownloadForegroundService : Service() {
             }
         }
 
-        startForegroundCompat(
-            buildNotification(
-                title = VesselI18n.tr("nav.downloads", "Downloads"),
-                text = VesselI18n.tr("downloads.preparing", "Preparing download…"),
-                percent = null,
-            ),
-        )
+        if (!isForegroundStarted) {
+            startForegroundCompat(
+                buildNotification(
+                    title = VesselI18n.tr("nav.downloads", "Downloads"),
+                    text = VesselI18n.tr("downloads.preparing", "Preparing download…"),
+                    percent = null,
+                    activeDownloadId = null,
+                ),
+            )
+        }
         startObserving()
         return START_STICKY
     }
 
     private fun startObserving() {
-        if (observerJob != null) return
+        if (observerJob?.isActive == true) return
         val repo = VesselRepository.get(applicationContext)
         observerJob = serviceScope.launch {
-            while (true) {
+            runCatching { repo.initialize() }
+
+            suspend fun refreshOnce(snapshots: Map<String, DownloadProgressSnapshot>, force: Boolean) {
+                val now = System.currentTimeMillis()
+                if (!force && now - lastNotifyAtMs < 350L) return
                 val downloads = runCatching { repo.listDownloads() }.getOrDefault(emptyList())
-                val snapshots = repo.downloadProgress.value
                 val active = downloads.filter { dl ->
                     val status = snapshots[dl.id]?.status ?: dl.status
                     status == "downloading" || status == "queued"
                 }
 
                 if (active.isEmpty()) {
+                    currentActiveDownloadId = null
                     stopSelfSafely()
-                    return@launch
+                    return
                 }
 
                 val notification = renderProgressNotification(active, snapshots)
                 val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 mgr.notify(NOTIFICATION_ID, notification)
-                delay(1000L)
+                lastNotifyAtMs = System.currentTimeMillis()
+            }
+
+            refreshOnce(repo.downloadProgress.value, force = true)
+
+            val ticker = launch {
+                while (isActive) {
+                    delay(1200L)
+                    refreshOnce(repo.downloadProgress.value, force = true)
+                }
+            }
+
+            try {
+                repo.downloadProgress.collectLatest { snapshots ->
+                    refreshOnce(snapshots, force = false)
+                }
+            } finally {
+                ticker.cancel()
             }
         }
     }
@@ -125,6 +178,7 @@ class DownloadForegroundService : Service() {
     ): Notification {
         val current = active.firstOrNull { (snapshots[it.id]?.status ?: it.status) == "downloading" }
             ?: active.first()
+        currentActiveDownloadId = current.id
         val snap = snapshots[current.id]
         val bytesDownloaded = snap?.bytesDownloaded ?: current.bytesDownloaded
         val totalBytes = snap?.totalBytes ?: current.totalBytes
@@ -136,15 +190,20 @@ class DownloadForegroundService : Service() {
         if (lastSampleAtMs > 0L && nowMs > lastSampleAtMs) {
             val dtMs = nowMs - lastSampleAtMs
             val dBytes = (totalDownloadedAcrossActive - lastBytesSample).coerceAtLeast(0L)
-            val instant = (dBytes * 1000L) / dtMs
-            lastSpeedBps = if (lastSpeedBps > 0L) ((lastSpeedBps * 2L) + instant) / 3L else instant
+            if (dtMs >= 250L) {
+                val instant = (dBytes * 1000L) / dtMs
+                lastSpeedBps = if (lastSpeedBps > 0L) ((lastSpeedBps * 2L) + instant) / 3L else instant
+                lastSampleAtMs = nowMs
+                lastBytesSample = totalDownloadedAcrossActive
+            }
+        } else {
+            lastSampleAtMs = nowMs
+            lastBytesSample = totalDownloadedAcrossActive
         }
-        lastSampleAtMs = nowMs
-        lastBytesSample = totalDownloadedAcrossActive
 
         val percent = when {
-            segmentsTotal > 0 -> ((segmentsDone * 100f) / segmentsTotal).toInt().coerceIn(0, 100)
             totalBytes != null && totalBytes > 0L -> ((bytesDownloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+            segmentsTotal > 0 -> ((segmentsDone * 100f) / segmentsTotal).toInt().coerceIn(0, 100)
             else -> null
         }
 
@@ -174,6 +233,7 @@ class DownloadForegroundService : Service() {
             title = title,
             text = progressDetail,
             percent = percent,
+            activeDownloadId = current.id,
         )
     }
 
@@ -181,6 +241,7 @@ class DownloadForegroundService : Service() {
         title: String,
         text: String,
         percent: Int?,
+        activeDownloadId: String?,
     ): Notification {
         val openDownloadsIntent = PendingIntent.getActivity(
             this,
@@ -192,11 +253,23 @@ class DownloadForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val pauseAllIntent = PendingIntent.getService(
+        val pauseAllIntent = PendingIntent.getBroadcast(
             this,
             1,
-            Intent(this, DownloadForegroundService::class.java).apply {
+            Intent(this, DownloadActionReceiver::class.java).apply {
                 action = ACTION_PAUSE_ALL
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val cancelActiveIntent = PendingIntent.getBroadcast(
+            this,
+            2,
+            Intent(this, DownloadActionReceiver::class.java).apply {
+                action = ACTION_CANCEL_ACTIVE
+                if (!activeDownloadId.isNullOrBlank()) {
+                    putExtra(EXTRA_DOWNLOAD_ID, activeDownloadId)
+                }
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -207,11 +280,17 @@ class DownloadForegroundService : Service() {
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openDownloadsIntent)
             .addAction(
                 android.R.drawable.ic_media_pause,
                 VesselI18n.tr("downloads.pause_all", "Pause All"),
                 pauseAllIntent,
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                VesselI18n.tr("common.cancel", "Cancel"),
+                cancelActiveIntent,
             )
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
@@ -224,6 +303,7 @@ class DownloadForegroundService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification) {
+        isForegroundStarted = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -232,6 +312,7 @@ class DownloadForegroundService : Service() {
     }
 
     private fun stopSelfSafely() {
+        isForegroundStarted = false
         observerJob?.cancel()
         observerJob = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -255,8 +336,9 @@ class DownloadForegroundService : Service() {
         private const val CHANNEL_ID = "vessel_downloads"
         private const val CHANNEL_EVENTS_ID = "vessel_downloads_events"
         private const val NOTIFICATION_ID = 4401
-        private const val ACTION_PAUSE_ALL = "dev.falsis.vessel.action.PAUSE_ALL_DOWNLOADS"
-        private const val ACTION_RETRY_ONE = "dev.falsis.vessel.action.RETRY_DOWNLOAD"
+        internal const val ACTION_PAUSE_ALL = "dev.falsis.vessel.action.PAUSE_ALL_DOWNLOADS"
+        internal const val ACTION_CANCEL_ACTIVE = "dev.falsis.vessel.action.CANCEL_ACTIVE_DOWNLOAD"
+        internal const val ACTION_RETRY_ONE = "dev.falsis.vessel.action.RETRY_DOWNLOAD"
         private const val ACTION_STOP = "dev.falsis.vessel.action.STOP_DOWNLOAD_SERVICE"
 
         const val EXTRA_DOWNLOAD_ID = "dev.falsis.vessel.extra.DOWNLOAD_ID"
@@ -406,10 +488,10 @@ class DownloadForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val retryIntent = PendingIntent.getService(
+            val retryIntent = PendingIntent.getBroadcast(
                 context,
                 nid + 200000,
-                Intent(context, DownloadForegroundService::class.java).apply {
+                Intent(context, DownloadActionReceiver::class.java).apply {
                     action = ACTION_RETRY_ONE
                     putExtra(EXTRA_DOWNLOAD_ID, dl.id)
                 },
@@ -432,6 +514,53 @@ class DownloadForegroundService : Service() {
 
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             mgr.notify(nid, notif)
+        }
+    }
+}
+
+class DownloadActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val dlId = intent.getStringExtra(DownloadForegroundService.EXTRA_DOWNLOAD_ID)
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val repo = VesselRepository.get(context.applicationContext)
+                runCatching { repo.initialize() }
+                when (action) {
+                    DownloadForegroundService.ACTION_PAUSE_ALL -> {
+                        runCatching { repo.pauseAllDownloads() }
+                        runCatching {
+                            context.startService(
+                                Intent(context, DownloadForegroundService::class.java).apply {
+                                    this.action = DownloadForegroundService.ACTION_PAUSE_ALL
+                                },
+                            )
+                        }
+                    }
+                    DownloadForegroundService.ACTION_CANCEL_ACTIVE -> {
+                        if (!dlId.isNullOrBlank()) {
+                            runCatching { repo.deleteDownload(dlId) }
+                        } else {
+                            val active = runCatching { repo.listDownloads() }
+                                .getOrDefault(emptyList())
+                                .firstOrNull { it.status == "downloading" || it.status == "queued" }
+                            if (active != null) {
+                                runCatching { repo.deleteDownload(active.id) }
+                            }
+                        }
+                    }
+                    DownloadForegroundService.ACTION_RETRY_ONE -> {
+                        if (!dlId.isNullOrBlank()) {
+                            runCatching { repo.resumeDownload(dlId) }
+                            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            mgr.cancel(4500 + (dlId.hashCode() and 0x7FFF))
+                        }
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

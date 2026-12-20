@@ -3,11 +3,11 @@
 pub mod direct;
 pub mod hls;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use tokio::fs;
@@ -29,7 +29,11 @@ static DL_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn next_download_id() -> String {
     let seq = DL_SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("dl-{seq}")
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("dl-{ts}-{seq}")
 }
 
 /// Parameters required to enqueue a new offline media download.
@@ -59,6 +63,8 @@ pub struct DownloadManager {
     downloads_root: Arc<RwLock<PathBuf>>,
     dispatch_lock: Arc<Mutex<()>>,
     active: Arc<Mutex<ActiveDownloadMap>>,
+    deleting_ids: Arc<Mutex<HashSet<String>>>,
+    suppress_dispatch: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for DownloadManager {
@@ -102,6 +108,7 @@ pub(crate) async fn bundle_subtitles(
     subtitles: &[SubtitleTrack],
     fallback_headers: &BTreeMap<String, String>,
     local_dir: &Path,
+    cancel: &CancellationToken,
 ) -> VesselResult<()> {
     if subtitles.is_empty() {
         return Ok(());
@@ -111,6 +118,11 @@ pub(crate) async fn bundle_subtitles(
     let mut join_set: JoinSet<VesselResult<()>> = JoinSet::new();
 
     for (idx, track) in subtitles.iter().enumerate() {
+        if cancel.is_cancelled() {
+            join_set.abort_all();
+            while join_set.join_next().await.is_some() {}
+            return Err(VesselError::Cancelled);
+        }
         let ext = subtitle_extension(track.format);
         let file_path = local_dir.join(format!("sub_{idx}.{ext}"));
         match &track.source {
@@ -127,18 +139,30 @@ pub(crate) async fn bundle_subtitles(
                 };
                 let url = url.clone();
                 let client = client.clone();
-                let permit = Arc::clone(&sem)
-                    .acquire_owned()
-                    .await
-                    .map_err(|_| VesselError::Cancelled)?;
+                let cancel = cancel.clone();
+                let permit = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => {
+                        join_set.abort_all();
+                        while join_set.join_next().await.is_some() {}
+                        return Err(VesselError::Cancelled);
+                    }
+                    p = Arc::clone(&sem).acquire_owned() => p.map_err(|_| VesselError::Cancelled)?,
+                };
 
                 join_set.spawn(async move {
                     let _permit = permit;
-                    let resp = match apply_headers(client.get(&url), &effective).send().await {
-                        Ok(r) => r,
-                        Err(err) => {
-                            eprintln!("[vessel-downloader] subtitle fetch '{url}' skipped: {err}");
-                            return Ok(());
+                    let req = apply_headers(client.get(&url), &effective)
+                        .timeout(Duration::from_secs(15));
+                    let resp = tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(VesselError::Cancelled),
+                        res = req.send() => match res {
+                            Ok(r) => r,
+                            Err(err) => {
+                                eprintln!("[vessel-downloader] subtitle fetch '{url}' skipped: {err}");
+                                return Ok(());
+                            }
                         }
                     };
                     if !resp.status().is_success() {
@@ -148,7 +172,12 @@ pub(crate) async fn bundle_subtitles(
                         );
                         return Ok(());
                     }
-                    match resp.bytes().await {
+                    let bytes_res = tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(VesselError::Cancelled),
+                        res = resp.bytes() => res,
+                    };
+                    match bytes_res {
                         Ok(bytes) => {
                             fs::write(&file_path, &bytes).await.map_err(|err| {
                                 VesselError::Storage(format!("write subtitle file: {err}"))
@@ -166,11 +195,30 @@ pub(crate) async fn bundle_subtitles(
         }
     }
 
-    while let Some(res) = join_set.join_next().await {
-        match res {
+    loop {
+        let next = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err(VesselError::Cancelled);
+            }
+            res = join_set.join_next() => match res {
+                Some(r) => r,
+                None => break,
+            }
+        };
+        match next {
             Ok(Ok(())) => {}
-            Ok(Err(err)) => return Err(err),
+            Ok(Err(err)) => {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err(err);
+            }
             Err(err) => {
+                if err.is_cancelled() {
+                    return Err(VesselError::Cancelled);
+                }
                 return Err(VesselError::Storage(format!(
                     "subtitle download task failed: {err}"
                 )));
@@ -198,7 +246,34 @@ impl DownloadManager {
             downloads_root: Arc::new(RwLock::new(downloads_root.into())),
             dispatch_lock: Arc::new(Mutex::new(())),
             active: Arc::new(Mutex::new(HashMap::new())),
+            deleting_ids: Arc::new(Mutex::new(HashSet::new())),
+            suppress_dispatch: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Resets orphaned `Downloading` rows left behind by an unclean process exit to `Paused`.
+    pub async fn recover_orphaned_downloads(&self) -> VesselResult<usize> {
+        let all = self.storage.list_downloads().await?;
+        let active_ids: HashSet<String> = self.active.lock().await.keys().cloned().collect();
+        let mut recovered = 0usize;
+        for dl in all {
+            if dl.status == DownloadStatus::Downloading && !active_ids.contains(&dl.id) {
+                self.storage
+                    .update_download_progress(
+                        &dl.id,
+                        DownloadStatus::Paused,
+                        dl.bytes_downloaded,
+                        dl.total_bytes,
+                        dl.segments_done,
+                        dl.segments_total,
+                        dl.local_media_path.as_deref(),
+                        None,
+                    )
+                    .await?;
+                recovered += 1;
+            }
+        }
+        Ok(recovered)
     }
 
     /// Returns the currently configured base folder for newly queued offline downloads.
@@ -358,8 +433,55 @@ impl DownloadManager {
         Ok(refreshed)
     }
 
-    /// Atomically cancels any active download, deletes its local directory, and removes DB rows.
+    /// Pauses all active and queued downloads atomically without cascading into queued items.
+    pub async fn pause_all(&self) -> VesselResult<()> {
+        self.suppress_dispatch.store(true, Ordering::Release);
+        let active_entries: Vec<(String, (CancellationToken, JoinHandle<()>))> = {
+            let mut guard = self.active.lock().await;
+            guard.drain().collect()
+        };
+        for (_, (token, _)) in &active_entries {
+            token.cancel();
+        }
+        for (_, (_, handle)) in active_entries {
+            let _ = handle.await;
+        }
+        let all = self.storage.list_downloads().await?;
+        for dl in all {
+            if matches!(dl.status, DownloadStatus::Downloading | DownloadStatus::Queued) {
+                self.storage
+                    .update_download_progress(
+                        &dl.id,
+                        DownloadStatus::Paused,
+                        dl.bytes_downloaded,
+                        dl.total_bytes,
+                        dl.segments_done,
+                        dl.segments_total,
+                        dl.local_media_path.as_deref(),
+                        None,
+                    )
+                    .await?;
+                self.event_sink
+                    .emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
+                        download_id: dl.id,
+                        status: DownloadStatus::Paused,
+                        bytes_downloaded: dl.bytes_downloaded,
+                        total_bytes: dl.total_bytes,
+                        segments_done: dl.segments_done,
+                        segments_total: dl.segments_total,
+                    }));
+            }
+        }
+        self.suppress_dispatch.store(false, Ordering::Release);
+        Ok(())
+    }
+
+    /// Atomically cancels any active download, removes DB rows, and cleans up its local directory.
     pub async fn delete(&self, download_id: &str) -> VesselResult<()> {
+        self.deleting_ids
+            .lock()
+            .await
+            .insert(download_id.to_string());
         if let Some((token, handle)) = self.active.lock().await.remove(download_id) {
             token.cancel();
             let _ = handle.await;
@@ -369,17 +491,23 @@ impl DownloadManager {
             .map(|r| PathBuf::from(r.local_dir))
             .unwrap_or_else(|| self.downloads_root().join(download_id));
 
+        let db_res = self.storage.delete_download(download_id).await;
+        self.deleting_ids.lock().await.remove(download_id);
+        db_res?;
+
         if fs::metadata(&dir_to_remove).await.is_ok()
             && let Err(first_err) = fs::remove_dir_all(&dir_to_remove).await
         {
-            tokio::time::sleep(Duration::from_millis(80)).await;
-            if fs::metadata(&dir_to_remove).await.is_ok() {
-                fs::remove_dir_all(&dir_to_remove).await.map_err(|err| {
-                    VesselError::Storage(format!("remove download directory ({first_err}): {err}"))
-                })?;
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            if fs::metadata(&dir_to_remove).await.is_ok()
+                && let Err(err) = fs::remove_dir_all(&dir_to_remove).await
+            {
+                eprintln!(
+                    "[vessel-downloader] best-effort cleanup of '{}' failed ({first_err}): {err}",
+                    dir_to_remove.display()
+                );
             }
         }
-        self.storage.delete_download(download_id).await?;
         self.clone().dispatch_queued_boxed().await
     }
 
@@ -474,52 +602,55 @@ impl DownloadManager {
 
             if let Err(err) = result {
                 if err == VesselError::Cancelled {
-                    let latest = manager
-                        .storage
-                        .get_download(&record.id)
-                        .await
-                        .ok()
-                        .flatten();
-                    let (bytes, total, done, total_seg, media_path) = latest
-                        .map(|d| {
-                            (
-                                d.bytes_downloaded,
-                                d.total_bytes,
-                                d.segments_done,
-                                d.segments_total,
-                                d.local_media_path,
+                    let is_deleting = manager.deleting_ids.lock().await.contains(&record.id);
+                    if !is_deleting {
+                        let latest = manager
+                            .storage
+                            .get_download(&record.id)
+                            .await
+                            .ok()
+                            .flatten();
+                        let (bytes, total, done, total_seg, media_path) = latest
+                            .map(|d| {
+                                (
+                                    d.bytes_downloaded,
+                                    d.total_bytes,
+                                    d.segments_done,
+                                    d.segments_total,
+                                    d.local_media_path,
+                                )
+                            })
+                            .unwrap_or((
+                                record.bytes_downloaded,
+                                record.total_bytes,
+                                record.segments_done,
+                                record.segments_total,
+                                record.local_media_path.clone(),
+                            ));
+                        let _ = manager
+                            .storage
+                            .update_download_progress(
+                                &record.id,
+                                DownloadStatus::Paused,
+                                bytes,
+                                total,
+                                done,
+                                total_seg,
+                                media_path.as_deref(),
+                                None,
                             )
-                        })
-                        .unwrap_or((
-                            record.bytes_downloaded,
-                            record.total_bytes,
-                            record.segments_done,
-                            record.segments_total,
-                            record.local_media_path.clone(),
+                            .await;
+                        manager.event_sink.emit(EngineEvent::DownloadProgress(
+                            DownloadProgressSnapshot {
+                                download_id: record.id.clone(),
+                                status: DownloadStatus::Paused,
+                                bytes_downloaded: bytes,
+                                total_bytes: total,
+                                segments_done: done,
+                                segments_total: total_seg,
+                            },
                         ));
-                    let _ = manager
-                        .storage
-                        .update_download_progress(
-                            &record.id,
-                            DownloadStatus::Paused,
-                            bytes,
-                            total,
-                            done,
-                            total_seg,
-                            media_path.as_deref(),
-                            None,
-                        )
-                        .await;
-                    manager.event_sink.emit(EngineEvent::DownloadProgress(
-                        DownloadProgressSnapshot {
-                            download_id: record.id.clone(),
-                            status: DownloadStatus::Paused,
-                            bytes_downloaded: bytes,
-                            total_bytes: total,
-                            segments_done: done,
-                            segments_total: total_seg,
-                        },
-                    ));
+                    }
                 } else {
                     let latest = manager
                         .storage
@@ -570,7 +701,9 @@ impl DownloadManager {
             }
 
             manager.active.lock().await.remove(&record.id);
-            let _ = manager.dispatch_queued_boxed().await;
+            if !manager.suppress_dispatch.load(Ordering::Acquire) {
+                let _ = manager.dispatch_queued_boxed().await;
+            }
         });
 
         if let Some((old_token, old_handle)) = guard.insert(dl_id, (token, handle)) {

@@ -84,6 +84,9 @@
         <receiver
             android:name=".data.UpdateInstallReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.DownloadActionReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -34,8 +34,16 @@ class NewEpisodeCheckWorker(
     override suspend fun doWork(): Result {
         val repo = VesselRepository.get(applicationContext)
         repo.initialize()
+        val playback = repo.uiPreferences.value.playback
+        if (!playback.newEpisodeNotificationsEnabled) return Result.success()
+
         val alerts = runCatching { repo.checkNewEpisodes() }.getOrDefault(emptyList())
+        runCatching { repo.refreshNotifications() }
         if (alerts.isEmpty()) return Result.success()
+
+        if (isWithinQuietHours(playback.quietHoursEnabled, playback.quietHoursStart, playback.quietHoursEnd)) {
+            return Result.success()
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -59,7 +67,9 @@ class NewEpisodeCheckWorker(
 
         alerts.forEachIndexed { idx, alert ->
             val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(DownloadForegroundService.EXTRA_OPEN_DETAILS_PLUGIN, alert.pluginId)
+                putExtra(DownloadForegroundService.EXTRA_OPEN_DETAILS_NATIVE, alert.nativeId)
             }
             val pending = PendingIntent.getActivity(
                 applicationContext,
@@ -100,17 +110,39 @@ class NewEpisodeCheckWorker(
         private const val CHANNEL_ID = "vessel_new_episodes"
         private const val WORK_NAME = "vessel_new_episode_check"
 
-        fun schedule(context: Context) {
+        private fun parseHm(raw: String, fallbackMinutes: Int): Int {
+            val parts = raw.trim().split(":")
+            if (parts.size != 2) return fallbackMinutes
+            val h = parts[0].toIntOrNull() ?: return fallbackMinutes
+            val m = parts[1].toIntOrNull() ?: return fallbackMinutes
+            return (h.coerceIn(0, 23) * 60) + m.coerceIn(0, 59)
+        }
+
+        fun isWithinQuietHours(enabled: Boolean, startHm: String, endHm: String): Boolean {
+            if (!enabled) return false
+            val cal = java.util.Calendar.getInstance()
+            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            val startMin = parseHm(startHm, 23 * 60)
+            val endMin = parseHm(endHm, 8 * 60)
+            return if (startMin <= endMin) {
+                nowMin in startMin until endMin
+            } else {
+                nowMin >= startMin || nowMin < endMin
+            }
+        }
+
+        fun schedule(context: Context, intervalHours: Int = 6, wifiOnly: Boolean = false) {
             runCatching {
+                val hours = intervalHours.coerceIn(1, 24).toLong()
                 val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                     .build()
-                val req = PeriodicWorkRequestBuilder<NewEpisodeCheckWorker>(6, TimeUnit.HOURS)
+                val req = PeriodicWorkRequestBuilder<NewEpisodeCheckWorker>(hours, TimeUnit.HOURS)
                     .setConstraints(constraints)
                     .build()
                 WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                     WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     req,
                 )
             }

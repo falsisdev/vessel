@@ -45,14 +45,15 @@ object OfflineProgressHelper {
         durationMs: Long,
         completionRemainingMinutes: Int = 2,
         watchedThresholdPercent: Int = 90,
+        completionMode: String = "percent",
     ): Boolean {
         if (durationMs <= 0L || positionMs <= 0L) return false
-        val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
-        val thresholdMs = completionRemainingMinutes.coerceAtLeast(0) * 60_000L
-        if (thresholdMs > 0L && durationMs > thresholdMs && remainingMs <= thresholdMs) {
-            return true
+        if (completionMode == "remaining_minutes" && completionRemainingMinutes > 0) {
+            val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
+            val thresholdMs = completionRemainingMinutes.coerceAtLeast(1) * 60_000L
+            return durationMs > thresholdMs && remainingMs <= thresholdMs
         }
         val pct = (positionMs.toDouble() / durationMs.toDouble()) * 100.0
-        return pct >= watchedThresholdPercent
+        return pct >= watchedThresholdPercent.coerceIn(50, 100)
     }
 }

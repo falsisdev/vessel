@@ -693,7 +693,63 @@ pub enum AndroidPlayerEngine {
     Exoplayer,
 }
 
-/// Playback interaction and watched-threshold UI preferences.
+fn default_completion_mode() -> String {
+    "percent".into()
+}
+
+fn default_skip_mode() -> String {
+    "button".into()
+}
+
+fn default_seek_step_secs() -> u16 {
+    10
+}
+
+fn default_long_press_speed_x100() -> u16 {
+    200
+}
+
+fn default_playback_speed_x100() -> u16 {
+    100
+}
+
+fn default_aspect_ratio() -> String {
+    "fit".into()
+}
+
+fn default_auto_str() -> String {
+    "auto".into()
+}
+
+fn default_mobile_max_res() -> String {
+    "1080".into()
+}
+
+fn default_external_player() -> String {
+    "internal".into()
+}
+
+fn default_buffer_profile() -> String {
+    "balanced".into()
+}
+
+fn default_audio_boost_pct() -> u16 {
+    100
+}
+
+fn default_episode_check_interval_hours() -> u16 {
+    6
+}
+
+fn default_quiet_hours_start() -> String {
+    "23:00".into()
+}
+
+fn default_quiet_hours_end() -> String {
+    "08:00".into()
+}
+
+/// Playback interaction, watched-threshold, Pro player, and notification preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PlaybackPreferences {
@@ -702,7 +758,11 @@ pub struct PlaybackPreferences {
     #[serde(deserialize_with = "deserialize_or_default")]
     pub android_player_engine: AndroidPlayerEngine,
     pub show_live_control_bar: bool,
+    #[serde(default = "default_true")]
+    pub auto_play_next: bool,
     pub auto_next_delay_secs: u16,
+    #[serde(default = "default_completion_mode")]
+    pub completion_mode: String,
     pub watched_threshold_percent: u8,
     pub completion_remaining_minutes: u16,
     pub auto_delete_watched_downloads: bool,
@@ -712,10 +772,80 @@ pub struct PlaybackPreferences {
     pub new_episode_notifications_enabled: bool,
     #[serde(default = "default_true")]
     pub update_notifications_enabled: bool,
+    #[serde(default = "default_episode_check_interval_hours")]
+    pub episode_check_interval_hours: u16,
+    #[serde(default)]
+    pub episode_check_wifi_only: bool,
+    #[serde(default)]
+    pub quiet_hours_enabled: bool,
+    #[serde(default = "default_quiet_hours_start")]
+    pub quiet_hours_start: String,
+    #[serde(default = "default_quiet_hours_end")]
+    pub quiet_hours_end: String,
     #[serde(default = "default_true")]
     pub save_offline_metadata: bool,
     pub natural_touchpad_scroll: bool,
     pub use_device_brightness: bool,
+    #[serde(default)]
+    pub default_audio_language: String,
+    #[serde(default)]
+    pub default_subtitle_language: String,
+    #[serde(default = "default_true")]
+    pub auto_enable_subtitles: bool,
+    #[serde(default = "default_skip_mode")]
+    pub skip_intro_mode: String,
+    #[serde(default = "default_skip_mode")]
+    pub skip_recap_mode: String,
+    #[serde(default = "default_skip_mode")]
+    pub skip_credits_mode: String,
+    #[serde(default = "default_skip_mode")]
+    pub skip_preview_mode: String,
+    #[serde(default = "default_seek_step_secs")]
+    pub seek_step_secs: u16,
+    #[serde(default = "default_long_press_speed_x100")]
+    pub long_press_speed_x100: u16,
+    #[serde(default)]
+    pub remember_playback_speed: bool,
+    #[serde(default = "default_playback_speed_x100")]
+    pub last_playback_speed_x100: u16,
+    #[serde(default = "default_aspect_ratio")]
+    pub default_aspect_ratio: String,
+    #[serde(default = "default_auto_str")]
+    pub wifi_max_resolution: String,
+    #[serde(default = "default_mobile_max_res")]
+    pub mobile_max_resolution: String,
+    #[serde(default = "default_external_player")]
+    pub external_player: String,
+    #[serde(default = "default_true")]
+    pub gesture_brightness: bool,
+    #[serde(default = "default_true")]
+    pub gesture_volume: bool,
+    #[serde(default = "default_true")]
+    pub gesture_seek: bool,
+    #[serde(default = "default_true")]
+    pub gesture_double_tap: bool,
+    #[serde(default = "default_true")]
+    pub gesture_pinch: bool,
+    #[serde(default = "default_true")]
+    pub auto_pip_enabled: bool,
+    #[serde(default)]
+    pub background_audio_enabled: bool,
+    #[serde(default = "default_auto_str")]
+    pub hw_decoding: String,
+    #[serde(default = "default_buffer_profile")]
+    pub buffer_profile: String,
+    #[serde(default = "default_audio_boost_pct")]
+    pub audio_boost_pct: u16,
+    #[serde(default)]
+    pub night_mode_drc: bool,
+    #[serde(default)]
+    pub audio_delay_ms: i32,
+    #[serde(default)]
+    pub audio_passthrough: bool,
+    #[serde(default)]
+    pub tv_frame_rate_matching: bool,
+    #[serde(default = "default_true")]
+    pub deinterlace_live_tv: bool,
 }
 
 impl Default for PlaybackPreferences {
@@ -724,16 +854,53 @@ impl Default for PlaybackPreferences {
             click_behavior: PlayClickBehavior::default(),
             android_player_engine: AndroidPlayerEngine::default(),
             show_live_control_bar: true,
+            auto_play_next: true,
             auto_next_delay_secs: 10,
+            completion_mode: default_completion_mode(),
             watched_threshold_percent: 90,
             completion_remaining_minutes: 2,
             auto_delete_watched_downloads: false,
             download_notifications_enabled: true,
             new_episode_notifications_enabled: true,
             update_notifications_enabled: true,
+            episode_check_interval_hours: default_episode_check_interval_hours(),
+            episode_check_wifi_only: false,
+            quiet_hours_enabled: false,
+            quiet_hours_start: default_quiet_hours_start(),
+            quiet_hours_end: default_quiet_hours_end(),
             save_offline_metadata: true,
             natural_touchpad_scroll: false,
             use_device_brightness: false,
+            default_audio_language: String::new(),
+            default_subtitle_language: String::new(),
+            auto_enable_subtitles: true,
+            skip_intro_mode: default_skip_mode(),
+            skip_recap_mode: default_skip_mode(),
+            skip_credits_mode: default_skip_mode(),
+            skip_preview_mode: default_skip_mode(),
+            seek_step_secs: default_seek_step_secs(),
+            long_press_speed_x100: default_long_press_speed_x100(),
+            remember_playback_speed: false,
+            last_playback_speed_x100: default_playback_speed_x100(),
+            default_aspect_ratio: default_aspect_ratio(),
+            wifi_max_resolution: default_auto_str(),
+            mobile_max_resolution: default_mobile_max_res(),
+            external_player: default_external_player(),
+            gesture_brightness: true,
+            gesture_volume: true,
+            gesture_seek: true,
+            gesture_double_tap: true,
+            gesture_pinch: true,
+            auto_pip_enabled: true,
+            background_audio_enabled: false,
+            hw_decoding: default_auto_str(),
+            buffer_profile: default_buffer_profile(),
+            audio_boost_pct: default_audio_boost_pct(),
+            night_mode_drc: false,
+            audio_delay_ms: 0,
+            audio_passthrough: false,
+            tv_frame_rate_matching: false,
+            deinterlace_live_tv: true,
         }
     }
 }

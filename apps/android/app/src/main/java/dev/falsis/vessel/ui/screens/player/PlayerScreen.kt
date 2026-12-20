@@ -1274,6 +1274,7 @@ fun PlayerScreen(
             durationMs = durMs,
             completionRemainingMinutes = prefs.playback.completionRemainingMinutes,
             watchedThresholdPercent = prefs.playback.watchedThresholdPercent,
+            completionMode = prefs.playback.completionMode,
         )
         return PlaybackProgress(
             media = MediaRef(pluginId, nativeId),
@@ -1400,14 +1401,15 @@ fun PlayerScreen(
         totalDurMs,
         currentPosMs,
         dismissUpNext,
+        prefs.playback.autoPlayNext,
         prefs.playback.autoNextDelaySecs,
         isLive,
         activeSkip,
     ) {
-        if (isLive || activeSkip != null || nextEpisode == null || dismissUpNext || totalDurMs <= 30_000L) {
+        if (!prefs.playback.autoPlayNext || isLive || activeSkip != null || nextEpisode == null || dismissUpNext || totalDurMs <= 30_000L) {
             false
         } else {
-            val triggerWindowMs = (prefs.playback.autoNextDelaySecs.coerceIn(5, 30)) * 1000L
+            val triggerWindowMs = (prefs.playback.autoNextDelaySecs.coerceIn(3, 30)) * 1000L
             (totalDurMs - currentPosMs) in 0..triggerWindowMs
         }
     }
@@ -1418,7 +1420,7 @@ fun PlayerScreen(
             upNextCountdownSecs = 0
             return@LaunchedEffect
         }
-        val start = prefs.playback.autoNextDelaySecs.coerceIn(5, 30)
+        val start = prefs.playback.autoNextDelaySecs.coerceIn(3, 30)
         upNextCountdownSecs = start
         while (upNextCountdownSecs > 0) {
             delay(1000L)
@@ -1823,22 +1825,24 @@ fun PlayerScreen(
                             }
                         },
                         onDoubleTap = { offset ->
-                            if (isLocked || isLive) return@detectTapGestures
+                            if (isLocked || isLive || !prefs.playback.gestureDoubleTap) return@detectTapGestures
                             val width = size.width.toFloat().coerceAtLeast(1f)
-                            val delta = if (offset.x < width * 0.45f) -10_000L else 10_000L
+                            val stepSecs = prefs.playback.seekStepSecs.coerceIn(5, 60)
+                            val delta = if (offset.x < width * 0.45f) -(stepSecs * 1000L) else (stepSecs * 1000L)
                             val target = (controller.state.value.positionMs + delta).coerceIn(
                                 0L,
                                 totalDurMs.takeIf { it > 0L } ?: Long.MAX_VALUE,
                             )
                             controller.seekTo(target)
                             currentPosMs = target
-                            showHud(if (delta < 0) VesselI18n.tr("player.seek_back_10") else VesselI18n.tr("player.seek_fwd_10"))
+                            showHud(if (delta < 0) "-${stepSecs}s" else "+${stepSecs}s")
                             bumpControls()
                         },
                         onLongPress = {
                             if (isLocked || isLive || activeDrawer != null) return@detectTapGestures
                             longPressSpeedActive = true
-                            controller.setSpeed(2.0f)
+                            val holdSpd = (prefs.playback.longPressSpeedX100.coerceIn(125, 300) / 100f)
+                            controller.setSpeed(holdSpd)
                         },
                     )
                 }
@@ -1859,6 +1863,7 @@ fun PlayerScreen(
                             if (pressed.isEmpty()) break
 
                             if (pressed.size >= 2) {
+                                if (!prefs.playback.gesturePinch) continue
                                 mode = 3
                                 val zoom = event.calculateZoom()
                                 if (abs(zoom - 1f) >= 0.01f) {
@@ -1914,7 +1919,7 @@ fun PlayerScreen(
                             if (mode == 0) {
                                 if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
                                     mode = if (abs(totalDx) > abs(totalDy)) 1 else 2
-                                    if (mode == 1 && !isLive && totalDurMs > 0L) {
+                                    if (mode == 1 && prefs.playback.gestureSeek && !isLive && totalDurMs > 0L) {
                                         swipeSeekActive = true
                                         swipeSeekBaseMs = controller.state.value.positionMs.coerceAtLeast(0L)
                                         swipeSeekDeltaMs = 0L
@@ -1923,6 +1928,7 @@ fun PlayerScreen(
                             }
 
                             if (mode == 1) {
+                                if (!prefs.playback.gestureSeek) continue
                                 change.consume()
                                 if (swipeSeekActive && !isLive && totalDurMs > 0L) {
                                     val width = size.width.toFloat().coerceAtLeast(1f)
@@ -1936,7 +1942,7 @@ fun PlayerScreen(
                                 val height = size.height.toFloat().coerceAtLeast(1f)
                                 val deltaRatio = (-delta.y / height) * 1.45f
                                 if (startX < width / 2f) {
-                                    if (!effectiveUseDeviceBrightness) {
+                                    if (prefs.playback.gestureBrightness && !effectiveUseDeviceBrightness) {
                                         val win = activity?.window
                                         if (win != null) {
                                             val next = (virtualBrightness + deltaRatio).coerceIn(-0.72f, 1.0f)
@@ -1957,7 +1963,7 @@ fun PlayerScreen(
                                             verticalBarNonce++
                                         }
                                     }
-                                } else if (audioManager != null) {
+                                } else if (prefs.playback.gestureVolume && audioManager != null) {
                                     val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                                     val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                                     val step = if (abs(deltaRatio) > 0.035f) (if (deltaRatio > 0) 1 else -1) else 0
@@ -4446,7 +4452,7 @@ fun PlayerScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 verticalArrangement = Arrangement.spacedBy(5.dp),
                                             ) {
-                                                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEachIndexed { idx, spd ->
+                                                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f).forEachIndexed { idx, spd ->
                                                     val isSel = playbackSpeed == spd
                                                     DrawerChipButton(
                                                         label = "${spd}x",
@@ -4455,6 +4461,13 @@ fun PlayerScreen(
                                                         onClick = {
                                                             playbackSpeed = spd
                                                             controller.setSpeed(spd)
+                                                            if (prefs.playback.rememberPlaybackSpeed) {
+                                                                scope.launch {
+                                                                    repo.updateUiPreferences { cur ->
+                                                                        cur.copy(playback = cur.playback.copy(lastPlaybackSpeedX100 = (spd * 100).roundToInt()))
+                                                                    }
+                                                                }
+                                                            }
                                                             bumpControls()
                                                         },
                                                     )
@@ -4494,6 +4507,77 @@ fun PlayerScreen(
                                                     },
                                                 )
                                             }
+                                        }
+                                    }
+
+                                    // Sleep Timer & External Player
+                                    var sleepTimerMinutes by remember { mutableStateOf(0) }
+                                    LaunchedEffect(sleepTimerMinutes) {
+                                        if (sleepTimerMinutes > 0) {
+                                            delay(sleepTimerMinutes * 60_000L)
+                                            controller.pause()
+                                            showHud(VesselI18n.tr("player.sleep_timer_triggered", "Sleep timer paused playback"))
+                                            sleepTimerMinutes = 0
+                                        }
+                                    }
+                                    DrawerSettingBlock(title = VesselI18n.tr("player.sleep_timer", "Sleep Timer")) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            listOf(0, 15, 30, 45, 60).forEach { mins ->
+                                                DrawerChipButton(
+                                                    label = if (mins == 0) VesselI18n.tr("common.off", "Off") else "${mins}m",
+                                                    active = sleepTimerMinutes == mins,
+                                                    accentColor = palette.accent,
+                                                    onClick = {
+                                                        sleepTimerMinutes = mins
+                                                        showHud(
+                                                            if (mins == 0) VesselI18n.tr("player.sleep_timer_off", "Sleep timer off")
+                                                            else "${VesselI18n.tr("player.sleep_timer", "Sleep Timer")}: ${mins}m",
+                                                        )
+                                                        bumpControls()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val currentStreamUrl = activeStreamResult.streams.getOrNull(selectedIndex)?.url.orEmpty()
+                                    if (!isTv && currentStreamUrl.isNotBlank()) {
+                                        val extCtx = LocalContext.current
+                                        DrawerSettingBlock(title = VesselI18n.tr("settings.external_player", "External Player")) {
+                                            DrawerChipButton(
+                                                label = VesselI18n.tr("player.open_external", "Open in External Player"),
+                                                active = false,
+                                                accentColor = palette.accent,
+                                                onClick = {
+                                                    controller.pause()
+                                                    val extIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(android.net.Uri.parse(currentStreamUrl), "video/*")
+                                                        putExtra("title", activeDetail.title)
+                                                        when (prefs.playback.externalPlayer) {
+                                                            "vlc" -> setPackage("org.videolan.vlc")
+                                                            "mx" -> setPackage("com.mxtech.videoplayer.ad")
+                                                            "mpv" -> setPackage("is.xyz.mpv")
+                                                        }
+                                                    }
+                                                    runCatching {
+                                                        extCtx.startActivity(
+                                                            if (prefs.playback.externalPlayer == "chooser" || prefs.playback.externalPlayer == "internal") {
+                                                                android.content.Intent.createChooser(extIntent, VesselI18n.tr("player.open_external", "Open in External Player"))
+                                                            } else {
+                                                                extIntent
+                                                            },
+                                                        )
+                                                    }.onFailure {
+                                                        runCatching {
+                                                            extIntent.setPackage(null)
+                                                            extCtx.startActivity(android.content.Intent.createChooser(extIntent, VesselI18n.tr("player.open_external", "Open in External Player")))
+                                                        }
+                                                    }
+                                                },
+                                            )
                                         }
                                     }
                                 }

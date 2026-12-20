@@ -762,15 +762,52 @@ export interface UiPreferences {
   playback: {
     clickBehavior: PlayClickBehavior
     showLiveControlBar: boolean
+    autoPlayNext: boolean
     autoNextDelaySecs: number
+    completionMode: 'percent' | 'remaining_minutes'
     watchedThresholdPercent: number
     completionRemainingMinutes: number
     autoDeleteWatchedDownloads: boolean
     downloadNotificationsEnabled: boolean
     newEpisodeNotificationsEnabled: boolean
     updateNotificationsEnabled: boolean
+    episodeCheckIntervalHours: number
+    episodeCheckWifiOnly: boolean
+    quietHoursEnabled: boolean
+    quietHoursStart: string
+    quietHoursEnd: string
     saveOfflineMetadata: boolean
     naturalTouchpadScroll: boolean
+    defaultAudioLanguage: string
+    defaultSubtitleLanguage: string
+    autoEnableSubtitles: boolean
+    skipIntroMode: 'button' | 'auto' | 'off'
+    skipRecapMode: 'button' | 'auto' | 'off'
+    skipCreditsMode: 'button' | 'auto' | 'off'
+    skipPreviewMode: 'button' | 'auto' | 'off'
+    seekStepSecs: number
+    longPressSpeedX100: number
+    rememberPlaybackSpeed: boolean
+    lastPlaybackSpeedX100: number
+    defaultAspectRatio: 'fit' | 'fill' | 'stretch'
+    wifiMaxResolution: string
+    mobileMaxResolution: string
+    externalPlayer: 'internal' | 'chooser' | 'vlc' | 'mx' | 'mpv' | 'iina'
+    gestureBrightness: boolean
+    gestureVolume: boolean
+    gestureSeek: boolean
+    gestureDoubleTap: boolean
+    gesturePinch: boolean
+    autoPipEnabled: boolean
+    backgroundAudioEnabled: boolean
+    hwDecoding: 'auto' | 'hw' | 'hw_plus' | 'sw'
+    bufferProfile: 'low' | 'balanced' | 'large'
+    audioBoostPct: number
+    nightModeDrc: boolean
+    audioDelayMs: number
+    audioPassthrough: boolean
+    tvFrameRateMatching: boolean
+    deinterlaceLiveTv: boolean
   }
   subtitles: {
     fontSizePx: number

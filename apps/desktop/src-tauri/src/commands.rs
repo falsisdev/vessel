@@ -1721,6 +1721,117 @@ pub async fn pause_download(state: State<'_, AppState>, download_id: String) -> 
 }
 
 #[tauri::command]
+pub async fn pause_all_downloads(state: State<'_, AppState>) -> Result<(), String> {
+    map_err(state.engine.pause_all_downloads().await)
+}
+
+#[tauri::command]
+pub async fn launch_external_player(
+    player: String,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let trimmed_url = url.trim();
+    if trimmed_url.is_empty() {
+        return Err("[VesselInvalidInputError]: stream URL cannot be empty".into());
+    }
+    let choice = player.trim().to_ascii_lowercase();
+    let title_str = title.unwrap_or_default();
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = match choice.as_str() {
+            "iina" => {
+                let mut c = tokio::process::Command::new("open");
+                c.args(["-a", "IINA", trimmed_url]);
+                c
+            }
+            "vlc" => {
+                let mut c = tokio::process::Command::new("open");
+                c.args(["-a", "VLC", trimmed_url]);
+                c
+            }
+            "mpv" => {
+                let mut c = tokio::process::Command::new("mpv");
+                if !title_str.is_empty() {
+                    c.arg(format!("--force-media-title={title_str}"));
+                }
+                c.arg(trimmed_url);
+                c
+            }
+            _ => {
+                let mut c = tokio::process::Command::new("open");
+                c.arg(trimmed_url);
+                c
+            }
+        };
+        cmd.spawn()
+            .map_err(|e| format!("[VesselExternalPlayerError]: failed to launch {choice}: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = match choice.as_str() {
+            "vlc" => {
+                let mut c = tokio::process::Command::new("vlc");
+                if !title_str.is_empty() {
+                    c.args(["--meta-title", &title_str]);
+                }
+                c.arg(trimmed_url);
+                c
+            }
+            "mpv" => {
+                let mut c = tokio::process::Command::new("mpv");
+                if !title_str.is_empty() {
+                    c.arg(format!("--force-media-title={title_str}"));
+                }
+                c.arg(trimmed_url);
+                c
+            }
+            _ => {
+                let mut c = tokio::process::Command::new("cmd");
+                c.args(["/C", "start", "", trimmed_url]);
+                c
+            }
+        };
+        cmd.spawn()
+            .map_err(|e| format!("[VesselExternalPlayerError]: failed to launch {choice}: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let mut cmd = match choice.as_str() {
+            "vlc" => {
+                let mut c = tokio::process::Command::new("vlc");
+                if !title_str.is_empty() {
+                    c.args(["--meta-title", &title_str]);
+                }
+                c.arg(trimmed_url);
+                c
+            }
+            "mpv" => {
+                let mut c = tokio::process::Command::new("mpv");
+                if !title_str.is_empty() {
+                    c.arg(format!("--force-media-title={title_str}"));
+                }
+                c.arg(trimmed_url);
+                c
+            }
+            _ => {
+                let mut c = tokio::process::Command::new("xdg-open");
+                c.arg(trimmed_url);
+                c
+            }
+        };
+        cmd.spawn()
+            .map_err(|e| format!("[VesselExternalPlayerError]: failed to launch {choice}: {e}"))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
 pub async fn resume_download(
     state: State<'_, AppState>,
     download_id: String,

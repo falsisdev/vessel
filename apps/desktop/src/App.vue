@@ -273,23 +273,29 @@ onMounted(async () => {
     }, 2500)
   }
   if (isTauriRuntime()) {
-    window.setTimeout(async () => {
+    const runBackgroundEpisodeCheck = async () => {
       try {
+        const pb = uiPreferences.value.playback
         const [alerts, pluginUpdates] = await Promise.all([
-          vesselApi.checkNewEpisodes().catch(() => []),
-          vesselApi.checkPluginUpdates().catch(() => []),
+          pb.newEpisodeNotificationsEnabled ? vesselApi.checkNewEpisodes().catch(() => []) : Promise.resolve([]),
+          pb.updateNotificationsEnabled ? vesselApi.checkPluginUpdates().catch(() => []) : Promise.resolve([]),
         ])
-        hasPluginUpdate.value = pluginUpdates.some((u) => u.updateAvailable)
+        hasPluginUpdate.value = pb.updateNotificationsEnabled && pluginUpdates.some((u) => u.updateAvailable)
         for (const alert of alerts) {
           const msg = `${alert.title} — S${alert.latestSeason}:E${alert.latestEpisode}`
           pushToast('info', msg)
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification(alert.title, { body: msg })
-          }
+          void vesselApi.sendOsNotification(alert.title, msg).catch(() => {})
         }
       } catch {
         // Silent background check
       }
+    }
+    window.setTimeout(() => {
+      void runBackgroundEpisodeCheck()
+      const intervalMs = Math.max(1, Math.min(24, uiPreferences.value.playback.episodeCheckIntervalHours || 6)) * 3_600_000
+      window.setInterval(() => {
+        void runBackgroundEpisodeCheck()
+      }, intervalMs)
     }, 6500)
   }
 })

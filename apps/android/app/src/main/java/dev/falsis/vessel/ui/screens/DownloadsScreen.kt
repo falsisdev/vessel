@@ -82,6 +82,7 @@ fun DownloadsScreen(
     val scope = rememberCoroutineScope()
     val liveProgress by repo.downloadProgress.collectAsState()
     var downloads by remember { mutableStateOf<List<StoredDownload>>(emptyList()) }
+    var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var expandedContents by remember { mutableStateOf<Set<String>>(emptySet()) }
     var expandedSeasons by remember { mutableStateOf<Set<String>>(emptySet()) }
     var expandedEpisodes by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -91,6 +92,9 @@ fun DownloadsScreen(
     }
 
     LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) {
+        repo.downloadsChanged.collect { reload() }
+    }
 
     val merged = remember(downloads, liveProgress) {
         downloads.map { dl ->
@@ -121,6 +125,9 @@ fun DownloadsScreen(
         pendingQueueFocus = null
     }
 
+    val completedList = remember(merged) {
+        merged.filter { it.status == "completed" }
+    }
     val groupedByContent = remember(merged) {
         merged.groupBy { "${it.pluginId}:${it.nativeId}" }
     }
@@ -147,8 +154,85 @@ fun DownloadsScreen(
                     }
                     Text(VesselI18n.tr("downloads.title"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 }
-                VesselCompactIconButton(onClick = { scope.launch { reload() } }, size = 34.dp, containerColor = palette.bgSurface) {
-                    Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (completedList.isNotEmpty()) {
+                        VesselOutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    completedList.forEach { item ->
+                                        runCatching { repo.deleteDownload(item.id) }
+                                    }
+                                    reload()
+                                }
+                            },
+                        ) {
+                            Text(VesselI18n.tr("downloads.clear_finished", "Clear Finished"), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    VesselCompactIconButton(onClick = { scope.launch { reload() } }, size = 34.dp, containerColor = palette.bgSurface) {
+                        Icon(Icons.Default.Refresh, contentDescription = VesselI18n.tr("common.refresh"), modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        // Offline Continue Watching quick strip
+        if (completedList.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        VesselI18n.tr("downloads.offline_continue", "Ready to Watch Offline"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(completedList.take(8), key = { "cw:${it.id}" }) { dl ->
+                            val epTag = if (dl.season != null && dl.episode != null) {
+                                "S%02dE%02d".format(dl.season, dl.episode)
+                            } else null
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.bgSurface,
+                                modifier = Modifier
+                                    .width(210.dp)
+                                    .clickable {
+                                        scope.launch {
+                                            runCatching { repo.prepareLocalDownloadPlayback(dl.id) }
+                                                .onSuccess { onPlayOffline(dl, it) }
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            dl.title.replace(Regex("\\s+—\\s+S\\d+E\\d+$", RegexOption.IGNORE_CASE), ""),
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        Text(
+                                            listOfNotNull(epTag, dl.streamLabel).joinToString(" · ").ifBlank { VesselI18n.tr("downloads.stream_default") },
+                                            maxLines = 1,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -160,11 +244,12 @@ fun DownloadsScreen(
             }
             items(queue, key = { "q:${it.id}" }) { dl ->
                 val totalBytes = dl.totalBytes ?: 0L
-                val pct = if (dl.segmentsTotal > 0) {
-                    dl.segmentsDone.toFloat() / dl.segmentsTotal
-                } else if (totalBytes > 0L) {
+                val pct = if (totalBytes > 0L) {
                     dl.bytesDownloaded.toFloat() / totalBytes
+                } else if (dl.segmentsTotal > 0) {
+                    dl.segmentsDone.toFloat() / dl.segmentsTotal
                 } else 0f
+                val isBusy = dl.id in busyIds
 
                 Surface(shape = RoundedCornerShape(12.dp), color = palette.bgSurface) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -218,15 +303,57 @@ fun DownloadsScreen(
                                     }
                                 }
                                 if (dl.status == "downloading" || dl.status == "queued") {
-                                    VesselCompactIconButton(size = 28.dp, onClick = { scope.launch { repo.pauseDownload(dl.id); reload() } }) {
+                                    VesselCompactIconButton(
+                                        size = 28.dp,
+                                        onClick = {
+                                            if (isBusy) return@VesselCompactIconButton
+                                            busyIds = busyIds + dl.id
+                                            scope.launch {
+                                                try {
+                                                    runCatching { repo.pauseDownload(dl.id) }
+                                                    reload()
+                                                } finally {
+                                                    busyIds = busyIds - dl.id
+                                                }
+                                            }
+                                        },
+                                    ) {
                                         Icon(Icons.Default.Pause, contentDescription = VesselI18n.tr("common.pause"), modifier = Modifier.size(16.dp))
                                     }
                                 } else {
-                                    VesselCompactIconButton(size = 28.dp, onClick = { scope.launch { repo.resumeDownload(dl.id); reload() } }) {
+                                    VesselCompactIconButton(
+                                        size = 28.dp,
+                                        onClick = {
+                                            if (isBusy) return@VesselCompactIconButton
+                                            busyIds = busyIds + dl.id
+                                            scope.launch {
+                                                try {
+                                                    runCatching { repo.resumeDownload(dl.id) }
+                                                    reload()
+                                                } finally {
+                                                    busyIds = busyIds - dl.id
+                                                }
+                                            }
+                                        },
+                                    ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = VesselI18n.tr("common.resume"), modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                VesselCompactIconButton(size = 28.dp, onClick = { scope.launch { repo.deleteDownload(dl.id); reload() } }) {
+                                VesselCompactIconButton(
+                                    size = 28.dp,
+                                    onClick = {
+                                        if (isBusy) return@VesselCompactIconButton
+                                        busyIds = busyIds + dl.id
+                                        scope.launch {
+                                            try {
+                                                runCatching { repo.deleteDownload(dl.id) }
+                                                reload()
+                                            } finally {
+                                                busyIds = busyIds - dl.id
+                                            }
+                                        }
+                                    },
+                                ) {
                                     Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.delete"), tint = palette.danger, modifier = Modifier.size(16.dp))
                                 }
                             }
@@ -294,7 +421,16 @@ fun DownloadsScreen(
                                                     .onSuccess { onPlayOffline(streamItem, it) }
                                             }
                                         }, onDelete = {
-                                            scope.launch { repo.deleteDownload(streamItem.id); reload() }
+                                            if (streamItem.id in busyIds) return@OfflineStreamRow
+                                            busyIds = busyIds + streamItem.id
+                                            scope.launch {
+                                                try {
+                                                    runCatching { repo.deleteDownload(streamItem.id) }
+                                                    reload()
+                                                } finally {
+                                                    busyIds = busyIds - streamItem.id
+                                                }
+                                            }
                                         })
                                     }
                                 } else {
@@ -345,7 +481,16 @@ fun DownloadsScreen(
                                                                                 .onSuccess { onPlayOffline(st, it) }
                                                                         }
                                                                     }, onDelete = {
-                                                                        scope.launch { repo.deleteDownload(st.id); reload() }
+                                                                        if (st.id in busyIds) return@OfflineStreamRow
+                                                                        busyIds = busyIds + st.id
+                                                                        scope.launch {
+                                                                            try {
+                                                                                runCatching { repo.deleteDownload(st.id) }
+                                                                                reload()
+                                                                            } finally {
+                                                                                busyIds = busyIds - st.id
+                                                                            }
+                                                                        }
                                                                     })
                                                                 }
                                                             }

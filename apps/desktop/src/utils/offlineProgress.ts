@@ -51,19 +51,22 @@ export function offlineDownloadPercent(
 
 /**
  * Evaluates whether playback has reached the user's completion threshold.
- * Uses remaining-minutes threshold when > 0, falling back to percentage threshold.
+ * Respects explicit `completionMode` ('percent' | 'remaining_minutes') without cross-overriding.
  */
 export function isPlaybackCompleted(
   positionMs: number,
   durationMs: number,
   completionRemainingMinutes = 2,
   watchedThresholdPercent = 90,
+  completionMode: 'percent' | 'remaining_minutes' = 'percent',
 ): boolean {
   if (durationMs <= 0 || positionMs <= 0) return false
-  const remainingMs = Math.max(0, durationMs - positionMs)
-  if (completionRemainingMinutes > 0 && durationMs > completionRemainingMinutes * 60_000) {
-    if (remainingMs <= completionRemainingMinutes * 60_000) return true
+  if (completionMode === 'remaining_minutes' && completionRemainingMinutes > 0) {
+    const remainingMs = Math.max(0, durationMs - positionMs)
+    const thresholdMs = Math.max(1, completionRemainingMinutes) * 60_000
+    return durationMs > thresholdMs && remainingMs <= thresholdMs
   }
   const pct = (positionMs / durationMs) * 100
-  return pct >= watchedThresholdPercent
+  const clampedPct = Math.min(100, Math.max(50, watchedThresholdPercent))
+  return pct >= clampedPct
 }

@@ -202,6 +202,8 @@ function handleEngineEvent(event: EngineEvent): void {
       break
     }
     case 'plugin_update_available': {
+      const { uiPreferences } = useUiPreferences()
+      if (!uiPreferences.value.playback.updateNotificationsEnabled) break
       const msg = `${event.pluginId}: update available (${event.currentVersion} → ${event.latestVersion})`
       pushToast('info', msg)
       void vesselApi

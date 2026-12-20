@@ -579,6 +579,9 @@ pub(crate) async fn run_hls_download(
                 VesselError::Storage(format!("rename segment {}: {err}", seg.seq))
             })?;
 
+            if cancel.is_cancelled() {
+                return Err(VesselError::Cancelled);
+            }
             storage
                 .mark_segment_completed(&download_id, seg.seq)
                 .await?;
@@ -588,26 +591,28 @@ pub(crate) async fn run_hls_download(
                 Ordering::AcqRel,
             ) + u64::try_from(output_bytes.len()).unwrap_or(0);
 
-            storage
-                .update_download_progress(
-                    &download_id,
-                    DownloadStatus::Downloading,
-                    bytes,
-                    None,
-                    done,
-                    total_segments,
-                    None,
-                    None,
-                )
-                .await?;
-            event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
-                download_id,
-                status: DownloadStatus::Downloading,
-                bytes_downloaded: bytes,
-                total_bytes: None,
-                segments_done: done,
-                segments_total: total_segments,
-            }));
+            if !cancel.is_cancelled() {
+                storage
+                    .update_download_progress(
+                        &download_id,
+                        DownloadStatus::Downloading,
+                        bytes,
+                        None,
+                        done,
+                        total_segments,
+                        None,
+                        None,
+                    )
+                    .await?;
+                event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
+                    download_id,
+                    status: DownloadStatus::Downloading,
+                    bytes_downloaded: bytes,
+                    total_bytes: None,
+                    segments_done: done,
+                    segments_total: total_segments,
+                }));
+            }
             Ok(())
         });
     }
@@ -618,6 +623,7 @@ pub(crate) async fn run_hls_download(
             biased;
             _ = cancel.cancelled() => {
                 join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
                 if first_error.is_none() {
                     first_error = Some(VesselError::Cancelled);
                 }
@@ -651,31 +657,9 @@ pub(crate) async fn run_hls_download(
         }
     }
 
+    while join_set.join_next().await.is_some() {}
+
     if let Some(err) = first_error {
-        let done = done_counter.load(Ordering::Acquire);
-        let bytes = bytes_counter.load(Ordering::Acquire);
-        if err == VesselError::Cancelled {
-            storage
-                .update_download_progress(
-                    &record.id,
-                    DownloadStatus::Paused,
-                    bytes,
-                    None,
-                    done,
-                    total_segments,
-                    None,
-                    None,
-                )
-                .await?;
-            event_sink.emit(EngineEvent::DownloadProgress(DownloadProgressSnapshot {
-                download_id: record.id.clone(),
-                status: DownloadStatus::Paused,
-                bytes_downloaded: bytes,
-                total_bytes: None,
-                segments_done: done,
-                segments_total: total_segments,
-            }));
-        }
         return Err(err);
     }
 
@@ -733,7 +717,7 @@ pub(crate) async fn run_hls_download(
             .map_err(|err| VesselError::Storage(format!("write local.m3u8 master: {err}")))?;
     }
 
-    bundle_subtitles(client, &record.subtitles, &record.headers, &local_dir).await?;
+    bundle_subtitles(client, &record.subtitles, &record.headers, &local_dir, cancel).await?;
 
     let final_bytes = bytes_counter.load(Ordering::Acquire);
     let final_path_str = local_m3u8_path.to_string_lossy().into_owned();
@@ -827,10 +811,15 @@ async fn download_aux_hls_media(
     let mut join_set: JoinSet<VesselResult<()>> = JoinSet::new();
 
     for seg in parsed.segments.iter().cloned() {
-        let permit = Arc::clone(worker_sem)
-            .acquire_owned()
-            .await
-            .map_err(|_| VesselError::Cancelled)?;
+        let permit = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err(VesselError::Cancelled);
+            }
+            p = Arc::clone(worker_sem).acquire_owned() => p.map_err(|_| VesselError::Cancelled)?,
+        };
         let client = client.clone();
         let headers = Arc::clone(&headers);
         let key_cache = Arc::clone(&key_cache);
@@ -857,11 +846,30 @@ async fn download_aux_hls_media(
         });
     }
 
-    while let Some(res) = join_set.join_next().await {
-        match res {
+    loop {
+        let next = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err(VesselError::Cancelled);
+            }
+            res = join_set.join_next() => match res {
+                Some(r) => r,
+                None => break,
+            }
+        };
+        match next {
             Ok(Ok(())) => {}
-            Ok(Err(err)) => return Err(err),
+            Ok(Err(err)) => {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err(err);
+            }
             Err(err) => {
+                if err.is_cancelled() {
+                    return Err(VesselError::Cancelled);
+                }
                 return Err(VesselError::Storage(format!("aux HLS task failed: {err}")));
             }
         }

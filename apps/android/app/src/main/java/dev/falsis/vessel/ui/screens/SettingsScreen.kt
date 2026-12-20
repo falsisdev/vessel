@@ -1,7 +1,10 @@
 package dev.falsis.vessel.ui.screens
 
 import androidx.activity.compose.BackHandler
+import dev.falsis.vessel.data.PlaybackPreferences
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
@@ -2023,103 +2026,432 @@ fun SettingsSubPageScreen(
                     }
                     "playback_behavior" -> {
                         item {
-                            Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.android_player_engine"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val engineLabel = when (prefs.playback.androidPlayerEngine) {
-                                        "mpvkit" -> VesselI18n.tr("settings.engine_mpvkit")
-                                        "exoplayer" -> VesselI18n.tr("settings.engine_exoplayer")
-                                        else -> VesselI18n.tr("settings.engine_auto")
-                                    }
-                                    VesselOutlinedButton(onClick = { showPlayerEngineMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(engineLabel, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showPlayerEngineMenu, onDismissRequest = { showPlayerEngineMenu = false }) {
-                                        listOf(
-                                            "auto" to VesselI18n.tr("settings.engine_auto"),
-                                            "mpvkit" to VesselI18n.tr("settings.engine_mpvkit"),
-                                            "exoplayer" to VesselI18n.tr("settings.engine_exoplayer"),
-                                        ).forEach { (key, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showPlayerEngineMenu = false
-                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(androidPlayerEngine = key)) } }
-                                                },
-                                            )
-                                        }
+                            var showAdvancedPlayback by remember { mutableStateOf(false) }
+                            val pb = prefs.playback
+                            fun updatePb(transform: (PlaybackPreferences) -> PlaybackPreferences) {
+                                scope.launch {
+                                    repo.updateUiPreferences { cur ->
+                                        cur.copy(playback = transform(cur.playback))
                                     }
                                 }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(VesselI18n.tr("settings.play_click"), modifier = Modifier.weight(1f))
-                                Box {
-                                    val label = if (prefs.playback.clickBehavior == "always_ask_source") {
-                                        VesselI18n.tr("settings.play_ask")
-                                    } else {
-                                        VesselI18n.tr("settings.play_quick")
-                                    }
-                                    VesselOutlinedButton(onClick = { showPlayClickMenu = true }, height = tokens.compactButtonHeight) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    DropdownMenu(expanded = showPlayClickMenu, onDismissRequest = { showPlayClickMenu = false }) {
-                                        listOf(
-                                            "quick_start_best" to VesselI18n.tr("settings.play_quick"),
-                                            "always_ask_source" to VesselI18n.tr("settings.play_ask"),
-                                        ).forEach { (key, txt) ->
-                                            DropdownMenuItem(
-                                                text = { Text(txt) },
-                                                onClick = {
-                                                    showPlayClickMenu = false
-                                                    scope.launch { repo.updateUiPreferences { cur -> cur.copy(playback = cur.playback.copy(clickBehavior = key)) } }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = VesselI18n.tr("settings.completion_remaining_min", "Mark episode watched (remaining min)"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = VesselI18n.tr("settings.completion_remaining_min_desc", "Automatically mark an episode as completed when this many minutes remain."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textMuted,
-                                )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(0, 1, 2, 3, 5, 8, 10).forEach { mins ->
-                                        val lbl = if (mins == 0) {
-                                            VesselI18n.tr("settings.completion_remaining_off", "Off")
-                                        } else {
-                                            "$mins ${VesselI18n.tr("common.minutes_short", "m")}"
-                                        }
-                                        VesselFilterChip(
-                                            selected = prefs.playback.completionRemainingMinutes == mins,
-                                            onClick = {
-                                                scope.launch {
-                                                    repo.updateUiPreferences { cur ->
-                                                        cur.copy(playback = cur.playback.copy(completionRemainingMinutes = mins))
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                // Tier 1: Basic Playback Settings
+                                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text(
+                                            VesselI18n.tr("settings.playback_basic", "Basic Playback"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accent,
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(VesselI18n.tr("settings.android_player_engine"), modifier = Modifier.weight(1f))
+                                            Box {
+                                                val engineLabel = when (pb.androidPlayerEngine) {
+                                                    "mpvkit" -> VesselI18n.tr("settings.engine_mpvkit")
+                                                    "exoplayer" -> VesselI18n.tr("settings.engine_exoplayer")
+                                                    else -> VesselI18n.tr("settings.engine_auto")
+                                                }
+                                                VesselOutlinedButton(onClick = { showPlayerEngineMenu = true }, height = tokens.compactButtonHeight) {
+                                                    Text(engineLabel, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                                DropdownMenu(expanded = showPlayerEngineMenu, onDismissRequest = { showPlayerEngineMenu = false }) {
+                                                    listOf(
+                                                        "auto" to VesselI18n.tr("settings.engine_auto"),
+                                                        "mpvkit" to VesselI18n.tr("settings.engine_mpvkit"),
+                                                        "exoplayer" to VesselI18n.tr("settings.engine_exoplayer"),
+                                                    ).forEach { (key, txt) ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(txt) },
+                                                            onClick = {
+                                                                showPlayerEngineMenu = false
+                                                                updatePb { it.copy(androidPlayerEngine = key) }
+                                                            },
+                                                        )
                                                     }
                                                 }
-                                            },
-                                            label = lbl,
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(VesselI18n.tr("settings.play_click"), modifier = Modifier.weight(1f))
+                                            Box {
+                                                val label = if (pb.clickBehavior == "always_ask_source") {
+                                                    VesselI18n.tr("settings.play_ask")
+                                                } else {
+                                                    VesselI18n.tr("settings.play_quick")
+                                                }
+                                                VesselOutlinedButton(onClick = { showPlayClickMenu = true }, height = tokens.compactButtonHeight) {
+                                                    Text(label, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                                DropdownMenu(expanded = showPlayClickMenu, onDismissRequest = { showPlayClickMenu = false }) {
+                                                    listOf(
+                                                        "quick_start_best" to VesselI18n.tr("settings.play_quick"),
+                                                        "always_ask_source" to VesselI18n.tr("settings.play_ask"),
+                                                    ).forEach { (key, txt) ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(txt) },
+                                                            onClick = {
+                                                                showPlayClickMenu = false
+                                                                updatePb { it.copy(clickBehavior = key) }
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                        // Completion Threshold Mode (Percent OR Remaining Minutes)
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                text = VesselI18n.tr("settings.completion_threshold", "Episode completion threshold"),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                VesselFilterChip(
+                                                    selected = pb.completionMode != "remaining_minutes",
+                                                    onClick = { updatePb { it.copy(completionMode = "percent") } },
+                                                    label = VesselI18n.tr("settings.completion_mode_percent", "Percentage (%)"),
+                                                )
+                                                VesselFilterChip(
+                                                    selected = pb.completionMode == "remaining_minutes",
+                                                    onClick = { updatePb { it.copy(completionMode = "remaining_minutes") } },
+                                                    label = VesselI18n.tr("settings.completion_mode_minutes", "Remaining minutes"),
+                                                )
+                                            }
+                                            if (pb.completionMode == "remaining_minutes") {
+                                                Text(
+                                                    text = "${pb.completionRemainingMinutes} ${VesselI18n.tr("common.minutes_short", "m")}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.accent,
+                                                )
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf(1, 2, 3, 4, 5, 8, 10, 15).forEach { mins ->
+                                                        VesselFilterChip(
+                                                            selected = pb.completionRemainingMinutes == mins,
+                                                            onClick = { updatePb { it.copy(completionRemainingMinutes = mins) } },
+                                                            label = "$mins ${VesselI18n.tr("common.minutes_short", "m")}",
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = "${pb.watchedThresholdPercent}%",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.accent,
+                                                )
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf(75, 80, 85, 90, 95, 98).forEach { pct ->
+                                                        VesselFilterChip(
+                                                            selected = pb.watchedThresholdPercent == pct,
+                                                            onClick = { updatePb { it.copy(watchedThresholdPercent = pct) } },
+                                                            label = "$pct%",
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                        // Auto-Play Next Episode + Countdown
+                                        VesselSwitchRow(
+                                            title = VesselI18n.tr("settings.auto_next_episode", "Auto-play next episode"),
+                                            subtitle = VesselI18n.tr("settings.auto_next_episode_desc", "Automatically start the next episode when the current one ends."),
+                                            checked = pb.autoPlayNext,
+                                            onCheckedChange = { enabled -> updatePb { it.copy(autoPlayNext = enabled) } },
                                         )
+                                        if (pb.autoPlayNext) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(3, 5, 10, 15, 20).forEach { secs ->
+                                                    VesselFilterChip(
+                                                        selected = pb.autoNextDelaySecs == secs,
+                                                        onClick = { updatePb { it.copy(autoNextDelaySecs = secs) } },
+                                                        label = "${secs}s",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                        // Default Audio & Subtitle Languages
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.default_audio_lang", "Default audio language"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf("" to VesselI18n.tr("common.auto", "Auto"), "tr" to "Türkçe", "en" to "English", "ja" to "日本語").forEach { (code, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.defaultAudioLanguage == code,
+                                                        onClick = { updatePb { it.copy(defaultAudioLanguage = code) } },
+                                                        label = lbl,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.default_subtitle_lang", "Default subtitle language"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf("" to VesselI18n.tr("common.auto", "Auto"), "tr" to "Türkçe", "en" to "English", "off" to VesselI18n.tr("common.off", "Off")).forEach { (code, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.defaultSubtitleLanguage == code,
+                                                        onClick = { updatePb { it.copy(defaultSubtitleLanguage = code, autoEnableSubtitles = code != "off") } },
+                                                        label = lbl,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                        // Skip Intro / Outro Behavior
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.skip_intro_behavior", "Intro & credits skip"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(
+                                                    "button" to VesselI18n.tr("settings.skip_mode_button", "Show Button"),
+                                                    "auto" to VesselI18n.tr("settings.skip_mode_auto", "Auto-Skip"),
+                                                    "off" to VesselI18n.tr("common.off", "Off"),
+                                                ).forEach { (mode, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.skipIntroMode == mode,
+                                                        onClick = {
+                                                            updatePb {
+                                                                it.copy(
+                                                                    skipIntroMode = mode,
+                                                                    skipRecapMode = mode,
+                                                                    skipCreditsMode = mode,
+                                                                    skipPreviewMode = mode,
+                                                                )
+                                                            }
+                                                        },
+                                                        label = lbl,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                        // Seek Step & Long-Press Speed
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.seek_step", "Seek step"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(5, 10, 15, 30).forEach { s ->
+                                                    VesselFilterChip(
+                                                        selected = pb.seekStepSecs == s,
+                                                        onClick = { updatePb { it.copy(seekStepSecs = s) } },
+                                                        label = "${s}s",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.long_press_speed", "Long-press speed"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(150 to "1.5x", 200 to "2.0x", 250 to "2.5x").forEach { (spd, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.longPressSpeedX100 == spd,
+                                                        onClick = { updatePb { it.copy(longPressSpeedX100 = spd) } },
+                                                        label = lbl,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        VesselSwitchRow(
+                                            title = VesselI18n.tr("settings.remember_speed", "Remember playback speed"),
+                                            subtitle = VesselI18n.tr("settings.remember_speed_desc", "Keep your last selected playback speed across episodes."),
+                                            checked = pb.rememberPlaybackSpeed,
+                                            onCheckedChange = { enabled -> updatePb { it.copy(rememberPlaybackSpeed = enabled) } },
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.default_aspect", "Default aspect ratio"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(
+                                                    "fit" to VesselI18n.tr("player.fit_contain", "Fit"),
+                                                    "fill" to VesselI18n.tr("player.fit_fill", "Fill"),
+                                                    "stretch" to VesselI18n.tr("player.fit_stretch", "Stretch"),
+                                                ).forEach { (mode, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.defaultAspectRatio == mode,
+                                                        onClick = { updatePb { it.copy(defaultAspectRatio = mode) } },
+                                                        label = lbl,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(VesselI18n.tr("settings.wifi_max_res", "Max resolution (Wi-Fi / Mobile)"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf("auto" to "Auto", "2160" to "4K", "1080" to "1080p", "720" to "720p").forEach { (res, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.wifiMaxResolution == res,
+                                                        onClick = { updatePb { it.copy(wifiMaxResolution = res) } },
+                                                        label = "Wi-Fi: $lbl",
+                                                    )
+                                                }
+                                            }
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf("auto" to "Auto", "1080" to "1080p", "720" to "720p", "480" to "480p").forEach { (res, lbl) ->
+                                                    VesselFilterChip(
+                                                        selected = pb.mobileMaxResolution == res,
+                                                        onClick = { updatePb { it.copy(mobileMaxResolution = res) } },
+                                                        label = "Mobile: $lbl",
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
+
+                                // Tier 2: Expandable Advanced Pro Playback Settings
+                                Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showAdvancedPlayback = !showAdvancedPlayback },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    VesselI18n.tr("settings.playback_advanced", "Advanced Playback & Engine"),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.accent,
+                                                )
+                                                Text(
+                                                    VesselI18n.tr("settings.playback_advanced_desc", "External player, gestures, PiP, hardware decoding, buffer & audio"),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textMuted,
+                                                )
+                                            }
+                                            Icon(
+                                                if (showAdvancedPlayback) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = null,
+                                            )
+                                        }
+                                        if (showAdvancedPlayback) {
+                                            HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(VesselI18n.tr("settings.external_player", "External player"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf(
+                                                        "internal" to VesselI18n.tr("settings.player_internal", "Built-in"),
+                                                        "chooser" to VesselI18n.tr("settings.player_chooser", "Ask Android"),
+                                                        "vlc" to "VLC",
+                                                        "mx" to "MX Player",
+                                                        "mpv" to "mpv-android",
+                                                    ).forEach { (key, lbl) ->
+                                                        VesselFilterChip(
+                                                            selected = pb.externalPlayer == key,
+                                                            onClick = { updatePb { it.copy(externalPlayer = key) } },
+                                                            label = lbl,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.auto_pip", "Auto Picture-in-Picture"),
+                                                subtitle = VesselI18n.tr("settings.auto_pip_desc", "Enter PiP automatically when leaving the app during playback."),
+                                                checked = pb.autoPipEnabled,
+                                                onCheckedChange = { v -> updatePb { it.copy(autoPipEnabled = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.background_audio", "Background audio playback"),
+                                                subtitle = VesselI18n.tr("settings.background_audio_desc", "Keep playing audio when minimized."),
+                                                checked = pb.backgroundAudioEnabled,
+                                                onCheckedChange = { v -> updatePb { it.copy(backgroundAudioEnabled = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.gesture_brightness", "Brightness swipe gesture"),
+                                                checked = pb.gestureBrightness,
+                                                onCheckedChange = { v -> updatePb { it.copy(gestureBrightness = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.gesture_volume", "Volume swipe gesture"),
+                                                checked = pb.gestureVolume,
+                                                onCheckedChange = { v -> updatePb { it.copy(gestureVolume = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.gesture_seek", "Horizontal seek gesture"),
+                                                checked = pb.gestureSeek,
+                                                onCheckedChange = { v -> updatePb { it.copy(gestureSeek = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.gesture_double_tap", "Double-tap to seek"),
+                                                checked = pb.gestureDoubleTap,
+                                                onCheckedChange = { v -> updatePb { it.copy(gestureDoubleTap = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.gesture_pinch", "Pinch to zoom"),
+                                                checked = pb.gesturePinch,
+                                                onCheckedChange = { v -> updatePb { it.copy(gesturePinch = v) } },
+                                            )
+                                            HorizontalDivider(color = palette.border.copy(alpha = 0.3f))
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(VesselI18n.tr("settings.hw_decoding", "Hardware decoding"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf("auto" to "Auto", "hw" to "HW", "hw_plus" to "HW+", "sw" to "SW").forEach { (k, lbl) ->
+                                                        VesselFilterChip(
+                                                            selected = pb.hwDecoding == k,
+                                                            onClick = { updatePb { it.copy(hwDecoding = k) } },
+                                                            label = lbl,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(VesselI18n.tr("settings.buffer_profile", "Buffer / cache size"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf(
+                                                        "low" to VesselI18n.tr("settings.buffer_low", "Low"),
+                                                        "balanced" to VesselI18n.tr("settings.buffer_balanced", "Balanced"),
+                                                        "large" to VesselI18n.tr("settings.buffer_large", "Large"),
+                                                    ).forEach { (k, lbl) ->
+                                                        VesselFilterChip(
+                                                            selected = pb.bufferProfile == k,
+                                                            onClick = { updatePb { it.copy(bufferProfile = k) } },
+                                                            label = lbl,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("${VesselI18n.tr("settings.audio_boost", "Audio boost")}: ${pb.audioBoostPct}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    listOf(100, 125, 150, 175, 200).forEach { pct ->
+                                                        VesselFilterChip(
+                                                            selected = pb.audioBoostPct == pct,
+                                                            onClick = { updatePb { it.copy(audioBoostPct = pct) } },
+                                                            label = "$pct%",
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.night_mode_drc", "Night mode / Volume normalization"),
+                                                checked = pb.nightModeDrc,
+                                                onCheckedChange = { v -> updatePb { it.copy(nightModeDrc = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.audio_passthrough", "Audio passthrough (AC3 / DTS)"),
+                                                checked = pb.audioPassthrough,
+                                                onCheckedChange = { v -> updatePb { it.copy(audioPassthrough = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.tv_frame_rate", "TV Frame-Rate Matching"),
+                                                checked = pb.tvFrameRateMatching,
+                                                onCheckedChange = { v -> updatePb { it.copy(tvFrameRateMatching = v) } },
+                                            )
+                                            VesselSwitchRow(
+                                                title = VesselI18n.tr("settings.deinterlace_live", "Deinterlace Live TV"),
+                                                checked = pb.deinterlaceLiveTv,
+                                                onCheckedChange = { v -> updatePb { it.copy(deinterlaceLiveTv = v) } },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2128,22 +2460,6 @@ fun SettingsSubPageScreen(
                         item {
                             Surface(shape = RoundedCornerShape(14.dp), color = palette.bgSurface) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    VesselSwitchRow(
-                                        title = VesselI18n.tr("settings.download_notifications"),
-                                        subtitle = VesselI18n.tr("settings.download_notifications_desc"),
-                                        checked = prefs.playback.downloadNotificationsEnabled,
-                                        onCheckedChange = { enabled ->
-                                            if (enabled) {
-                                                repo.requestNotificationPermissionIfNeeded()
-                                            }
-                                            scope.launch {
-                                                repo.updateUiPreferences { cur ->
-                                                    cur.copy(playback = cur.playback.copy(downloadNotificationsEnabled = enabled))
-                                                }
-                                            }
-                                        },
-                                    )
-                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                                     VesselSwitchRow(
                                         title = VesselI18n.tr("settings.save_offline_metadata"),
                                         subtitle = VesselI18n.tr("settings.save_offline_metadata_desc"),
@@ -2157,18 +2473,18 @@ fun SettingsSubPageScreen(
                                         },
                                     )
                                     HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
-                            VesselSwitchRow(
-                                title = VesselI18n.tr("settings.auto_delete_watched_downloads", "Auto-delete watched downloads"),
-                                subtitle = VesselI18n.tr("settings.auto_delete_watched_downloads_desc", "Automatically remove offline files once marked completed."),
-                                checked = prefs.playback.autoDeleteWatchedDownloads,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        repo.updateUiPreferences { cur ->
-                                            cur.copy(playback = cur.playback.copy(autoDeleteWatchedDownloads = enabled))
-                                        }
-                                    }
-                                },
-                            )
+                                    VesselSwitchRow(
+                                        title = VesselI18n.tr("settings.auto_delete_watched_downloads", "Auto-delete watched downloads"),
+                                        subtitle = VesselI18n.tr("settings.auto_delete_watched_downloads_desc", "Automatically remove offline files once marked completed."),
+                                        checked = prefs.playback.autoDeleteWatchedDownloads,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(playback = cur.playback.copy(autoDeleteWatchedDownloads = enabled))
+                                                }
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }

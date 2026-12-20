@@ -341,11 +341,11 @@ function formatBytes(bytes: number): string {
 
 function downloadPercent(dl: StoredDownload): number {
   if (dl.status === 'completed') return 100
-  if (dl.segmentsTotal > 0) {
-    return Math.min(100, Math.round((dl.segmentsDone / dl.segmentsTotal) * 100))
-  }
   if (dl.totalBytes && dl.totalBytes > 0) {
     return Math.min(100, Math.round((dl.bytesDownloaded / dl.totalBytes) * 100))
+  }
+  if (dl.segmentsTotal > 0) {
+    return Math.min(100, Math.round((dl.segmentsDone / dl.segmentsTotal) * 100))
   }
   return 0
 }
@@ -657,11 +657,11 @@ async function openDownloadsDirInOs(): Promise<void> {
 }
 
 const finishedCount = computed(
-  () => downloads.value.filter((d) => d.status === 'completed' || d.status === 'failed').length,
+  () => mergedDownloads.value.filter((d) => d.status === 'completed' || d.status === 'failed').length,
 )
 
 async function clearFinishedDownloads(): Promise<void> {
-  const targets = downloads.value.filter((d) => d.status === 'completed' || d.status === 'failed')
+  const targets = mergedDownloads.value.filter((d) => d.status === 'completed' || d.status === 'failed')
   if (!targets.length) return
   let removed = 0
   for (const dl of targets) {

@@ -73,6 +73,11 @@ impl VesselEngine {
         self.downloader.pause(download_id).await
     }
 
+    /// Pauses all active and queued downloads atomically without cascading into queued items.
+    pub async fn pause_all_downloads(&self) -> VesselResult<()> {
+        self.downloader.pause_all().await
+    }
+
     /// Resumes a paused or failed download from its SQLite checkpoint or HTTP `Range` offset.
     pub async fn resume_download(&self, download_id: &str) -> VesselResult<StoredDownload> {
         self.downloader.resume(download_id).await

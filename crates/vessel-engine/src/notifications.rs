@@ -109,6 +109,15 @@ impl VesselEngine {
 
     /// Checks all subscribed series for newly published episodes and updates stored episode counts.
     pub async fn check_new_episodes(&self) -> VesselResult<Vec<NewEpisodeAlert>> {
+        let enabled = self
+            .storage
+            .get_ui_preferences()
+            .await
+            .map(|p| p.playback.new_episode_notifications_enabled)
+            .unwrap_or(true);
+        if !enabled {
+            return Ok(Vec::new());
+        }
         let mut list = self.list_episode_subscriptions().await?;
         if list.is_empty() {
             return Ok(Vec::new());

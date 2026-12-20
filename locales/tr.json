@@ -55,7 +55,9 @@
     "show_less": "Daha Az Göster",
     "show_more": "Devamını Göster",
     "seconds_short": "sn",
-    "minutes_short": "dk"
+    "minutes_short": "dk",
+    "auto": "Otomatik",
+    "off": "Kapalı"
   },
   "home": {
     "title": "Ana Sayfa",
@@ -342,7 +344,8 @@
     "choose_online_source": "Çevrimiçi Kaynak Seç",
     "delete_download": "İndirmeyi Sil",
     "deleted": "İndirme kaldırıldı",
-    "not_downloaded_offline": "Bu bölüm çevrimdışı için indirilmemiş"
+    "not_downloaded_offline": "Bu bölüm çevrimdışı için indirilmemiş",
+    "offline_continue": "Çevrimdışı İzlemeye Hazır"
   },
   "extensions": {
     "title": "Eklentiler ve Depolar",
@@ -620,7 +623,47 @@
     "bottom_bar_tabs_desc": "Alt gezinme çubuğunda görünecek sayfaları seç",
     "tv_nav_preview": "TV Gezinme Önizlemesi",
     "discover_show_search_bar": "Keşfet'te arama çubuğunu göster",
-    "discover_show_search_bar_desc": "Keşfet sayfasının üstünde arama çubuğu, geçmiş ve popüler aramaları göster"
+    "discover_show_search_bar_desc": "Keşfet sayfasının üstünde arama çubuğu, geçmiş ve popüler aramaları göster",
+    "playback_basic": "Temel Oynatma",
+    "playback_advanced": "Gelişmiş Oynatma & Motor",
+    "playback_advanced_desc": "Harici oynatıcı, jestler, PiP, donanım çözme, önbellek ve ses",
+    "completion_threshold": "Bölüm tamamlanma eşiği",
+    "completion_mode_percent": "Yüzde (%)",
+    "completion_mode_minutes": "Kalan dakika",
+    "auto_next_episode_desc": "Mevcut bölüm bittiğinde sıradaki bölümü otomatik başlat.",
+    "default_audio_lang": "Varsayılan ses dili",
+    "default_subtitle_lang": "Varsayılan altyazı dili",
+    "skip_intro_behavior": "Giriş & kapanış atlama",
+    "skip_mode_button": "Buton Göster",
+    "skip_mode_auto": "Otomatik Atla",
+    "seek_step": "İleri/geri sarma adımı",
+    "long_press_speed": "Uzun basma hızı",
+    "remember_speed": "Oynatma hızını hatırla",
+    "remember_speed_desc": "Bölümler arasında son seçtiğin oynatma hızını koru.",
+    "default_aspect": "Varsayılan en-boy oranı",
+    "wifi_max_res": "Maksimum çözünürlük (Wi-Fi / Mobil)",
+    "external_player": "Harici oynatıcı",
+    "player_internal": "Dahili",
+    "player_chooser": "Android'e Sor",
+    "auto_pip": "Otomatik Resim İçinde Resim (PiP)",
+    "auto_pip_desc": "Oynatma sırasında uygulamadan çıkınca otomatik PiP moduna geç.",
+    "background_audio": "Arka planda ses oynatma",
+    "background_audio_desc": "Uygulama küçültülünce sesi çalmaya devam et.",
+    "gesture_brightness": "Parlaklık kaydırma jesti",
+    "gesture_volume": "Ses kaydırma jesti",
+    "gesture_seek": "Yatay sarma jesti",
+    "gesture_double_tap": "Çift dokunarak sarma",
+    "gesture_pinch": "Kıstırarak yakınlaştırma",
+    "hw_decoding": "Donanım çözme (HWDec)",
+    "buffer_profile": "Önbellek / tampon boyutu",
+    "buffer_low": "Düşük",
+    "buffer_balanced": "Dengeli",
+    "buffer_large": "Büyük",
+    "audio_boost": "Ses güçlendirme",
+    "night_mode_drc": "Gece modu / Ses dengeleme (DRC)",
+    "audio_passthrough": "Ses passthrough (AC3 / DTS)",
+    "tv_frame_rate": "TV Yenileme Hızı Eşleme",
+    "deinterlace_live": "Canlı TV Deinterlacing"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",
@@ -730,7 +773,11 @@
     "hud_audio": "Ses",
     "hud_subtitles": "Altyazı",
     "hud_stats": "İstatistikler",
-    "hud_mpv": "Harici MPV"
+    "hud_mpv": "Harici MPV",
+    "sleep_timer": "Uyku Zamanlayıcısı",
+    "sleep_timer_off": "Uyku zamanlayıcısı kapatıldı",
+    "sleep_timer_triggered": "Uyku zamanlayıcısı oynatmayı duraklattı",
+    "open_external": "Harici Oynatıcıda Aç"
   },
   "overlay": {
     "domain_title": "Eklenti Alan Adı İzin İsteği",
@@ -1073,7 +1120,13 @@
     "new_episode_pref": "Yeni bölüm bildirimleri",
     "new_episode_pref_desc": "Takip ettiğin dizilere yeni bölüm eklendiğinde bildir",
     "update_pref": "Güncelleme bildirimleri",
-    "update_pref_desc": "Eklenti ve uygulama güncellemeleri çıktığında bildir"
+    "update_pref_desc": "Eklenti ve uygulama güncellemeleri çıktığında bildir",
+    "check_interval": "Yeni bölüm kontrol sıklığı",
+    "check_now": "Şimdi Kontrol Et",
+    "wifi_only": "Yalnızca Wi-Fi'da kontrol et",
+    "quiet_hours": "Sessiz saatler (23:00 – 08:00)",
+    "quiet_hours_desc": "Gece saatlerinde yeni bölüm sistem bildirimlerini sustur.",
+    "plugin_update": "Eklenti Güncellemesi Mevcut"
   },
   "ep_menu": {
     "play_here": "Oynat",

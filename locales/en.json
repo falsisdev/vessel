@@ -55,7 +55,9 @@
     "show_less": "Show Less",
     "show_more": "Show More",
     "seconds_short": "s",
-    "minutes_short": "m"
+    "minutes_short": "m",
+    "auto": "Auto",
+    "off": "Off"
   },
   "home": {
     "title": "Home",
@@ -342,7 +344,8 @@
     "choose_online_source": "Choose Online Source",
     "delete_download": "Delete Download",
     "deleted": "Download removed",
-    "not_downloaded_offline": "This episode is not downloaded for offline playback"
+    "not_downloaded_offline": "This episode is not downloaded for offline playback",
+    "offline_continue": "Ready to Watch Offline"
   },
   "extensions": {
     "title": "Extensions & Repos",
@@ -620,7 +623,47 @@
     "bottom_bar_tabs_desc": "Choose which pages appear in the bottom bar",
     "tv_nav_preview": "TV Navigation Preview",
     "discover_show_search_bar": "Show search bar in Discover",
-    "discover_show_search_bar_desc": "Show the search bar, recent history, and popular searches at the top of Discover"
+    "discover_show_search_bar_desc": "Show the search bar, recent history, and popular searches at the top of Discover",
+    "playback_basic": "Basic Playback",
+    "playback_advanced": "Advanced Playback & Engine",
+    "playback_advanced_desc": "External player, gestures, PiP, hardware decoding, buffer & audio",
+    "completion_threshold": "Episode completion threshold",
+    "completion_mode_percent": "Percentage (%)",
+    "completion_mode_minutes": "Remaining minutes",
+    "auto_next_episode_desc": "Automatically start the next episode when the current one ends.",
+    "default_audio_lang": "Default audio language",
+    "default_subtitle_lang": "Default subtitle language",
+    "skip_intro_behavior": "Intro & credits skip",
+    "skip_mode_button": "Show Button",
+    "skip_mode_auto": "Auto-Skip",
+    "seek_step": "Seek step",
+    "long_press_speed": "Long-press speed",
+    "remember_speed": "Remember playback speed",
+    "remember_speed_desc": "Keep your last selected playback speed across episodes.",
+    "default_aspect": "Default aspect ratio",
+    "wifi_max_res": "Max resolution (Wi-Fi / Mobile)",
+    "external_player": "External player",
+    "player_internal": "Built-in",
+    "player_chooser": "Ask Android",
+    "auto_pip": "Auto Picture-in-Picture",
+    "auto_pip_desc": "Enter PiP automatically when leaving the app during playback.",
+    "background_audio": "Background audio playback",
+    "background_audio_desc": "Keep playing audio when minimized.",
+    "gesture_brightness": "Brightness swipe gesture",
+    "gesture_volume": "Volume swipe gesture",
+    "gesture_seek": "Horizontal seek gesture",
+    "gesture_double_tap": "Double-tap to seek",
+    "gesture_pinch": "Pinch to zoom",
+    "hw_decoding": "Hardware decoding",
+    "buffer_profile": "Buffer / cache size",
+    "buffer_low": "Low",
+    "buffer_balanced": "Balanced",
+    "buffer_large": "Large",
+    "audio_boost": "Audio boost",
+    "night_mode_drc": "Night mode / Volume normalization",
+    "audio_passthrough": "Audio passthrough (AC3 / DTS)",
+    "tv_frame_rate": "TV Frame-Rate Matching",
+    "deinterlace_live": "Deinterlace Live TV"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",
@@ -730,7 +773,11 @@
     "hud_audio": "Audio",
     "hud_subtitles": "Subtitles",
     "hud_stats": "Stats",
-    "hud_mpv": "External MPV"
+    "hud_mpv": "External MPV",
+    "sleep_timer": "Sleep Timer",
+    "sleep_timer_off": "Sleep timer off",
+    "sleep_timer_triggered": "Sleep timer paused playback",
+    "open_external": "Open in External Player"
   },
   "overlay": {
     "domain_title": "Plugin Domain Permission Request",
@@ -1073,7 +1120,13 @@
     "new_episode_pref": "New episode alerts",
     "new_episode_pref_desc": "Notify when tracked series publish new episodes",
     "update_pref": "Update alerts",
-    "update_pref_desc": "Notify when plugin or app updates are available"
+    "update_pref_desc": "Notify when plugin or app updates are available",
+    "check_interval": "New episode check interval",
+    "check_now": "Check Now",
+    "wifi_only": "Check on Wi-Fi only",
+    "quiet_hours": "Quiet hours (23:00 – 08:00)",
+    "quiet_hours_desc": "Silence new-episode system alerts during night hours.",
+    "plugin_update": "Plugin Update Available"
   },
   "ep_menu": {
     "play_here": "Play",

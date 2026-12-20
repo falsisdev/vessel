@@ -411,6 +411,7 @@ impl VesselEngine {
         torrent.cleanup_stale_files();
         let downloader =
             DownloadManager::new(Arc::clone(&storage), Arc::clone(&event_sink), downloads_dir);
+        let _ = downloader.recover_orphaned_downloads().await;
         let debrid = Arc::new(DebridManager::new(Arc::clone(&secrets))?);
         let oauth = Arc::new(OAuthManager::new(Arc::clone(&secrets))?);
         let trackers = Arc::new(TrackerManager::new(

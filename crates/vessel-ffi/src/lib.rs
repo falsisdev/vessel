@@ -1791,6 +1791,11 @@ impl VesselMobileCore {
         Ok(())
     }
 
+    pub fn pause_all_downloads(&self) -> Result<(), FfiError> {
+        self.runtime.block_on(self.engine.pause_all_downloads())?;
+        Ok(())
+    }
+
     pub fn resume_download_json(&self, download_id: String) -> Result<String, FfiError> {
         let dl = self
             .runtime
@@ -2090,6 +2095,46 @@ impl VesselMobileCore {
     pub fn check_new_episodes_json(&self) -> Result<String, FfiError> {
         let alerts = self.runtime.block_on(self.engine.check_new_episodes())?;
         to_json(&alerts)
+    }
+
+    pub fn list_notifications_json(&self) -> Result<String, FfiError> {
+        let items = self.runtime.block_on(self.engine.list_notifications())?;
+        to_json(&items)
+    }
+
+    pub fn push_notification_json(&self, input_json: String) -> Result<String, FfiError> {
+        let input: vessel_engine::notifications::NewAppNotification =
+            from_json(&input_json, "app notification")?;
+        let item = self
+            .runtime
+            .block_on(self.engine.push_notification(input))?;
+        to_json(&item)
+    }
+
+    pub fn set_notification_read(&self, id: String, read: bool) -> Result<bool, FfiError> {
+        let updated = self
+            .runtime
+            .block_on(self.engine.set_notification_read(&id, read))?;
+        Ok(updated)
+    }
+
+    pub fn mark_all_notifications_read(&self) -> Result<u64, FfiError> {
+        let count = self
+            .runtime
+            .block_on(self.engine.mark_all_notifications_read())?;
+        Ok(count as u64)
+    }
+
+    pub fn delete_notification(&self, id: String) -> Result<bool, FfiError> {
+        let removed = self
+            .runtime
+            .block_on(self.engine.delete_notification(&id))?;
+        Ok(removed)
+    }
+
+    pub fn clear_notifications(&self) -> Result<(), FfiError> {
+        self.runtime.block_on(self.engine.clear_notifications())?;
+        Ok(())
     }
 
     /// Registers the Kotlin-backed Android WebView `ChallengeResolver`.

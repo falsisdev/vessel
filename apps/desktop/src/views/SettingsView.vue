@@ -77,6 +77,7 @@ const themeJsonInput = shallowRef('')
 const backupJsonInput = shallowRef('')
 const includeSecretsInBackup = shallowRef(false)
 const confirmResetImport = shallowRef(false)
+const advancedPlaybackExpanded = shallowRef(false)
 
 const subtitlePreviewLineStyle = computed(() => {
   const subs = uiPreferences.value.subtitles
@@ -652,49 +653,6 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
 
       <div class="v-setting-row">
         <div class="setting-copy">
-          <strong>{{ t('settings.play_click') }}</strong>
-          <span class="v-muted">{{ t('settings.play_click_desc') }}</span>
-        </div>
-        <select
-          v-model="uiPreferences.playback.clickBehavior"
-          :aria-label="t('settings.play_click')"
-          class="v-select v-setting-control"
-        >
-          <option value="quick_start_best">{{ t('settings.play_quick') }}</option>
-          <option value="always_ask_source">{{ t('settings.play_ask') }}</option>
-        </select>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.completion_remaining_min') }}</strong>
-          <span class="v-muted">{{ t('settings.completion_remaining_min_desc') }}</span>
-        </div>
-        <select
-          v-model.number="uiPreferences.playback.completionRemainingMinutes"
-          :aria-label="t('settings.completion_remaining_min')"
-          class="v-select v-setting-control"
-        >
-          <option :value="0">{{ t('settings.completion_remaining_off') }}</option>
-          <option v-for="m in [1, 2, 3, 4, 5, 8, 10]" :key="m" :value="m">
-            {{ m }} {{ t('common.minutes_short') }}
-          </option>
-        </select>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
-          <strong>{{ t('settings.auto_delete_watched_downloads') }}</strong>
-          <span class="v-muted">{{ t('settings.auto_delete_watched_downloads_desc') }}</span>
-        </div>
-        <label class="v-switch">
-          <input v-model="uiPreferences.playback.autoDeleteWatchedDownloads" type="checkbox" class="v-switch-input" />
-          <span class="v-switch-track" aria-hidden="true" />
-        </label>
-      </div>
-
-      <div class="v-setting-row">
-        <div class="setting-copy">
           <strong>{{ t('settings.show_search_trends') }}</strong>
           <span class="v-muted">{{ t('settings.show_search_trends_desc') }}</span>
         </div>
@@ -945,25 +903,316 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
         </div>
       </div>
 
+      <!-- Tier 1: Basic Playback Behavior -->
       <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
         <div class="section-title-row">
-          <Download :size="18" class="section-icon" aria-hidden="true" />
-          <h3>{{ t('settings.sub_downloads_notifs') }}</h3>
+          <SlidersHorizontal :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.playback_basic') }}</h3>
         </div>
+
         <div class="v-setting-row">
           <div class="setting-copy">
-            <strong>{{ t('settings.download_notifications') }}</strong>
-            <span class="v-muted">{{ t('settings.download_notifications_desc') }}</span>
+            <strong>{{ t('settings.play_click') }}</strong>
+            <span class="v-muted">{{ t('settings.play_click_desc') }}</span>
+          </div>
+          <select
+            v-model="uiPreferences.playback.clickBehavior"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="quick_start_best">{{ t('settings.play_quick') }}</option>
+            <option value="always_ask_source">{{ t('settings.play_ask') }}</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.completion_threshold') }}</strong>
+            <span class="v-muted">{{ t('settings.completion_remaining_min_desc') }}</span>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <select
+              v-model="uiPreferences.playback.completionMode"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option value="percent">{{ t('settings.completion_mode_percent') }}</option>
+              <option value="remaining_minutes">{{ t('settings.completion_mode_minutes') }}</option>
+            </select>
+            <select
+              v-if="uiPreferences.playback.completionMode === 'remaining_minutes'"
+              v-model.number="uiPreferences.playback.completionRemainingMinutes"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option v-for="m in [1, 2, 3, 4, 5, 8, 10, 15]" :key="m" :value="m">
+                {{ m }} {{ t('common.minutes_short') }}
+              </option>
+            </select>
+            <select
+              v-else
+              v-model.number="uiPreferences.playback.watchedThresholdPercent"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option v-for="pct in [75, 80, 85, 90, 95, 98]" :key="pct" :value="pct">
+                {{ pct }}%
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.auto_next_episode') }}</strong>
+            <span class="v-muted">{{ t('settings.auto_next_episode_desc') }}</span>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <select
+              v-if="uiPreferences.playback.autoPlayNext"
+              v-model.number="uiPreferences.playback.autoNextDelaySecs"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option v-for="s in [3, 5, 10, 15, 20]" :key="s" :value="s">{{ s }}s</option>
+            </select>
+            <label class="v-switch">
+              <input
+                v-model="uiPreferences.playback.autoPlayNext"
+                type="checkbox"
+                class="v-switch-input"
+                @change="persistUi"
+              />
+              <span class="v-switch-track" aria-hidden="true" />
+            </label>
+          </div>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.default_audio_lang') }}</strong>
+          </div>
+          <select
+            v-model="uiPreferences.playback.defaultAudioLanguage"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="">{{ t('common.auto') }}</option>
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.default_subtitle_lang') }}</strong>
+          </div>
+          <select
+            v-model="uiPreferences.playback.defaultSubtitleLanguage"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="">{{ t('common.auto') }}</option>
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+            <option value="off">{{ t('common.off') }}</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.skip_intro_behavior') }}</strong>
+          </div>
+          <select
+            v-model="uiPreferences.playback.skipIntroMode"
+            class="v-select v-setting-control"
+            @change="() => {
+              uiPreferences.playback.skipRecapMode = uiPreferences.playback.skipIntroMode;
+              uiPreferences.playback.skipCreditsMode = uiPreferences.playback.skipIntroMode;
+              uiPreferences.playback.skipPreviewMode = uiPreferences.playback.skipIntroMode;
+              void persistUi();
+            }"
+          >
+            <option value="button">{{ t('settings.skip_mode_button') }}</option>
+            <option value="auto">{{ t('settings.skip_mode_auto') }}</option>
+            <option value="off">{{ t('common.off') }}</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.seek_step') }}</strong>
+          </div>
+          <select
+            v-model.number="uiPreferences.playback.seekStepSecs"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option v-for="s in [5, 10, 15, 30]" :key="s" :value="s">{{ s }}s</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.remember_speed') }}</strong>
+            <span class="v-muted">{{ t('settings.remember_speed_desc') }}</span>
           </div>
           <label class="v-switch">
             <input
-              v-model="uiPreferences.playback.downloadNotificationsEnabled"
+              v-model="uiPreferences.playback.rememberPlaybackSpeed"
               type="checkbox"
               class="v-switch-input"
               @change="persistUi"
             />
             <span class="v-switch-track" aria-hidden="true" />
           </label>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.default_aspect') }}</strong>
+          </div>
+          <select
+            v-model="uiPreferences.playback.defaultAspectRatio"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="fit">{{ t('player.fit_contain') }}</option>
+            <option value="fill">{{ t('player.fit_fill') }}</option>
+            <option value="stretch">{{ t('player.fit_stretch') }}</option>
+          </select>
+        </div>
+
+        <div class="v-setting-row">
+          <div class="setting-copy">
+            <strong>{{ t('settings.wifi_max_res') }}</strong>
+          </div>
+          <select
+            v-model="uiPreferences.playback.wifiMaxResolution"
+            class="v-select v-setting-control"
+            @change="persistUi"
+          >
+            <option value="auto">{{ t('common.auto') }}</option>
+            <option value="2160">4K</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Tier 2: Expandable Advanced Playback & Engine -->
+      <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
+        <button
+          type="button"
+          class="section-accordion-head"
+          :aria-expanded="advancedPlaybackExpanded"
+          @click="advancedPlaybackExpanded = !advancedPlaybackExpanded"
+        >
+          <div class="section-title-row" style="margin-bottom: 0">
+            <SlidersHorizontal :size="18" class="section-icon" aria-hidden="true" />
+            <h3>{{ t('settings.playback_advanced') }}</h3>
+          </div>
+          <ChevronDown
+            :size="18"
+            class="accordion-chevron"
+            :class="{ open: advancedPlaybackExpanded }"
+            aria-hidden="true"
+          />
+        </button>
+
+        <div v-show="advancedPlaybackExpanded" class="accordion-body">
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.external_player') }}</strong>
+            </div>
+            <select
+              v-model="uiPreferences.playback.externalPlayer"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option value="internal">{{ t('settings.player_internal') }}</option>
+              <option value="mpv">MPV</option>
+              <option value="vlc">VLC</option>
+              <option value="iina">IINA</option>
+            </select>
+          </div>
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.hw_decoding') }}</strong>
+            </div>
+            <select
+              v-model="uiPreferences.playback.hwDecoding"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option value="auto">{{ t('common.auto') }}</option>
+              <option value="hw">HW</option>
+              <option value="hw_plus">HW+</option>
+              <option value="sw">SW</option>
+            </select>
+          </div>
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.buffer_profile') }}</strong>
+            </div>
+            <select
+              v-model="uiPreferences.playback.bufferProfile"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option value="low">{{ t('settings.buffer_low') }}</option>
+              <option value="balanced">{{ t('settings.buffer_balanced') }}</option>
+              <option value="large">{{ t('settings.buffer_large') }}</option>
+            </select>
+          </div>
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.audio_boost') }}</strong>
+            </div>
+            <select
+              v-model.number="uiPreferences.playback.audioBoostPct"
+              class="v-select v-setting-control"
+              @change="persistUi"
+            >
+              <option v-for="pct in [100, 125, 150, 175, 200]" :key="pct" :value="pct">{{ pct }}%</option>
+            </select>
+          </div>
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.night_mode_drc') }}</strong>
+            </div>
+            <label class="v-switch">
+              <input
+                v-model="uiPreferences.playback.nightModeDrc"
+                type="checkbox"
+                class="v-switch-input"
+                @change="persistUi"
+              />
+              <span class="v-switch-track" aria-hidden="true" />
+            </label>
+          </div>
+          <div class="v-setting-row">
+            <div class="setting-copy">
+              <strong>{{ t('settings.deinterlace_live') }}</strong>
+            </div>
+            <label class="v-switch">
+              <input
+                v-model="uiPreferences.playback.deinterlaceLiveTv"
+                type="checkbox"
+                class="v-switch-input"
+                @change="persistUi"
+              />
+              <span class="v-switch-track" aria-hidden="true" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div v-show="activeSettingsTab === 'playback'" class="v-card section-card">
+        <div class="section-title-row">
+          <Download :size="18" class="section-icon" aria-hidden="true" />
+          <h3>{{ t('settings.sub_downloads_notifs') }}</h3>
         </div>
         <div class="v-setting-row">
           <div class="setting-copy">

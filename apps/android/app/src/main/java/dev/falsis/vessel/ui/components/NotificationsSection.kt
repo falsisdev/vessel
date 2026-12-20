@@ -211,6 +211,73 @@ fun NotificationsSection(
                                 }
                             },
                         )
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.25f))
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                VesselI18n.tr("notifications.check_interval", "New episode check interval"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(3, 6, 12, 24).forEach { hrs ->
+                                    VesselFilterChip(
+                                        selected = prefs.playback.episodeCheckIntervalHours == hrs,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.updateUiPreferences { cur ->
+                                                    cur.copy(playback = cur.playback.copy(episodeCheckIntervalHours = hrs))
+                                                }
+                                                dev.falsis.vessel.service.NewEpisodeCheckWorker.schedule(
+                                                    ctx,
+                                                    intervalHours = hrs,
+                                                    wifiOnly = prefs.playback.episodeCheckWifiOnly,
+                                                )
+                                            }
+                                        },
+                                        label = "${hrs}h",
+                                    )
+                                }
+                                VesselOutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { repo.checkNewEpisodes() }
+                                            runCatching { repo.refreshNotifications() }
+                                        }
+                                    },
+                                ) {
+                                    Text(VesselI18n.tr("notifications.check_now", "Check Now"), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        VesselSwitchRow(
+                            title = VesselI18n.tr("notifications.wifi_only", "Check on Wi-Fi only"),
+                            checked = prefs.playback.episodeCheckWifiOnly,
+                            onCheckedChange = { wifiOnly ->
+                                scope.launch {
+                                    repo.updateUiPreferences { cur ->
+                                        cur.copy(playback = cur.playback.copy(episodeCheckWifiOnly = wifiOnly))
+                                    }
+                                    dev.falsis.vessel.service.NewEpisodeCheckWorker.schedule(
+                                        ctx,
+                                        intervalHours = prefs.playback.episodeCheckIntervalHours,
+                                        wifiOnly = wifiOnly,
+                                    )
+                                }
+                            },
+                        )
+                        VesselSwitchRow(
+                            title = VesselI18n.tr("notifications.quiet_hours", "Quiet hours (23:00 – 08:00)"),
+                            subtitle = VesselI18n.tr("notifications.quiet_hours_desc", "Silence new-episode system alerts during night hours."),
+                            checked = prefs.playback.quietHoursEnabled,
+                            onCheckedChange = { q ->
+                                scope.launch {
+                                    repo.updateUiPreferences { cur ->
+                                        cur.copy(playback = cur.playback.copy(quietHoursEnabled = q))
+                                    }
+                                }
+                            },
+                        )
                     }
                 }
 

@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
 
     private fun tryEnterPipMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !playerActiveForPip) return
+        if (!VesselRepository.get(applicationContext).uiPreferences.value.playback.autoPipEnabled) return
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         runCatching {
             val params = PictureInPictureParams.Builder()

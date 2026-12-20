@@ -793,6 +793,7 @@ async function persistWatchProgress(forceCompleted = false): Promise<void> {
       durationMs,
       uiPreferences.value.playback.completionRemainingMinutes ?? 2,
       uiPreferences.value.playback.watchedThresholdPercent ?? 90,
+      uiPreferences.value.playback.completionMode ?? 'percent',
     )
   const canonicalId =
     d.externalIds.tmdb
@@ -858,15 +859,54 @@ async function maybeAutoDeleteWatchedDownload(
 }
 
 const showUpNextOverlay = computed(() => {
+  if (!uiPreferences.value.playback.autoPlayNext) return false
   if (isLive.value || isLocked.value || activeDrawer.value || upNextDismissed.value) return false
   if (!nextEpisode.value || activeSkipSegment.value) return false
   const dur = duration.value
   const cur = currentTime.value
   if (!Number.isFinite(dur) || dur <= 45) return false
-  const triggerWindow = Math.max(10, Math.min(35, (uiPreferences.value.playback.autoNextDelaySecs || 10) + 5))
+  const triggerWindow = Math.max(3, Math.min(35, (uiPreferences.value.playback.autoNextDelaySecs || 10) + 2))
   const rem = dur - cur
   return rem >= 0 && rem <= triggerWindow
 })
+
+const sleepTimerMinutes = ref(0)
+let sleepTimerHandle: number | null = null
+
+function setSleepTimer(mins: number): void {
+  if (sleepTimerHandle !== null) {
+    window.clearTimeout(sleepTimerHandle)
+    sleepTimerHandle = null
+  }
+  sleepTimerMinutes.value = mins
+  if (mins > 0) {
+    sleepTimerHandle = window.setTimeout(() => {
+      sleepTimerMinutes.value = 0
+      sleepTimerHandle = null
+      if (isPlaying.value) {
+        void togglePlay()
+      }
+      pushToast('info', t('player.sleep_timer_triggered'))
+    }, mins * 60_000)
+    pushToast('info', `${t('player.sleep_timer')}: ${mins}m`)
+  } else {
+    pushToast('info', t('player.sleep_timer_off'))
+  }
+}
+
+async function openInExternalPlayer(playerChoice?: string): Promise<void> {
+  const url = activeStream.value?.url || ''
+  if (!url) return
+  if (isPlaying.value) {
+    void togglePlay()
+  }
+  const choice = playerChoice || uiPreferences.value.playback.externalPlayer || 'mpv'
+  try {
+    await vesselApi.launchExternalPlayer(choice === 'internal' ? 'mpv' : choice, url, detail.value?.title)
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
 
 async function resolveDesiredStartSeconds(ep: Episode | null): Promise<number> {
   if (isLive.value || !ep) return 0
@@ -2428,13 +2468,13 @@ function handleKeydown(ev: KeyboardEvent): void {
     case 'arrowleft':
     case 'j':
       ev.preventDefault()
-      seekBy(-10)
+      seekBy(-(uiPreferences.value.playback.seekStepSecs || 10))
       showGestureHud('« -10s')
       break
     case 'arrowright':
     case 'l':
       ev.preventDefault()
-      seekBy(10)
+      seekBy(uiPreferences.value.playback.seekStepSecs || 10)
       showGestureHud('+10s »')
       break
     case 'arrowup': {
@@ -4180,6 +4220,41 @@ onUnmounted(() => {
                 @click="applyFitMode(mode.id)"
               >
                 {{ mode.label }}
+              </button>
+            </div>
+          </div>
+
+          <div class="cs-setting-block">
+            <span class="cs-setting-label">{{ t('player.sleep_timer') }}</span>
+            <div class="cs-chip-grid">
+              <button
+                v-for="mins in [0, 15, 30, 45, 60]"
+                :key="mins"
+                type="button"
+                class="cs-chip-btn"
+                :class="{ active: sleepTimerMinutes === mins }"
+                @click="setSleepTimer(mins)"
+              >
+                {{ mins === 0 ? t('common.off') : `${mins}m` }}
+              </button>
+            </div>
+          </div>
+
+          <div class="cs-setting-block">
+            <span class="cs-setting-label">{{ t('settings.external_player') }}</span>
+            <div class="cs-chip-grid">
+              <button
+                v-for="ext in ([
+                  { id: 'mpv', label: 'MPV' },
+                  { id: 'vlc', label: 'VLC' },
+                  { id: 'iina', label: 'IINA' },
+                ] as const)"
+                :key="ext.id"
+                type="button"
+                class="cs-chip-btn"
+                @click="openInExternalPlayer(ext.id)"
+              >
+                {{ ext.label }}
               </button>
             </div>
           </div>
