@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import kotlinx.coroutines.async
@@ -142,9 +143,6 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _domainPrompts = MutableStateFlow<List<DomainPermissionPrompt>>(emptyList())
     val domainPrompts: StateFlow<List<DomainPermissionPrompt>> = _domainPrompts.asStateFlow()
 
-    private val _domainGranted = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
-    val domainGranted: SharedFlow<Pair<String, String>> = _domainGranted.asSharedFlow()
-
     private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
@@ -156,17 +154,6 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
-
-    val appVersionName: String
-        get() = runCatching {
-            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "0.8.40"
-
-    @Volatile
-    var onEnsureDownloadService: ((Context) -> Unit)? = null
-
-    @Volatile
-    var onDownloadNotification: ((Context, StoredDownload, Boolean, String?) -> Unit)? = null
 
     private val lastDownloadStatuses = mutableMapOf<String, String>()
 
@@ -265,8 +252,6 @@ class VesselRepository private constructor(private val appContext: Context) {
     val lastVisitedTab: StateFlow<String> = _lastVisitedTab.asStateFlow()
     private val liveStreamPrefsLock = Any()
     private var liveStreamPrefsMap: MutableMap<String, LiveChannelStreamPref> = mutableMapOf()
-    private val vodEpisodeSourcePrefsLock = Any()
-    private var vodEpisodeSourcePrefsMap: MutableMap<String, LiveChannelStreamPref> = mutableMapOf()
 
     suspend fun initialize(): Unit = withContext(Dispatchers.IO) {
         if (core != null) return@withContext
@@ -280,13 +265,6 @@ class VesselRepository private constructor(private val appContext: Context) {
             runCatching {
                 synchronized(liveStreamPrefsLock) {
                     liveStreamPrefsMap = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw).toMutableMap()
-                }
-            }
-        }
-        prefsStore.getString("vod_episode_last_sources", null)?.let { raw ->
-            runCatching {
-                synchronized(vodEpisodeSourcePrefsLock) {
-                    vodEpisodeSourcePrefsMap = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw).toMutableMap()
                 }
             }
         }
@@ -446,7 +424,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                                             downloadId = dl.id,
                                         )
                                         if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
-                                            onDownloadNotification?.invoke(appContext, dl, true, null)
+                                            dev.falsis.vessel.service.DownloadForegroundService.notifyCompleted(appContext, dl)
                                         }
                                     } else {
                                         val errSuffix = dl.errorMessage?.take(80)?.let { " — $it" }.orEmpty()
@@ -459,7 +437,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                                             downloadId = dl.id,
                                         )
                                         if (_uiPreferences.value.playback.downloadNotificationsEnabled) {
-                                            onDownloadNotification?.invoke(appContext, dl, false, dl.errorMessage)
+                                            dev.falsis.vessel.service.DownloadForegroundService.notifyFailed(appContext, dl, dl.errorMessage)
                                         }
                                     }
                                 }
@@ -513,32 +491,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         dismissDomainPrompt(prompt)
         if (allow) {
             grantPluginDomain(prompt.pluginId, prompt.domain, permanent)
-            _domainGranted.tryEmit(prompt.pluginId to prompt.domain)
         }
-    }
-
-    /**
-     * Extracts a structured DomainPermissionPrompt when a plugin call fails with
-     * `[VesselDomainBlockedError]: plugin '<id>' requires permission for domain '<host>'`.
-     */
-    fun enqueueDomainPromptFromError(err: Throwable): Boolean {
-        val msg = err.message ?: return false
-        if (!msg.contains("VesselDomainBlockedError", ignoreCase = true)) return false
-        val match = Regex("""plugin\s+['"]([^'"]+)['"].*?domain\s+['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
-            .find(msg) ?: return false
-        val pluginId = match.groupValues[1].trim()
-        val domain = match.groupValues[2].trim()
-        if (pluginId.isEmpty() || domain.isEmpty()) return false
-        val prompt = DomainPermissionPrompt(
-            requestId = "err:$pluginId:$domain",
-            pluginId = pluginId,
-            domain = domain,
-        )
-        _domainPrompts.update { cur ->
-            if (cur.any { it.pluginId == pluginId && it.domain == domain }) cur
-            else cur + prompt
-        }
-        return true
     }
 
     fun notify(message: String) {
@@ -547,8 +500,6 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     fun notifyError(err: Throwable, fallback: String) {
         if (err is kotlinx.coroutines.CancellationException) return
-        // Always surface domain-blocked errors as an interactive permission modal instead of a toast!
-        if (enqueueDomainPromptFromError(err)) return
         _toasts.tryEmit(err.message ?: fallback)
     }
 
@@ -653,23 +604,6 @@ class VesselRepository private constructor(private val appContext: Context) {
                     }
                     liveStreamPrefsMap = merged
                     prefsStore.edit().putString("live_channel_preferred_streams", json.encodeToString(merged)).apply()
-                }
-            }
-        }
-
-        runCatching {
-            c.getAppSettingJson("vod_episode_last_sources")?.let { raw ->
-                val decoded = json.decodeFromString<Map<String, LiveChannelStreamPref>>(raw)
-                synchronized(vodEpisodeSourcePrefsLock) {
-                    val merged = vodEpisodeSourcePrefsMap.toMutableMap()
-                    decoded.forEach { (k, v) ->
-                        val prev = merged[k]
-                        if (prev == null || v.updatedAtEpochMs >= prev.updatedAtEpochMs) {
-                            merged[k] = v
-                        }
-                    }
-                    vodEpisodeSourcePrefsMap = merged
-                    prefsStore.edit().putString("vod_episode_last_sources", json.encodeToString(merged)).apply()
                 }
             }
         }
@@ -966,76 +900,6 @@ class VesselRepository private constructor(private val appContext: Context) {
         syncAppSettingToSqliteAsync("live_channel_preferred_streams", encoded)
     }
 
-    private fun buildVodEpisodeSourceKey(pluginId: String, nativeId: String, streamId: String): String {
-        return "${pluginId.trim()}::${nativeId.trim()}::${streamId.trim()}"
-    }
-
-    fun getLastEpisodeSource(pluginId: String, nativeId: String, streamId: String): LiveChannelStreamPref? {
-        val key = buildVodEpisodeSourceKey(pluginId, nativeId, streamId)
-        return synchronized(vodEpisodeSourcePrefsLock) { vodEpisodeSourcePrefsMap[key] }
-    }
-
-    fun resolveRememberedEpisodeStreamIndex(
-        pluginId: String,
-        nativeId: String,
-        streamId: String,
-        streams: List<StreamCandidate>,
-    ): Int? {
-        if (streams.isEmpty()) return null
-        val pref = getLastEpisodeSource(pluginId, nativeId, streamId) ?: return null
-        if (pref.url.isNotBlank()) {
-            val byUrl = streams.indexOfFirst { it.url == pref.url }
-            if (byUrl >= 0) return byUrl
-        }
-        val prefLabel = pref.label?.trim()?.lowercase()
-        if (!prefLabel.isNullOrBlank()) {
-            val byLabel = streams.indexOfFirst { it.label.trim().lowercase() == prefLabel }
-            if (byLabel >= 0) return byLabel
-        }
-        if (pref.index in streams.indices) return pref.index
-        return null
-    }
-
-    fun saveLastEpisodeSource(
-        pluginId: String,
-        nativeId: String,
-        streamId: String,
-        candidate: StreamCandidate?,
-        index: Int,
-    ) {
-        if (candidate == null) return
-        val key = buildVodEpisodeSourceKey(pluginId, nativeId, streamId)
-        val entry = LiveChannelStreamPref(
-            url = candidate.url,
-            label = candidate.label,
-            index = index,
-            updatedAtEpochMs = System.currentTimeMillis(),
-        )
-        val encoded = synchronized(vodEpisodeSourcePrefsLock) {
-            vodEpisodeSourcePrefsMap[key] = entry
-            if (vodEpisodeSourcePrefsMap.size > 500) {
-                val trimmed = vodEpisodeSourcePrefsMap.entries
-                    .sortedByDescending { it.value.updatedAtEpochMs }
-                    .take(400)
-                    .associate { it.key to it.value }
-                    .toMutableMap()
-                vodEpisodeSourcePrefsMap = trimmed
-            }
-            json.encodeToString(vodEpisodeSourcePrefsMap.toMap())
-        }
-        prefsStore.edit().putString("vod_episode_last_sources", encoded).apply()
-        syncAppSettingToSqliteAsync("vod_episode_last_sources", encoded)
-    }
-
-    fun clearLastEpisodeSourceCache() {
-        val empty = synchronized(vodEpisodeSourcePrefsLock) {
-            vodEpisodeSourcePrefsMap.clear()
-            "{}"
-        }
-        prefsStore.edit().putString("vod_episode_last_sources", empty).apply()
-        syncAppSettingToSqliteAsync("vod_episode_last_sources", empty)
-    }
-
     suspend fun getHomeFeeds(pluginIds: List<String>? = null): List<HomeShelfResult> = withContext(Dispatchers.IO) {
         json.decodeFromString(requireCore().getHomeFeedsJson(pluginIds))
     }
@@ -1289,7 +1153,7 @@ class VesselRepository private constructor(private val appContext: Context) {
             requestNotificationPermissionIfNeeded()
         }
         val dl = json.decodeFromString<StoredDownload>(requireCore().enqueueDownloadJson(json.encodeToString(payload)))
-        runCatching { onEnsureDownloadService?.invoke(appContext) }
+        runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
         _downloadsChanged.tryEmit(Unit)
         dl
     }
@@ -1300,7 +1164,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
     suspend fun resumeDownload(downloadId: String): StoredDownload = withContext(Dispatchers.IO) {
         val dl = json.decodeFromString<StoredDownload>(requireCore().resumeDownloadJson(downloadId))
-        runCatching { onEnsureDownloadService?.invoke(appContext) }
+        runCatching { dev.falsis.vessel.service.DownloadForegroundService.ensureRunning(appContext) }
         dl
     }
 
@@ -1858,7 +1722,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("User-Agent", "Vessel-Android/$appVersionName")
+                setRequestProperty("User-Agent", "Vessel-Android/${BuildConfig.VERSION_NAME}")
             }
             val bodyText = try {
                 val code = conn.responseCode
@@ -1884,7 +1748,7 @@ class VesselRepository private constructor(private val appContext: Context) {
 
             val tagName = chosen["tag_name"]?.jsonPrimitive?.content ?: "v0.0.0"
             val latestVer = tagName.trimStart('v', 'V').ifBlank { "0.0.0" }
-            val currentVer = appVersionName
+            val currentVer = BuildConfig.VERSION_NAME
 
             val assets = chosen["assets"]?.jsonArray?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
             val apkAsset = pickBestApkAsset(assets)
@@ -1964,7 +1828,7 @@ class VesselRepository private constructor(private val appContext: Context) {
                     instanceFollowRedirects = true
                     connectTimeout = 15_000
                     readTimeout = 30_000
-                    setRequestProperty("User-Agent", "Vessel-Android/$appVersionName")
+                    setRequestProperty("User-Agent", "Vessel-Android/${BuildConfig.VERSION_NAME}")
                 }
                 try {
                     val code = conn.responseCode

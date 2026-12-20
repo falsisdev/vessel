@@ -2228,9 +2228,8 @@ private fun InlinePluginSettingsSection(
                 values.clear()
                 values.putAll(loaded)
                 for (field in manifest.settingsSchema) {
-                    val defVal = field.default
-                    if (field.key !in values && defVal != null) {
-                        values[field.key] = defVal
+                    if (field.key !in values && field.default != null) {
+                        values[field.key] = field.default
                     }
                 }
             }

@@ -144,10 +144,9 @@ fun DebridSettingsSection(repo: VesselRepository) {
                 refreshCloud(silent = true)
                 break
             }
-            val pollErr = poll.error
-            if (!poll.pending && pollErr != null) {
+            if (!poll.pending && poll.error != null) {
                 rdDeviceAuth = null
-                repo.notify(pollErr)
+                repo.notify(poll.error)
                 break
             }
         }

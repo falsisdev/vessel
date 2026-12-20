@@ -477,8 +477,6 @@ data class DetailsPreferences(
 @Serializable
 data class PlaybackPreferences(
     val clickBehavior: String = "quick_start_best",
-    val tvClickBehavior: String = "ask_first_then_remember",
-    val rememberLastEpisodeSource: Boolean = true,
     val autoNextDelaySecs: Int = 10,
     val watchedThresholdPercent: Int = 90,
     val completionRemainingMinutes: Int = 2,
