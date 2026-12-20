@@ -4,6 +4,7 @@ import android.net.Uri
 import android.graphics.Color as AndroidColor
 import android.util.TypedValue
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -472,13 +474,18 @@ fun TvPlayerScreen(
         }
     }
 
-    // Fast startup timeout for Live TV: don't hang forever on a dead stream — advance to next source!
-    LaunchedEffect(request.isLive, resolvedUrl, activeStreamIndex, activeLiveIndex, forceProxyRetry, retryNonce) {
-        if (!request.isLive || resolvedUrl == null || errorMessage != null) return@LaunchedEffect
+    // Smart stall watchdog for Live TV: NEVER cut off a stream that is already receiving data or READY!
+    // Real HTTP/DNS/format errors already fail over instantly via onPlayerError.
+    LaunchedEffect(request.isLive, resolvedUrl, resolving, activeStreamIndex, activeLiveIndex, forceProxyRetry, retryNonce) {
+        if (!request.isLive || resolving || resolvedUrl == null || errorMessage != null) return@LaunchedEffect
         val targetUrl = resolvedUrl
         val targetIdx = activeStreamIndex
-        delay(5_500L)
-        if (!isPlaying && resolvedUrl == targetUrl && activeStreamIndex == targetIdx && errorMessage == null) {
+        delay(14_000L)
+        val hasReceivedAnyData = exoPlayer.playbackState == Player.STATE_READY ||
+            exoPlayer.isPlaying ||
+            exoPlayer.bufferedPosition > 0L ||
+            exoPlayer.totalBufferedDuration > 0L
+        if (!hasReceivedAnyData && resolvedUrl == targetUrl && activeStreamIndex == targetIdx && errorMessage == null) {
             val curCand = activeStreams.getOrNull(activeStreamIndex)
             val alreadyProxied = forceProxyRetry || curCand?.headers?.isNotEmpty() == true || (curCand != null && "requires_proxy" in curCand.flags)
             if (!alreadyProxied) {
@@ -730,6 +737,19 @@ fun TvPlayerScreen(
         hudTick++
     }
 
+    BackHandler(enabled = true) {
+        when {
+            autoNextCountdown != null -> autoNextCountdown = null
+            drawerTab != TvPlayerDrawerTab.NONE -> {
+                drawerTab = TvPlayerDrawerTab.NONE
+                hudVisible = true
+                hudTick++
+            }
+            hudVisible && errorMessage == null -> hudVisible = false
+            else -> onBack()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -959,7 +979,20 @@ fun TvPlayerScreen(
                                 Text(currentSubtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                                    drawerTab = TvPlayerDrawerTab.NONE
+                                    hudVisible = true
+                                    hudTick++
+                                    true
+                                } else false
+                            },
+                    ) {
                             currentStream?.quality?.takeIf { it.isNotBlank() }?.let { q ->
                                 Box(
                                     modifier = Modifier
@@ -1035,7 +1068,7 @@ fun TvPlayerScreen(
                             }
                             if (nextEpisode != null) {
                                 Text(
-                                    text = "Sonraki: E${nextEpisode.episode} ${nextEpisode.title.orEmpty()}",
+                                    text = VesselI18n.trf("tv.live_next", "title" to "E${nextEpisode.episode} ${nextEpisode.title.orEmpty()}"),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.accent,
@@ -1066,7 +1099,20 @@ fun TvPlayerScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                                    drawerTab = TvPlayerDrawerTab.NONE
+                                    hudVisible = true
+                                    hudTick++
+                                    true
+                                } else false
+                            },
+                    ) {
                         if (activeStreams.isNotEmpty()) {
                             TvFilterChip("${VesselI18n.tr("tv.sources_btn")} (${activeStreams.size})", drawerTab == TvPlayerDrawerTab.SOURCES, Icons.Rounded.Settings) { drawerTab = TvPlayerDrawerTab.SOURCES }
                         }
@@ -1090,6 +1136,15 @@ fun TvPlayerScreen(
                                 onSelectEpisode(nextEpisode)
                             }
                         }
+                        TvSecondaryButton(
+                            label = VesselI18n.tr("common.close"),
+                            icon = Icons.Rounded.Close,
+                            onClick = {
+                                drawerTab = TvPlayerDrawerTab.NONE
+                                hudVisible = true
+                                hudTick++
+                            },
+                        )
                     }
 
                     when (drawerTab) {
@@ -1102,6 +1157,10 @@ fun TvPlayerScreen(
                                         selected = idx == activeStreamIndex,
                                         modifier = if (idx == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier,
                                         onClick = {
+                                            attemptedStreamIndices.clear()
+                                            switchingStatus = null
+                                            forceProxyRetry = false
+                                            errorMessage = null
                                             activeStreamIndex = idx
                                             activeSubtitleIndex = -1
                                             if (request.isLive) {
@@ -1206,7 +1265,20 @@ fun TvPlayerScreen(
 
                         TvPlayerDrawerTab.SETTINGS -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                                    drawerTab = TvPlayerDrawerTab.NONE
+                                    hudVisible = true
+                                    hudTick++
+                                    true
+                                } else false
+                            },
+                    ) {
                                     Text(VesselI18n.tr("tv.player_aspect_label"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
                                     listOf(
                                         AspectRatioFrameLayout.RESIZE_MODE_FIT to VesselI18n.tr("tv.player_aspect_fit"),
@@ -1222,7 +1294,20 @@ fun TvPlayerScreen(
                                     }
                                 }
                                 if (!request.isLive) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                                    drawerTab = TvPlayerDrawerTab.NONE
+                                    hudVisible = true
+                                    hudTick++
+                                    true
+                                } else false
+                            },
+                    ) {
                                         Text(VesselI18n.tr("tv.player_speed_label"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.width(100.dp))
                                         listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
                                             TvFilterChip(
