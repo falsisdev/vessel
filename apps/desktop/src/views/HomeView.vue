@@ -142,20 +142,23 @@ const activeHomePluginIds = computed<string[]>(() => {
   if (sel && sel.length === 0) {
     return []
   }
-  // Default when user hasn't picked explicitly yet: smart curated starter set <= 5 VOD/anime plugins
+  // Default when user hasn't picked explicitly yet: repo-agnostic capability-based starter set (<= 5)
   const vodEnabled = homeEligiblePlugins.value
-  const vodSet = new Set(vodEnabled.map((p) => p.manifest.id))
-  const preferred = ['anizium', 'diziwatch', 'yabancidizi', 'animecix', 'seicode']
-  const picked: string[] = []
-  for (const id of preferred) {
-    if (vodSet.has(id) && picked.length < 5) picked.push(id)
+  const scorePlugin = (p: (typeof vodEnabled)[number]): number => {
+    const caps = p.manifest.capabilities ?? []
+    const hasAuthSetting = (p.manifest.settingsSchema ?? []).some(
+      (f) => f.type === 'secret' || /token|password|api.?key/i.test(f.key),
+    )
+    let score = 0
+    if (caps.includes('vod')) score += 4
+    if (caps.includes('search')) score += 2
+    if (!hasAuthSetting) score += 2
+    return score
   }
-  for (const p of vodEnabled) {
-    if (!picked.includes(p.manifest.id) && picked.length < 5) {
-      picked.push(p.manifest.id)
-    }
-  }
-  return picked
+  return [...vodEnabled]
+    .sort((a, b) => scorePlugin(b) - scorePlugin(a))
+    .slice(0, 5)
+    .map((p) => p.manifest.id)
 })
 
 const activeHeroPluginIds = computed<string[]>(() => {

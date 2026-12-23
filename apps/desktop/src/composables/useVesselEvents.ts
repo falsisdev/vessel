@@ -2,6 +2,7 @@ import { ref, shallowRef } from 'vue'
 import { listenVesselEvents, vesselApi } from '@/api/vessel'
 import { useI18n } from '@/composables/useI18n'
 import { useUiPreferences } from '@/composables/useUiPreferences'
+import { formatFriendlyError } from '@/utils/formatFriendlyError'
 import type {
   DownloadProgressSnapshot,
   EngineEvent,
@@ -21,6 +22,9 @@ export interface ToastItem {
   id: number
   tone: 'info' | 'warn' | 'error'
   message: string
+  details?: string
+  onRetry?: () => void
+  durationMs: number
 }
 
 let toastSeq = 1
@@ -72,12 +76,36 @@ function flushPendingHomeShelves(): void {
   homeStreamShelves.value = Array.from(merged.values())
 }
 
-export function pushToast(tone: ToastItem['tone'], message: string): void {
+export function dismissToast(id: number): void {
+  toasts.value = toasts.value.filter((t) => t.id !== id)
+}
+
+export function pushToast(
+  tone: ToastItem['tone'],
+  message: string,
+  options?: { details?: string; onRetry?: () => void; durationMs?: number },
+): void {
   const id = toastSeq++
-  toasts.value = [...toasts.value.slice(-4), { id, tone, message }]
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, 4500)
+  let finalMessage = message
+  let finalDetails = options?.details
+  if (tone === 'error' && !finalDetails) {
+    const lang = useI18n().currentLang.value
+    const friendly = formatFriendlyError(message, lang)
+    finalMessage = friendly.message
+    finalDetails = friendly.details
+  }
+  const durationMs = options?.durationMs ?? (tone === 'error' ? 7500 : 4500)
+  toasts.value = [
+    ...toasts.value.slice(-4),
+    {
+      id,
+      tone,
+      message: finalMessage,
+      details: finalDetails,
+      onRetry: options?.onRetry,
+      durationMs,
+    },
+  ]
 }
 
 function handleEngineEvent(event: EngineEvent): void {

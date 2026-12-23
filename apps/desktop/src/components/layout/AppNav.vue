@@ -10,6 +10,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Puzzle,
+  Search,
   Settings,
   Tv,
 } from 'lucide-vue-next'
@@ -34,6 +35,7 @@ const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform
 
 const mainItems = computed(() => [
   { key: 'home', path: '/', label: t('nav.home'), icon: Home },
+  { key: 'search', path: '/discover?focus=1', label: t('common.search'), icon: Search },
   { key: 'discover', path: '/discover', label: t('nav.discover'), icon: Compass },
   { key: 'library', path: '/library', label: t('nav.library'), icon: Library },
   { key: 'iptv', path: '/iptv', label: t('nav.live_tv'), icon: Tv },
@@ -42,6 +44,8 @@ const mainItems = computed(() => [
 
 function isActive(key: string): boolean {
   if (key === 'home') return route.name === 'home' || route.name === 'details'
+  if (key === 'search') return route.name === 'discover' && route.query.focus === '1'
+  if (key === 'discover') return route.name === 'discover' && route.query.focus !== '1'
   return route.name === key
 }
 

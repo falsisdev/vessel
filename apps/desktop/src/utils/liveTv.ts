@@ -43,17 +43,6 @@ export function isNonCatalogPlugin(p: PluginListEntry): boolean {
 export function resolveLiveGroupName(entry: PluginListEntry): string {
   if (entry.sourceType === 'builtin') return 'Built-in'
   if (entry.repoId?.trim()) return entry.repoId.trim()
-  const domains = entry.allowedDomains ?? []
-  if (
-    domains.includes('raw.githubusercontent.com') &&
-    (entry.manifest.author === 'falsisdev' ||
-      entry.manifest.author === 'metemel' ||
-      entry.manifest.id.startsWith('anthology') ||
-      entry.manifest.id === 'm3u.anthology.addon')
-  ) {
-    return 'Anthology'
-  }
-  if (entry.manifest.id.startsWith('community.anthology')) return 'Anthology'
   if (entry.sourceType === 'dev_dir') return 'Local Dev Plugins'
   return 'Standalone Plugins'
 }

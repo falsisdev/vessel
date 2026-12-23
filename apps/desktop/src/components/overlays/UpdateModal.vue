@@ -8,6 +8,7 @@ const { t } = useI18n()
 
 const {
   updateInfo,
+  parsedNotes,
   downloadingUpdate,
   downloadProgress,
   installedPath,
@@ -59,6 +60,14 @@ const {
           <p v-if="updateInfo.assetName" class="v-muted saved-note">
             <code>{{ updateInfo.assetName }}</code>
           </p>
+
+          <div v-if="parsedNotes.length > 0" class="update-notes-box">
+            <template v-for="(note, nIdx) in parsedNotes" :key="nIdx">
+              <h3 v-if="note.kind === 'heading'" class="update-notes-heading">{{ note.text }}</h3>
+              <p v-else-if="note.kind === 'bullet'" class="update-notes-bullet">• {{ note.text }}</p>
+              <p v-else class="update-notes-text">{{ note.text }}</p>
+            </template>
+          </div>
 
           <div v-if="downloadingUpdate && downloadProgress" class="progress-box">
             <div class="progress-labels">

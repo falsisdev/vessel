@@ -359,17 +359,17 @@ defineExpose({ reload, unreadCount })
   font-size: 12px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--text-muted);
+  background: var(--vessel-bg-elevated);
+  color: var(--vessel-text-muted);
 }
 .notif-status-pill.has-unread {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--vessel-accent) 18%, transparent);
+  color: var(--vessel-accent);
   font-weight: 600;
 }
 .notif-prefs-panel {
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--vessel-border);
+  border-bottom: 1px solid var(--vessel-border);
   padding: 10px 0;
   display: flex;
   flex-direction: column;
@@ -383,16 +383,16 @@ defineExpose({ reload, unreadCount })
 .notif-filter-chip {
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--vessel-border);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--vessel-text-muted);
   font-size: 12px;
   cursor: pointer;
 }
 .notif-filter-chip.active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--vessel-accent) 18%, transparent);
+  border-color: var(--vessel-accent);
+  color: var(--vessel-accent);
   font-weight: 600;
 }
 .notif-empty {
@@ -413,13 +413,13 @@ defineExpose({ reload, unreadCount })
   gap: 12px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated);
   cursor: pointer;
 }
 .notif-row.unread {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 7%, var(--bg-elevated));
+  border-color: color-mix(in srgb, var(--vessel-accent) 45%, var(--vessel-border));
+  background: color-mix(in srgb, var(--vessel-accent) 7%, var(--vessel-bg-elevated));
 }
 .notif-icon-wrap {
   width: 34px;
@@ -427,13 +427,13 @@ defineExpose({ reload, unreadCount })
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--vessel-accent) 15%, transparent);
+  color: var(--vessel-accent);
   flex-shrink: 0;
 }
 .notif-icon-wrap.download_failed {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--vessel-danger) 15%, transparent);
+  color: var(--vessel-danger);
 }
 .notif-copy {
   flex: 1;
@@ -448,7 +448,7 @@ defineExpose({ reload, unreadCount })
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--vessel-accent);
   flex-shrink: 0;
 }
 .notif-title {
@@ -473,6 +473,6 @@ defineExpose({ reload, unreadCount })
   flex-shrink: 0;
 }
 .is-danger {
-  color: var(--danger);
+  color: var(--vessel-danger);
 }
 </style>

@@ -134,7 +134,7 @@ function finish(): void {
               <div class="ob-panel">
                 <div class="ob-panel-label">
                   <Palette :size="16" aria-hidden="true" />
-                  <span>{{ t('settings.theme') }}</span>
+                  <span>{{ t('settings.theme_label') }}</span>
                 </div>
                 <div class="ob-theme-grid">
                   <button

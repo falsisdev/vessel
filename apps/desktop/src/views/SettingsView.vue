@@ -396,7 +396,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             <span>{{ t('notifications.title') }}</span>
             <span
               v-if="unreadNotificationsCount > 0"
-              style="margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #000; font-weight: 700;"
+              style="margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--vessel-accent); color: var(--vessel-btn-primary-fg); font-weight: 700;"
             >
               {{ unreadNotificationsCount }}
             </span>

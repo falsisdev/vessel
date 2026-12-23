@@ -164,20 +164,6 @@ function resolveGroupName(entry: PluginListEntry): string {
   if (entry.sourceType === 'builtin') return 'Built-in'
   const rid = entry.repoId?.trim()
   if (rid && rid !== 'Stremio & External') return rid
-  // Backwards-compatible grouping for plugins installed before repoId persistence
-  const domains = entry.allowedDomains ?? []
-  if (
-    domains.includes('raw.githubusercontent.com') &&
-    (entry.manifest.author === 'falsisdev' ||
-      entry.manifest.author === 'metemel' ||
-      entry.manifest.id.startsWith('anthology') ||
-      entry.manifest.id === 'm3u.anthology.addon')
-  ) {
-    return 'Anthology'
-  }
-  if (entry.manifest.id.startsWith('community.anthology')) {
-    return 'Anthology'
-  }
   if (entry.sourceType === 'dev_dir') {
     return 'Local Dev Plugins'
   }
@@ -653,7 +639,7 @@ watch(
         spellcheck="false"
         aria-label="Plugin or repository source"
         class="v-input"
-        placeholder="gh:falsisdev/anthology, stremio://..., https://.../manifest.json, or local folder path"
+        placeholder="gh:owner/repo, stremio://..., https://.../manifest.json, or local folder path"
       />
       <button type="submit" class="v-btn v-btn-primary" :disabled="resolving">
         <Loader2 v-if="resolving" :size="15" class="spin" aria-hidden="true" />
