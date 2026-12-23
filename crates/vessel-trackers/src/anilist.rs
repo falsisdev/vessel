@@ -42,6 +42,29 @@ fn map_anilist_status(status: TrackerSyncStatus) -> &'static str {
     }
 }
 
+fn check_graphql_errors(text: &str, context: &str) -> VesselResult<()> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Ok(());
+    };
+    if let Some(errors) = val.get("errors").and_then(|v| v.as_array())
+        && !errors.is_empty()
+    {
+        let msgs: Vec<&str> = errors
+            .iter()
+            .filter_map(|e| e.get("message").and_then(|m| m.as_str()))
+            .collect();
+        let summary = if msgs.is_empty() {
+            "unknown GraphQL error".to_owned()
+        } else {
+            msgs.join("; ")
+        };
+        return Err(VesselError::Network(format!(
+            "anilist {context} GraphQL error: {summary}"
+        )));
+    }
+    Ok(())
+}
+
 #[async_trait]
 impl TrackerProvider for AnilistProvider {
     fn kind(&self) -> TrackerProviderKind {
@@ -78,6 +101,7 @@ impl TrackerProvider for AnilistProvider {
                 text.trim()
             )));
         }
+        check_graphql_errors(&text, "viewer")?;
 
         #[derive(Deserialize)]
         struct Viewer {
@@ -172,14 +196,15 @@ impl TrackerProvider for AnilistProvider {
             .send()
             .await
             .map_err(|err| VesselError::Network(format!("anilist mutation: {err}")))?;
-        if !resp.status().is_success() {
-            let st = resp.status();
-            let body = resp.text().await.unwrap_or_default();
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
             return Err(VesselError::Network(format!(
-                "anilist mutation HTTP {st}: {}",
+                "anilist mutation HTTP {status}: {}",
                 body.trim()
             )));
         }
+        check_graphql_errors(&body, "mutation")?;
         Ok(())
     }
 
@@ -233,6 +258,7 @@ impl TrackerProvider for AnilistProvider {
                 text.trim()
             )));
         }
+        check_graphql_errors(&text, "pull library")?;
         let val: serde_json::Value = serde_json::from_str(&text)
             .map_err(|err| VesselError::Network(format!("decode anilist library: {err}")))?;
         let mut out = Vec::new();

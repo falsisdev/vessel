@@ -133,11 +133,12 @@ impl TrackerProvider for KitsuProvider {
                 }
                 let user_id = self.fetch_self_user_id(access_token).await?;
                 let ep_num = absolute_episode.unwrap_or(*episode).max(1);
+                let kitsu_status = if *completed { "completed" } else { "current" };
                 let payload = serde_json::json!({
                     "data": {
                         "type": "libraryEntries",
                         "attributes": {
-                            "status": "current",
+                            "status": kitsu_status,
                             "progress": ep_num
                         },
                         "relationships": {

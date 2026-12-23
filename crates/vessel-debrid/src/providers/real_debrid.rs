@@ -59,6 +59,54 @@ impl RealDebridProvider {
         require_secret(&self.secrets, REAL_DEBRID_SECRET_KEY, "Real-Debrid").await
     }
 
+    /// Attempts to exchange the stored Real-Debrid `refresh_token` for a fresh access token.
+    pub async fn refresh_access_token(&self) -> VesselResult<String> {
+        let refresh = require_secret(&self.secrets, REAL_DEBRID_REFRESH_KEY, "Real-Debrid").await?;
+        let client_id =
+            require_secret(&self.secrets, REAL_DEBRID_CLIENT_ID_KEY, "Real-Debrid").await?;
+        let client_secret =
+            require_secret(&self.secrets, REAL_DEBRID_CLIENT_SECRET_KEY, "Real-Debrid").await?;
+        let form = encode_form(&[
+            ("client_id", client_id.as_str()),
+            ("client_secret", client_secret.as_str()),
+            ("code", refresh.as_str()),
+            ("grant_type", "http://oauth.net/grant_type/device/1.0"),
+        ]);
+        let resp = self
+            .client
+            .post(format!("{}/token", self.oauth_base))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(form)
+            .send()
+            .await
+            .map_err(|e| map_http_err("Real-Debrid", e))?;
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(map_status_err("Real-Debrid", status, &body));
+        }
+        #[derive(Deserialize)]
+        struct TokenResp {
+            access_token: String,
+            refresh_token: Option<String>,
+        }
+        let parsed: TokenResp = parse_json_response("Real-Debrid", "oauth refresh", &body)?;
+        self.secrets
+            .set(REAL_DEBRID_SECRET_KEY, &parsed.access_token)
+            .await?;
+        if let Some(new_refresh) = parsed.refresh_token.as_deref()
+            && !new_refresh.is_empty()
+        {
+            self.secrets
+                .set(REAL_DEBRID_REFRESH_KEY, new_refresh)
+                .await?;
+        }
+        Ok(parsed.access_token)
+    }
+
     /// Initiates Real-Debrid OAuth2 Device Code authentication flow.
     pub async fn start_device_auth(&self) -> VesselResult<RealDebridDeviceAuthStart> {
         let url = format!(

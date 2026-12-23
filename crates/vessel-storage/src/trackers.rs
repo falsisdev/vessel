@@ -312,4 +312,117 @@ impl SqliteStorage {
             })
             .await
     }
+
+    /// Immediately moves a permanently failed action (e.g. HTTP 401/403) to the dead-letter bucket (`attempts = 6`).
+    pub async fn mark_tracker_action_permanent_failed(
+        &self,
+        id: i64,
+        error: &str,
+    ) -> VesselResult<()> {
+        let error = error.to_owned();
+        self.actor()
+            .execute(move |db| {
+                db.conn()
+                    .execute(
+                        "UPDATE tracker_sync_queue
+                         SET attempts = 6,
+                             last_error = ?1
+                         WHERE id = ?2",
+                        (&error, id),
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Lists permanently failed / exhausted tracker actions (`attempts >= 6`) so the user can retry or clear them.
+    pub async fn list_failed_tracker_actions(
+        &self,
+        limit: usize,
+    ) -> VesselResult<Vec<QueuedTrackerAction>> {
+        let cap = limit.clamp(1, 200) as i64;
+        self.actor()
+            .execute(move |db| {
+                let mut stmt = db
+                    .conn()
+                    .prepare(
+                        "SELECT id, provider, payload_json, attempts, last_error, next_retry_at, created_at
+                         FROM tracker_sync_queue
+                         WHERE attempts >= 6
+                         ORDER BY id DESC
+                         LIMIT ?1",
+                    )
+                    .map_err(map_sql_err)?;
+                let rows = stmt
+                    .query_map([cap], |row| {
+                        Ok(QueuedTrackerAction {
+                            id: row.get(0)?,
+                            provider: row.get(1)?,
+                            payload_json: row.get(2)?,
+                            attempts: row.get::<_, u32>(3)?,
+                            last_error: row.get(4)?,
+                            next_retry_at: row.get(5)?,
+                            created_at: row.get(6)?,
+                        })
+                    })
+                    .map_err(map_sql_err)?;
+                let mut out = Vec::new();
+                for r in rows {
+                    out.push(r.map_err(map_sql_err)?);
+                }
+                Ok(out)
+            })
+            .await
+    }
+
+    /// Counts dead-letter failed tracker actions (`attempts >= 6`) grouped by `provider`.
+    pub async fn count_failed_tracker_actions(&self) -> VesselResult<BTreeMap<String, usize>> {
+        self.actor()
+            .execute(|db| {
+                let mut stmt = db
+                    .conn()
+                    .prepare(
+                        "SELECT provider, COUNT(*) FROM tracker_sync_queue
+                         WHERE attempts >= 6
+                         GROUP BY provider",
+                    )
+                    .map_err(map_sql_err)?;
+                let rows = stmt
+                    .query_map([], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                    })
+                    .map_err(map_sql_err)?;
+                let mut map = BTreeMap::new();
+                for r in rows {
+                    let (p, c) = r.map_err(map_sql_err)?;
+                    map.insert(p, c.max(0) as usize);
+                }
+                Ok(map)
+            })
+            .await
+    }
+
+    /// Resets a failed tracker action back to pending for immediate retry.
+    pub async fn retry_failed_tracker_action(&self, id: i64) -> VesselResult<()> {
+        self.actor()
+            .execute(move |db| {
+                db.conn()
+                    .execute(
+                        "UPDATE tracker_sync_queue
+                         SET attempts = 1,
+                             next_retry_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                         WHERE id = ?1",
+                        [id],
+                    )
+                    .map_err(map_sql_err)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Clears a single failed tracker action from the dead-letter list.
+    pub async fn clear_failed_tracker_action(&self, id: i64) -> VesselResult<()> {
+        self.delete_queued_tracker_action(id).await
+    }
 }

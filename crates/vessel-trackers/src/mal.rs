@@ -112,7 +112,8 @@ impl TrackerProvider for MalProvider {
                     return Ok(());
                 }
                 let ep_num = absolute_episode.unwrap_or(*episode).max(1);
-                let form_body = format!("status=watching&num_watched_episodes={ep_num}");
+                let mal_status = if *completed { "completed" } else { "watching" };
+                let form_body = format!("status={mal_status}&num_watched_episodes={ep_num}");
                 let resp = self
                     .http
                     .patch(format!("{}/anime/{mal_id}/my_list_status", self.api_base))

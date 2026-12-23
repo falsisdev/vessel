@@ -403,7 +403,7 @@ impl DebridManager {
 
         if active.is_empty() {
             return Ok(DebridResolution::NoProviderConfigured {
-                message: "No Debrid account is configured. Connect Real-Debrid, TorBox, or a community Debrid plugin in Settings > Debrid (native P2P arrives in v0.6.0).".into(),
+                message: "No Debrid account is configured. Connect Real-Debrid, TorBox, or a Debrid plugin in Settings > Debrid, or use direct P2P playback.".into(),
             });
         }
 

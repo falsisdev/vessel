@@ -201,6 +201,8 @@ impl TrackerProvider for SimklProvider {
                 let to_status = map_simkl_status(*status);
                 let payload = if *media_type == MediaType::Movie {
                     serde_json::json!({ "movies": [{ "to": to_status, "ids": ids }] })
+                } else if external_ids.anilist.is_some() || external_ids.mal.is_some() {
+                    serde_json::json!({ "anime": [{ "to": to_status, "ids": ids }] })
                 } else {
                     serde_json::json!({ "shows": [{ "to": to_status, "ids": ids }] })
                 };

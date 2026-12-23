@@ -121,7 +121,7 @@ impl DebridProvider for AllDebridProvider {
                     target: self.target_id().into(),
                     label: self.display_name().into(),
                     is_builtin: true,
-                    supports_bulk_cache_check: true,
+                    supports_bulk_cache_check: false,
                     enabled: false,
                     authenticated: false,
                     username: None,
@@ -148,7 +148,7 @@ impl DebridProvider for AllDebridProvider {
                 target: self.target_id().into(),
                 label: self.display_name().into(),
                 is_builtin: true,
-                supports_bulk_cache_check: true,
+                supports_bulk_cache_check: false,
                 enabled: true,
                 authenticated: false,
                 username: None,
@@ -176,17 +176,48 @@ impl DebridProvider for AllDebridProvider {
             user: AdUser,
         }
         #[derive(Deserialize)]
+        struct AdError {
+            code: Option<String>,
+            message: Option<String>,
+        }
+        #[derive(Deserialize)]
         struct AdResp {
+            status: Option<String>,
+            error: Option<AdError>,
             data: Option<AdUserData>,
         }
         let parsed: AdResp = parse_json_response("AllDebrid", "user", &body)?;
+        if parsed
+            .status
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case("error"))
+        {
+            let err_msg = parsed
+                .error
+                .and_then(|e| e.message.or(e.code))
+                .unwrap_or_else(|| "AllDebrid API returned error status".into());
+            return Ok(DebridAccountStatus {
+                target: self.target_id().into(),
+                label: self.display_name().into(),
+                is_builtin: true,
+                supports_bulk_cache_check: false,
+                enabled: true,
+                authenticated: false,
+                username: None,
+                email: None,
+                is_premium: false,
+                expires_at: None,
+                points_or_quota: None,
+                error: Some(err_msg),
+            });
+        }
         let user = parsed.data.map(|d| d.user);
 
         Ok(DebridAccountStatus {
             target: self.target_id().into(),
             label: self.display_name().into(),
             is_builtin: true,
-            supports_bulk_cache_check: true,
+            supports_bulk_cache_check: false,
             enabled: true,
             authenticated: user.is_some(),
             username: user.as_ref().and_then(|u| u.username.clone()),

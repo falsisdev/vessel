@@ -586,7 +586,9 @@ mod tests {
                 acc.display_name
             );
             if acc.provider == TrackerProviderKind::Anilist {
-                assert!(acc.has_client_config);
+                let expected_has_cfg = option_env!("VESSEL_ANILIST_LOOPBACK_CLIENT_ID")
+                    .is_some_and(|s| !s.trim().is_empty());
+                assert_eq!(acc.has_client_config, expected_has_cfg);
             }
         }
     }

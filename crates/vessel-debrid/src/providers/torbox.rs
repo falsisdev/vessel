@@ -53,9 +53,8 @@ impl TorBoxProvider {
         file_id: Option<u64>,
     ) -> VesselResult<String> {
         let mut url = format!(
-            "{}/torrents/requestdl?token={}&torrent_id={torrent_id}&zip_link=false",
-            self.api_base,
-            url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>()
+            "{}/torrents/requestdl?torrent_id={torrent_id}&zip_link=false",
+            self.api_base
         );
         if let Some(fid) = file_id {
             url.push_str(&format!("&file_id={fid}"));
@@ -293,9 +292,18 @@ impl DebridProvider for TorBoxProvider {
         allow_uncached_queue: bool,
     ) -> VesselResult<DebridResolveOutcome> {
         let token = self.token().await?;
-        let boundary = "----VesselTorBoxBoundary7MA4YWxkTrZu0gW";
+        // Strip CR/LF control characters and use a unique boundary to prevent multipart injection.
+        let safe_magnet: String = magnet_or_hash
+            .chars()
+            .filter(|c| *c != '\r' && *c != '\n' && *c != '\0')
+            .collect();
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let boundary = format!("----VesselTorBoxBoundary{nonce:x}");
         let multipart_body = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"magnet\"\r\n\r\n{magnet_or_hash}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"seed\"\r\n\r\n1\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"allow_zip\"\r\n\r\nfalse\r\n--{boundary}--\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"magnet\"\r\n\r\n{safe_magnet}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"seed\"\r\n\r\n1\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"allow_zip\"\r\n\r\nfalse\r\n--{boundary}--\r\n"
         );
         let create_resp = self
             .client
@@ -378,12 +386,17 @@ impl DebridProvider for TorBoxProvider {
         }
 
         let cloud_status = map_tb_status(&torrent);
+        let pct = if torrent.progress <= 1.0 {
+            torrent.progress * 100.0
+        } else {
+            torrent.progress
+        };
         if !allow_uncached_queue {
             let _ = self.delete_cloud(&torrent_id.to_string()).await;
             return Ok(DebridResolveOutcome::PendingCloud {
                 torrent_id: None,
                 status: cloud_status,
-                progress_pct: torrent.progress * 100.0,
+                progress_pct: pct,
                 speed_bps: torrent.download_speed,
                 seeders: torrent.seeds,
             });
@@ -392,7 +405,7 @@ impl DebridProvider for TorBoxProvider {
         Ok(DebridResolveOutcome::PendingCloud {
             torrent_id: Some(torrent_id.to_string()),
             status: cloud_status,
-            progress_pct: torrent.progress * 100.0,
+            progress_pct: pct,
             speed_bps: torrent.download_speed,
             seeders: torrent.seeds,
         })

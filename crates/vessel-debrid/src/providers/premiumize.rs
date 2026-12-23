@@ -204,6 +204,9 @@ impl DebridProvider for PremiumizeProvider {
             .map_err(|e| map_http_err("Premiumize", e))?;
         let status = direct_resp.status();
         let body = direct_resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(map_status_err("Premiumize", status, &body));
+        }
         if status.is_success() {
             #[derive(Deserialize)]
             struct PmContent {
@@ -216,13 +219,19 @@ impl DebridProvider for PremiumizeProvider {
             #[derive(Deserialize)]
             struct DirectResp {
                 status: String,
+                message: Option<String>,
                 #[serde(default)]
                 content: Vec<PmContent>,
             }
-            if let Ok(parsed) = serde_json::from_str::<DirectResp>(&body)
-                && parsed.status.eq_ignore_ascii_case("success")
-                && !parsed.content.is_empty()
-            {
+            let parsed: DirectResp = parse_json_response("Premiumize", "directdl", &body)?;
+            if parsed.status.eq_ignore_ascii_case("error") {
+                return Err(vessel_domain::VesselError::Network(
+                    parsed
+                        .message
+                        .unwrap_or_else(|| "Premiumize directdl returned error status".into()),
+                ));
+            }
+            if parsed.status.eq_ignore_ascii_case("success") && !parsed.content.is_empty() {
                 let candidates: Vec<TorrentFileCandidate> = parsed
                     .content
                     .iter()
