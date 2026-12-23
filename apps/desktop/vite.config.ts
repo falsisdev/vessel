@@ -24,6 +24,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           if (id.includes('/hls.js/')) return 'vendor-hls'
+          if (id.includes('/mpegts.js/')) return 'vendor-mpegts'
           if (id.includes('/lucide-vue-next/')) return 'vendor-icons'
           if (id.includes('/vue/') || id.includes('/vue-router/') || id.includes('/@vue/')) {
             return 'vendor-vue'

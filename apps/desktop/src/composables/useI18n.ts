@@ -1,33 +1,37 @@
 import { ref, shallowRef } from 'vue'
-import arLocale from '@locales/ar.json'
-import deLocale from '@locales/de.json'
 import enLocale from '@locales/en.json'
-import esLocale from '@locales/es.json'
-import faLocale from '@locales/fa.json'
-import frLocale from '@locales/fr.json'
-import itLocale from '@locales/it.json'
-import jaLocale from '@locales/ja.json'
-import ptLocale from '@locales/pt.json'
-import ruLocale from '@locales/ru.json'
-import trLocale from '@locales/tr.json'
-import zhLocale from '@locales/zh.json'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 
 type NestedDict = Record<string, unknown>
 
-const BUNDLED_LOCALES: Record<string, NestedDict> = {
-  en: enLocale,
-  tr: trLocale,
-  es: esLocale,
-  de: deLocale,
-  fr: frLocale,
-  it: itLocale,
-  ru: ruLocale,
-  ja: jaLocale,
-  pt: ptLocale,
-  zh: zhLocale,
-  ar: arLocale,
-  fa: faLocale,
+const LOCALE_LOADERS: Record<string, () => Promise<{ default: NestedDict }>> = {
+  en: async () => ({ default: enLocale }),
+  tr: () => import('@locales/tr.json'),
+  es: () => import('@locales/es.json'),
+  de: () => import('@locales/de.json'),
+  fr: () => import('@locales/fr.json'),
+  it: () => import('@locales/it.json'),
+  ru: () => import('@locales/ru.json'),
+  ja: () => import('@locales/ja.json'),
+  pt: () => import('@locales/pt.json'),
+  zh: () => import('@locales/zh.json'),
+  ar: () => import('@locales/ar.json'),
+  fa: () => import('@locales/fa.json'),
+}
+
+const loadedCache = new Map<string, NestedDict>([['en', enLocale]])
+
+async function loadBundledLocale(code: string): Promise<NestedDict | null> {
+  if (loadedCache.has(code)) return loadedCache.get(code) ?? null
+  const loader = LOCALE_LOADERS[code]
+  if (!loader) return null
+  try {
+    const mod = await loader()
+    loadedCache.set(code, mod.default)
+    return mod.default
+  } catch {
+    return null
+  }
 }
 
 function detectInitialLocale(): string {
@@ -37,15 +41,22 @@ function detectInitialLocale(): string {
   }
   if (typeof navigator !== 'undefined' && navigator.language) {
     const code = navigator.language.toLowerCase().split(/[-_]/)[0] || 'en'
-    if (code in BUNDLED_LOCALES) return code
+    if (code in LOCALE_LOADERS) return code
   }
   return 'en'
 }
 
 const initialLang = detectInitialLocale()
 const currentLang = shallowRef<string>(initialLang)
-const availableLocales = ref<string[]>(Object.keys(BUNDLED_LOCALES))
-const customDict = ref<NestedDict | null>(initialLang === 'en' ? null : (BUNDLED_LOCALES[initialLang] ?? null))
+const availableLocales = ref<string[]>(Object.keys(LOCALE_LOADERS))
+const customDict = ref<NestedDict | null>(null)
+if (initialLang !== 'en') {
+  void loadBundledLocale(initialLang).then((dict) => {
+    if (dict && currentLang.value === initialLang && !customDict.value) {
+      customDict.value = dict
+    }
+  })
+}
 
 function lookupPath(source: NestedDict | null, dottedKey: string): string | null {
   if (!source) return null
@@ -103,7 +114,7 @@ export function useI18n() {
   }
 
   async function refreshLocales(): Promise<void> {
-    const bundled = Object.keys(BUNDLED_LOCALES)
+    const bundled = Object.keys(LOCALE_LOADERS)
     if (!isTauriRuntime()) {
       availableLocales.value = bundled
       return
@@ -117,6 +128,12 @@ export function useI18n() {
           applyDocumentLang(clean)
           if (typeof localStorage !== 'undefined') {
             localStorage.setItem('vessel_locale', clean)
+          }
+          if (clean !== 'en') {
+            const loaded = await loadBundledLocale(clean)
+            if (loaded && currentLang.value === clean) {
+              customDict.value = loaded
+            }
           }
         }
       }
@@ -136,7 +153,7 @@ export function useI18n() {
     if (isTauriRuntime()) {
       void vesselApi.setAppSetting('app_setting:locale', JSON.stringify(lang)).catch(() => {})
     }
-    const bundled = BUNDLED_LOCALES[lang] ?? null
+    const bundled = lang === 'en' ? null : await loadBundledLocale(lang)
     if (!isTauriRuntime()) {
       customDict.value = lang === 'en' ? null : bundled
       return

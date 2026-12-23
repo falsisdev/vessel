@@ -294,6 +294,10 @@ impl DownloadManager {
         }
         std::fs::create_dir_all(&dir)
             .map_err(|err| VesselError::Storage(format!("create download directory: {err}")))?;
+        let probe_path = dir.join(".vessel_write_probe");
+        std::fs::write(&probe_path, b"ok")
+            .map_err(|err| VesselError::Storage(format!("download directory is not writable: {err}")))?;
+        let _ = std::fs::remove_file(&probe_path);
         let mut guard = self
             .downloads_root
             .write()
@@ -344,7 +348,8 @@ impl DownloadManager {
             }));
 
         self.dispatch_queued().await?;
-        Ok(persisted)
+        let fresh = self.storage.get_download(&persisted.id).await?.unwrap_or(persisted);
+        Ok(fresh)
     }
 
     /// Reorders queued/all downloads according to `ordered_ids` priority and triggers dispatch.

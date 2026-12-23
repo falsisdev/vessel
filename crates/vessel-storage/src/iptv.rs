@@ -317,16 +317,48 @@ impl SqliteStorage {
         favorites_only: bool,
         limit: usize,
     ) -> VesselResult<Vec<StoredIptvChannel>> {
+        let (rows, _) = self
+            .search_iptv_channels_paged(profile_id, query, group_title, favorites_only, limit, 0)
+            .await?;
+        Ok(rows)
+    }
+
+    /// Searches IPTV channels with `offset` pagination and returns `(rows, total_count)`.
+    pub async fn search_iptv_channels_paged(
+        &self,
+        profile_id: Option<&str>,
+        query: Option<&str>,
+        group_title: Option<&str>,
+        favorites_only: bool,
+        limit: usize,
+        offset: usize,
+    ) -> VesselResult<(Vec<StoredIptvChannel>, u64)> {
         let pid = profile_id.map(str::to_owned);
         let fts_expr = query.and_then(build_fts_query);
         let group = group_title.map(str::to_owned);
         let fav_flag = i32::from(favorites_only);
         let cap = i64::try_from(limit.clamp(1, 500)).unwrap_or(500);
+        let off = i64::try_from(offset).unwrap_or(0);
 
         self.actor()
             .execute_read(move |db| {
                 let mut rows_out = Vec::new();
+                let total: i64;
                 if let Some(ref fts) = fts_expr {
+                    total = db
+                        .conn()
+                        .query_row(
+                            "SELECT COUNT(*)
+                             FROM iptv_channels_fts f
+                             JOIN iptv_channels c ON c.id = f.rowid
+                             WHERE iptv_channels_fts MATCH ?1
+                               AND (?2 IS NULL OR c.profile_id = ?2)
+                               AND (?3 IS NULL OR c.group_title = ?3)
+                               AND (?4 = 0 OR c.is_favorite = 1)",
+                            (fts, &pid, &group, fav_flag),
+                            |r| r.get(0),
+                        )
+                        .map_err(map_sql_err)?;
                     let mut stmt = db
                         .conn()
                         .prepare(
@@ -339,16 +371,28 @@ impl SqliteStorage {
                                AND (?3 IS NULL OR c.group_title = ?3)
                                AND (?4 = 0 OR c.is_favorite = 1)
                              ORDER BY bm25(iptv_channels_fts), c.name ASC
-                             LIMIT ?5",
+                             LIMIT ?5 OFFSET ?6",
                         )
                         .map_err(map_sql_err)?;
                     let mapped = stmt
-                        .query_map((fts, &pid, &group, fav_flag, cap), channel_from_row)
+                        .query_map((fts, &pid, &group, fav_flag, cap, off), channel_from_row)
                         .map_err(map_sql_err)?;
                     for r in mapped {
                         rows_out.push(r.map_err(map_sql_err)?);
                     }
                 } else {
+                    total = db
+                        .conn()
+                        .query_row(
+                            "SELECT COUNT(*)
+                             FROM iptv_channels
+                             WHERE (?1 IS NULL OR profile_id = ?1)
+                               AND (?2 IS NULL OR group_title = ?2)
+                               AND (?3 = 0 OR is_favorite = 1)",
+                            (&pid, &group, fav_flag),
+                            |r| r.get(0),
+                        )
+                        .map_err(map_sql_err)?;
                     let mut stmt = db
                         .conn()
                         .prepare(
@@ -359,17 +403,17 @@ impl SqliteStorage {
                                AND (?2 IS NULL OR group_title = ?2)
                                AND (?3 = 0 OR is_favorite = 1)
                              ORDER BY group_title ASC, name ASC
-                             LIMIT ?4",
+                             LIMIT ?4 OFFSET ?5",
                         )
                         .map_err(map_sql_err)?;
                     let mapped = stmt
-                        .query_map((&pid, &group, fav_flag, cap), channel_from_row)
+                        .query_map((&pid, &group, fav_flag, cap, off), channel_from_row)
                         .map_err(map_sql_err)?;
                     for r in mapped {
                         rows_out.push(r.map_err(map_sql_err)?);
                     }
                 }
-                Ok(rows_out)
+                Ok((rows_out, total.max(0) as u64))
             })
             .await
     }
