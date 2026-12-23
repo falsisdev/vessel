@@ -1012,13 +1012,28 @@ fun DetailsScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = d.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val detailLogoUrl = d.logo?.takeIf { it.isNotBlank() }
+                        var detailLogoFailed by remember(detailLogoUrl) { mutableStateOf(false) }
+                        if (detailLogoUrl != null && !detailLogoFailed) {
+                            AsyncImage(
+                                model = detailLogoUrl,
+                                contentDescription = d.title,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart,
+                                onError = { detailLogoFailed = true },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.9f)
+                                    .heightIn(max = 76.dp),
+                            )
+                        } else {
+                            Text(
+                                text = d.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1969,9 +1984,10 @@ fun DetailsScreen(
                                     )
                                 }
                                 if (!prefs.details.hideEpisodeThumbnails) {
-                                    ep.thumbnail?.let { thumb ->
+                                    val thumbUrl = ep.thumbnail?.takeIf { it.isNotBlank() } ?: d.backdrop ?: d.poster
+                                    if (!thumbUrl.isNullOrBlank()) {
                                         AsyncImage(
-                                            model = thumb,
+                                            model = thumbUrl,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier

@@ -521,6 +521,7 @@ impl VesselEngine {
             synopsis: meta.synopsis,
             poster,
             backdrop,
+            logo: None,
             trailer_url: None,
             genres: meta.genres,
             rating: meta.rating,

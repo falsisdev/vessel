@@ -83,6 +83,7 @@ const { setSession } = usePlayerSession()
 const { extractAdaptiveAccentFromUrl } = useStudio()
 
 const crossSourceMatches = ref<import('@/types/vessel').CrossSourceMatch[]>([])
+const failedDetailLogo = shallowRef('')
 const crossSourceDiscovering = shallowRef(false)
 const activeCrossSourceReqId = shallowRef('')
 const crossSourceProgress = ref({ completed: 0, total: 0 })
@@ -1500,7 +1501,6 @@ onActivated(() => {
 
           <div class="hero-meta-col">
             <div class="meta-line">
-              <span class="source-tag">{{ pluginId }}</span>
               <span v-if="detail.year">{{ detail.year }}</span>
               <span v-if="detail.rating !== undefined" class="rating-text">
                 <Star :size="13" fill="currentColor" aria-hidden="true" />
@@ -1518,7 +1518,14 @@ onActivated(() => {
             </div>
 
             <div class="title-block">
-              <h1 class="detail-title">{{ detail.title }}</h1>
+              <img
+                v-if="detail.logo && failedDetailLogo !== detail.logo"
+                :src="detail.logo"
+                :alt="detail.title"
+                class="detail-title-logo"
+                @error="failedDetailLogo = detail.logo || ''"
+              />
+              <h1 v-else class="detail-title">{{ detail.title }}</h1>
               <p
                 v-if="detail.originalTitle && detail.originalTitle !== detail.title"
                 class="orig-title v-muted"
@@ -2899,6 +2906,18 @@ onActivated(() => {
   letter-spacing: -0.035em;
   line-height: 1.06;
   text-wrap: balance;
+}
+
+.detail-title-logo {
+  display: block;
+  max-width: min(460px, 85%);
+  max-height: 112px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+  margin: 0.1rem 0 0.2rem;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
 }
 
 .orig-title {

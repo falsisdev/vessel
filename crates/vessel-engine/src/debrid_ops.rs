@@ -288,6 +288,7 @@ impl VesselEngine {
             synopsis: None,
             poster: None,
             backdrop: None,
+            logo: None,
             trailer_url: None,
             genres: Vec::new(),
             rating: None,

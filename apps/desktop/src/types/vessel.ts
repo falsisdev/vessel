@@ -94,6 +94,7 @@ export interface MediaDetail {
   synopsis?: string
   poster?: string
   backdrop?: string
+  logo?: string
   trailerUrl?: string
   genres: string[]
   rating?: number

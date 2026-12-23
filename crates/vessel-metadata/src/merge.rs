@@ -26,6 +26,8 @@ pub struct CanonicalMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trailer_url: Option<String>,
     #[serde(default)]
     pub genres: Vec<String>,
@@ -117,6 +119,12 @@ pub fn merge_detail_with_override(
     {
         merged.backdrop = Some(ext_backdrop.clone());
     }
+    if let Some(ref ext_logo) = enriched.logo
+        && !ext_logo.trim().is_empty()
+        && !ext_logo.to_ascii_lowercase().contains("metahub.space")
+    {
+        merged.logo = Some(ext_logo.clone());
+    }
     if let Some(ref ext_trailer) = enriched.trailer_url
         && !ext_trailer.trim().is_empty()
     {
@@ -164,10 +172,11 @@ pub fn merge_detail_with_override(
         merged.external_ids.simkl = merged.external_ids.simkl.or(enriched.external_ids.simkl);
     }
 
-    // Clear cloned poster thumbnails and dead metahub URLs on episodes so working episode stills replace them.
+    // Clear cloned poster thumbnails and dead metahub poster URLs on episodes so working episode stills replace them.
     for ep in &mut merged.episodes {
         if let Some(thumb) = &ep.thumbnail {
-            let is_dead_metahub = thumb.to_ascii_lowercase().contains("metahub.space");
+            let lower = thumb.to_ascii_lowercase();
+            let is_dead_metahub = lower.contains("images.metahub.space");
             let is_cloned_poster = raw.poster.as_deref().is_some_and(|rp| rp == thumb);
             if is_dead_metahub || is_cloned_poster {
                 ep.thumbnail = None;
@@ -206,6 +215,7 @@ mod tests {
             synopsis: Some("Edo döneminde samuray komedisi.".into()),
             poster: Some("https://plugin.example/lowres.jpg".into()),
             backdrop: None,
+            logo: None,
             trailer_url: None,
             genres: Vec::new(),
             rating: None,
@@ -241,6 +251,7 @@ mod tests {
             synopsis_lang: Some("en".into()),
             poster: Some("https://anilist.example/4k.jpg".into()),
             backdrop: Some("https://anilist.example/banner.jpg".into()),
+            logo: Some("https://image.tmdb.org/t/p/w500/logo.png".into()),
             trailer_url: Some("https://www.youtube.com/watch?v=918".into()),
             genres: vec!["Comedy".into(), "Action".into()],
             rating: Some(8.9),

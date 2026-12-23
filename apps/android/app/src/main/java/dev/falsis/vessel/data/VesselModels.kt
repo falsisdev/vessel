@@ -73,6 +73,7 @@ data class MediaDetail(
     val synopsis: String? = null,
     val poster: String? = null,
     val backdrop: String? = null,
+    val logo: String? = null,
     val trailerUrl: String? = null,
     val genres: List<String> = emptyList(),
     val rating: Float? = null,

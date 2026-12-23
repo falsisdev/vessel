@@ -341,6 +341,16 @@ const featuredDetail = computed<MediaDetail | null>(() => {
   return heroDetails.value[`${item.resolvedPluginId}:${item.nativeId}`] ?? null
 })
 
+const failedHeroLogos = ref<Record<string, true>>({})
+const featuredLogoUrl = computed(() => {
+  const logo = featuredDetail.value?.logo?.trim()
+  if (!logo || failedHeroLogos.value[logo]) return ''
+  return logo
+})
+function markHeroLogoFailed(url: string): void {
+  failedHeroLogos.value = { ...failedHeroLogos.value, [url]: true }
+}
+
 const heroTrailerReady = shallowRef(false)
 const showHeroTrailerModal = shallowRef(false)
 const trailerProxyBase = useTrailerProxyBase()
@@ -1341,10 +1351,16 @@ onUnmounted(() => {
                   <Star :size="13" fill="currentColor" aria-hidden="true" />
                   {{ (featuredDetail?.rating ?? featuredItem.rating)!.toFixed(1) }}
                 </span>
-                <span class="source-tag">{{ pluginNameById.get(featuredItem.resolvedPluginId) ?? featuredItem.resolvedPluginId }}</span>
               </div>
 
-              <h1 class="hero-title">{{ featuredItem.title }}</h1>
+              <img
+                v-if="featuredLogoUrl"
+                :src="featuredLogoUrl"
+                :alt="featuredItem.title"
+                class="hero-title-logo"
+                @error="markHeroLogoFailed(featuredLogoUrl)"
+              />
+              <h1 v-else class="hero-title">{{ featuredItem.title }}</h1>
               <p class="hero-sub">
                 {{
                   featuredDetail?.genres?.length
@@ -1355,25 +1371,9 @@ onUnmounted(() => {
 
               <div class="hero-actions">
                 <button
-                  v-if="showHeroButton('watch')"
-                  type="button"
-                  class="v-btn v-btn-primary"
-                  :disabled="resumingKey === `hero:${featuredItem.resolvedPluginId}:${featuredItem.nativeId}`"
-                  @click="watchHeroFeatured(featuredItem.resolvedPluginId, featuredItem.nativeId)"
-                >
-                  <RefreshCw
-                    v-if="resumingKey === `hero:${featuredItem.resolvedPluginId}:${featuredItem.nativeId}`"
-                    :size="16"
-                    class="spin"
-                    aria-hidden="true"
-                  />
-                  <Play v-else :size="16" fill="currentColor" aria-hidden="true" />
-                  {{ t('home.watch_now') }}
-                </button>
-                <button
                   v-if="showHeroButton('details')"
                   type="button"
-                  class="v-btn"
+                  class="v-btn v-btn-primary"
                   @click="openDetails(featuredItem.resolvedPluginId, featuredItem.nativeId)"
                 >
                   <Info :size="16" aria-hidden="true" /> {{ t('home.more_info') }}
@@ -2129,6 +2129,18 @@ onUnmounted(() => {
   letter-spacing: -0.035em;
   line-height: 1.05;
   text-wrap: balance;
+}
+
+.hero-title-logo {
+  display: block;
+  max-width: min(440px, 78%);
+  max-height: 108px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+  margin: 0.15rem 0;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
 }
 
 .hero-sub {

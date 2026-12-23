@@ -237,6 +237,8 @@ pub struct MediaDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trailer_url: Option<String>,
     #[serde(default)]
     pub genres: Vec<String>,

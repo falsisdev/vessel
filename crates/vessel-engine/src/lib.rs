@@ -1895,10 +1895,23 @@ impl VesselEngine {
                     .unwrap_or_else(|| primary_pid.as_str().to_owned());
                 let ep_id = episode_id.clone();
                 let pool = Arc::clone(&pool);
+                let cancel_tok_task = cancel_token.clone();
                 set.spawn(async move {
                     let res = async {
+                        if cancel_tok_task.is_cancelled() {
+                            return Ok::<StreamResult, VesselError>(StreamResult::default());
+                        }
                         let provider = pool.get_or_load(&primary_pid).await?;
-                        let mut sr = provider.streams(&ep_id).await?;
+                        let call_cancel = provider.sandbox().new_call_cancellation();
+                        let watcher_tok = cancel_tok_task.clone();
+                        let watcher_cancel = call_cancel.clone();
+                        let cancel_watcher = tokio::spawn(async move {
+                            watcher_tok.cancelled().await;
+                            watcher_cancel.cancel();
+                        });
+                        let sr_res = provider.streams_cancellable(&ep_id, &call_cancel).await;
+                        cancel_watcher.abort();
+                        let mut sr = sr_res?;
                         for cand in &mut sr.streams {
                             if cand.plugin_id.is_none() {
                                 cand.plugin_id = Some(primary_pid.as_str().to_owned());
@@ -1925,8 +1938,12 @@ impl VesselEngine {
                     .unwrap_or_else(|| link_pid.as_str().to_owned());
                 let pool = Arc::clone(&pool);
                 let details_cache = Arc::clone(&details_cache);
+                let cancel_tok_task = cancel_token.clone();
                 set.spawn(async move {
                     let res = async {
+                        if cancel_tok_task.is_cancelled() {
+                            return Ok::<StreamResult, VesselError>(StreamResult::default());
+                        }
                         let cached = {
                             let guard = details_cache.lock().await;
                             let key = (link_pid.clone(), link_nid.clone());
@@ -1948,6 +1965,9 @@ impl VesselEngine {
                                 fetched
                             }
                         };
+                        if cancel_tok_task.is_cancelled() {
+                            return Ok(StreamResult::default());
+                        }
                         let synthetic_stream_id;
                         let target_stream_id = if let Some(ep) = match_linked_episode(
                             &detail.episodes,
@@ -1972,7 +1992,18 @@ impl VesselEngine {
                         } else {
                             return Ok(StreamResult::default());
                         };
-                        let mut sr = provider.streams(target_stream_id).await?;
+                        let call_cancel = provider.sandbox().new_call_cancellation();
+                        let watcher_tok = cancel_tok_task.clone();
+                        let watcher_cancel = call_cancel.clone();
+                        let cancel_watcher = tokio::spawn(async move {
+                            watcher_tok.cancelled().await;
+                            watcher_cancel.cancel();
+                        });
+                        let sr_res = provider
+                            .streams_cancellable(target_stream_id, &call_cancel)
+                            .await;
+                        cancel_watcher.abort();
+                        let mut sr = sr_res?;
                         for cand in &mut sr.streams {
                             cand.plugin_id = Some(link_pid.as_str().to_owned());
                             cand.plugin_name = Some(link_name.clone());
@@ -1994,10 +2025,25 @@ impl VesselEngine {
                     } else {
                         format!("series::{imdb}:{season}:{episode}")
                     };
+                    let cancel_tok_task = cancel_token.clone();
                     set.spawn(async move {
                         let res = async {
+                            if cancel_tok_task.is_cancelled() {
+                                return Ok::<StreamResult, VesselError>(StreamResult::default());
+                            }
                             let provider = pool.get_or_load(&addon_pid).await?;
-                            let mut sr = match provider.streams(&target_stream_id).await {
+                            let call_cancel = provider.sandbox().new_call_cancellation();
+                            let watcher_tok = cancel_tok_task.clone();
+                            let watcher_cancel = call_cancel.clone();
+                            let cancel_watcher = tokio::spawn(async move {
+                                watcher_tok.cancelled().await;
+                                watcher_cancel.cancel();
+                            });
+                            let sr_res = provider
+                                .streams_cancellable(&target_stream_id, &call_cancel)
+                                .await;
+                            cancel_watcher.abort();
+                            let mut sr = match sr_res {
                                 Ok(r) => r,
                                 Err(VesselError::DomainBlocked {
                                     plugin_id: blocked_id,
@@ -2046,7 +2092,6 @@ impl VesselEngine {
                 let joined = tokio::select! {
                     _ = cancel_token.cancelled() => {
                         cancelled = true;
-                        set.abort_all();
                         break;
                     }
                     next = set.join_next() => next,
@@ -2073,7 +2118,6 @@ impl VesselEngine {
                         }
                         if cancel_token.is_cancelled() {
                             cancelled = true;
-                            set.abort_all();
                             break;
                         }
                         sink.emit(EngineEvent::StreamsPartialResult {
@@ -2091,7 +2135,6 @@ impl VesselEngine {
                     Err(err_msg) => {
                         if cancel_token.is_cancelled() {
                             cancelled = true;
-                            set.abort_all();
                             break;
                         }
                         sink.emit(EngineEvent::StreamsPartialResult {
@@ -2110,7 +2153,10 @@ impl VesselEngine {
             }
 
             active_streams.lock().await.remove(&req_id_bg);
-            if !cancelled {
+            if cancelled {
+                // Drain tasks cooperatively so QuickJS runtimes are never aborted mid-execution.
+                while set.join_next().await.is_some() {}
+            } else {
                 sink.emit(EngineEvent::StreamsCompleted {
                     request_id: req_id_bg,
                     total_count,

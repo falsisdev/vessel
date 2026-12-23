@@ -403,6 +403,7 @@ fn anilist_to_canonical(media: AniListMedia) -> CanonicalMetadata {
         synopsis_lang: Some("en".into()),
         poster,
         backdrop: media.banner_image,
+        logo: None,
         trailer_url,
         genres: media.genres.unwrap_or_default(),
         rating: media.average_score.map(|s| s / 10.0),
@@ -430,6 +431,67 @@ struct TmdbDetail {
     seasons: Vec<TmdbSeason>,
     external_ids: Option<TmdbExternalIds>,
     videos: Option<TmdbVideoList>,
+    images: Option<TmdbImageList>,
+}
+
+#[derive(Deserialize)]
+struct TmdbImageList {
+    #[serde(default)]
+    logos: Vec<TmdbImage>,
+}
+
+#[derive(Deserialize)]
+struct TmdbImage {
+    file_path: Option<String>,
+    iso_639_1: Option<String>,
+    vote_average: Option<f32>,
+    vote_count: Option<u32>,
+    width: Option<u32>,
+}
+
+fn pick_best_tmdb_logo(logos: &[TmdbImage], base_lang: &str, image_base: &str) -> Option<String> {
+    let mut best: Option<(i64, String)> = None;
+    for img in logos {
+        let Some(raw_path) = img.file_path.as_deref() else {
+            continue;
+        };
+        let path = raw_path.trim();
+        if path.is_empty() || !path.starts_with('/') {
+            continue;
+        }
+        let lang_score: i64 = match img.iso_639_1.as_deref().map(str::trim) {
+            Some(l) if l.eq_ignore_ascii_case(base_lang) => 300,
+            Some(l) if l.eq_ignore_ascii_case("en") => 200,
+            None | Some("") => 100,
+            Some(_) => 10,
+        };
+        let path_lc = path.to_ascii_lowercase();
+        let format_score: i64 = if path_lc.ends_with(".png") {
+            40
+        } else if path_lc.ends_with(".webp") {
+            25
+        } else {
+            0
+        };
+        let vote_score = (img.vote_average.unwrap_or(0.0) * 5.0) as i64;
+        let count_score = img.vote_count.unwrap_or(0).min(20) as i64;
+        let width_bonus = match img.width.unwrap_or(0) {
+            w if w >= 500 => 15,
+            w if w >= 300 => 8,
+            _ => 0,
+        };
+        let total = lang_score + format_score + vote_score + count_score + width_bonus;
+        let size = if path_lc.ends_with(".svg") {
+            "original"
+        } else {
+            "w500"
+        };
+        let url = format!("{image_base}/{size}{path}");
+        if best.as_ref().is_none_or(|(score, _)| total > *score) {
+            best = Some((total, url));
+        }
+    }
+    best.map(|(_, url)| url)
 }
 
 #[derive(Deserialize)]
@@ -777,6 +839,14 @@ fn sanitize_external_image_url(raw: Option<String>) -> Option<String> {
     Some(trimmed)
 }
 
+fn sanitize_episode_thumbnail_url(raw: Option<String>) -> Option<String> {
+    let trimmed = raw?.trim().to_owned();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed)
+}
+
 fn strip_html_tags(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut in_tag = false;
@@ -944,7 +1014,7 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
                 .or(video.description)
                 .map(|o| o.trim().to_owned())
                 .filter(|o| !o.is_empty());
-            let thumbnail = sanitize_external_image_url(video.thumbnail);
+            let thumbnail = sanitize_episode_thumbnail_url(video.thumbnail);
             let air_date = video
                 .released
                 .map(|d| d.trim().to_owned())
@@ -999,6 +1069,7 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         synopsis_lang: Some("en".into()),
         poster: sanitize_external_image_url(meta.poster),
         backdrop: sanitize_external_image_url(meta.background),
+        logo: None,
         trailer_url,
         genres: meta.genres,
         rating,
@@ -1480,7 +1551,7 @@ impl MetadataClients {
         let lang = map_tmdb_lang(preferred_lang);
         let base_lang = lang.split('-').next().unwrap_or("en");
         let url = format!(
-            "{}/{kind}/{id}?api_key={api_key}&language={lang}&append_to_response=external_ids,videos&include_video_language={base_lang},en,null",
+            "{}/{kind}/{id}?api_key={api_key}&language={lang}&append_to_response=external_ids,videos,images&include_video_language={base_lang},en,null&include_image_language={base_lang},en,null",
             self.endpoints.tmdb_api_base
         );
         let resp = self
@@ -1505,6 +1576,10 @@ impl MetadataClients {
             .backdrop_path
             .as_ref()
             .map(|p| format!("{}/w1280{p}", self.endpoints.tmdb_image_base));
+        let logo = detail
+            .images
+            .as_ref()
+            .and_then(|imgs| pick_best_tmdb_logo(&imgs.logos, base_lang, &self.endpoints.tmdb_image_base));
         let external_ids = ExternalIds {
             tmdb: Some(detail.id),
             imdb: detail.external_ids.as_ref().and_then(|e| e.imdb_id.clone()),
@@ -1535,7 +1610,7 @@ impl MetadataClients {
         let mut episodes: Vec<CanonicalEpisodeMeta> = Vec::new();
         if kind == "tv" && !season_spans.is_empty() {
             let mut set = tokio::task::JoinSet::new();
-            for span in season_spans.iter().take(5) {
+            for span in season_spans.iter().take(12) {
                 let s_num = span.season;
                 let s_url = format!(
                     "{}/tv/{}/season/{}?api_key={}&language={}",
@@ -1643,6 +1718,7 @@ impl MetadataClients {
             synopsis_lang,
             poster,
             backdrop,
+            logo,
             trailer_url,
             genres: detail.genres.into_iter().map(|g| g.name).collect(),
             rating: detail.vote_average,
@@ -2869,6 +2945,7 @@ fn simkl_to_canonical(simkl_id: u64, d: SimklDetail) -> CanonicalMetadata {
         backdrop: d
             .fanart
             .map(|f| format!("https://simkl.in/fanart/{f}_medium.jpg")),
+        logo: None,
         trailer_url: None,
         genres: d.genres,
         rating: d.ratings.and_then(|r| r.simkl).and_then(|s| s.rating),
@@ -2920,6 +2997,7 @@ fn jikan_to_canonical(a: JikanAnime) -> CanonicalMetadata {
         synopsis_lang: Some("en".into()),
         poster,
         backdrop: None,
+        logo: None,
         trailer_url,
         genres: a.genres.into_iter().map(|g| g.name).collect(),
         rating: a.score,
@@ -2977,6 +3055,7 @@ fn kitsu_to_canonical(item: KitsuItem) -> Option<CanonicalMetadata> {
         synopsis_lang: Some("en".into()),
         poster,
         backdrop,
+        logo: None,
         trailer_url: attrs
             .youtube_video_id
             .as_deref()

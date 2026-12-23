@@ -209,6 +209,22 @@ impl QuickJsContentProvider {
             .await
     }
 
+    /// Invokes `getStreams()` with a scoped per-call cancellation handle so back navigation
+    /// never aborts a QuickJS future mid-execution.
+    pub async fn streams_cancellable(
+        &self,
+        stream_id: &str,
+        cancel: &CallCancellation,
+    ) -> VesselResult<StreamResult> {
+        let timeout = self
+            .sandbox
+            .limits()
+            .execution_timeout
+            .max(STREAM_EXECUTION_TIMEOUT);
+        self.call_json_cancellable("getStreams", &(stream_id,), timeout, Some(cancel))
+            .await
+    }
+
     async fn call_json<A, R>(&self, method: &str, args: &A, timeout: Duration) -> VesselResult<R>
     where
         A: Serialize + Sync,

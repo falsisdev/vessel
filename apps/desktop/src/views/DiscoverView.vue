@@ -770,7 +770,7 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <!-- 1. Editorial Spotlight (Ambient blurred backdrop + crisp portrait foreground) -->
+      <!-- 1. Editorial Spotlight (Clean modern backdrop) -->
       <section
         v-if="discoverPrefs.showSpotlight && activeSpotlight"
         class="spotlight-card"
@@ -783,12 +783,6 @@ onMounted(() => {
           class="spotlight-bg spotlight-bg-ambient"
         />
         <div class="spotlight-scrim" aria-hidden="true" />
-        <img
-          v-if="activeSpotlight.summary.poster"
-          :src="activeSpotlight.summary.poster"
-          :alt="activeSpotlight.summary.title"
-          class="spotlight-portrait-card"
-        />
         <span class="spotlight-badge">{{ t('discover.spotlight_badge') }}</span>
         <div class="spotlight-body">
           <h2>{{ activeSpotlight.summary.title }}</h2>
@@ -1106,21 +1100,14 @@ onMounted(() => {
   min-width: 0;
 }
 .spotlight-bg-ambient {
-  filter: blur(24px) brightness(0.45) saturate(1.25);
-  transform: scale(1.12);
+  object-position: center 22%;
+  filter: brightness(0.86) saturate(1.1);
+  transform: scale(1.02);
+  transition: transform 0.6s ease, filter 0.35s ease;
 }
-.spotlight-portrait-card {
-  position: absolute;
-  right: 28px;
-  bottom: 20px;
-  top: 20px;
-  height: calc(100% - 40px);
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: 14px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  z-index: 1;
+.spotlight-card:hover .spotlight-bg-ambient {
+  transform: scale(1.04);
+  filter: brightness(0.92) saturate(1.15);
 }
 .search-bar {
   display: flex;
@@ -1277,7 +1264,9 @@ onMounted(() => {
 .spotlight-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0.56) 52%, rgba(0, 0, 0, 0.92) 100%);
+  background:
+    linear-gradient(90deg, rgba(9, 9, 11, 0.88) 0%, rgba(9, 9, 11, 0.54) 44%, rgba(9, 9, 11, 0.14) 76%, rgba(9, 9, 11, 0.06) 100%),
+    linear-gradient(180deg, rgba(9, 9, 11, 0.16) 0%, rgba(9, 9, 11, 0.06) 44%, rgba(9, 9, 11, 0.86) 100%);
 }
 .spotlight-badge {
   position: absolute;

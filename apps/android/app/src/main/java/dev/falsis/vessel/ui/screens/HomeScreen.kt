@@ -1215,21 +1215,35 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.spacedBy(if (useCenteredShowcase) 9.dp else 7.dp),
                                 ) {
                                     if (useCenteredShowcase) {
-                                        // Centered cinematic title
-                                        Text(
-                                            text = hero.summary.title,
-                                            style = MaterialTheme.typography.headlineLarge.copy(
-                                                shadow = androidx.compose.ui.graphics.Shadow(
-                                                    color = Color.Black.copy(alpha = 0.65f),
-                                                    blurRadius = 14f,
+                                        // Centered cinematic title logo (fallback to text)
+                                        val heroLogoUrl = detail?.logo?.takeIf { it.isNotBlank() }
+                                        var heroLogoFailed by remember(heroLogoUrl) { mutableStateOf(false) }
+                                        if (heroLogoUrl != null && !heroLogoFailed) {
+                                            AsyncImage(
+                                                model = heroLogoUrl,
+                                                contentDescription = hero.summary.title,
+                                                contentScale = ContentScale.Fit,
+                                                onError = { heroLogoFailed = true },
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.76f)
+                                                    .heightIn(max = 88.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = hero.summary.title,
+                                                style = MaterialTheme.typography.headlineLarge.copy(
+                                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                                        color = Color.Black.copy(alpha = 0.65f),
+                                                        blurRadius = 14f,
+                                                    ),
                                                 ),
-                                            ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
 
                                         // Clean inline meta line (Type · Genres · Year)
                                         val typeLabel = when {
@@ -1251,44 +1265,51 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
 
-                                        // Outlined status/source badge + rating pill
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                        ) {
-                                            Surface(
-                                                color = Color.Black.copy(alpha = 0.34f),
-                                                shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                                        // Outlined status badge + rating pill
+                                        val heroStatus = detail?.status?.takeIf { it.isNotBlank() }
+                                        val rating = detail?.rating ?: hero.summary.rating
+                                        if (heroStatus != null || (rating != null && rating > 0f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                             ) {
-                                                Text(
-                                                    text = (detail?.status?.takeIf { it.isNotBlank() } ?: hero.pluginName).uppercase(Locale.US),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White.copy(alpha = 0.94f),
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                                )
-                                            }
-                                            val rating = detail?.rating ?: hero.summary.rating
-                                            if (rating != null && rating > 0f) {
-                                                Text("•", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall)
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Star,
-                                                        contentDescription = null,
-                                                        tint = palette.warning,
-                                                        modifier = Modifier.size(14.dp),
-                                                    )
-                                                    Text(
-                                                        text = String.format(Locale.US, "%.1f", rating),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color.White,
-                                                    )
+                                                if (heroStatus != null) {
+                                                    Surface(
+                                                        color = Color.Black.copy(alpha = 0.34f),
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                                                    ) {
+                                                        Text(
+                                                            text = heroStatus.uppercase(Locale.US),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color.White.copy(alpha = 0.94f),
+                                                            maxLines = 1,
+                                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                                        )
+                                                    }
+                                                }
+                                                if (rating != null && rating > 0f) {
+                                                    if (heroStatus != null) {
+                                                        Text("•", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall)
+                                                    }
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Star,
+                                                            contentDescription = null,
+                                                            tint = palette.warning,
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                        Text(
+                                                            text = String.format(Locale.US, "%.1f", rating),
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1337,30 +1358,32 @@ fun HomeScreen(
                                                     )
                                                 }
                                             }
-                                            Surface(
-                                                color = Color.Black.copy(alpha = 0.45f),
-                                                shape = RoundedCornerShape(6.dp),
-                                            ) {
-                                                Text(
-                                                    text = hero.pluginName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White.copy(alpha = 0.88f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                )
-                                            }
                                         }
 
-                                        Text(
-                                            text = hero.summary.title,
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White,
-                                            textAlign = TextAlign.Start,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        val heroTvLogoUrl = detail?.logo?.takeIf { it.isNotBlank() }
+                                        var heroTvLogoFailed by remember(heroTvLogoUrl) { mutableStateOf(false) }
+                                        if (heroTvLogoUrl != null && !heroTvLogoFailed) {
+                                            AsyncImage(
+                                                model = heroTvLogoUrl,
+                                                contentDescription = hero.summary.title,
+                                                contentScale = ContentScale.Fit,
+                                                alignment = Alignment.CenterStart,
+                                                onError = { heroTvLogoFailed = true },
+                                                modifier = Modifier
+                                                    .widthIn(max = 360.dp)
+                                                    .heightIn(max = 84.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = hero.summary.title,
+                                                style = MaterialTheme.typography.headlineMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                textAlign = TextAlign.Start,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
 
                                         val subLine = detail?.genres?.take(3)?.takeIf { it.isNotEmpty() }?.joinToString(" • ")
                                             ?: detail?.synopsis?.takeIf { it.isNotBlank() }
@@ -1407,36 +1430,6 @@ fun HomeScreen(
                                                     )
                                                 }
                                             }
-                                            if (heroButtonsList.contains("watch")) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = Color.Black.copy(alpha = 0.42f),
-                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
-                                                    modifier = Modifier
-                                                        .size(46.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable(enabled = launchingHeroKey == null) {
-                                                            watchHeroNow(hero.pluginId, hero.summary.nativeId)
-                                                        },
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        if (isHeroLaunching) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier.size(16.dp),
-                                                                strokeWidth = 2.dp,
-                                                                color = Color.White,
-                                                            )
-                                                        } else {
-                                                            Icon(
-                                                                Icons.Default.PlayArrow,
-                                                                contentDescription = VesselI18n.tr("home.watch_now"),
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(22.dp),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
                                             val trailerUrl = detail?.trailerUrl?.takeIf { it.isNotBlank() }
                                             if (heroButtonsList.contains("trailer") && trailerUrl != null) {
                                                 Surface(
@@ -1465,68 +1458,24 @@ fun HomeScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if (heroButtonsList.contains("watch")) {
+                                        if (heroButtonsList.contains("details")) {
                                             VesselButton(
-                                                onClick = { watchHeroNow(hero.pluginId, hero.summary.nativeId) },
-                                                enabled = launchingHeroKey == null,
+                                                onClick = { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
                                                 height = homeTokens.compactButtonHeight,
                                                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp),
                                                 modifier = Modifier
-                                                    .then(if (isCurrentHeroPage) Modifier.safeFocusRequester(heroWatchFocus) else Modifier)
+                                                    .then(if (isCurrentHeroPage) Modifier.safeFocusRequester(heroInfoFocus) else Modifier)
                                                     .focusProperties {
                                                         up = (if (loopEnabled) heroPrevFocus else feedsBtnFocus).orDefault()
-                                                        if (isCurrentHeroPage) {
-                                                            right = heroInfoFocus.orDefault()
-                                                        }
                                                     },
                                             ) {
-                                                if (isHeroLaunching) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(14.dp),
-                                                        strokeWidth = 2.dp,
-                                                        color = Color(0xFF11111B),
-                                                    )
-                                                } else {
-                                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                }
+                                                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(5.dp))
                                                 Text(
-                                                    text = VesselI18n.tr("home.watch_now"),
+                                                    text = VesselI18n.tr("home.more_info"),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
                                                 )
-                                            }
-                                        }
-                                        if (heroButtonsList.contains("details")) {
-                                            Surface(
-                                                shape = RoundedCornerShape(homeTokens.cornerRadius),
-                                                color = Color.Black.copy(alpha = 0.44f),
-                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                                                modifier = Modifier
-                                                    .height(homeTokens.compactButtonHeight)
-                                                    .clip(RoundedCornerShape(homeTokens.cornerRadius))
-                                                    .then(if (isCurrentHeroPage) Modifier.safeFocusRequester(heroInfoFocus) else Modifier)
-                                                    .focusProperties {
-                                                        up = (if (loopEnabled) heroNextFocus else feedsBtnFocus).orDefault()
-                                                        if (isCurrentHeroPage) {
-                                                            left = heroWatchFocus.orDefault()
-                                                        }
-                                                    }
-                                                    .vesselFocusBorder(RoundedCornerShape(homeTokens.cornerRadius))
-                                                    .clickable { onOpenDetails(hero.pluginId, hero.summary.nativeId) },
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                                ) {
-                                                    Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                                    Spacer(Modifier.width(5.dp))
-                                                    Text(
-                                                        text = VesselI18n.tr("home.more_info"),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = Color.White,
-                                                    )
-                                                }
                                             }
                                         }
                                         val trailerUrl = detail?.trailerUrl?.takeIf { it.isNotBlank() }

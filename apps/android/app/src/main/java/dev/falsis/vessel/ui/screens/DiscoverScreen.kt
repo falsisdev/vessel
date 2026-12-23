@@ -990,10 +990,11 @@ fun DiscoverScreen(
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (!active.summary.poster.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 720, 420),
-                                    contentDescription = null,
+                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 960, 540),
+                                    contentDescription = active.summary.title,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().blur(18.dp),
+                                    alignment = Alignment.TopCenter,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                             Box(
@@ -1001,26 +1002,23 @@ fun DiscoverScreen(
                                     .fillMaxSize()
                                     .background(
                                         Brush.horizontalGradient(
-                                            0.0f to Color.Black.copy(alpha = 0.88f),
-                                            0.62f to Color.Black.copy(alpha = 0.52f),
-                                            1.0f to Color.Black.copy(alpha = 0.72f),
+                                            0.0f to Color.Black.copy(alpha = 0.82f),
+                                            0.52f to Color.Black.copy(alpha = 0.42f),
+                                            1.0f to Color.Black.copy(alpha = 0.12f),
                                         ),
                                     ),
                             )
-                            if (!active.summary.poster.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = dev.falsis.vessel.ui.components.rememberSizedImageRequest(active.summary.poster, 320, 480),
-                                    contentDescription = active.summary.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 14.dp, top = 16.dp, bottom = 16.dp)
-                                        .fillMaxHeight()
-                                        .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Black.copy(alpha = 0.12f),
+                                            0.45f to Color.Transparent,
+                                            1.0f to Color.Black.copy(alpha = 0.88f),
+                                        ),
+                                    ),
+                            )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = palette.accent.copy(alpha = 0.9f),
