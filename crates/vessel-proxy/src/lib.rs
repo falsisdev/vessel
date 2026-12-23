@@ -285,6 +285,12 @@ impl ProxyThroughput {
     }
 }
 
+type CachedDomainSession = (Instant, Option<(String, String)>);
+
+const DOMAIN_SESSION_POS_TTL: Duration = Duration::from_secs(30);
+const DOMAIN_SESSION_NEG_TTL: Duration = Duration::from_secs(15);
+const DOMAIN_SESSION_CACHE_CAP: usize = 512;
+
 #[derive(Clone)]
 struct AppState {
     base_url: String,
@@ -296,6 +302,8 @@ struct AppState {
     throughput: Arc<ProxyThroughput>,
     trailer_cache: Arc<RwLock<HashMap<String, (Instant, String)>>>,
     domain_storage: Option<Arc<dyn StoragePort>>,
+    domain_session_cache: Arc<RwLock<HashMap<String, CachedDomainSession>>>,
+    allow_lan_proxy: Arc<std::sync::atomic::AtomicBool>,
 }
 
 async fn health_handler() -> Json<HealthResponse> {
@@ -787,11 +795,18 @@ fn looks_like_extm3u(bytes: &[u8]) -> bool {
     trimmed.starts_with(b"#EXTM3U")
 }
 
-async fn validate_cross_origin_ssrf(origin_url: &str, candidate_url: &str) -> Result<(), String> {
+async fn validate_cross_origin_ssrf(
+    origin_url: &str,
+    candidate_url: &str,
+    allow_lan_proxy: bool,
+) -> Result<(), String> {
     let parsed_cand = Url::parse(candidate_url)
         .map_err(|err| format!("[VesselInvalidInputError]: invalid upstream url: {err}"))?;
     if !matches!(parsed_cand.scheme(), "http" | "https") {
         return Err("[VesselSecurityError]: unsupported upstream scheme".into());
+    }
+    if allow_lan_proxy {
+        return Ok(());
     }
     let origin_host = Url::parse(origin_url)
         .ok()
@@ -823,14 +838,17 @@ async fn validate_cross_origin_ssrf(origin_url: &str, candidate_url: &str) -> Re
                 ));
             }
             let port = parsed_cand.port_or_known_default().unwrap_or(80);
-            if let Ok(addrs) = tokio::net::lookup_host((domain, port)).await {
-                for addr in addrs {
-                    if is_forbidden_ip(addr.ip()) {
-                        return Err(format!(
-                            "[VesselSecurityError]: blocked cross-origin DNS SSRF '{domain}' -> '{}'",
-                            addr.ip()
-                        ));
-                    }
+            let addrs = tokio::net::lookup_host((domain, port)).await.map_err(|err| {
+                format!(
+                    "[VesselSecurityError]: blocked cross-origin DNS lookup failure for '{domain}': {err}"
+                )
+            })?;
+            for addr in addrs {
+                if is_forbidden_ip(addr.ip()) {
+                    return Err(format!(
+                        "[VesselSecurityError]: blocked cross-origin DNS SSRF '{domain}' -> '{}'",
+                        addr.ip()
+                    ));
                 }
             }
         }
@@ -872,7 +890,10 @@ async fn stream_upstream_target(
     session_headers: &BTreeMap<String, String>,
     req_headers: &HeaderMap,
 ) -> Response {
-    if let Err(msg) = validate_cross_origin_ssrf(origin_url, target_url).await {
+    let allow_lan = state
+        .allow_lan_proxy
+        .load(std::sync::atomic::Ordering::Relaxed);
+    if let Err(msg) = validate_cross_origin_ssrf(origin_url, target_url, allow_lan).await {
         return (StatusCode::FORBIDDEN, msg).into_response();
     }
     let is_head = *method == Method::HEAD;
@@ -905,14 +926,55 @@ async fn stream_upstream_target(
         && let Some(raw_host) = parsed_target.host_str()
     {
         let host = normalize_session_host(raw_host);
-        if let Ok(Some(session)) = storage.get_domain_session(&host).await {
-            if !session.cookie_header.trim().is_empty()
-                && let Ok(cookie_val) = HeaderValue::from_str(session.cookie_header.trim())
+        let now = Instant::now();
+        let cached = {
+            state
+                .domain_session_cache
+                .read()
+                .ok()
+                .and_then(|guard| {
+                    guard.get(&host).and_then(|(exp, val)| {
+                        if *exp > now {
+                            Some(val.clone())
+                        } else {
+                            None
+                        }
+                    })
+                })
+        };
+        let resolved = match cached {
+            Some(hit) => hit,
+            None => {
+                let fetched = storage
+                    .get_domain_session(&host)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|s| (s.cookie_header, s.user_agent));
+                let ttl = if fetched.is_some() {
+                    DOMAIN_SESSION_POS_TTL
+                } else {
+                    DOMAIN_SESSION_NEG_TTL
+                };
+                if let Ok(mut guard) = state.domain_session_cache.write() {
+                    if guard.len() >= DOMAIN_SESSION_CACHE_CAP {
+                        guard.retain(|_, (exp, _)| *exp > now);
+                    }
+                    if guard.len() < DOMAIN_SESSION_CACHE_CAP {
+                        guard.insert(host.clone(), (now + ttl, fetched.clone()));
+                    }
+                }
+                fetched
+            }
+        };
+        if let Some((cookie_header, user_agent)) = resolved {
+            if !cookie_header.trim().is_empty()
+                && let Ok(cookie_val) = HeaderValue::from_str(cookie_header.trim())
             {
                 upstream_req = upstream_req.header(COOKIE, cookie_val);
             }
-            if !session.user_agent.trim().is_empty()
-                && let Ok(ua_val) = HeaderValue::from_str(session.user_agent.trim())
+            if !user_agent.trim().is_empty()
+                && let Ok(ua_val) = HeaderValue::from_str(user_agent.trim())
             {
                 upstream_req = upstream_req.header(USER_AGENT, ua_val);
                 has_ua = true;
@@ -945,7 +1007,7 @@ async fn stream_upstream_target(
 
     let status = upstream_resp.status();
     let final_url = upstream_resp.url().as_str().to_owned();
-    if let Err(msg) = validate_cross_origin_ssrf(origin_url, &final_url).await {
+    if let Err(msg) = validate_cross_origin_ssrf(origin_url, &final_url, allow_lan).await {
         return (StatusCode::FORBIDDEN, msg).into_response();
     }
     let content_type = upstream_resp
@@ -1217,10 +1279,29 @@ pub struct ProxyServer {
     signer: Arc<HmacSigner>,
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
+    domain_session_cache: Arc<RwLock<HashMap<String, CachedDomainSession>>>,
+    allow_lan_proxy: Arc<std::sync::atomic::AtomicBool>,
     shutdown_tx: Option<oneshot::Sender<()>>,
 }
 
 impl ProxyServer {
+    /// Toggles whether the local proxy permits cross-origin requests to private/LAN IP ranges.
+    pub fn set_allow_lan_proxy(&self, allow: bool) {
+        self.allow_lan_proxy
+            .store(allow, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Invalidates cached `DomainSession` headers (for a single host or all hosts).
+    pub fn invalidate_domain_session_cache(&self, host: Option<&str>) {
+        if let Ok(mut guard) = self.domain_session_cache.write() {
+            match host {
+                Some(h) => {
+                    guard.remove(&normalize_session_host(h));
+                }
+                None => guard.clear(),
+            }
+        }
+    }
     /// Binds to `127.0.0.1:0` and starts serving routes on a background Tokio task.
     pub async fn start() -> VesselResult<Self> {
         Self::start_with_storage(None).await
@@ -1276,6 +1357,8 @@ impl ProxyServer {
             .local_addr()
             .map_err(|err| VesselError::Network(format!("read local proxy address: {err}")))?;
 
+        let domain_session_cache = Arc::new(RwLock::new(HashMap::new()));
+        let allow_lan_proxy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let state = AppState {
             base_url: format!("http://{local_addr}"),
             sessions: Arc::clone(&sessions),
@@ -1286,6 +1369,8 @@ impl ProxyServer {
             throughput: Arc::clone(&throughput),
             trailer_cache: Arc::new(RwLock::new(HashMap::new())),
             domain_storage,
+            domain_session_cache: Arc::clone(&domain_session_cache),
+            allow_lan_proxy: Arc::clone(&allow_lan_proxy),
         };
 
         let router = Router::new()
@@ -1337,6 +1422,8 @@ impl ProxyServer {
             signer,
             client,
             throughput,
+            domain_session_cache,
+            allow_lan_proxy,
             shutdown_tx: Some(shutdown_tx),
         })
     }
@@ -2076,8 +2163,9 @@ mod tests {
             .expect("text");
         assert_eq!(body, "cf_clearance=proxy_ok|VesselProxyAgent/1.0");
 
-        // After session removal, neither cookie nor custom UA is injected.
+        // After session removal and cache invalidation, neither cookie nor custom UA is injected.
         *storage.session.lock().await = None;
+        server.invalidate_domain_session_cache(None);
         let body_after = server
             .client()
             .get(&proxied)

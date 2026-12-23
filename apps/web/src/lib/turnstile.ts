@@ -27,12 +27,28 @@ export async function verifyTurnstileToken(token: string, remoteIp?: string): Pr
   }
 }
 
+const MAX_RATE_BUCKETS = 10_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneRateBuckets(now: number): void {
+  if (rateBuckets.size < MAX_RATE_BUCKETS) return;
+  for (const [k, v] of rateBuckets) {
+    if (now > v.resetAt) {
+      rateBuckets.delete(k);
+    }
+  }
+  while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+    const oldestKey = rateBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateBuckets.delete(oldestKey);
+  }
+}
 
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
   const current = rateBuckets.get(key);
   if (!current || now > current.resetAt) {
+    pruneRateBuckets(now);
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
@@ -44,7 +60,20 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
 }
 
 export function getClientIp(request: Request): string {
+  // Prefer edge/platform-set headers that clients cannot trivially spoof behind Cloudflare/reverse proxies.
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'unknown';
-  return request.headers.get('x-real-ip') || 'unknown';
+  if (forwarded) {
+    const parts = forwarded
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    // Use the rightmost entry added by the closest trusted proxy rather than client-supplied leftmost value.
+    const last = parts[parts.length - 1];
+    if (last) return last;
+  }
+  return 'unknown';
 }

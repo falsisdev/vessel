@@ -40,19 +40,39 @@ pub const SIMKL_BUILTIN_CLIENT_SECRET: &str = "";
 
 /// Returns built-in app OAuth client credentials for `(provider, flow)` when available.
 /// User-configured credentials in `SecretStore` always take precedence.
+/// AniList secrets are never hardcoded in source; supply them via build-time environment
+/// variables (`VESSEL_ANILIST_*`) or user settings in `SecretStore`.
 pub fn builtin_client_config(
     provider: OAuthProviderKind,
     flow: OAuthFlowKind,
 ) -> Option<OAuthClientConfig> {
     match (provider, flow) {
-        (OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce) => Some(OAuthClientConfig {
-            client_id: "58551".into(),
-            client_secret: Some("H6Dzwp1FSsaRqCu66ncQqBZLDIFPGVdnpjJHfLxE".into()),
-        }),
-        (OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce) => Some(OAuthClientConfig {
-            client_id: "58550".into(),
-            client_secret: Some("U7vMzV17wIhZiM5WwR3zZ42mEdR4sSmWZyVZdSYN".into()),
-        }),
+        (OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce) => {
+            let client_id = option_env!("VESSEL_ANILIST_LOOPBACK_CLIENT_ID")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())?;
+            let client_secret = option_env!("VESSEL_ANILIST_LOOPBACK_CLIENT_SECRET")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            Some(OAuthClientConfig {
+                client_id: client_id.into(),
+                client_secret,
+            })
+        }
+        (OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce) => {
+            let client_id = option_env!("VESSEL_ANILIST_APPLINK_CLIENT_ID")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())?;
+            let client_secret = option_env!("VESSEL_ANILIST_APPLINK_CLIENT_SECRET")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            Some(OAuthClientConfig {
+                client_id: client_id.into(),
+                client_secret,
+            })
+        }
         (OAuthProviderKind::Trakt, _) if !TRAKT_BUILTIN_CLIENT_ID.is_empty() => {
             Some(OAuthClientConfig {
                 client_id: TRAKT_BUILTIN_CLIENT_ID.into(),
@@ -1169,33 +1189,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn anilist_builtin_credentials_and_override_precedence() {
+    async fn anilist_no_hardcoded_secret_and_override_precedence() {
         let secrets = Arc::new(MemSecrets::default());
         let mgr = OAuthManager::new(secrets).expect("oauth manager");
 
-        let desktop = mgr
-            .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce)
-            .await
-            .expect("desktop cfg")
-            .expect("some desktop cfg");
-        assert_eq!(desktop.client_id, "58551");
-        assert!(desktop.client_secret.is_some());
-
-        let android = mgr
-            .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce)
-            .await
-            .expect("android cfg")
-            .expect("some android cfg");
-        assert_eq!(android.client_id, "58550");
-        assert!(android.client_secret.is_some());
-
-        assert!(
-            mgr.has_client_config(OAuthProviderKind::Anilist)
+        // When build-time env vars are not set, no hardcoded AniList credentials are embedded.
+        if option_env!("VESSEL_ANILIST_LOOPBACK_CLIENT_ID").is_none() {
+            let desktop = mgr
+                .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::LoopbackPkce)
                 .await
-                .expect("has")
-        );
+                .expect("desktop cfg");
+            assert!(desktop.is_none());
+        }
 
-        // Custom user config must override built-in credentials.
+        if option_env!("VESSEL_ANILIST_APPLINK_CLIENT_ID").is_none() {
+            let android = mgr
+                .get_effective_client_config(OAuthProviderKind::Anilist, OAuthFlowKind::AppLinkPkce)
+                .await
+                .expect("android cfg");
+            assert!(android.is_none());
+        }
+
+        // Custom user config in SecretStore must always take precedence.
         mgr.save_client_config(
             OAuthProviderKind::Anilist,
             OAuthClientConfig {
@@ -1211,5 +1226,10 @@ mod tests {
             .expect("override cfg")
             .expect("some override");
         assert_eq!(overridden.client_id, "custom-id");
+        assert!(
+            mgr.has_client_config(OAuthProviderKind::Anilist)
+                .await
+                .expect("has")
+        );
     }
 }

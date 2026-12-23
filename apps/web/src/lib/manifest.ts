@@ -1,37 +1,83 @@
+import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { PluginSummary, ValidationResult } from './types';
 
-function isPrivateOrForbiddenHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (
-    lower === 'localhost' ||
-    lower.endsWith('.localhost') ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal')
-  ) {
+function isForbiddenIpv4(ip: string): boolean {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
     return true;
   }
-  if (isIP(lower)) {
-    // Block loopback, RFC1918, link-local, metadata, IPv6 local
-    if (
-      lower.startsWith('127.') ||
-      lower.startsWith('10.') ||
-      lower.startsWith('192.168.') ||
-      lower.startsWith('169.254.') ||
-      lower.startsWith('0.') ||
-      lower === '::1' ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('fe80')
-    ) {
+  const [a, b] = parts as [number, number, number, number];
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  // CGNAT RFC 6598 (100.64.0.0/10)
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+function isForbiddenIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const version = isIP(ip);
+  if (version === 4) {
+    return isForbiddenIpv4(ip);
+  }
+  if (version === 6) {
+    if (ip === '::' || ip === '::1') return true;
+    // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or hex ::ffff:7f00:1)
+    if (ip.startsWith('::ffff:')) {
+      const tail = ip.slice('::ffff:'.length);
+      if (isIP(tail) === 4) {
+        return isForbiddenIpv4(tail);
+      }
+      const hexParts = tail.split(':');
+      if (hexParts.length === 2) {
+        const hi = parseInt(hexParts[0] || '', 16);
+        const lo = parseInt(hexParts[1] || '', 16);
+        if (Number.isFinite(hi) && Number.isFinite(lo)) {
+          const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+          return isForbiddenIpv4(ipv4);
+        }
+      }
       return true;
     }
-    const parts = lower.split('.').map(Number);
-    if (parts[0] === 172 && parts[1] !== undefined && parts[1] >= 16 && parts[1] <= 31) {
+    if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80') || ip.startsWith('ff')) {
       return true;
     }
   }
   return false;
+}
+
+function isPrivateOrForbiddenHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    lower === 'localhost' ||
+    lower.endsWith('.localhost') ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal') ||
+    lower.endsWith('.home.arpa')
+  ) {
+    return true;
+  }
+  if (isIP(lower)) {
+    return isForbiddenIp(lower);
+  }
+  return false;
+}
+
+async function resolvesToForbiddenIp(hostname: string): Promise<boolean> {
+  if (isPrivateOrForbiddenHost(hostname)) return true;
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (isIP(lower)) return false;
+  try {
+    const records = await lookup(lower, { all: true, verbatim: true });
+    if (records.length === 0) return true;
+    return records.some((rec) => isForbiddenIp(rec.address));
+  } catch {
+    // Fail-closed when DNS cannot be resolved cleanly.
+    return true;
+  }
 }
 
 /**
@@ -181,14 +227,44 @@ export async function validateAddonSource(rawInput: string): Promise<ValidationR
 
   for (const candidate of expanded.candidates) {
     try {
+      const parsedCandidate = new URL(candidate);
+      if (parsedCandidate.protocol !== 'https:' || (await resolvesToForbiddenIp(parsedCandidate.hostname))) {
+        base.warnings.push(`Blocked forbidden or unresolvable host for ${candidate}`);
+        continue;
+      }
       const attempt = await fetch(candidate, {
         headers: {
           Accept: 'application/json, text/plain;q=0.9, */*;q=0.5',
           'User-Agent': 'Vessel-Web-Validator/1.0',
         },
-        redirect: 'follow',
+        redirect: 'manual',
         signal: AbortSignal.timeout(12000),
       });
+      if (attempt.status >= 300 && attempt.status < 400) {
+        const loc = attempt.headers.get('location');
+        if (loc) {
+          const nextUrl = new URL(loc, candidate);
+          if (nextUrl.protocol !== 'https:' || (await resolvesToForbiddenIp(nextUrl.hostname))) {
+            base.warnings.push(`Blocked unsafe redirect target from ${candidate}`);
+            continue;
+          }
+          const redirected = await fetch(nextUrl.toString(), {
+            headers: {
+              Accept: 'application/json, text/plain;q=0.9, */*;q=0.5',
+              'User-Agent': 'Vessel-Web-Validator/1.0',
+            },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(12000),
+          });
+          lastStatus = redirected.status;
+          if (redirected.ok) {
+            res = redirected;
+            fetchedUrl = nextUrl.toString();
+            break;
+          }
+        }
+        continue;
+      }
       lastStatus = attempt.status;
       if (attempt.ok) {
         res = attempt;
