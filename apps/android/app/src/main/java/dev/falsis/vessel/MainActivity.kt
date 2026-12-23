@@ -140,7 +140,6 @@ import dev.falsis.vessel.ui.components.DomainPromptDialog
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
-import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
 import dev.falsis.vessel.ui.components.vesselFocusBorder
@@ -260,7 +259,6 @@ class MainActivity : ComponentActivity() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        hideSystemBars()
         handleIntent(intent)
 
         val repo = VesselRepository.get(this)
@@ -285,20 +283,6 @@ class MainActivity : ComponentActivity() {
                 onPlayerActiveChanged = { playerActiveForPip = it },
             )
         }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            hideSystemBars()
-        }
-    }
-
-    private fun hideSystemBars() {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -448,8 +432,6 @@ fun VesselAndroidApp(
 
     val searchSessionState = remember { SearchSessionState() }
     val liveTvSessionState = remember { LiveTvSessionState() }
-    var splashAnimDone by remember { mutableStateOf(false) }
-    val showSplash = !splashAnimDone || (!isReady && initError == null)
     var pendingOpenFeedsModal by remember { mutableStateOf(false) }
 
     // Keep collecting streaming search results even when navigating to Details and returning back
@@ -1466,12 +1448,9 @@ fun VesselAndroidApp(
                     }
                 }
 
-                if (showSplash) {
-                    VesselSplashOverlay(onDone = { splashAnimDone = true })
-                }
             }
 
-            if (isReady && !showSplash && !onboardingDone) {
+            if (isReady && !onboardingDone) {
                 val palette = LocalVesselPalette.current
                 val themes by repo.themes.collectAsState()
                 Box(

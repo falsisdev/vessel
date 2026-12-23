@@ -187,7 +187,7 @@ impl MpvEmbeddedPlayer {
             lib.set_option_string(handle, "ytdl", "no")?;
             lib.set_option_string(handle, "load-scripts", "no")?;
             lib.set_option_string(handle, "osd-level", "0")?;
-            lib.set_option_string(handle, "tls-verify", "no")?;
+            lib.set_option_string(handle, "tls-verify", "yes")?;
             lib.set_option_string(handle, "cache", "yes")?;
             lib.set_option_string(handle, "cache-secs", "15")?;
             lib.set_option_string(handle, "demuxer-readahead-secs", "10")?;
@@ -441,14 +441,13 @@ impl MpvEmbeddedPlayer {
         self.emit_current_state();
 
         if !headers.is_empty() {
-            let joined = headers
+            let header_list: Vec<String> = headers
                 .iter()
                 .map(|(k, v)| format!("{k}: {v}"))
-                .collect::<Vec<_>>()
-                .join(",");
-            let _ = lib.set_property_string(handle, "http-header-fields", &joined);
+                .collect();
+            let _ = lib.set_property_string_list(handle, "http-header-fields", &header_list);
         } else {
-            let _ = lib.set_property_string(handle, "http-header-fields", "");
+            let _ = lib.set_property_string_list(handle, "http-header-fields", &[]);
         }
 
         let _ = lib.set_property_flag(handle, "pause", false);
@@ -473,6 +472,45 @@ impl MpvEmbeddedPlayer {
         let secs = format!("{:.3}", position_ms as f64 / 1000.0);
         self.with_core(|lib, handle| {
             lib.command_async(handle, 2, &["seek", &secs, "absolute+keyframes"])
+        })
+    }
+
+    /// Jumps to the live edge of an active HLS/DASH/live stream without hardcoding a fake timestamp.
+    pub fn seek_to_live_edge(&self) -> VesselResult<()> {
+        self.with_core(|lib, handle| {
+            lib.command_async(handle, 2, &["seek", "100", "absolute-percent+keyframes"])
+        })
+    }
+
+    /// Controls HTTPS TLS certificate verification (`true` recommended by default).
+    pub fn set_tls_verify(&self, verify: bool) -> VesselResult<()> {
+        let val = if verify { "yes" } else { "no" };
+        self.with_core(|lib, handle| lib.set_property_string(handle, "tls-verify", val))
+    }
+
+    /// Sets subtitle timing delay in milliseconds (positive delays subtitles).
+    pub fn set_subtitle_delay_ms(&self, delay_ms: i64) -> VesselResult<()> {
+        let secs = (delay_ms as f64) / 1000.0;
+        self.with_core(|lib, handle| lib.set_property_f64(handle, "sub-delay", secs))
+    }
+
+    /// Sets audio timing delay in milliseconds (positive delays audio).
+    pub fn set_audio_delay_ms(&self, delay_ms: i64) -> VesselResult<()> {
+        let secs = (delay_ms as f64) / 1000.0;
+        self.with_core(|lib, handle| lib.set_property_f64(handle, "audio-delay", secs))
+    }
+
+    /// Selects a secondary embedded subtitle track for dual-subtitle playback.
+    pub fn select_secondary_subtitle_track(&self, track_id: Option<i64>) -> VesselResult<()> {
+        self.with_core(|lib, handle| match track_id {
+            Some(id) if id > 0 => {
+                lib.set_property_i64(handle, "secondary-sid", id)?;
+                lib.set_property_flag(handle, "secondary-sub-visibility", true)
+            }
+            _ => {
+                lib.set_property_flag(handle, "secondary-sub-visibility", false)?;
+                lib.set_property_string(handle, "secondary-sid", "no")
+            }
         })
     }
 

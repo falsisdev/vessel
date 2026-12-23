@@ -28,6 +28,33 @@ pub const MPV_FORMAT_OSD_STRING: c_int = 2;
 pub const MPV_FORMAT_FLAG: c_int = 3;
 pub const MPV_FORMAT_INT64: c_int = 4;
 pub const MPV_FORMAT_DOUBLE: c_int = 5;
+pub const MPV_FORMAT_NODE: c_int = 6;
+pub const MPV_FORMAT_NODE_ARRAY: c_int = 7;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MpvNodeList {
+    pub num: c_int,
+    pub values: *mut MpvNode,
+    pub keys: *mut *mut c_char,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union MpvNodeUnion {
+    pub string: *mut c_char,
+    pub flag: c_int,
+    pub int64: i64,
+    pub double: c_double,
+    pub list: *mut MpvNodeList,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MpvNode {
+    pub u: MpvNodeUnion,
+    pub format: c_int,
+}
 
 pub const MPV_EVENT_NONE: c_int = 0;
 pub const MPV_EVENT_SHUTDOWN: c_int = 1;
@@ -498,6 +525,55 @@ impl LibMpv {
             )
         };
         let _ = &mut raw;
+        self.check(code, name)
+    }
+
+    /// Sets a string-list property via `MPV_FORMAT_NODE_ARRAY` so entries containing commas
+    /// (such as HTTP `Cookie`, `Accept`, or `User-Agent` headers) are never split by libmpv.
+    pub fn set_property_string_list(
+        &self,
+        handle: *mut MpvHandle,
+        name: &str,
+        items: &[String],
+    ) -> VesselResult<()> {
+        let c_name =
+            CString::new(name).map_err(|_| VesselError::Player("invalid prop name".into()))?;
+        let c_items: Vec<CString> = items
+            .iter()
+            .filter_map(|s| CString::new(s.as_str()).ok())
+            .collect();
+        let mut nodes: Vec<MpvNode> = c_items
+            .iter()
+            .map(|cs| MpvNode {
+                u: MpvNodeUnion {
+                    string: cs.as_ptr().cast_mut(),
+                },
+                format: MPV_FORMAT_STRING,
+            })
+            .collect();
+        let mut list = MpvNodeList {
+            num: nodes.len() as c_int,
+            values: if nodes.is_empty() {
+                ptr::null_mut()
+            } else {
+                nodes.as_mut_ptr()
+            },
+            keys: ptr::null_mut(),
+        };
+        let mut root = MpvNode {
+            u: MpvNodeUnion {
+                list: &mut list as *mut MpvNodeList,
+            },
+            format: MPV_FORMAT_NODE_ARRAY,
+        };
+        let code = unsafe {
+            (self.mpv_set_property)(
+                handle,
+                c_name.as_ptr(),
+                MPV_FORMAT_NODE,
+                (&mut root as *mut MpvNode).cast(),
+            )
+        };
         self.check(code, name)
     }
 

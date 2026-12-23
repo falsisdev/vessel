@@ -5,7 +5,6 @@ import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import AppNav from '@/components/layout/AppNav.vue'
 import DomainPermissionModal from '@/components/overlays/DomainPermissionModal.vue'
 import NowPlayingBar from '@/components/overlays/NowPlayingBar.vue'
-import SplashOverlay from '@/components/overlays/SplashOverlay.vue'
 import ToastContainer from '@/components/overlays/ToastContainer.vue'
 import UpdateModal from '@/components/overlays/UpdateModal.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
@@ -42,7 +41,6 @@ const mountedPlayer = shallowRef<{
   nativeId: string
   routePath: string
 } | null>(null)
-const showSplash = shallowRef(true)
 
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
@@ -108,7 +106,7 @@ watch(
     if (prevName === 'player' && name !== 'player') {
       const keepMini =
         tabSession.value.backgroundMediaMode !== 'pause' &&
-        Boolean(playerState.value?.isPlaying || activePlayableUrl.value)
+        Boolean(playerState.value?.isPlaying)
 
       if (keepMini) {
         const ps = activeSession.value
@@ -337,13 +335,44 @@ onMounted(async () => {
         // Silent background check
       }
     }
-    window.setTimeout(() => {
-      void runBackgroundEpisodeCheck()
-      const intervalMs = Math.max(1, Math.min(24, uiPreferences.value.playback.episodeCheckIntervalHours || 6)) * 3_600_000
-      window.setInterval(() => {
+    let episodeCheckTimeout: number | null = null
+    let episodeCheckInterval: number | null = null
+    const scheduleEpisodeChecks = (): void => {
+      if (episodeCheckInterval !== null) {
+        window.clearInterval(episodeCheckInterval)
+        episodeCheckInterval = null
+      }
+      const intervalMs =
+        Math.max(1, Math.min(24, uiPreferences.value.playback.episodeCheckIntervalHours || 6)) *
+        3_600_000
+      episodeCheckInterval = window.setInterval(() => {
         void runBackgroundEpisodeCheck()
       }, intervalMs)
+    }
+    episodeCheckTimeout = window.setTimeout(() => {
+      episodeCheckTimeout = null
+      void runBackgroundEpisodeCheck()
+      scheduleEpisodeChecks()
     }, 6500)
+    const stopIntervalWatch = watch(
+      () => uiPreferences.value.playback.episodeCheckIntervalHours,
+      () => {
+        if (episodeCheckInterval !== null) {
+          scheduleEpisodeChecks()
+        }
+      },
+    )
+    onUnmounted(() => {
+      stopIntervalWatch()
+      if (episodeCheckTimeout !== null) {
+        window.clearTimeout(episodeCheckTimeout)
+        episodeCheckTimeout = null
+      }
+      if (episodeCheckInterval !== null) {
+        window.clearInterval(episodeCheckInterval)
+        episodeCheckInterval = null
+      }
+    })
   }
 })
 
@@ -465,7 +494,7 @@ onUnmounted(() => {
     <ShortcutsModal v-if="shortcutsModalOpen" @close="shortcutsModalOpen = false" />
 
     <OnboardingModal
-      v-if="onboardingOpen && !showSplash"
+      v-if="onboardingOpen"
       @done="finishOnboarding(false)"
       @open-store="finishOnboarding(true)"
     />
@@ -484,8 +513,6 @@ onUnmounted(() => {
     <UpdateModal />
 
     <ToastContainer :items="toasts" />
-
-    <SplashOverlay v-if="showSplash" @done="showSplash = false" />
   </div>
 </template>
 

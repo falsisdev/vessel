@@ -2239,6 +2239,57 @@ pub async fn embedded_mpv_seek(state: State<'_, AppState>, position_ms: u64) -> 
 }
 
 #[tauri::command]
+pub async fn embedded_mpv_seek_live_edge(state: State<'_, AppState>) -> Result<(), String> {
+    map_err(state.embedded_host.player.seek_to_live_edge())
+}
+
+#[tauri::command]
+pub async fn embedded_mpv_set_tls_verify(
+    state: State<'_, AppState>,
+    verify: bool,
+) -> Result<(), String> {
+    map_err(state.embedded_host.player.set_tls_verify(verify))
+}
+
+#[tauri::command]
+pub async fn embedded_mpv_set_subtitle_delay_ms(
+    state: State<'_, AppState>,
+    delay_ms: i64,
+) -> Result<(), String> {
+    map_err(state.embedded_host.player.set_subtitle_delay_ms(delay_ms))
+}
+
+#[tauri::command]
+pub async fn embedded_mpv_set_audio_delay_ms(
+    state: State<'_, AppState>,
+    delay_ms: i64,
+) -> Result<(), String> {
+    map_err(state.embedded_host.player.set_audio_delay_ms(delay_ms))
+}
+
+#[tauri::command]
+pub async fn embedded_mpv_select_secondary_subtitle_track(
+    state: State<'_, AppState>,
+    track_id: Option<i64>,
+) -> Result<(), String> {
+    map_err(
+        state
+            .embedded_host
+            .player
+            .select_secondary_subtitle_track(track_id),
+    )
+}
+
+#[tauri::command]
+pub async fn cancel_streams(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> Result<(), String> {
+    state.engine.cancel_streams(&request_id).await;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn embedded_mpv_set_volume(
     state: State<'_, AppState>,
     volume: f64,

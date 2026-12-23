@@ -1145,7 +1145,11 @@ async function openSourceResolver(ep: Episode): Promise<void> {
 }
 
 function closeSourceResolver(): void {
+  const prevReqId = activeStreamsReqId.value
   activeStreamsReqId.value = ''
+  if (prevReqId) {
+    void vesselApi.cancelStreams(prevReqId).catch(() => {})
+  }
   resolverEpisode.value = null
   resolvingStreams.value = false
   resolverError.value = ''
@@ -2570,7 +2574,7 @@ onActivated(() => {
       <button
         type="button"
         class="v-btn"
-        style="color: var(--danger)"
+        style="color: var(--vessel-danger)"
         @click="deleteDownloadedTarget(downloadedMenuTarget.dl)"
       >
         <Trash2 :size="15" aria-hidden="true" />
@@ -3929,9 +3933,9 @@ onActivated(() => {
   margin-left: 6px;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--vessel-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--vessel-accent) 14%, transparent);
+  color: var(--vessel-accent);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -3949,8 +3953,8 @@ onActivated(() => {
 .offline-dl-menu-card {
   width: min(360px, 92vw);
   border-radius: 14px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  background: var(--vessel-bg-surface);
+  border: 1px solid var(--vessel-border);
   padding: 18px;
   display: flex;
   flex-direction: column;

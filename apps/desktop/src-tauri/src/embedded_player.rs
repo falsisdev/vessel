@@ -456,27 +456,18 @@ fn macos_teardown_surface(window: Option<&WebviewWindow>, player: &Arc<MpvEmbedd
             })
             .is_ok()
         {
-            let _ = done_rx.recv_timeout(std::time::Duration::from_millis(800));
+            // Wait until the main-thread teardown actually finishes (or the sender drops)
+            // so callers never destroy `libmpv` while AppKit/OpenGL teardown is still running.
+            let _ = done_rx.recv();
             return;
         }
     }
 
+    // Fallback when no WebviewWindow is available: only bump generation counter and avoid
+    // calling AppKit NSOpenGLContext APIs from a non-main thread.
     MACOS_VIEW_GEN.fetch_add(1, Ordering::AcqRel);
-    let view_ptr = MACOS_GL_VIEW.swap(0, Ordering::AcqRel) as *mut AnyObject;
-    if !view_ptr.is_null() {
-        unsafe {
-            let ctx: *mut AnyObject = msg_send![view_ptr, openGLContext];
-            if !ctx.is_null() {
-                let _: () = msg_send![ctx, makeCurrentContext];
-            }
-            player.free_opengl_render_context();
-            if !ctx.is_null() {
-                let _: () = msg_send![class!(NSOpenGLContext), clearCurrentContext];
-            }
-        }
-    } else {
-        player.free_opengl_render_context();
-    }
+    let _ = MACOS_GL_VIEW.load(Ordering::Acquire);
+    player.free_opengl_render_context();
 }
 
 #[cfg(target_os = "linux")]

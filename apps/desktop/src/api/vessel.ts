@@ -321,6 +321,15 @@ export const vesselApi = {
   embeddedMpvPlay: () => call<void>('embedded_mpv_play'),
   embeddedMpvPause: () => call<void>('embedded_mpv_pause'),
   embeddedMpvSeek: (positionMs: number) => call<void>('embedded_mpv_seek', { positionMs }),
+  embeddedMpvSeekLiveEdge: () => call<void>('embedded_mpv_seek_live_edge'),
+  embeddedMpvSetTlsVerify: (verify: boolean) => call<void>('embedded_mpv_set_tls_verify', { verify }),
+  embeddedMpvSetSubtitleDelayMs: (delayMs: number) =>
+    call<void>('embedded_mpv_set_subtitle_delay_ms', { delayMs }),
+  embeddedMpvSetAudioDelayMs: (delayMs: number) =>
+    call<void>('embedded_mpv_set_audio_delay_ms', { delayMs }),
+  embeddedMpvSelectSecondarySubtitleTrack: (trackId: number | null) =>
+    call<void>('embedded_mpv_select_secondary_subtitle_track', { trackId }),
+  cancelStreams: (requestId: string) => call<void>('cancel_streams', { requestId }),
   embeddedMpvSetVolume: (volume: number) => call<void>('embedded_mpv_set_volume', { volume }),
   embeddedMpvSetSpeed: (speed: number) => call<void>('embedded_mpv_set_speed', { speed }),
   embeddedMpvSetFitMode: (mode: 'contain' | 'cover' | 'fill') =>

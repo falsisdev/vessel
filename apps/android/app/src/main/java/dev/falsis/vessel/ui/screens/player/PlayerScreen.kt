@@ -1330,7 +1330,21 @@ fun PlayerScreen(
     }
 
     DisposableEffect(controller) {
+        val lifecycleOwner = activity as? androidx.lifecycle.LifecycleOwner
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE || event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                val st = controller.state.value
+                val snap = buildProgressSnapshot(st.positionMs.coerceAtLeast(0L), st.durationMs.coerceAtLeast(0L))
+                if (snap != null) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        runCatching { repo.recordProgress(snap) }
+                    }
+                }
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
         onDispose {
+            lifecycleOwner?.lifecycle?.removeObserver(observer)
             val st = controller.state.value
             val snap = buildProgressSnapshot(st.positionMs.coerceAtLeast(0L), st.durationMs.coerceAtLeast(0L))
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -1652,22 +1666,25 @@ fun PlayerScreen(
                     }
                     return@onPreviewKeyEvent when (ev.key) {
                         Key.DirectionLeft -> {
+                            val stepMs = (prefs.playback.seekStepSecs.coerceIn(5, 60) * 1000L)
                             if (isLive && episodes.size > 1) {
                                 activeDrawer = PlayerDrawer.EPISODES
                                 bumpControls()
                             } else if (!isLive) {
-                                seekByMs(-10_000L)
+                                seekByMs(-stepMs)
                             } else {
                                 bumpControls()
                             }
                             true
                         }
                         Key.MediaRewind -> {
-                            if (!isLive) seekByMs(-10_000L) else bumpControls()
+                            val stepMs = (prefs.playback.seekStepSecs.coerceIn(5, 60) * 1000L)
+                            if (!isLive) seekByMs(-stepMs) else bumpControls()
                             true
                         }
                         Key.DirectionRight, Key.MediaFastForward -> {
-                            if (!isLive) seekByMs(10_000L) else bumpControls()
+                            val stepMs = (prefs.playback.seekStepSecs.coerceIn(5, 60) * 1000L)
+                            if (!isLive) seekByMs(stepMs) else bumpControls()
                             true
                         }
                         Key.Spacebar, Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { useRoute, useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import Hls from 'hls.js'
-import mpegts from 'mpegts.js'
+import type MpegtsTypes from 'mpegts.js'
 import {
   Activity,
   ArrowLeft,
@@ -144,7 +144,7 @@ const secondarySubPos = computed<'top' | 'bottom_stacked'>({
 function seekToLiveEdge(): void {
   const el = videoRef.value
   if (isEmbeddedMpv.value) {
-    void vesselApi.embeddedMpvSeek(999999).catch(() => {})
+    void vesselApi.embeddedMpvSeekLiveEdge().catch(() => {})
     pushToast('info', t('player.live_synced'))
     return
   }
@@ -307,6 +307,11 @@ const hoverPercent = ref(0)
 
 const activeSubtitleIndex = ref<number>(-1)
 const subtitleDelayMs = ref(0)
+watch(subtitleDelayMs, (ms) => {
+  if (isEmbeddedMpv.value) {
+    void vesselApi.embeddedMpvSetSubtitleDelayMs(Math.round(ms)).catch(() => {})
+  }
+})
 const subtitleTranscriptOpen = ref(false)
 const subtitleTranscriptQuery = ref('')
 const transcriptListRef = ref<HTMLElement | null>(null)
@@ -349,7 +354,7 @@ let touchSeekTimer: number | null = null
 let touchSeekDelta = 0
 let lastPinchAt = 0
 let hlsInstance: Hls | null = null
-let mpegtsPlayer: mpegts.Player | null = null
+let mpegtsPlayer: MpegtsTypes.Player | null = null
 let forceNativeHlsNextTry = false
 let lastTargetStartSec = 0
 let isResettingMedia = false
@@ -2657,34 +2662,55 @@ async function attachMediaSource(
   }
   await stopEmbeddedMpv(false)
 
-  if (looksMpegTs && mpegts.isSupported()) {
+  if (looksMpegTs) {
     try {
-      const player = mpegts.createPlayer(
-        {
-          type: 'mpegts',
-          isLive: isLive.value,
-          url: src,
-        },
-        {
-          enableWorker: true,
-          liveBufferLatencyChasing: isLive.value,
-        },
-      )
-      mpegtsPlayer = player
-      player.on(mpegts.Events.ERROR, () => {
-        const curIdx = session.value?.activeStreamIndex ?? 0
-        if (curIdx + 1 < streams.value.length) {
-          switchSource(curIdx + 1)
-        } else {
-          playbackError.value = t('player.error_failed')
-          isBuffering.value = false
-          isPlaying.value = false
-        }
-      })
-      player.attachMediaElement(el)
-      player.load()
-      void el.play().catch(() => {})
-      return
+      const { default: mpegts } = await import('mpegts.js')
+      if (mpegts.isSupported()) {
+        const player = mpegts.createPlayer(
+          {
+            type: 'mpegts',
+            isLive: isLive.value,
+            url: src,
+          },
+          {
+            enableWorker: true,
+            liveBufferLatencyChasing: isLive.value,
+          },
+        )
+        mpegtsPlayer = player
+        let mpegtsRetries = 0
+        player.on(mpegts.Events.ERROR, (errorType: string) => {
+          // Distinguish recoverable network hiccups with limited retries before switching sources.
+          const isNetworkErr = errorType === mpegts.ErrorTypes.NETWORK_ERROR
+          if (isNetworkErr && mpegtsRetries < 2) {
+            mpegtsRetries += 1
+            window.setTimeout(() => {
+              if (mpegtsPlayer === player) {
+                try {
+                  player.unload()
+                  player.load()
+                  void el.play().catch(() => {})
+                } catch {
+                  // Fall through on next error
+                }
+              }
+            }, 800 * mpegtsRetries)
+            return
+          }
+          const curIdx = session.value?.activeStreamIndex ?? 0
+          if (curIdx + 1 < streams.value.length) {
+            switchSource(curIdx + 1)
+          } else {
+            playbackError.value = t('player.error_failed')
+            isBuffering.value = false
+            isPlaying.value = false
+          }
+        })
+        player.attachMediaElement(el)
+        player.load()
+        void el.play().catch(() => {})
+        return
+      }
     } catch {
       destroyMediaEngines()
       isResettingMedia = false
@@ -2893,6 +2919,8 @@ watch(
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('pagehide', handleBeforeUnload)
   window.addEventListener('pointerup', endHoldSpeedBoost)
   window.addEventListener('pointercancel', endHoldSpeedBoost)
   window.addEventListener('blur', endHoldSpeedBoost)
@@ -3018,17 +3046,26 @@ function toggleStatsHud(): void {
   }
 }
 
+function handleBeforeUnload(): void {
+  void persistWatchProgress()
+}
+
 onUnmounted(() => {
   void persistWatchProgress()
   void vesselApi.stopActiveTorrentSessions().catch(() => {})
+  activePlayableUrl.value = ''
   unlistenEmbedded?.()
   unlistenEmbedded = null
   void stopEmbeddedMpv(true)
   destroyMediaEngines()
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('pointermove', onMiniDragMove)
+  window.removeEventListener('pointerup', stopMiniDrag)
   window.removeEventListener('pointerup', endHoldSpeedBoost)
   window.removeEventListener('pointercancel', endHoldSpeedBoost)
   window.removeEventListener('blur', endHoldSpeedBoost)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('pagehide', handleBeforeUnload)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   clearMediaSession()
   if (hideTimer !== null) window.clearTimeout(hideTimer)
@@ -3038,6 +3075,10 @@ onUnmounted(() => {
   if (gestureTimer !== null) window.clearTimeout(gestureTimer)
   if (holdSpeedTimer !== null) window.clearTimeout(holdSpeedTimer)
   if (touchSeekTimer !== null) window.clearTimeout(touchSeekTimer)
+  if (sleepTimerHandle !== null) {
+    window.clearTimeout(sleepTimerHandle)
+    sleepTimerHandle = null
+  }
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {})
   }
@@ -5603,7 +5644,8 @@ onUnmounted(() => {
 }
 
 .cs-subtitle-line-secondary {
-  color: #f9e2af;
-  font-size: 0.88em;
+  color: var(--vessel-sub-secondary-color, #f9e2af);
+  font-size: calc(var(--vessel-sub-secondary-scale, 88) * 0.01em);
+  background: rgba(0, 0, 0, calc(var(--vessel-sub-secondary-bg-opacity, 68) * 0.01));
 }
 </style>
