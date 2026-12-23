@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { Bell, ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
+import { Bell, ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Search, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
@@ -25,6 +25,32 @@ const {
 } = useStudio()
 
 const activeSettingsTab = shallowRef<'appearance' | 'navigation' | 'playback' | 'notifications' | 'integrations' | 'system'>('appearance')
+const settingsSearch = shallowRef('')
+const SETTINGS_TAB_KEYWORDS: Record<string, string> = {
+  appearance: 'appearance theme color font language tema renk dil görünüm yazı',
+  navigation: 'navigation bar tabs sidebar top menu gezinme menü sekme',
+  playback: 'playback player download subtitle audio proxy mpv oynatıcı indirme altyazı ses',
+  notifications: 'notifications alerts episode unread bildirim uyarı bölüm',
+  integrations: 'sync tracker anilist trakt simkl debrid real-debrid torbox oauth eşitleme hesap',
+  system: 'backup export import update version reset cache yedek güncelleme sürüm sıfırla',
+}
+function matchesSettingsTab(tab: keyof typeof SETTINGS_TAB_KEYWORDS): boolean {
+  const q = settingsSearch.value.trim().toLowerCase()
+  if (!q) return true
+  return (SETTINGS_TAB_KEYWORDS[tab] ?? '').includes(q)
+}
+function jumpFirstMatchingTab(): void {
+  const order: Array<typeof activeSettingsTab.value> = [
+    'appearance',
+    'navigation',
+    'playback',
+    'notifications',
+    'integrations',
+    'system',
+  ]
+  const hit = order.find((tab) => matchesSettingsTab(tab))
+  if (hit) activeSettingsTab.value = hit
+}
 const unreadNotificationsCount = shallowRef(0)
 const appearanceSectionExpanded = shallowRef(true)
 const uiSectionExpanded = shallowRef(true)
@@ -359,7 +385,24 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
     <section class="settings-view v-page-container">
       <div class="settings-layout">
         <aside class="settings-sidebar" :aria-label="t('settings.title')">
+          <div style="position: relative; margin-bottom: 0.45rem;">
+            <Search
+              :size="14"
+              aria-hidden="true"
+              style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--vessel-text-muted); pointer-events: none;"
+            />
+            <input
+              v-model="settingsSearch"
+              type="search"
+              class="v-input"
+              style="padding-left: 30px; height: 34px; font-size: 0.84rem;"
+              :placeholder="currentLang.startsWith('tr') ? 'Ayarlarda ara…' : 'Search settings…'"
+              :aria-label="currentLang.startsWith('tr') ? 'Ayarlarda ara' : 'Search settings'"
+              @keydown.enter.prevent="jumpFirstMatchingTab"
+            />
+          </div>
           <button
+            v-show="matchesSettingsTab('appearance')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'appearance' }"
@@ -369,6 +412,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             <span>{{ t('v066.appearance_theme_cards') }}</span>
           </button>
           <button
+            v-show="matchesSettingsTab('navigation')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'navigation' }"
@@ -378,6 +422,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             <span>{{ t('v066.top_bar_nav') }}</span>
           </button>
           <button
+            v-show="matchesSettingsTab('playback')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'playback' }"
@@ -387,6 +432,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             <span>{{ t('settings.playback_downloads') }}</span>
           </button>
           <button
+            v-show="matchesSettingsTab('notifications')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'notifications' }"
@@ -402,6 +448,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             </span>
           </button>
           <button
+            v-show="matchesSettingsTab('integrations')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'integrations' }"
@@ -411,6 +458,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             <span>{{ t('settings.sync_integrations') }}</span>
           </button>
           <button
+            v-show="matchesSettingsTab('system')"
             type="button"
             class="settings-tab-btn"
             :class="{ active: activeSettingsTab === 'system' }"

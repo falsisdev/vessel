@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { useRoute, useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import Hls from 'hls.js'
+import { seekLiveEdge } from '@/composables/player/useLiveEdge'
 import type MpegtsTypes from 'mpegts.js'
 import {
   Activity,
@@ -142,24 +143,16 @@ const secondarySubPos = computed<'top' | 'bottom_stacked'>({
 })
 
 function seekToLiveEdge(): void {
+  seekLiveEdge({
+    isEmbeddedMpv: isEmbeddedMpv.value,
+    videoEl: videoRef.value,
+    hlsInstance,
+    onNotify: () => {
+      pushToast('info', t('player.live_synced'))
+    },
+  })
   const el = videoRef.value
-  if (isEmbeddedMpv.value) {
-    void vesselApi.embeddedMpvSeekLiveEdge().catch(() => {})
-    pushToast('info', t('player.live_synced'))
-    return
-  }
-  if (!el) return
-  const livePos = (hlsInstance as (Hls & { liveSyncPosition?: number | null }) | null)?.liveSyncPosition
-  if (typeof livePos === 'number' && Number.isFinite(livePos) && livePos > 0) {
-    el.currentTime = livePos
-  } else if (el.seekable && el.seekable.length > 0) {
-    const end = el.seekable.end(el.seekable.length - 1)
-    if (Number.isFinite(end) && end > 0) {
-      el.currentTime = Math.max(0, end - 0.8)
-    }
-  }
-  if (el.paused) void el.play().catch(() => {})
-  pushToast('info', 'Canlı yayına alındı.')
+  if (el?.paused) void el.play().catch(() => {})
 }
 
 function reloadCurrentStream(): void {
@@ -280,6 +273,46 @@ const progressBarRef = ref<HTMLElement | null>(null)
 const loadingInitial = ref(false)
 const switchingEpisode = ref(false)
 const playbackError = ref('')
+const pendingTorrentConfirm = ref<{ stream: StreamCandidate; providerLabel: string } | null>(null)
+const queuingTorrentConfirm = shallowRef(false)
+
+async function confirmQueueUncachedTorrent(): Promise<void> {
+  const target = pendingTorrentConfirm.value
+  if (!target || queuingTorrentConfirm.value) return
+  queuingTorrentConfirm.value = true
+  try {
+    const res = await vesselApi.resolveTorrentCandidate({
+      url: target.stream.url,
+      torrent: target.stream.torrent,
+      preferredTarget: target.stream.debridCache?.target,
+      allowUncachedQueue: true,
+      season: currentEpisode.value?.season,
+      episode: currentEpisode.value?.episode,
+    })
+    pendingTorrentConfirm.value = null
+    if (res.status === 'ready') {
+      void retryStream(false)
+    } else if (res.status === 'needs_confirmation') {
+      pushToast(
+        'info',
+        currentLang.value.startsWith('tr')
+          ? `${res.providerLabel}: Bulutta hazırlanıyor (${Math.round(res.progressPct)}%). Hazır olunca tekrar deneyin.`
+          : `${res.providerLabel}: ${res.cloudStatus.toUpperCase()} (${Math.round(res.progressPct)}%). Track progress in Settings > Debrid.`,
+      )
+      playbackError.value =
+        currentLang.value.startsWith('tr')
+          ? `${res.providerLabel}: Torrent indiriliyor (${Math.round(res.progressPct)}%). Hazır olunca tekrar deneyin.`
+          : `${res.providerLabel}: Torrent downloading (${Math.round(res.progressPct)}%). Retry once ready.`
+    } else {
+      playbackError.value = res.message
+    }
+  } catch (err) {
+    pendingTorrentConfirm.value = null
+    playbackError.value = String(err)
+  } finally {
+    queuingTorrentConfirm.value = false
+  }
+}
 const externalPlayerActive = ref(false)
 const embeddedMpvCapable = ref(false)
 const isEmbeddedMpv = ref(false)
@@ -2884,10 +2917,12 @@ watch(
         if (seq !== attachSeq) return
         if (debridRes.status !== 'ready') {
           isBuffering.value = false
-          playbackError.value =
-            debridRes.status === 'no_provider_configured'
-              ? debridRes.message
-              : `${debridRes.providerLabel}: Torrent not cached (${Math.round(debridRes.progressPct)}%). Queue it in Details or Settings > Debrid.`
+          if (debridRes.status === 'needs_confirmation') {
+            pendingTorrentConfirm.value = { stream, providerLabel: debridRes.providerLabel }
+            playbackError.value = ''
+            return
+          }
+          playbackError.value = debridRes.message
           return
         }
         effectiveStream = {
@@ -3281,6 +3316,50 @@ onUnmounted(() => {
           </button>
           <button v-if="!isLive" type="button" class="v-btn v-btn-ghost" @click="goToDetails">
             {{ t('player.go_to_details') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-player Torrent Queue Confirmation Overlay -->
+    <div v-if="pendingTorrentConfirm" class="cs-error-overlay">
+      <div class="v-card cs-error-card">
+        <h3>
+          {{
+            currentLang.startsWith('tr')
+              ? 'Önbellekte Bulunamadı'
+              : 'Not Cached on Debrid'
+          }}
+        </h3>
+        <p>
+          {{
+            currentLang.startsWith('tr')
+              ? `${pendingTorrentConfirm.providerLabel} önbelleğinde bu kaynak yok. Bulut indirme kuyruğuna eklensin mi?`
+              : `This torrent is not cached on ${pendingTorrentConfirm.providerLabel}. Queue it for cloud download?`
+          }}
+        </p>
+        <div class="cs-error-actions">
+          <button
+            type="button"
+            class="v-btn v-btn-primary"
+            :disabled="queuingTorrentConfirm"
+            @click="confirmQueueUncachedTorrent"
+          >
+            {{
+              queuingTorrentConfirm
+                ? t('common.loading')
+                : currentLang.startsWith('tr')
+                  ? 'Kuyruğa Ekle'
+                  : 'Queue Torrent'
+            }}
+          </button>
+          <button
+            type="button"
+            class="v-btn v-btn-ghost"
+            :disabled="queuingTorrentConfirm"
+            @click="pendingTorrentConfirm = null"
+          >
+            {{ t('common.cancel') }}
           </button>
         </div>
       </div>
