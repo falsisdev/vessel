@@ -17,6 +17,16 @@ use crate::VesselEngine;
 use crate::drive_sync::{CloudSyncResult, GoogleDriveSyncClient};
 use crate::vessel_cloud_sync::VesselCloudSyncClient;
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedTrackerActionDto {
+    pub id: i64,
+    pub provider: String,
+    pub attempts: u32,
+    pub last_error: Option<String>,
+    pub created_at: String,
+}
+
 impl VesselEngine {
     /// Stores OAuth 2.0 client credentials (`client_id` / optional `client_secret`) in `SecretStore`.
     pub async fn save_oauth_client_config(
@@ -165,6 +175,34 @@ impl VesselEngine {
     /// Retries any queued offline tracker scrobble/library actions.
     pub async fn flush_tracker_queue(&self) -> VesselResult<usize> {
         self.trackers.flush_queue().await
+    }
+
+    /// Lists permanently failed / exhausted tracker actions (`attempts >= 6`).
+    pub async fn list_failed_tracker_actions(
+        &self,
+        limit: usize,
+    ) -> VesselResult<Vec<FailedTrackerActionDto>> {
+        let rows = self.trackers.list_failed_actions(limit).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| FailedTrackerActionDto {
+                id: r.id,
+                provider: r.provider,
+                attempts: r.attempts,
+                last_error: r.last_error,
+                created_at: r.created_at,
+            })
+            .collect())
+    }
+
+    /// Resets a failed tracker action back to pending for immediate retry.
+    pub async fn retry_failed_tracker_action(&self, id: i64) -> VesselResult<()> {
+        self.trackers.retry_failed_action(id).await
+    }
+
+    /// Removes a failed tracker action from the dead-letter list.
+    pub async fn clear_failed_tracker_action(&self, id: i64) -> VesselResult<()> {
+        self.trackers.clear_failed_action(id).await
     }
 
     /// Reads combined Vessel Cloud + Google Drive sync status and tombstone count.

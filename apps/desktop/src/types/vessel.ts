@@ -1049,6 +1049,14 @@ export interface TrackerAccountStatus {
   pendingQueueCount: number
 }
 
+export interface FailedTrackerAction {
+  id: number
+  provider: string
+  attempts: number
+  lastError?: string
+  createdAt: string
+}
+
 export type CloudSyncProviderKind = 'vessel_cloud' | 'google_drive'
 
 export interface VesselCloudPairingPrompt {

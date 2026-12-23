@@ -23,6 +23,7 @@ import { useI18n } from '@/composables/useI18n'
 import { lastOAuthEvent, pushToast } from '@/composables/useVesselEvents'
 import type {
   CloudSyncStatus,
+  FailedTrackerAction,
   OAuthDevicePrompt,
   OAuthProviderKind,
   TrackerAccountStatus,
@@ -42,6 +43,7 @@ const flushingQueue = shallowRef(false)
 const busyProvider = shallowRef<string | null>(null)
 const cloudStatus = shallowRef<CloudSyncStatus | null>(null)
 const trackers = shallowRef<TrackerAccountStatus[]>([])
+const failedActions = ref<FailedTrackerAction[]>([])
 const showClientConfig = ref<Record<string, boolean>>({})
 const clientIds = ref<Record<string, string>>({})
 const clientSecrets = ref<Record<string, string>>({})
@@ -83,16 +85,38 @@ async function refreshAll(): Promise<void> {
   if (!isTauriRuntime()) return
   loading.value = true
   try {
-    const [cloud, list] = await Promise.all([
+    const [cloud, list, failed] = await Promise.all([
       vesselApi.getCloudSyncStatus(),
       vesselApi.listTrackerAccounts(),
+      vesselApi.listFailedTrackerActions(50).catch(() => []),
     ])
     cloudStatus.value = cloud
     trackers.value = list
+    failedActions.value = failed
   } catch (err) {
     pushToast('error', String(err))
   } finally {
     loading.value = false
+  }
+}
+
+async function retryFailedAction(id: number): Promise<void> {
+  try {
+    await vesselApi.retryFailedTrackerAction(id)
+    failedActions.value = failedActions.value.filter((x) => x.id !== id)
+    await vesselApi.flushTrackerQueue()
+    await refreshAll()
+  } catch (err) {
+    pushToast('error', String(err))
+  }
+}
+
+async function clearFailedAction(id: number): Promise<void> {
+  try {
+    await vesselApi.clearFailedTrackerAction(id)
+    failedActions.value = failedActions.value.filter((x) => x.id !== id)
+  } catch (err) {
+    pushToast('error', String(err))
   }
 }
 
@@ -912,6 +936,34 @@ onBeforeUnmount(() => {
           <button type="button" class="v-btn v-btn-sm" @click="stopDevicePolling">
             {{ t('common.cancel') }}
           </button>
+        </div>
+      </div>
+
+      <div v-if="failedActions.length > 0" class="v-card" style="padding: 12px; margin-bottom: 12px; border-color: color-mix(in srgb, var(--vessel-danger) 45%, var(--vessel-border));">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <strong style="color: var(--vessel-danger); font-size: 0.88rem;">
+            Failed Sync Actions ({{ failedActions.length }})
+          </strong>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div
+            v-for="item in failedActions"
+            :key="item.id"
+            style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--vessel-surface-subtle);"
+          >
+            <div style="min-width: 0;">
+              <div style="font-size: 0.82rem; font-weight: 600;">
+                {{ item.provider }} · {{ item.attempts }} attempts
+              </div>
+              <div v-if="item.lastError" class="v-muted" style="font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                {{ item.lastError }}
+              </div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-shrink: 0;">
+              <button type="button" class="v-btn v-btn-sm" @click="retryFailedAction(item.id)">Retry</button>
+              <button type="button" class="v-btn v-btn-sm" @click="clearFailedAction(item.id)">Clear</button>
+            </div>
+          </div>
         </div>
       </div>
 

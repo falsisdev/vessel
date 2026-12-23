@@ -2040,6 +2040,35 @@ pub async fn flush_tracker_queue(state: State<'_, AppState>) -> Result<usize, St
 }
 
 #[tauri::command]
+pub async fn list_failed_tracker_actions(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<Vec<vessel_engine::sync_ops::FailedTrackerActionDto>, String> {
+    map_err(
+        state
+            .engine
+            .list_failed_tracker_actions(limit.unwrap_or(50))
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn retry_failed_tracker_action(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<(), String> {
+    map_err(state.engine.retry_failed_tracker_action(id).await)
+}
+
+#[tauri::command]
+pub async fn clear_failed_tracker_action(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<(), String> {
+    map_err(state.engine.clear_failed_tracker_action(id).await)
+}
+
+#[tauri::command]
 pub async fn import_from_tracker(
     state: State<'_, AppState>,
     provider: vessel_domain::TrackerProviderKind,

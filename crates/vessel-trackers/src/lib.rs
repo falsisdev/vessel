@@ -271,13 +271,41 @@ impl TrackerManager {
                     flushed += 1;
                 }
                 Err(err) => {
-                    self.storage
-                        .mark_tracker_action_failed(item.id, item.attempts, &err.to_string())
-                        .await?;
+                    let msg = err.to_string();
+                    let is_permanent_auth = msg.contains("401")
+                        || msg.contains("403")
+                        || msg.to_ascii_lowercase().contains("unauthorized");
+                    if is_permanent_auth {
+                        self.storage
+                            .mark_tracker_action_permanent_failed(item.id, &msg)
+                            .await?;
+                    } else {
+                        self.storage
+                            .mark_tracker_action_failed(item.id, item.attempts, &msg)
+                            .await?;
+                    }
                 }
             }
         }
         Ok(flushed)
+    }
+
+    /// Lists dead-letter failed tracker actions (`attempts >= 6`) for user review/retry.
+    pub async fn list_failed_actions(
+        &self,
+        limit: usize,
+    ) -> VesselResult<Vec<vessel_storage::QueuedTrackerAction>> {
+        self.storage.list_failed_tracker_actions(limit).await
+    }
+
+    /// Resets a failed tracker action back to pending so the next flush retries it.
+    pub async fn retry_failed_action(&self, id: i64) -> VesselResult<()> {
+        self.storage.retry_failed_tracker_action(id).await
+    }
+
+    /// Deletes a failed tracker action from the dead-letter list.
+    pub async fn clear_failed_action(&self, id: i64) -> VesselResult<()> {
+        self.storage.clear_failed_tracker_action(id).await
     }
 
     async fn dispatch_single(

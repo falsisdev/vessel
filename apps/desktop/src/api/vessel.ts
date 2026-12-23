@@ -473,6 +473,10 @@ export const vesselApi = {
   disconnectTracker: (provider: import('@/types/vessel').TrackerProviderKind) =>
     call<void>('disconnect_tracker', { provider }),
   flushTrackerQueue: () => call<number>('flush_tracker_queue'),
+  listFailedTrackerActions: (limit = 50) =>
+    call<import('@/types/vessel').FailedTrackerAction[]>('list_failed_tracker_actions', { limit }),
+  retryFailedTrackerAction: (id: number) => call<void>('retry_failed_tracker_action', { id }),
+  clearFailedTrackerAction: (id: number) => call<void>('clear_failed_tracker_action', { id }),
   importFromTracker: (provider: import('@/types/vessel').TrackerProviderKind) =>
     call<{ provider: string; imported: number; skipped: number }>('import_from_tracker', { provider }),
   getCloudSyncStatus: () =>
