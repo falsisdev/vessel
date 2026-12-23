@@ -64,6 +64,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,6 +83,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
@@ -146,6 +149,7 @@ import dev.falsis.vessel.ui.theme.LocalIsTvDevice
 import dev.falsis.vessel.ui.screens.DetailsScreen
 import dev.falsis.vessel.ui.screens.DownloadsScreen
 import dev.falsis.vessel.ui.screens.ExtensionsScreen
+import dev.falsis.vessel.ui.theme.toPalette
 import dev.falsis.vessel.ui.screens.HomeScreen
 import dev.falsis.vessel.ui.screens.LibraryScreen
 import dev.falsis.vessel.ui.screens.LiveTvScreen
@@ -1470,78 +1474,360 @@ fun VesselAndroidApp(
             if (isReady && !showSplash && !onboardingDone) {
                 val palette = LocalVesselPalette.current
                 val themes by repo.themes.collectAsState()
-                AlertDialog(
-                    onDismissRequest = { repo.markOnboardingDone() },
-                    title = {
-                        Text(
-                            text = when (onboardingStep) {
-                                1 -> VesselI18n.tr("onboarding.welcome_title")
-                                2 -> VesselI18n.tr("onboarding.plugins_title")
-                                else -> VesselI18n.tr("onboarding.ready_title")
-                            },
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            when (onboardingStep) {
-                                1 -> {
-                                    Text(VesselI18n.tr("onboarding.welcome_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                                    Text(VesselI18n.tr("settings.language"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf("en" to "English", "tr" to "Türkçe", "es" to "Español", "de" to "Deutsch", "fr" to "Français", "ar" to "العربية").forEach { (code, label) ->
-                                            VesselFilterChip(
-                                                selected = locale == code,
-                                                onClick = { scope.launch { repo.setLocale(code) } },
-                                                label = label,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.bgBase)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    // Ambient radial glow backdrop
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        palette.accent.copy(alpha = 0.22f),
+                                        palette.bgBase.copy(alpha = 0.0f),
+                                    ),
+                                    radius = 950f,
+                                ),
+                            ),
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .systemBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        // Top bar: brand + progress segments + Skip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.accent.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.32f)),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.padding(6.dp).size(18.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "Vessel",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = palette.textPrimary,
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (idx in 1..3) {
+                                    val isCurrent = onboardingStep == idx
+                                    val isActive = onboardingStep >= idx
+                                    Box(
+                                        modifier = Modifier
+                                            .height(4.dp)
+                                            .width(if (isCurrent) 34.dp else 18.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isCurrent -> palette.accent
+                                                    isActive -> palette.accent.copy(alpha = 0.55f)
+                                                    else -> palette.textMuted.copy(alpha = 0.25f)
+                                                },
+                                            ),
+                                    )
+                                }
+                            }
+
+                            VesselTextButton(onClick = { repo.markOnboardingDone() }) {
+                                Text(
+                                    text = VesselI18n.tr("onboarding.skip"),
+                                    color = palette.textMuted,
+                                )
+                            }
+                        }
+
+                        // Center stage
+                        AnimatedContent(
+                            targetState = onboardingStep,
+                            label = "onboarding-step",
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                        ) { step ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = if (step == 1) Alignment.Start else Alignment.CenterHorizontally,
+                            ) {
+                                when (step) {
+                                    1 -> {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(
+                                                text = VesselI18n.tr("onboarding.welcome_title"),
+                                                style = MaterialTheme.typography.headlineLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = palette.textPrimary,
+                                            )
+                                            Text(
+                                                text = VesselI18n.tr("onboarding.welcome_desc"),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = palette.textMuted,
                                             )
                                         }
-                                    }
-                                    Text(VesselI18n.tr("settings.theme"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        themes.take(4).forEach { th ->
-                                            VesselFilterChip(
-                                                selected = theme.id == th.id,
-                                                onClick = { repo.selectTheme(th.id) },
-                                                label = th.name,
-                                            )
+                                        Spacer(Modifier.height(24.dp))
+
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = palette.bgSurface.copy(alpha = 0.86f),
+                                            border = BorderStroke(1.dp, palette.border),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(18.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Text(
+                                                    text = VesselI18n.tr("settings.language"),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.textMuted,
+                                                )
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    listOf(
+                                                        "en" to "English",
+                                                        "tr" to "Türkçe",
+                                                        "es" to "Español",
+                                                        "de" to "Deutsch",
+                                                        "fr" to "Français",
+                                                        "ar" to "العربية",
+                                                    ).forEach { (code, label) ->
+                                                        VesselFilterChip(
+                                                            selected = locale == code,
+                                                            onClick = { scope.launch { repo.setLocale(code) } },
+                                                            label = label,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(Modifier.height(14.dp))
+
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = palette.bgSurface.copy(alpha = 0.86f),
+                                            border = BorderStroke(1.dp, palette.border),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(18.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Text(
+                                                    text = VesselI18n.tr("settings.theme"),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.textMuted,
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    themes.take(4).chunked(2).forEach { col ->
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                        ) {
+                                                            col.forEach { th ->
+                                                                val isSelected = theme.id == th.id
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(14.dp),
+                                                                    color = th.toPalette().bgSurface,
+                                                                    border = BorderStroke(
+                                                                        if (isSelected) 2.dp else 1.dp,
+                                                                        if (isSelected) th.toPalette().accent else th.toPalette().border,
+                                                                    ),
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .clickable { repo.selectTheme(th.id) },
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                    ) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(12.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(th.toPalette().accent),
+                                                                        )
+                                                                        Text(
+                                                                            text = th.name,
+                                                                            style = MaterialTheme.typography.labelLarge,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            color = th.toPalette().textPrimary,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                                2 -> {
-                                    Text(VesselI18n.tr("onboarding.plugins_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                                    VesselButton(
-                                        onClick = {
-                                            repo.markOnboardingDone()
-                                            pushOverlay(OverlayRoute.Extensions())
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(VesselI18n.tr("details.open_plugin_store"))
+
+                                    2 -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(28.dp),
+                                            color = palette.accent.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.34f)),
+                                            modifier = Modifier.size(88.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Extension,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(40.dp),
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(22.dp))
+                                        Text(
+                                            text = VesselI18n.tr("onboarding.plugins_title"),
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = palette.textPrimary,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = VesselI18n.tr("onboarding.plugins_desc"),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = palette.textMuted,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(26.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = palette.bgSurface.copy(alpha = 0.88f),
+                                            border = BorderStroke(1.dp, palette.border),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(18.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                VesselButton(
+                                                    onClick = {
+                                                        repo.markOnboardingDone()
+                                                        pushOverlay(OverlayRoute.Extensions())
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(VesselI18n.tr("details.open_plugin_store"))
+                                                }
+                                                Text(
+                                                    text = VesselI18n.tr("onboarding.plugins_hint"),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.textMuted,
+                                                    textAlign = TextAlign.Center,
+                                                )
+                                            }
+                                        }
                                     }
-                                    Text(VesselI18n.tr("onboarding.plugins_hint"), style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                                }
-                                else -> {
-                                    Text(VesselI18n.tr("onboarding.ready_desc"), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+
+                                    else -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(28.dp),
+                                            color = palette.success.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, palette.success.copy(alpha = 0.34f)),
+                                            modifier = Modifier.size(88.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.success,
+                                                    modifier = Modifier.size(42.dp),
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(22.dp))
+                                        Text(
+                                            text = VesselI18n.tr("onboarding.ready_title"),
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = palette.textPrimary,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = VesselI18n.tr("onboarding.ready_desc"),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = palette.textMuted,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    },
-                    confirmButton = {
-                        VesselButton(onClick = {
-                            if (onboardingStep < 3) onboardingStep++ else repo.markOnboardingDone()
-                        }) {
-                            Text(if (onboardingStep < 3) VesselI18n.tr("onboarding.next") else VesselI18n.tr("onboarding.start_exploring"))
+
+                        // Bottom bar: Back & Next / Start
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            if (onboardingStep > 1) {
+                                VesselOutlinedButton(onClick = { onboardingStep-- }) {
+                                    Text(VesselI18n.tr("common.back"))
+                                }
+                            } else {
+                                Spacer(Modifier.width(1.dp))
+                            }
+                            VesselButton(onClick = {
+                                if (onboardingStep < 3) onboardingStep++ else repo.markOnboardingDone()
+                            }) {
+                                Text(
+                                    if (onboardingStep < 3) VesselI18n.tr("onboarding.next")
+                                    else VesselI18n.tr("onboarding.start_exploring"),
+                                )
+                            }
                         }
-                    },
-                    dismissButton = {
-                        VesselTextButton(onClick = {
-                            if (onboardingStep > 1) onboardingStep-- else repo.markOnboardingDone()
-                        }) {
-                            Text(if (onboardingStep > 1) VesselI18n.tr("common.back") else VesselI18n.tr("onboarding.skip"))
-                        }
-                    },
-                )
+                    }
+                }
             }
 
             prompts.firstOrNull()?.let { prompt ->
