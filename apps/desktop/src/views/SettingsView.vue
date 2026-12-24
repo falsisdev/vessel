@@ -94,6 +94,7 @@ const {
 
 const engineInfo = shallowRef<EngineInfo | null>(null)
 const alwaysProxy = shallowRef(false)
+const allowLanProxy = shallowRef(false)
 const webviewEnabled = shallowRef(true)
 const metadataEnabled = shallowRef(true)
 const tmdbApiKey = shallowRef('')
@@ -148,6 +149,8 @@ onMounted(async () => {
     ])
     engineInfo.value = info
     alwaysProxy.value = info.alwaysProxy
+    const savedLan = await vesselApi.getAppSetting('allow_lan_proxy').catch(() => null)
+    allowLanProxy.value = savedLan === 'true'
     webviewEnabled.value = wvEnabled
     metadataEnabled.value = info.metadataEnabled
     downloadDirInput.value = info.downloadsDir
@@ -188,6 +191,11 @@ async function applyDownloadFolder(reset = false): Promise<void> {
 async function toggleAlwaysProxy(): Promise<void> {
   alwaysProxy.value = !alwaysProxy.value
   await vesselApi.setAlwaysProxy(alwaysProxy.value)
+}
+
+async function toggleAllowLanProxy(): Promise<void> {
+  allowLanProxy.value = !allowLanProxy.value
+  await vesselApi.setAllowLanProxy(allowLanProxy.value)
 }
 
 async function toggleWebviewEnabled(): Promise<void> {
@@ -1393,6 +1401,28 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
             type="checkbox"
             class="v-switch-input"
             @change="toggleAlwaysProxy"
+          />
+          <span class="v-switch-track" aria-hidden="true" />
+        </label>
+      </div>
+
+      <div class="v-setting-row">
+        <div class="setting-copy">
+          <strong>{{ currentLang.startsWith('tr') ? 'Yerel ağ (LAN) kaynaklarına izin ver' : 'Allow local network (LAN) proxy sources' }}</strong>
+          <span class="v-muted">
+            {{
+              currentLang.startsWith('tr')
+                ? 'Ev ağındaki NAS veya IPTV cihazları için özel IP adreslerine proxy geçişine izin verir. Yalnızca güvendiğiniz ağlarda açın.'
+                : 'Allows proxying to private RFC1918 LAN addresses (e.g. home NAS/IPTV). Only enable on trusted networks.'
+            }}
+          </span>
+        </div>
+        <label class="v-switch">
+          <input
+            :checked="allowLanProxy"
+            type="checkbox"
+            class="v-switch-input"
+            @change="toggleAllowLanProxy"
           />
           <span class="v-switch-track" aria-hidden="true" />
         </label>

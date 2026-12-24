@@ -168,6 +168,21 @@ impl VesselEngine {
             .await
     }
 
+    /// Searches IPTV channels with `offset` pagination and returns `(rows, total_count)`.
+    pub async fn search_iptv_channels_paged(
+        &self,
+        profile_id: Option<&str>,
+        query: Option<&str>,
+        group_title: Option<&str>,
+        favorites_only: bool,
+        limit: usize,
+        offset: usize,
+    ) -> VesselResult<(Vec<StoredIptvChannel>, u64)> {
+        self.storage
+            .search_iptv_channels_paged(profile_id, query, group_title, favorites_only, limit, offset)
+            .await
+    }
+
     /// Lists sorted IPTV category group names for `profile_id`.
     pub async fn list_iptv_groups(&self, profile_id: &str) -> VesselResult<Vec<String>> {
         self.storage.list_iptv_groups(profile_id).await

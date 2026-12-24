@@ -17,8 +17,25 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+
+data class PhoneLinkCopy(
+    val lang: String = "en",
+    val pageTitle: String = "Send Plugin Link to Vessel TV",
+    val heading: String = "Send Plugin Link",
+    val description: String = "Paste a configured plugin link, manifest URL, or shortcode below. It will open automatically on your TV.",
+    val placeholder: String = "https://... or shortcode",
+    val submitLabel: String = "Send to TV",
+    val invalidTitle: String = "Invalid or empty link",
+    val invalidBody: String = "Please paste a valid plugin link or shortcode and try again.",
+    val sentTitle: String = "Sent to TV",
+    val sentBody: String = "The plugin link was sent to your TV screen. You can close this page.",
+    val alreadySentTitle: String = "Already Sent",
+    val alreadySentBody: String = "This one-time session is already complete.",
+)
 
 /**
  * Ephemeral, single-use LAN HTTP receiver so users can scan a QR code on Android TV
@@ -29,18 +46,34 @@ class PhoneLinkReceiver private constructor(
     val url: String,
     private val serverSocket: ServerSocket,
     private val token: String,
+    private val copy: PhoneLinkCopy,
     private val onLinkReceived: (String) -> Unit,
 ) {
     private val closed = AtomicBoolean(false)
     private val delivered = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val workerPool = Executors.newFixedThreadPool(MAX_CONCURRENT_CONNECTIONS)
+    private val connPermits = Semaphore(MAX_CONCURRENT_CONNECTIONS)
+    private val autoCloseRunnable = Runnable { close() }
 
     private fun startLoop() {
+        mainHandler.postDelayed(autoCloseRunnable, SESSION_IDLE_TIMEOUT_MS)
         thread(name = "vessel-phone-link", isDaemon = true) {
             while (!closed.get() && !serverSocket.isClosed) {
                 val socket = runCatching { serverSocket.accept() }.getOrNull() ?: break
-                thread(name = "vessel-phone-link-conn", isDaemon = true) {
-                    handleClient(socket)
+                if (!connPermits.tryAcquire()) {
+                    runCatching {
+                        sendResponse(socket, "503 Service Unavailable", "text/plain; charset=utf-8", "Too many connections.")
+                        socket.close()
+                    }
+                    continue
+                }
+                workerPool.execute {
+                    try {
+                        handleClient(socket)
+                    } finally {
+                        connPermits.release()
+                    }
                 }
             }
         }
@@ -86,7 +119,7 @@ class PhoneLinkReceiver private constructor(
 
                 when {
                     method == "GET" && (path == "/" || path == "/index.html") -> {
-                        sendResponse(sock, "200 OK", "text/html; charset=utf-8", buildFormHtml(token))
+                        sendResponse(sock, "200 OK", "text/html; charset=utf-8", buildFormHtml(token, copy))
                     }
                     method == "POST" && path == "/submit" -> {
                         val contentLength = lines
@@ -117,7 +150,7 @@ class PhoneLinkReceiver private constructor(
                                 sock,
                                 "400 Bad Request",
                                 "text/html; charset=utf-8",
-                                buildStatusHtml("Boş veya geçersiz link", "Lütfen geçerli bir eklenti linki veya kısa kod yapıştırıp tekrar deneyin.", false),
+                                buildStatusHtml(copy.lang, copy.invalidTitle, copy.invalidBody, false),
                             )
                             return
                         }
@@ -126,7 +159,7 @@ class PhoneLinkReceiver private constructor(
                                 sock,
                                 "200 OK",
                                 "text/html; charset=utf-8",
-                                buildStatusHtml("TV'ye Gönderildi", "Eklenti linki TV ekranına aktarıldı ve inceleme başlatıldı. Bu sayfayı kapatabilirsiniz.", true),
+                                buildStatusHtml(copy.lang, copy.sentTitle, copy.sentBody, true),
                             )
                             mainHandler.post {
                                 onLinkReceived(rawLink)
@@ -137,7 +170,7 @@ class PhoneLinkReceiver private constructor(
                                 sock,
                                 "200 OK",
                                 "text/html; charset=utf-8",
-                                buildStatusHtml("Zaten Gönderildi", "Bu oturum tamamlandı.", true),
+                                buildStatusHtml(copy.lang, copy.alreadySentTitle, copy.alreadySentBody, true),
                             )
                         }
                     }
@@ -151,12 +184,20 @@ class PhoneLinkReceiver private constructor(
 
     fun close() {
         if (closed.compareAndSet(false, true)) {
+            mainHandler.removeCallbacks(autoCloseRunnable)
             runCatching { serverSocket.close() }
+            workerPool.shutdownNow()
         }
     }
 
     companion object {
-        fun start(onLinkReceived: (String) -> Unit): Result<PhoneLinkReceiver> = runCatching {
+        private const val MAX_CONCURRENT_CONNECTIONS = 4
+        private const val SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1000L
+
+        fun start(
+            copy: PhoneLinkCopy = PhoneLinkCopy(),
+            onLinkReceived: (String) -> Unit,
+        ): Result<PhoneLinkReceiver> = runCatching {
             val ip = findLocalIpv4Address()
                 ?: error("No local Wi-Fi or Ethernet IPv4 address found.")
             val serverSocket = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
@@ -164,7 +205,7 @@ class PhoneLinkReceiver private constructor(
             SecureRandom().nextBytes(tokenBytes)
             val token = tokenBytes.joinToString("") { "%02x".format(it) }
             val url = "http://$ip:${serverSocket.localPort}/?t=$token"
-            PhoneLinkReceiver(url, serverSocket, token, onLinkReceived).also { it.startLoop() }
+            PhoneLinkReceiver(url, serverSocket, token, copy, onLinkReceived).also { it.startLoop() }
         }
 
         fun renderQrBitmap(content: String, sizePx: Int = 512): Bitmap {
@@ -185,18 +226,39 @@ class PhoneLinkReceiver private constructor(
             }
         }
 
+        private fun isRfc1918Ipv4(host: String): Boolean {
+            val octets = host.split('.')
+            if (octets.size != 4) return false
+            val a = octets[0].toIntOrNull() ?: return false
+            val b = octets[1].toIntOrNull() ?: return false
+            return a == 10 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+        }
+
+        private fun isVpnOrVirtualInterface(name: String): Boolean {
+            val low = name.lowercase()
+            return low.startsWith("tun") ||
+                low.startsWith("wg") ||
+                low.startsWith("ppp") ||
+                low.startsWith("tap") ||
+                low.startsWith("utun") ||
+                low.startsWith("ipsec") ||
+                low.startsWith("docker") ||
+                low.startsWith("rmnet")
+        }
+
         private fun findLocalIpv4Address(): String? {
             val candidates = mutableListOf<String>()
             val ifaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull() ?: return null
             while (ifaces.hasMoreElements()) {
                 val iface = ifaces.nextElement()
                 if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                if (isVpnOrVirtualInterface(iface.name.orEmpty())) continue
                 val addrs = iface.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val addr = addrs.nextElement()
                     if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
                         val host = addr.hostAddress ?: continue
-                        if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
+                        if (isRfc1918Ipv4(host)) {
                             return host
                         }
                         candidates.add(host)
@@ -241,13 +303,19 @@ class PhoneLinkReceiver private constructor(
             out.flush()
         }
 
-        private fun buildFormHtml(token: String): String = """
+        private fun escapeHtml(raw: String): String =
+            raw.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+
+        private fun buildFormHtml(token: String, copy: PhoneLinkCopy): String = """
 <!doctype html>
-<html lang="tr">
+<html lang="${escapeHtml(copy.lang)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Vessel TV'ye Eklenti Gönder</title>
+  <title>${escapeHtml(copy.pageTitle)}</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -284,26 +352,26 @@ class PhoneLinkReceiver private constructor(
 <body>
   <div class="card">
     <div class="badge">VESSEL TV</div>
-    <h1>Eklenti Linki Gönder</h1>
-    <p>Yapılandırılmış eklenti bağlantısını, manifest URL'sini veya kısa kodu aşağıya yapıştırıp gönderin. TV ekranında otomatik açılacaktır.</p>
+    <h1>${escapeHtml(copy.heading)}</h1>
+    <p>${escapeHtml(copy.description)}</p>
     <form method="POST" action="/submit?t=$token">
-      <textarea name="url" placeholder="https://... veya kısa kod" autofocus required></textarea>
-      <button type="submit">TV'ye Gönder</button>
+      <textarea name="url" placeholder="${escapeHtml(copy.placeholder)}" autofocus required></textarea>
+      <button type="submit">${escapeHtml(copy.submitLabel)}</button>
     </form>
   </div>
 </body>
 </html>
         """.trimIndent()
 
-        private fun buildStatusHtml(title: String, message: String, ok: Boolean): String {
+        private fun buildStatusHtml(lang: String, title: String, message: String, ok: Boolean): String {
             val accent = if (ok) "#a6e3a1" else "#f38ba8"
             return """
 <!doctype html>
-<html lang="tr">
+<html lang="${escapeHtml(lang)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>$title</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     body {
       margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
@@ -320,8 +388,8 @@ class PhoneLinkReceiver private constructor(
 </head>
 <body>
   <div class="card">
-    <h1>$title</h1>
-    <p>$message</p>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(message)}</p>
   </div>
 </body>
 </html>

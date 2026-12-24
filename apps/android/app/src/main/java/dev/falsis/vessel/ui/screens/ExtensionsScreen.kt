@@ -1869,7 +1869,21 @@ fun ExtensionsScreen(
                                 phoneLinkReceiver?.close()
                                 phoneLinkError = null
                                 showPhoneLinkDialog = true
-                                val started = dev.falsis.vessel.util.PhoneLinkReceiver.start { received ->
+                                val copy = dev.falsis.vessel.util.PhoneLinkCopy(
+                                    lang = VesselI18n.activeLocale.ifBlank { "en" },
+                                    pageTitle = VesselI18n.tr("extensions.send_from_phone_title", "Send Plugin Link to Vessel TV"),
+                                    heading = VesselI18n.tr("extensions.send_from_phone_title", "Send Plugin Link"),
+                                    description = VesselI18n.tr("extensions.send_from_phone_desc", "Paste a configured plugin link, manifest URL, or shortcode below. It will open automatically on your TV."),
+                                    placeholder = VesselI18n.tr("extensions.send_from_phone_placeholder", "https://... or shortcode"),
+                                    submitLabel = VesselI18n.tr("extensions.send_from_phone_submit", "Send to TV"),
+                                    invalidTitle = VesselI18n.tr("extensions.send_from_phone_invalid_title", "Invalid or empty link"),
+                                    invalidBody = VesselI18n.tr("extensions.send_from_phone_invalid_body", "Please paste a valid plugin link or shortcode and try again."),
+                                    sentTitle = VesselI18n.tr("extensions.send_from_phone_sent_title", "Sent to TV"),
+                                    sentBody = VesselI18n.tr("extensions.send_from_phone_sent_body", "The plugin link was sent to your TV screen. You can close this page."),
+                                    alreadySentTitle = VesselI18n.tr("extensions.send_from_phone_already_title", "Already Sent"),
+                                    alreadySentBody = VesselI18n.tr("extensions.send_from_phone_already_body", "This one-time session is already complete."),
+                                )
+                                val started = dev.falsis.vessel.util.PhoneLinkReceiver.start(copy = copy) { received ->
                                     sourceInput = received
                                     showPhoneLinkDialog = false
                                     phoneLinkReceiver = null
@@ -1896,92 +1910,6 @@ fun ExtensionsScreen(
                         }
                     }
                 }
-            }
-        }
-
-        if (showPhoneLinkDialog) {
-            item(key = "phone-link-qr-dialog") {
-                val activeReceiver = phoneLinkReceiver
-                AlertDialog(
-                    onDismissRequest = {
-                        showPhoneLinkDialog = false
-                        phoneLinkReceiver?.close()
-                        phoneLinkReceiver = null
-                        phoneLinkError = null
-                    },
-                    title = {
-                        Text(
-                            text = VesselI18n.tr("extensions.send_from_phone_title", "Telefondan Eklenti Linki Gönder"),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            when {
-                                phoneLinkError != null -> {
-                                    Text(
-                                        text = phoneLinkError!!,
-                                        color = palette.danger,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                activeReceiver != null -> {
-                                    val qrBitmap = remember(activeReceiver.url) {
-                                        runCatching {
-                                            dev.falsis.vessel.util.PhoneLinkReceiver.renderQrBitmap(activeReceiver.url, 480)
-                                        }.getOrNull()
-                                    }
-                                    if (qrBitmap != null) {
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = Color.White,
-                                        ) {
-                                            androidx.compose.foundation.Image(
-                                                bitmap = qrBitmap.asImageBitmap(),
-                                                contentDescription = "QR",
-                                                modifier = Modifier
-                                                    .padding(12.dp)
-                                                    .size(210.dp),
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = VesselI18n.tr(
-                                            "extensions.send_from_phone_desc",
-                                            "Telefon kameranızla QR kodu okutun, eklenti linkini yapıştırıp gönderin. Link buraya otomatik düşüp incelenecek.",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textMuted,
-                                    )
-                                    Text(
-                                        text = activeReceiver.url,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accent,
-                                    )
-                                }
-                                else -> {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        VesselTextButton(
-                            onClick = {
-                                showPhoneLinkDialog = false
-                                phoneLinkReceiver?.close()
-                                phoneLinkReceiver = null
-                                phoneLinkError = null
-                            },
-                        ) {
-                            Text(VesselI18n.tr("common.close"))
-                        }
-                    },
-                )
             }
         }
 
@@ -2400,6 +2328,98 @@ fun ExtensionsScreen(
         }
     }
     }
+    }
+
+    if (showPhoneLinkDialog) {
+        val activeReceiver = phoneLinkReceiver
+        AlertDialog(
+            onDismissRequest = {
+                showPhoneLinkDialog = false
+                phoneLinkReceiver?.close()
+                phoneLinkReceiver = null
+                phoneLinkError = null
+            },
+            title = {
+                Text(
+                    text = VesselI18n.tr("extensions.send_from_phone_title", "Send Plugin Link to Vessel TV"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when {
+                        phoneLinkError != null -> {
+                            Text(
+                                text = phoneLinkError!!,
+                                color = palette.danger,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        activeReceiver != null -> {
+                            val qrBitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+                                initialValue = null,
+                                key1 = activeReceiver.url,
+                            ) {
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    runCatching {
+                                        dev.falsis.vessel.util.PhoneLinkReceiver.renderQrBitmap(activeReceiver.url, 480)
+                                    }.getOrNull()
+                                }
+                            }
+                            val bmp = qrBitmap
+                            if (bmp != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color.White,
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "QR",
+                                        modifier = Modifier
+                                            .padding(12.dp)
+                                            .size(210.dp),
+                                    )
+                                }
+                            } else {
+                                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            }
+                            Text(
+                                text = VesselI18n.tr(
+                                    "extensions.send_from_phone_desc",
+                                    "Scan the QR code with your phone camera, paste the plugin link, and send it. It will open here automatically.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted,
+                            )
+                            Text(
+                                text = activeReceiver.url,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accent,
+                            )
+                        }
+                        else -> {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                VesselTextButton(
+                    onClick = {
+                        showPhoneLinkDialog = false
+                        phoneLinkReceiver?.close()
+                        phoneLinkReceiver = null
+                        phoneLinkError = null
+                    },
+                ) {
+                    Text(VesselI18n.tr("common.close"))
+                }
+            },
+        )
     }
 }
 

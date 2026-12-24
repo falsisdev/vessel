@@ -301,6 +301,18 @@ pub async fn set_always_proxy(state: State<'_, AppState>, enabled: bool) -> Resu
 }
 
 #[tauri::command]
+pub async fn set_allow_lan_proxy(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state.engine.set_allow_lan_proxy(enabled);
+    map_err(
+        state
+            .engine
+            .storage()
+            .set_json_setting("allow_lan_proxy", &enabled)
+            .await,
+    )
+}
+
+#[tauri::command]
 pub async fn set_metadata_enabled(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
     state.engine.set_metadata_enabled(enabled);
     map_err(
@@ -1641,6 +1653,39 @@ pub async fn search_iptv_channels(
             )
             .await,
     )
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagedIptvChannelsDto {
+    pub items: Vec<StoredIptvChannel>,
+    pub total_count: u64,
+}
+
+#[tauri::command]
+pub async fn search_iptv_channels_paged(
+    state: State<'_, AppState>,
+    profile_id: Option<String>,
+    query: Option<String>,
+    group_title: Option<String>,
+    favorites_only: Option<bool>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+) -> Result<PagedIptvChannelsDto, String> {
+    let (items, total_count) = map_err(
+        state
+            .engine
+            .search_iptv_channels_paged(
+                profile_id.as_deref(),
+                query.as_deref(),
+                group_title.as_deref(),
+                favorites_only.unwrap_or(false),
+                limit.unwrap_or(200),
+                offset.unwrap_or(0),
+            )
+            .await,
+    )?;
+    Ok(PagedIptvChannelsDto { items, total_count })
 }
 
 #[tauri::command]

@@ -58,6 +58,13 @@ pub fn run() {
                 {
                     eng.set_always_proxy(always_proxy);
                 }
+                if let Ok(Some(allow_lan_proxy)) = eng
+                    .storage()
+                    .get_json_setting::<bool>("allow_lan_proxy")
+                    .await
+                {
+                    eng.set_allow_lan_proxy(allow_lan_proxy);
+                }
                 if let Ok(Some(meta_enabled)) = eng
                     .storage()
                     .get_json_setting::<bool>("metadata_enabled")
@@ -100,6 +107,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_engine_info,
             commands::set_always_proxy,
+            commands::set_allow_lan_proxy,
             commands::set_metadata_enabled,
             commands::set_tmdb_api_key,
             commands::set_simkl_client_id,
@@ -204,6 +212,7 @@ pub fn run() {
             commands::sync_iptv_profile,
             commands::sync_iptv_epg,
             commands::search_iptv_channels,
+            commands::search_iptv_channels_paged,
             commands::list_iptv_groups,
             commands::set_iptv_favorite,
             commands::get_epg_now_next,

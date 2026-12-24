@@ -554,22 +554,28 @@ impl VesselEngine {
         }
         let host = normalize_session_host(raw_host);
         let storage_port: Arc<dyn StoragePort> = self.storage.clone();
-        self.webview_coordinator
+        let session = self
+            .webview_coordinator
             .resolve_interactive(
                 &storage_port,
                 &host,
                 parsed.as_str(),
                 INTERACTIVE_CHALLENGE_TIMEOUT_MS,
             )
-            .await
+            .await?;
+        self.proxy.invalidate_domain_session_cache(Some(&host));
+        Ok(session)
     }
 
     /// Clears persisted SQLite domain sessions and flushes platform WebView cookies.
     pub async fn clear_webview_sessions(&self) -> VesselResult<u64> {
         let storage_port: Arc<dyn StoragePort> = self.storage.clone();
-        self.webview_coordinator
+        let count = self
+            .webview_coordinator
             .clear_all_sessions(&storage_port)
-            .await
+            .await?;
+        self.proxy.invalidate_domain_session_cache(None);
+        Ok(count)
     }
 
     /// Returns whether background external metadata enrichment (AniList/TMDB/Cinemeta) is active.
@@ -630,6 +636,16 @@ impl VesselEngine {
     /// Updates whether plain `.mp4`/`.mkv` streams are also forced through the local proxy.
     pub fn set_always_proxy(&self, enabled: bool) {
         self.always_proxy.store(enabled, Ordering::Release);
+    }
+
+    /// Controls whether the local proxy permits cross-origin requests to private/LAN IPs.
+    pub fn set_allow_lan_proxy(&self, enabled: bool) {
+        self.proxy.set_allow_lan_proxy(enabled);
+    }
+
+    /// Invalidates cached WebView `DomainSession` headers inside the local proxy.
+    pub fn invalidate_domain_session_cache(&self, host: Option<&str>) {
+        self.proxy.invalidate_domain_session_cache(host);
     }
 
     /// Resolves any repository or plugin source (`https://`, `gh:`, `gl:`, shortcode, `vessel://`).

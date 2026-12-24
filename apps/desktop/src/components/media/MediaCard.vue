@@ -18,10 +18,38 @@ import { useLibraryState } from '@/composables/useLibraryState'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { CardPreferences, LibraryStatus, MediaSummary } from '@/types/vessel'
 
-const landscapeArtworkCache = new Map<string, { backdrop?: string; logo?: string }>()
-const landscapeArtworkPending = new Set<string>()
+const LANDSCAPE_CACHE_MAX = 300
+const LANDSCAPE_NEG_TTL_MS = 60_000
+const landscapeArtworkCache = new Map<string, { backdrop?: string; logo?: string; expiresAt?: number }>()
+const landscapeArtworkPending = new Map<string, Promise<{ backdrop?: string; logo?: string }>>()
 let landscapeActiveCount = 0
 const landscapeQueue: Array<() => Promise<void>> = []
+
+function getCachedLandscape(key: string): { backdrop?: string; logo?: string } | null {
+  const hit = landscapeArtworkCache.get(key)
+  if (!hit) return null
+  if (hit.expiresAt !== undefined && Date.now() > hit.expiresAt) {
+    landscapeArtworkCache.delete(key)
+    return null
+  }
+  // Refresh LRU recency
+  landscapeArtworkCache.delete(key)
+  landscapeArtworkCache.set(key, hit)
+  return hit
+}
+
+function setCachedLandscape(key: string, val: { backdrop?: string; logo?: string }, negative = false): void {
+  if (landscapeArtworkCache.has(key)) landscapeArtworkCache.delete(key)
+  while (landscapeArtworkCache.size >= LANDSCAPE_CACHE_MAX) {
+    const oldest = landscapeArtworkCache.keys().next().value
+    if (oldest === undefined) break
+    landscapeArtworkCache.delete(oldest)
+  }
+  landscapeArtworkCache.set(
+    key,
+    negative ? { ...val, expiresAt: Date.now() + LANDSCAPE_NEG_TTL_MS } : val,
+  )
+}
 
 function enqueueLandscapeFetch(task: () => Promise<void>): void {
   landscapeQueue.push(task)
@@ -60,6 +88,9 @@ const resolvedLogo = shallowRef<string>('')
 const backdropFailed = shallowRef(false)
 const logoFailed = shallowRef(false)
 let visibilityObserver: IntersectionObserver | null = null
+let isCardMounted = false
+let isCardVisible = false
+let artworkRequestGen = 0
 
 const isLandscape = computed(() =>
   props.cards.aspectRatio === 'classic_4x3' ||
@@ -90,42 +121,88 @@ function handleBackdropError(): void {
 }
 
 function maybeFetchLandscapeArtwork(): void {
+  if (!isCardMounted || !isCardVisible) return
   if (!isLandscape.value || !isTauriRuntime() || !props.item.pluginId || props.item.type === 'live') return
   if (props.item.backdrop && props.item.logo) return
   const key = `${props.item.pluginId}:${props.item.nativeId}`
-  const cached = landscapeArtworkCache.get(key)
+  const cached = getCachedLandscape(key)
   if (cached) {
     if (cached.backdrop && !resolvedBackdrop.value) resolvedBackdrop.value = cached.backdrop
     if (cached.logo && !resolvedLogo.value) resolvedLogo.value = cached.logo
     return
   }
-  if (landscapeArtworkPending.has(key)) return
-  landscapeArtworkPending.add(key)
-  enqueueLandscapeFetch(async () => {
-    try {
-      const detail = await vesselApi.getDetailsWithEnrichment(props.item.pluginId!, props.item.nativeId)
-      const entry = {
-        backdrop: detail.backdrop || undefined,
-        logo: detail.logo || undefined,
-      }
-      landscapeArtworkCache.set(key, entry)
+  const gen = artworkRequestGen
+  const existing = landscapeArtworkPending.get(key)
+  if (existing) {
+    void existing.then((entry) => {
+      if (!isCardMounted || gen !== artworkRequestGen) return
       if (entry.backdrop) resolvedBackdrop.value = entry.backdrop
       if (entry.logo) resolvedLogo.value = entry.logo
-    } catch {
-      landscapeArtworkCache.set(key, {})
-    } finally {
-      landscapeArtworkPending.delete(key)
-    }
+    })
+    return
+  }
+  const promise = new Promise<{ backdrop?: string; logo?: string }>((resolve) => {
+    enqueueLandscapeFetch(async () => {
+      if (!isCardMounted || gen !== artworkRequestGen) {
+        resolve({})
+        return
+      }
+      try {
+        const detail = await vesselApi.getDetailsWithEnrichment(props.item.pluginId!, props.item.nativeId)
+        const entry = {
+          backdrop: detail.backdrop || undefined,
+          logo: detail.logo || undefined,
+        }
+        setCachedLandscape(key, entry, !entry.backdrop && !entry.logo)
+        resolve(entry)
+      } catch {
+        setCachedLandscape(key, {}, true)
+        resolve({})
+      } finally {
+        landscapeArtworkPending.delete(key)
+      }
+    })
+  })
+  landscapeArtworkPending.set(key, promise)
+  void promise.then((entry) => {
+    if (!isCardMounted || gen !== artworkRequestGen) return
+    if (entry.backdrop) resolvedBackdrop.value = entry.backdrop
+    if (entry.logo) resolvedLogo.value = entry.logo
   })
 }
 
+function attachVisibilityObserver(): void {
+  visibilityObserver?.disconnect()
+  visibilityObserver = null
+  if (!isLandscape.value || !cardRootRef.value || typeof IntersectionObserver === 'undefined') return
+  visibilityObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        isCardVisible = true
+        maybeFetchLandscapeArtwork()
+        visibilityObserver?.disconnect()
+        visibilityObserver = null
+      }
+    },
+    { rootMargin: '180px' },
+  )
+  visibilityObserver.observe(cardRootRef.value)
+}
+
 watch(
-  () => [props.item.poster, props.item.backdrop, props.item.logo, props.cards.aspectRatio],
+  () => [props.item.pluginId, props.item.nativeId, props.item.poster, props.item.backdrop, props.item.logo, props.cards.aspectRatio],
   () => {
+    artworkRequestGen += 1
     imgLoaded.value = false
     backdropFailed.value = false
     logoFailed.value = false
-    maybeFetchLandscapeArtwork()
+    resolvedBackdrop.value = ''
+    resolvedLogo.value = ''
+    if (isCardVisible) {
+      maybeFetchLandscapeArtwork()
+    } else {
+      attachVisibilityObserver()
+    }
   },
 )
 
@@ -145,25 +222,16 @@ watch(menuOpen, (open) => {
 })
 
 onMounted(() => {
+  isCardMounted = true
   if (imgRef.value?.complete && imgRef.value.naturalWidth > 0) {
     imgLoaded.value = true
   }
-  if (isLandscape.value && cardRootRef.value && typeof IntersectionObserver !== 'undefined') {
-    visibilityObserver = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          maybeFetchLandscapeArtwork()
-          visibilityObserver?.disconnect()
-          visibilityObserver = null
-        }
-      },
-      { rootMargin: '180px' },
-    )
-    visibilityObserver.observe(cardRootRef.value)
-  }
+  attachVisibilityObserver()
 })
 
 onUnmounted(() => {
+  isCardMounted = false
+  artworkRequestGen += 1
   window.removeEventListener('pointerdown', handleDocPointerDown)
   visibilityObserver?.disconnect()
   visibilityObserver = null

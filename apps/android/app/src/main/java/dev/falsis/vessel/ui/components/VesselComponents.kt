@@ -1054,8 +1054,37 @@ data class LandscapeArtwork(val backdrop: String? = null, val logo: String? = nu
 val LocalLandscapeArtworkLoader =
     staticCompositionLocalOf<(suspend (pluginId: String, nativeId: String) -> LandscapeArtwork?)?> { null }
 
-private val landscapeArtworkCache = ConcurrentHashMap<String, LandscapeArtwork>()
+private const val LANDSCAPE_CACHE_MAX = 300
+private const val LANDSCAPE_NEG_TTL_MS = 60_000L
+private data class CachedLandscapeArtwork(val artwork: LandscapeArtwork, val expiresAtMs: Long = Long.MAX_VALUE)
+private val landscapeArtworkCache = ConcurrentHashMap<String, CachedLandscapeArtwork>()
 private val landscapeArtworkSemaphore = Semaphore(3)
+
+private fun getCachedLandscapeArtwork(key: String): LandscapeArtwork? {
+    val hit = landscapeArtworkCache[key] ?: return null
+    if (System.currentTimeMillis() > hit.expiresAtMs) {
+        landscapeArtworkCache.remove(key)
+        return null
+    }
+    return hit.artwork
+}
+
+private fun putCachedLandscapeArtwork(key: String, artwork: LandscapeArtwork) {
+    if (landscapeArtworkCache.size >= LANDSCAPE_CACHE_MAX) {
+        val now = System.currentTimeMillis()
+        landscapeArtworkCache.entries.removeIf { it.value.expiresAtMs < now }
+        if (landscapeArtworkCache.size >= LANDSCAPE_CACHE_MAX) {
+            landscapeArtworkCache.keys().takeIf { it.hasMoreElements() }?.nextElement()?.let {
+                landscapeArtworkCache.remove(it)
+            }
+        }
+    }
+    val isNeg = artwork.backdrop.isNullOrBlank() && artwork.logo.isNullOrBlank()
+    landscapeArtworkCache[key] = CachedLandscapeArtwork(
+        artwork = artwork,
+        expiresAtMs = if (isNeg) System.currentTimeMillis() + LANDSCAPE_NEG_TTL_MS else Long.MAX_VALUE,
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1080,21 +1109,21 @@ fun MediaPosterCard(
         if (pid != null) "$pid:${item.nativeId}" else null
     }
     var resolvedArtwork by remember(artworkKey, isLandscape) {
-        mutableStateOf(if (artworkKey != null) landscapeArtworkCache[artworkKey] else null)
+        mutableStateOf(if (artworkKey != null) getCachedLandscapeArtwork(artworkKey) else null)
     }
     LaunchedEffect(isLandscape, artworkKey, item.backdrop, item.logo, item.type, artworkLoader) {
         if (!isLandscape || item.type == "live" || artworkLoader == null || artworkKey == null) return@LaunchedEffect
         val pid = item.pluginId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         if (!item.backdrop.isNullOrBlank() && !item.logo.isNullOrBlank()) return@LaunchedEffect
-        val cached = landscapeArtworkCache[artworkKey]
+        val cached = getCachedLandscapeArtwork(artworkKey)
         if (cached != null) {
             resolvedArtwork = cached
             return@LaunchedEffect
         }
         val fetched = landscapeArtworkSemaphore.withPermit {
-            landscapeArtworkCache[artworkKey]
+            getCachedLandscapeArtwork(artworkKey)
                 ?: runCatching { artworkLoader(pid, item.nativeId) }.getOrNull()
-                    ?.also { landscapeArtworkCache[artworkKey] = it }
+                    ?.also { putCachedLandscapeArtwork(artworkKey, it) }
         }
         if (fetched != null) {
             resolvedArtwork = fetched

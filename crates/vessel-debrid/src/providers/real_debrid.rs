@@ -242,13 +242,24 @@ impl RealDebridProvider {
         torrent_id: &str,
     ) -> VesselResult<RdTorrentInfo> {
         let url = format!("{}/torrents/info/{torrent_id}", self.rest_base);
-        let resp = self
+        let mut resp = self
             .client
             .get(&url)
             .bearer_auth(token)
             .send()
             .await
             .map_err(|e| map_http_err("Real-Debrid", e))?;
+        if resp.status().as_u16() == 401
+            && let Ok(fresh) = self.refresh_access_token().await
+        {
+            resp = self
+                .client
+                .get(&url)
+                .bearer_auth(&fresh)
+                .send()
+                .await
+                .map_err(|e| map_http_err("Real-Debrid", e))?;
+        }
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
         if !status.is_success() {

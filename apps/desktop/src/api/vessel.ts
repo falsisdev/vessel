@@ -62,6 +62,7 @@ export async function listenVesselEvents(
 export const vesselApi = {
   getEngineInfo: () => call<EngineInfo>('get_engine_info'),
   setAlwaysProxy: (enabled: boolean) => call<void>('set_always_proxy', { enabled }),
+  setAllowLanProxy: (enabled: boolean) => call<void>('set_allow_lan_proxy', { enabled }),
   setMetadataEnabled: (enabled: boolean) => call<void>('set_metadata_enabled', { enabled }),
   setTmdbApiKey: (apiKey: string) => call<void>('set_tmdb_api_key', { apiKey }),
   setSimklClientId: (clientId: string) => call<void>('set_simkl_client_id', { clientId }),
@@ -385,6 +386,18 @@ export const vesselApi = {
   deleteIptvProfile: (profileId: string) => call<void>('delete_iptv_profile', { profileId }),
   syncIptvProfile: (profileId: string) => call<number>('sync_iptv_profile', { profileId }),
   syncIptvEpg: (profileId: string) => call<number>('sync_iptv_epg', { profileId }),
+  searchIptvChannelsPaged: (params: {
+    profileId?: string
+    query?: string
+    groupTitle?: string
+    favoritesOnly?: boolean
+    limit?: number
+    offset?: number
+  }) =>
+    call<{ items: import('@/types/vessel').StoredIptvChannel[]; totalCount: number }>(
+      'search_iptv_channels_paged',
+      params,
+    ),
   searchIptvChannels: (params: {
     profileId?: string
     query?: string

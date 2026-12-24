@@ -16,11 +16,16 @@ object VesselI18n {
     private var englishMap: Map<String, String> = emptyMap()
     private var activeMap: Map<String, String> = emptyMap()
 
+    /** Active BCP-47 locale code currently loaded by `VesselI18n`. */
+    var activeLocale: String = "en"
+        private set
+
     /** Snapshot-observed revision counter so all composables recompose immediately on locale switch. */
     var revision by mutableIntStateOf(0)
         private set
 
     fun init(context: Context, locale: String, customLocalesDir: String? = null) {
+        activeLocale = locale.ifBlank { "en" }
         if (englishMap.isEmpty()) {
             englishMap = loadAssetLocale(context, "en")
         }
