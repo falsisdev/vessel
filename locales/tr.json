@@ -402,7 +402,18 @@
     "domain_revoked": "Alan adı izni kaldırıldı",
     "configure_addon": "Yapılandır",
     "auto_stream_on": "Oto-Kaynak: Açık",
-    "auto_stream_off": "Oto-Kaynak: Kapalı"
+    "auto_stream_off": "Oto-Kaynak: Kapalı",
+    "send_from_phone": "Telefondan Gönder",
+    "send_from_phone_title": "Telefondan Eklenti Linki Gönder",
+    "send_from_phone_desc": "Telefon kameranızla QR kodu okutun, eklenti linkini yapıştırıp gönderin. Link buraya otomatik düşüp incelenecek.",
+    "send_from_phone_placeholder": "https://... veya kısa kod",
+    "send_from_phone_submit": "TV'ye Gönder",
+    "send_from_phone_invalid_title": "Boş veya geçersiz link",
+    "send_from_phone_invalid_body": "Lütfen geçerli bir eklenti linki veya kısa kod yapıştırıp tekrar deneyin.",
+    "send_from_phone_sent_title": "TV'ye Gönderildi",
+    "send_from_phone_sent_body": "Eklenti linki TV ekranına aktarıldı. Bu sayfayı kapatabilirsiniz.",
+    "send_from_phone_already_title": "Zaten Gönderildi",
+    "send_from_phone_already_body": "Bu tek kullanımlık oturum tamamlandı."
   },
   "settings": {
     "backups_updates_tab": "Yedekleme & Güncellemeler",

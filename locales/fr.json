@@ -402,7 +402,18 @@
     "domain_revoked": "Domain revoked",
     "configure_addon": "Configure",
     "auto_stream_on": "Auto-Stream: On",
-    "auto_stream_off": "Auto-Stream: Off"
+    "auto_stream_off": "Auto-Stream: Off",
+    "send_from_phone": "Send from Phone",
+    "send_from_phone_title": "Send Plugin Link to Vessel TV",
+    "send_from_phone_desc": "Scan the QR code with your phone camera, paste the plugin link, and send it. It will open here automatically.",
+    "send_from_phone_placeholder": "https://... or shortcode",
+    "send_from_phone_submit": "Send to TV",
+    "send_from_phone_invalid_title": "Invalid or empty link",
+    "send_from_phone_invalid_body": "Please paste a valid plugin link or shortcode and try again.",
+    "send_from_phone_sent_title": "Sent to TV",
+    "send_from_phone_sent_body": "The plugin link was sent to your TV screen. You can close this page.",
+    "send_from_phone_already_title": "Already Sent",
+    "send_from_phone_already_body": "This one-time session is already complete."
   },
   "settings": {
     "backups_updates_tab": "Backups & Updates",
