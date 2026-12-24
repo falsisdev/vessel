@@ -33,6 +33,8 @@ data class MediaSummary(
     val title: String,
     val year: Int? = null,
     val poster: String? = null,
+    val backdrop: String? = null,
+    val logo: String? = null,
     val rating: Float? = null,
 )
 

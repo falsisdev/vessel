@@ -1494,16 +1494,24 @@ onActivated(() => {
         </div>
 
         <div class="hero-stage">
-          <img
-            v-if="detail.poster"
-            :src="detail.poster"
-            :alt="detail.title"
-            width="216"
-            height="324"
-            class="hero-poster"
-          />
-
           <div class="hero-meta-col">
+            <div class="title-block">
+              <img
+                v-if="detail.logo && failedDetailLogo !== detail.logo"
+                :src="detail.logo"
+                :alt="detail.title"
+                class="detail-title-logo"
+                @error="failedDetailLogo = detail.logo || ''"
+              />
+              <h1 v-else class="detail-title">{{ detail.title }}</h1>
+              <p
+                v-if="detail.originalTitle && detail.originalTitle !== detail.title && (!detail.logo || failedDetailLogo === detail.logo)"
+                class="orig-title v-muted"
+              >
+                {{ detail.originalTitle }}
+              </p>
+            </div>
+
             <div class="meta-line">
               <span v-if="detail.year">{{ detail.year }}</span>
               <span v-if="detail.rating !== undefined" class="rating-text">
@@ -1519,23 +1527,6 @@ onActivated(() => {
                 <span v-if="detail.externalIds.imdb">IMDb {{ detail.externalIds.imdb }}</span>
                 <span v-if="detail.externalIds.simkl">Simkl #{{ detail.externalIds.simkl }}</span>
               </template>
-            </div>
-
-            <div class="title-block">
-              <img
-                v-if="detail.logo && failedDetailLogo !== detail.logo"
-                :src="detail.logo"
-                :alt="detail.title"
-                class="detail-title-logo"
-                @error="failedDetailLogo = detail.logo || ''"
-              />
-              <h1 v-else class="detail-title">{{ detail.title }}</h1>
-              <p
-                v-if="detail.originalTitle && detail.originalTitle !== detail.title"
-                class="orig-title v-muted"
-              >
-                {{ detail.originalTitle }}
-              </p>
             </div>
 
             <div v-if="detail.genres.length" class="genres-line">
@@ -2841,19 +2832,10 @@ onActivated(() => {
   position: relative;
   z-index: 2;
   display: flex;
-  gap: 2.25rem;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-
-.hero-poster {
-  width: 204px;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: var(--vessel-radius);
-  border: 1px solid var(--vessel-border-strong);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
-  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 780px;
+  padding-top: clamp(4.5rem, 11vh, 8.5rem);
 }
 
 .hero-meta-col {
@@ -2914,14 +2896,14 @@ onActivated(() => {
 
 .detail-title-logo {
   display: block;
-  max-width: min(460px, 85%);
-  max-height: 112px;
+  max-width: min(520px, 88%);
+  max-height: 132px;
   width: auto;
   height: auto;
   object-fit: contain;
-  object-position: left center;
-  margin: 0.1rem 0 0.2rem;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+  object-position: left bottom;
+  margin: 0 0 0.4rem;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.65));
 }
 
 .orig-title {

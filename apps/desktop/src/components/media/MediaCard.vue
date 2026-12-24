@@ -12,10 +12,38 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-vue-next'
+import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
 import { pushToast } from '@/composables/useVesselEvents'
 import type { CardPreferences, LibraryStatus, MediaSummary } from '@/types/vessel'
+
+const landscapeArtworkCache = new Map<string, { backdrop?: string; logo?: string }>()
+const landscapeArtworkPending = new Set<string>()
+let landscapeActiveCount = 0
+const landscapeQueue: Array<() => Promise<void>> = []
+
+function extractImdbId(raw?: string): string | null {
+  if (!raw) return null
+  const m = raw.match(/(tt\d{7,})/i)
+  return m ? m[1]!.toLowerCase() : null
+}
+
+function enqueueLandscapeFetch(task: () => Promise<void>): void {
+  landscapeQueue.push(task)
+  drainLandscapeQueue()
+}
+
+function drainLandscapeQueue(): void {
+  while (landscapeActiveCount < 3 && landscapeQueue.length > 0) {
+    const next = landscapeQueue.shift()!
+    landscapeActiveCount += 1
+    next().finally(() => {
+      landscapeActiveCount -= 1
+      drainLandscapeQueue()
+    })
+  }
+}
 
 const props = defineProps<{
   item: MediaSummary
@@ -33,11 +61,84 @@ const imgRef = ref<HTMLImageElement | null>(null)
 const cardRootRef = ref<HTMLElement | null>(null)
 const imgLoaded = shallowRef(false)
 const menuOpen = shallowRef(false)
+const resolvedBackdrop = shallowRef<string>('')
+const resolvedLogo = shallowRef<string>('')
+const backdropFailed = shallowRef(false)
+const logoFailed = shallowRef(false)
+let visibilityObserver: IntersectionObserver | null = null
+
+const isLandscape = computed(() =>
+  props.cards.aspectRatio === 'classic_4x3' ||
+  props.cards.aspectRatio === 'wide_16x9' ||
+  props.cards.aspectRatio === 'cinema_21x9',
+)
+
+const imdbId = computed(() => extractImdbId(props.item.nativeId))
+
+const effectiveImageSrc = computed(() => {
+  if (!isLandscape.value) return props.item.poster || ''
+  if (!backdropFailed.value) {
+    const bd = props.item.backdrop || resolvedBackdrop.value
+    if (bd) return bd
+    if (imdbId.value) return `https://images.metahub.space/background/medium/${imdbId.value}/img`
+  }
+  return props.item.poster || ''
+})
+
+const effectiveLogoSrc = computed(() => {
+  if (!isLandscape.value || logoFailed.value) return ''
+  const lg = props.item.logo || resolvedLogo.value
+  if (lg) return lg
+  if (imdbId.value) return `https://images.metahub.space/logo/medium/${imdbId.value}/img`
+  return ''
+})
+
+function handleBackdropError(): void {
+  if (isLandscape.value && !backdropFailed.value && props.item.poster && effectiveImageSrc.value !== props.item.poster) {
+    backdropFailed.value = true
+    return
+  }
+  imgLoaded.value = true
+}
+
+function maybeFetchLandscapeArtwork(): void {
+  if (!isLandscape.value || !isTauriRuntime() || !props.item.pluginId || props.item.type === 'live') return
+  if (props.item.backdrop && props.item.logo) return
+  if (imdbId.value) return
+  const key = `${props.item.pluginId}:${props.item.nativeId}`
+  const cached = landscapeArtworkCache.get(key)
+  if (cached) {
+    if (cached.backdrop && !resolvedBackdrop.value) resolvedBackdrop.value = cached.backdrop
+    if (cached.logo && !resolvedLogo.value) resolvedLogo.value = cached.logo
+    return
+  }
+  if (landscapeArtworkPending.has(key)) return
+  landscapeArtworkPending.add(key)
+  enqueueLandscapeFetch(async () => {
+    try {
+      const detail = await vesselApi.getDetailsWithEnrichment(props.item.pluginId!, props.item.nativeId)
+      const entry = {
+        backdrop: detail.backdrop || undefined,
+        logo: detail.logo || undefined,
+      }
+      landscapeArtworkCache.set(key, entry)
+      if (entry.backdrop) resolvedBackdrop.value = entry.backdrop
+      if (entry.logo) resolvedLogo.value = entry.logo
+    } catch {
+      landscapeArtworkCache.set(key, {})
+    } finally {
+      landscapeArtworkPending.delete(key)
+    }
+  })
+}
 
 watch(
-  () => props.item.poster,
+  () => [props.item.poster, props.item.backdrop, props.item.logo, props.cards.aspectRatio],
   () => {
     imgLoaded.value = false
+    backdropFailed.value = false
+    logoFailed.value = false
+    maybeFetchLandscapeArtwork()
   },
 )
 
@@ -60,10 +161,25 @@ onMounted(() => {
   if (imgRef.value?.complete && imgRef.value.naturalWidth > 0) {
     imgLoaded.value = true
   }
+  if (isLandscape.value && cardRootRef.value && typeof IntersectionObserver !== 'undefined') {
+    visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          maybeFetchLandscapeArtwork()
+          visibilityObserver?.disconnect()
+          visibilityObserver = null
+        }
+      },
+      { rootMargin: '180px' },
+    )
+    visibilityObserver.observe(cardRootRef.value)
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('pointerdown', handleDocPointerDown)
+  visibilityObserver?.disconnect()
+  visibilityObserver = null
 })
 
 const ratioClass = computed(() => {
@@ -163,26 +279,40 @@ async function clearStatus(): Promise<void> {
   >
     <div class="card-stage">
       <div class="poster-frame" :class="ratioClass">
-        <div v-if="item.poster && !imgLoaded" class="v-skeleton poster-shimmer" aria-hidden="true" />
+        <div v-if="effectiveImageSrc && !imgLoaded" class="v-skeleton poster-shimmer" aria-hidden="true" />
         <img
-          v-if="item.poster"
+          v-if="effectiveImageSrc"
           ref="imgRef"
-          :src="item.poster"
+          :src="effectiveImageSrc"
           :alt="item.title"
-          width="300"
-          height="450"
+          :width="isLandscape ? 480 : 300"
+          :height="isLandscape ? 270 : 450"
           loading="lazy"
           decoding="async"
           class="poster-img"
           :class="{ 'is-loaded': imgLoaded }"
           @load="imgLoaded = true"
-          @error="imgLoaded = true"
+          @error="handleBackdropError"
         />
         <div v-else class="poster-fallback" aria-hidden="true">
           <Film :size="30" />
         </div>
 
         <span class="poster-sheen" aria-hidden="true" />
+
+        <div v-if="isLandscape" class="landscape-scrim" aria-hidden="true" />
+        <div v-if="isLandscape" class="landscape-brand">
+          <img
+            v-if="effectiveLogoSrc"
+            :src="effectiveLogoSrc"
+            :alt="item.title"
+            class="landscape-logo"
+            loading="lazy"
+            decoding="async"
+            @error="logoFailed = true"
+          />
+          <span v-else class="landscape-title">{{ item.title }}</span>
+        </div>
 
         <div class="poster-overlay" aria-hidden="true">
           <span class="nuvio-play-pill">
@@ -240,7 +370,7 @@ async function clearStatus(): Promise<void> {
       </div>
     </div>
 
-    <div class="card-caption">
+    <div v-if="!isLandscape" class="card-caption">
       <span class="card-title">{{ item.title }}</span>
       <div class="card-meta v-muted">
         <span v-if="cards.showYear && item.year">{{ item.year }}</span>
@@ -327,6 +457,53 @@ async function clearStatus(): Promise<void> {
 
 .quick-status-btn.status-dropped {
   background: color-mix(in srgb, var(--vessel-danger) 86%, #090b10);
+}
+
+.landscape-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.06) 0%,
+    rgba(0, 0, 0, 0.14) 40%,
+    rgba(0, 0, 0, 0.78) 100%
+  );
+  z-index: 1;
+}
+
+.landscape-brand {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.65rem;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.landscape-logo {
+  display: block;
+  max-width: 72%;
+  max-height: 44px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.7));
+}
+
+.landscape-title {
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 750;
+  line-height: 1.18;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .quick-status-menu {

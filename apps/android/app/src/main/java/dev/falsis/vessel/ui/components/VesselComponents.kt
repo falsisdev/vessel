@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1037,6 +1039,13 @@ fun cardAspectRatioValue(aspectRatio: String): Float = when (aspectRatio) {
 fun isLandscapeCardRatio(aspectRatio: String): Boolean =
     cardAspectRatioValue(aspectRatio) >= (4f / 3f - 0.01f)
 
+private val IMDB_ID_REGEX = Regex("(tt\\d{7,})", RegexOption.IGNORE_CASE)
+
+internal fun extractImdbIdFromNative(nativeId: String?): String? {
+    if (nativeId.isNullOrBlank()) return null
+    return IMDB_ID_REGEX.find(nativeId)?.groupValues?.getOrNull(1)?.lowercase(Locale.US)
+}
+
 fun scaledAdaptiveCardMinSize(cards: CardPreferences): Dp {
     val base = if (isLandscapeCardRatio(cards.aspectRatio)) 168.dp else 110.dp
     val scale = cards.scalePercent.coerceIn(70, 150) / 100f
@@ -1059,6 +1068,29 @@ fun MediaPosterCard(
     val isTv = LocalIsTvDevice.current
     var showMenu by remember { mutableStateOf(false) }
     val targetAspect = cardAspectRatioValue(cards.aspectRatio)
+    val isLandscape = isLandscapeCardRatio(cards.aspectRatio)
+    val imdbId = remember(item.nativeId) { extractImdbIdFromNative(item.nativeId) }
+    var backdropFailed by remember(item.backdrop, imdbId, item.poster) { mutableStateOf(false) }
+    var logoFailed by remember(item.logo, imdbId) { mutableStateOf(false) }
+    val cardImageUrl = remember(isLandscape, item.backdrop, item.poster, imdbId, backdropFailed) {
+        if (!isLandscape) {
+            item.poster
+        } else if (!backdropFailed) {
+            item.backdrop?.takeIf { it.isNotBlank() }
+                ?: imdbId?.let { "https://images.metahub.space/background/medium/$it/img" }
+                ?: item.poster
+        } else {
+            item.poster
+        }
+    }
+    val cardLogoUrl = remember(isLandscape, item.logo, imdbId, logoFailed) {
+        if (!isLandscape || logoFailed) {
+            null
+        } else {
+            item.logo?.takeIf { it.isNotBlank() }
+                ?: imdbId?.let { "https://images.metahub.space/logo/medium/$it/img" }
+        }
+    }
     val cardScale = cards.scalePercent.coerceIn(70, 150) / 100f
     val rowWidth = when (cards.aspectRatio) {
         "cinema_21x9" -> 220.dp
@@ -1103,16 +1135,21 @@ fun MediaPosterCard(
                     .background(palette.bgElevated)
                     .border(1.dp, palette.border.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
             ) {
-                if (!item.poster.isNullOrBlank()) {
+                if (!cardImageUrl.isNullOrBlank()) {
                     val imgModel = rememberSizedImageRequest(
-                        url = item.poster,
-                        maxWidthDp = if (fillGridWidth) 260 else (rowWidth.value.toInt() + 40),
-                        maxHeightDp = if (fillGridWidth) 390 else ((rowWidth.value / targetAspect).toInt() + 60),
+                        url = cardImageUrl,
+                        maxWidthDp = if (fillGridWidth) 360 else (rowWidth.value.toInt() + 60),
+                        maxHeightDp = if (fillGridWidth) 320 else ((rowWidth.value / targetAspect).toInt() + 60),
                     )
                     AsyncImage(
                         model = imgModel,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
+                        onError = {
+                            if (isLandscape && !backdropFailed && !item.poster.isNullOrBlank() && cardImageUrl != item.poster) {
+                                backdropFailed = true
+                            }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -1135,11 +1172,11 @@ fun MediaPosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .then(if (isLandscape) Modifier.fillMaxHeight(0.72f) else Modifier.height(42.dp))
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                                listOf(Color.Transparent, Color.Black.copy(alpha = if (isLandscape) 0.84f else 0.72f)),
                             ),
                         ),
                 )
@@ -1179,7 +1216,37 @@ fun MediaPosterCard(
                     }
                 }
 
-                if (cards.showContentType) {
+                if (isLandscape) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
+                        if (!cardLogoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = cardLogoUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.BottomStart,
+                                onError = { logoFailed = true },
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .heightIn(max = 42.dp),
+                            )
+                        } else {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else if (cards.showContentType) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = Color.Black.copy(alpha = 0.60f),
@@ -1202,27 +1269,29 @@ fun MediaPosterCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = palette.textPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-            )
-            if (cards.showYear && item.year != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+            if (!isLandscape) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = item.year.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 2.dp),
+                    text = item.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = palette.textPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
                 )
+                if (cards.showYear && item.year != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.year.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                }
             }
         }
 

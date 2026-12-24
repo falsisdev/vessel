@@ -131,13 +131,16 @@ impl MetadataService {
             .resolve_for_detail_with_keys(raw_detail, preferred_lang, tmdb_api_key, simkl_client_id)
             .await?
         else {
+            let mut fallback_detail = raw_detail.clone();
+            apply_imdb_metahub_fallbacks(&mut fallback_detail);
             return Ok(EnrichmentOutcome {
-                detail: raw_detail.clone(),
+                detail: fallback_detail,
                 canonical: None,
             });
         };
 
-        let merged = merge_detail(raw_detail, &canonical, preferred_lang);
+        let mut merged = merge_detail(raw_detail, &canonical, preferred_lang);
+        apply_imdb_metahub_fallbacks(&mut merged);
         Ok(EnrichmentOutcome {
             detail: merged,
             canonical: Some(canonical),
@@ -162,6 +165,44 @@ impl MetadataService {
                 simkl_client_id,
             )
             .await
+    }
+}
+
+/// Populates keyless Metahub logo/backdrop URLs whenever an IMDb id is known on `detail`
+/// (either from `external_ids.imdb` or embedded in `native_id`).
+fn apply_imdb_metahub_fallbacks(detail: &mut MediaDetail) {
+    let imdb = detail
+        .external_ids
+        .imdb
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.starts_with("tt"))
+        .map(str::to_owned)
+        .or_else(|| {
+            let raw = detail.native_id.trim();
+            let pos = raw.find("tt")?;
+            let digits: String = raw[pos + 2..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if digits.len() >= 7 {
+                Some(format!("tt{digits}"))
+            } else {
+                None
+            }
+        });
+    let Some(imdb_id) = imdb else {
+        return;
+    };
+    if detail.logo.as_deref().is_none_or(|l| l.trim().is_empty()) {
+        detail.logo = Some(clients::metahub_logo_url(&imdb_id));
+    }
+    if detail
+        .backdrop
+        .as_deref()
+        .is_none_or(|b| b.trim().is_empty())
+    {
+        detail.backdrop = Some(clients::metahub_backdrop_url(&imdb_id));
     }
 }
 

@@ -995,23 +995,10 @@ fun DetailsScreen(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    if (!d.poster.isNullOrBlank()) {
-                        AsyncImage(
-                            model = d.poster,
-                            contentDescription = d.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(96.dp)
-                                .height(142.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.bgElevated),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val detailLogoUrl = d.logo?.takeIf { it.isNotBlank() }
                         var detailLogoFailed by remember(detailLogoUrl) { mutableStateOf(false) }
                         if (detailLogoUrl != null && !detailLogoFailed) {
@@ -1019,16 +1006,16 @@ fun DetailsScreen(
                                 model = detailLogoUrl,
                                 contentDescription = d.title,
                                 contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart,
+                                alignment = Alignment.BottomStart,
                                 onError = { detailLogoFailed = true },
                                 modifier = Modifier
-                                    .fillMaxWidth(0.9f)
-                                    .heightIn(max = 76.dp),
+                                    .fillMaxWidth(0.78f)
+                                    .heightIn(max = 104.dp),
                             )
                         } else {
                             Text(
                                 text = d.title,
-                                style = MaterialTheme.typography.headlineSmall,
+                                style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,

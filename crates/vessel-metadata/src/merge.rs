@@ -115,15 +115,24 @@ pub fn merge_detail_with_override(
     }
     if let Some(ref ext_backdrop) = enriched.backdrop
         && !ext_backdrop.trim().is_empty()
-        && !ext_backdrop.to_ascii_lowercase().contains("metahub.space")
     {
-        merged.backdrop = Some(ext_backdrop.clone());
+        let ext_is_metahub = ext_backdrop.to_ascii_lowercase().contains("metahub.space");
+        let cur_has_backdrop = merged
+            .backdrop
+            .as_deref()
+            .is_some_and(|b| !b.trim().is_empty());
+        if !ext_is_metahub || !cur_has_backdrop {
+            merged.backdrop = Some(ext_backdrop.clone());
+        }
     }
     if let Some(ref ext_logo) = enriched.logo
         && !ext_logo.trim().is_empty()
-        && !ext_logo.to_ascii_lowercase().contains("metahub.space")
     {
-        merged.logo = Some(ext_logo.clone());
+        let ext_is_metahub = ext_logo.to_ascii_lowercase().contains("metahub.space");
+        let cur_has_logo = merged.logo.as_deref().is_some_and(|l| !l.trim().is_empty());
+        if !ext_is_metahub || !cur_has_logo {
+            merged.logo = Some(ext_logo.clone());
+        }
     }
     if let Some(ref ext_trailer) = enriched.trailer_url
         && !ext_trailer.trim().is_empty()

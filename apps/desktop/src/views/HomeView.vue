@@ -346,9 +346,16 @@ const featuredDetail = computed<MediaDetail | null>(() => {
 
 const failedHeroLogos = ref<Record<string, true>>({})
 const featuredLogoUrl = computed(() => {
-  const logo = featuredDetail.value?.logo?.trim()
-  if (!logo || failedHeroLogos.value[logo]) return ''
-  return logo
+  const explicit = featuredDetail.value?.logo?.trim()
+  if (explicit && !failedHeroLogos.value[explicit]) return explicit
+  const imdb =
+    featuredDetail.value?.externalIds?.imdb?.trim() ||
+    featuredItem.value?.nativeId?.match(/(tt\d{7,})/i)?.[1]
+  if (imdb) {
+    const fallback = `https://images.metahub.space/logo/medium/${imdb.toLowerCase()}/img`
+    if (!failedHeroLogos.value[fallback]) return fallback
+  }
+  return ''
 })
 function markHeroLogoFailed(url: string): void {
   failedHeroLogos.value = { ...failedHeroLogos.value, [url]: true }

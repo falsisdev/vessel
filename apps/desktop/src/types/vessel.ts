@@ -60,6 +60,8 @@ export interface MediaSummary {
   title: string
   year?: number
   poster?: string
+  backdrop?: string
+  logo?: string
   rating?: number
 }
 

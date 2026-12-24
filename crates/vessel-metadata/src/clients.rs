@@ -847,6 +847,14 @@ fn sanitize_episode_thumbnail_url(raw: Option<String>) -> Option<String> {
     Some(trimmed)
 }
 
+pub(crate) fn metahub_logo_url(imdb_id: &str) -> String {
+    format!("https://images.metahub.space/logo/medium/{imdb_id}/img")
+}
+
+pub(crate) fn metahub_backdrop_url(imdb_id: &str) -> String {
+    format!("https://images.metahub.space/background/medium/{imdb_id}/img")
+}
+
 fn strip_html_tags(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut in_tag = false;
@@ -1057,7 +1065,7 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
     CanonicalMetadata {
         canonical_id: format!("imdb:{}", meta.id),
         external_ids: ExternalIds {
-            imdb,
+            imdb: imdb.clone(),
             tmdb,
             tvdb,
             ..ExternalIds::default()
@@ -1068,8 +1076,9 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         synopsis: meta.description,
         synopsis_lang: Some("en".into()),
         poster: sanitize_external_image_url(meta.poster),
-        backdrop: sanitize_external_image_url(meta.background),
-        logo: None,
+        backdrop: sanitize_external_image_url(meta.background)
+            .or_else(|| imdb.as_deref().map(metahub_backdrop_url)),
+        logo: imdb.as_deref().map(metahub_logo_url),
         trailer_url,
         genres: meta.genres,
         rating,
@@ -1576,13 +1585,15 @@ impl MetadataClients {
             .backdrop_path
             .as_ref()
             .map(|p| format!("{}/w1280{p}", self.endpoints.tmdb_image_base));
+        let imdb_id = detail.external_ids.as_ref().and_then(|e| e.imdb_id.clone());
         let logo = detail
             .images
             .as_ref()
-            .and_then(|imgs| pick_best_tmdb_logo(&imgs.logos, base_lang, &self.endpoints.tmdb_image_base));
+            .and_then(|imgs| pick_best_tmdb_logo(&imgs.logos, base_lang, &self.endpoints.tmdb_image_base))
+            .or_else(|| imdb_id.as_deref().map(metahub_logo_url));
         let external_ids = ExternalIds {
             tmdb: Some(detail.id),
-            imdb: detail.external_ids.as_ref().and_then(|e| e.imdb_id.clone()),
+            imdb: imdb_id,
             tvdb: detail
                 .external_ids
                 .as_ref()

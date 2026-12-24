@@ -146,6 +146,10 @@ pub struct MediaSummary {
     pub year: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
     #[serde(
         default,
         deserialize_with = "de_opt_f32",
