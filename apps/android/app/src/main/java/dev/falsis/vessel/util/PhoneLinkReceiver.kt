@@ -1,0 +1,331 @@
+package dev.falsis.vessel.util
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+/**
+ * Ephemeral, single-use LAN HTTP receiver so users can scan a QR code on Android TV
+ * with their phone camera and push a single plugin/repository URL (or shortcode) directly
+ * into the Extensions screen without typing long configured links on a D-Pad.
+ */
+class PhoneLinkReceiver private constructor(
+    val url: String,
+    private val serverSocket: ServerSocket,
+    private val token: String,
+    private val onLinkReceived: (String) -> Unit,
+) {
+    private val closed = AtomicBoolean(false)
+    private val delivered = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun startLoop() {
+        thread(name = "vessel-phone-link", isDaemon = true) {
+            while (!closed.get() && !serverSocket.isClosed) {
+                val socket = runCatching { serverSocket.accept() }.getOrNull() ?: break
+                thread(name = "vessel-phone-link-conn", isDaemon = true) {
+                    handleClient(socket)
+                }
+            }
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        socket.use { sock ->
+            runCatching {
+                sock.soTimeout = 10_000
+                val input = BufferedInputStream(sock.getInputStream())
+                val headerBytes = ByteArrayOutputStream()
+                var matched = 0
+                val term = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
+                while (headerBytes.size() < 8192) {
+                    val b = input.read()
+                    if (b == -1) break
+                    headerBytes.write(b)
+                    if (b.toByte() == term[matched]) {
+                        matched++
+                        if (matched == 4) break
+                    } else {
+                        matched = if (b.toByte() == term[0]) 1 else 0
+                    }
+                }
+                val headerText = headerBytes.toString(StandardCharsets.UTF_8.name())
+                val lines = headerText.split("\r\n")
+                val requestLine = lines.firstOrNull().orEmpty()
+                val parts = requestLine.split(" ")
+                if (parts.size < 2) {
+                    sendResponse(sock, "400 Bad Request", "text/plain; charset=utf-8", "Bad request")
+                    return
+                }
+                val method = parts[0].uppercase()
+                val rawTarget = parts[1]
+                val path = rawTarget.substringBefore('?')
+                val query = rawTarget.substringAfter('?', "")
+                val reqToken = parseQueryParam(query, "t")
+
+                if (reqToken != token) {
+                    sendResponse(sock, "403 Forbidden", "text/plain; charset=utf-8", "Invalid or expired link.")
+                    return
+                }
+
+                when {
+                    method == "GET" && (path == "/" || path == "/index.html") -> {
+                        sendResponse(sock, "200 OK", "text/html; charset=utf-8", buildFormHtml(token))
+                    }
+                    method == "POST" && path == "/submit" -> {
+                        val contentLength = lines
+                            .drop(1)
+                            .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                            ?.substringAfter(':')
+                            ?.trim()
+                            ?.toIntOrNull()
+                            ?.coerceIn(0, 8192)
+                            ?: 0
+                        val bodyBytes = ByteArray(contentLength)
+                        var offset = 0
+                        while (offset < contentLength) {
+                            val read = input.read(bodyBytes, offset, contentLength - offset)
+                            if (read <= 0) break
+                            offset += read
+                        }
+                        val body = String(bodyBytes, 0, offset, StandardCharsets.UTF_8)
+                        val contentType = lines
+                            .drop(1)
+                            .firstOrNull { it.startsWith("Content-Type:", ignoreCase = true) }
+                            ?.substringAfter(':')
+                            ?.trim()
+                            .orEmpty()
+                        val rawLink = extractSubmittedLink(body, contentType).trim()
+                        if (rawLink.isEmpty() || rawLink.length > 2048) {
+                            sendResponse(
+                                sock,
+                                "400 Bad Request",
+                                "text/html; charset=utf-8",
+                                buildStatusHtml("Boş veya geçersiz link", "Lütfen geçerli bir eklenti linki veya kısa kod yapıştırıp tekrar deneyin.", false),
+                            )
+                            return
+                        }
+                        if (delivered.compareAndSet(false, true)) {
+                            sendResponse(
+                                sock,
+                                "200 OK",
+                                "text/html; charset=utf-8",
+                                buildStatusHtml("TV'ye Gönderildi", "Eklenti linki TV ekranına aktarıldı ve inceleme başlatıldı. Bu sayfayı kapatabilirsiniz.", true),
+                            )
+                            mainHandler.post {
+                                onLinkReceived(rawLink)
+                                close()
+                            }
+                        } else {
+                            sendResponse(
+                                sock,
+                                "200 OK",
+                                "text/html; charset=utf-8",
+                                buildStatusHtml("Zaten Gönderildi", "Bu oturum tamamlandı.", true),
+                            )
+                        }
+                    }
+                    else -> {
+                        sendResponse(sock, "404 Not Found", "text/plain; charset=utf-8", "Not found")
+                    }
+                }
+            }
+        }
+    }
+
+    fun close() {
+        if (closed.compareAndSet(false, true)) {
+            runCatching { serverSocket.close() }
+        }
+    }
+
+    companion object {
+        fun start(onLinkReceived: (String) -> Unit): Result<PhoneLinkReceiver> = runCatching {
+            val ip = findLocalIpv4Address()
+                ?: error("No local Wi-Fi or Ethernet IPv4 address found.")
+            val serverSocket = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
+            val tokenBytes = ByteArray(8)
+            SecureRandom().nextBytes(tokenBytes)
+            val token = tokenBytes.joinToString("") { "%02x".format(it) }
+            val url = "http://$ip:${serverSocket.localPort}/?t=$token"
+            PhoneLinkReceiver(url, serverSocket, token, onLinkReceived).also { it.startLoop() }
+        }
+
+        fun renderQrBitmap(content: String, sizePx: Int = 512): Bitmap {
+            val hints = mapOf(
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+            )
+            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val pixels = IntArray(matrix.width * matrix.height)
+            for (y in 0 until matrix.height) {
+                val offset = y * matrix.width
+                for (x in 0 until matrix.width) {
+                    pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
+                }
+            }
+            return Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, matrix.width, 0, 0, matrix.width, matrix.height)
+            }
+        }
+
+        private fun findLocalIpv4Address(): String? {
+            val candidates = mutableListOf<String>()
+            val ifaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull() ?: return null
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                        val host = addr.hostAddress ?: continue
+                        if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
+                            return host
+                        }
+                        candidates.add(host)
+                    }
+                }
+            }
+            return candidates.firstOrNull()
+        }
+
+        private fun parseQueryParam(query: String, key: String): String? {
+            if (query.isEmpty()) return null
+            for (pair in query.split('&')) {
+                val k = pair.substringBefore('=')
+                if (k == key) {
+                    val v = pair.substringAfter('=', "")
+                    return runCatching { URLDecoder.decode(v, StandardCharsets.UTF_8.name()) }.getOrDefault(v)
+                }
+            }
+            return null
+        }
+
+        private fun extractSubmittedLink(body: String, contentType: String): String {
+            return if (contentType.contains("application/x-www-form-urlencoded", ignoreCase = true)) {
+                parseQueryParam(body, "url").orEmpty()
+            } else {
+                body
+            }
+        }
+
+        private fun sendResponse(socket: Socket, status: String, contentType: String, body: String) {
+            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+            val header = buildString {
+                append("HTTP/1.1 ").append(status).append("\r\n")
+                append("Content-Type: ").append(contentType).append("\r\n")
+                append("Content-Length: ").append(bytes.size).append("\r\n")
+                append("Connection: close\r\n")
+                append("Cache-Control: no-store\r\n\r\n")
+            }
+            val out = socket.getOutputStream()
+            out.write(header.toByteArray(StandardCharsets.UTF_8))
+            out.write(bytes)
+            out.flush()
+        }
+
+        private fun buildFormHtml(token: String): String = """
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vessel TV'ye Eklenti Gönder</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top left, rgba(203,166,247,0.22), transparent 55%), #0f111a;
+      color: #f4f4f8;
+    }
+    .card {
+      width: 100%; max-width: 440px; padding: 24px; border-radius: 20px;
+      background: rgba(24,27,39,0.92); border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: rgba(203,166,247,0.16); color: #cba6f7;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    p { margin: 0 0 18px; color: #a6adc8; font-size: 14px; line-height: 1.5; }
+    textarea {
+      width: 100%; min-height: 92px; padding: 14px; border-radius: 14px;
+      background: #11131d; color: #fff; border: 1px solid rgba(255,255,255,0.16);
+      font-size: 15px; line-height: 1.4; resize: vertical; outline: none;
+    }
+    textarea:focus { border-color: #cba6f7; }
+    button {
+      width: 100%; margin-top: 14px; padding: 14px; border: none; border-radius: 999px;
+      background: #cba6f7; color: #11111b; font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    button:active { transform: scale(0.99); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">VESSEL TV</div>
+    <h1>Eklenti Linki Gönder</h1>
+    <p>Yapılandırılmış eklenti bağlantısını, manifest URL'sini veya kısa kodu aşağıya yapıştırıp gönderin. TV ekranında otomatik açılacaktır.</p>
+    <form method="POST" action="/submit?t=$token">
+      <textarea name="url" placeholder="https://... veya kısa kod" autofocus required></textarea>
+      <button type="submit">TV'ye Gönder</button>
+    </form>
+  </div>
+</body>
+</html>
+        """.trimIndent()
+
+        private fun buildStatusHtml(title: String, message: String, ok: Boolean): String {
+            val accent = if (ok) "#a6e3a1" else "#f38ba8"
+            return """
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>$title</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f111a; color: #f4f4f8; text-align: center;
+    }
+    .card {
+      width: 100%; max-width: 400px; padding: 28px 24px; border-radius: 20px;
+      background: rgba(24,27,39,0.94); border: 1px solid rgba(255,255,255,0.1);
+    }
+    h1 { margin: 0 0 10px; font-size: 22px; color: $accent; }
+    p { margin: 0; color: #a6adc8; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>$title</h1>
+    <p>$message</p>
+  </div>
+</body>
+</html>
+            """.trimIndent()
+        }
+    }
+}

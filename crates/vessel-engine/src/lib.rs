@@ -1394,7 +1394,8 @@ impl VesselEngine {
                 .secrets
                 .get(TMDB_API_KEY_SECRET)
                 .await?
-                .is_some_and(|k| !k.trim().is_empty());
+                .is_some_and(|k| !k.trim().is_empty())
+                || vessel_metadata::default_tmdb_api_key().is_some();
             if !has_key {
                 return Err(VesselError::InvalidInput(
                     "TMDB IDs require a TMDB API key in Settings (or use IMDb / AniList ID without a key)"
@@ -1441,7 +1442,12 @@ impl VesselEngine {
         provider: MetadataProviderFilter,
         preferred_lang: &str,
     ) -> VesselResult<MetadataSearchResponse> {
-        let tmdb_key = self.secrets.get(TMDB_API_KEY_SECRET).await?;
+        let tmdb_key = self
+            .secrets
+            .get(TMDB_API_KEY_SECRET)
+            .await?
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
         let simkl_key = self.secrets.get(SIMKL_CLIENT_ID_SECRET).await?;
         Ok(self
             .metadata
@@ -2766,7 +2772,11 @@ async fn run_enrichment_and_emit(
         return Ok(Some(merged));
     }
 
-    let tmdb_key = secrets.get(TMDB_API_KEY_SECRET).await?;
+    let tmdb_key = secrets
+        .get(TMDB_API_KEY_SECRET)
+        .await?
+        .filter(|k| !k.trim().is_empty())
+        .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
     let simkl_key = secrets.get(SIMKL_CLIENT_ID_SECRET).await?;
     let outcome = metadata
         .enrich_detail_with_keys(

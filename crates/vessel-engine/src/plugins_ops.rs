@@ -280,7 +280,14 @@ impl VesselEngine {
         &self,
         query: &vessel_metadata::DiscoverCatalogQuery,
     ) -> VesselResult<vessel_metadata::DiscoverCatalogPage> {
-        let tmdb_key = self.secrets.get("tmdb_api_key").await.ok().flatten();
+        let tmdb_key = self
+            .secrets
+            .get("tmdb_api_key")
+            .await
+            .ok()
+            .flatten()
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
         let lang = self
             .storage
             .get_json_setting::<String>("locale")

@@ -23,12 +23,6 @@ const landscapeArtworkPending = new Set<string>()
 let landscapeActiveCount = 0
 const landscapeQueue: Array<() => Promise<void>> = []
 
-function extractImdbId(raw?: string): string | null {
-  if (!raw) return null
-  const m = raw.match(/(tt\d{7,})/i)
-  return m ? m[1]!.toLowerCase() : null
-}
-
 function enqueueLandscapeFetch(task: () => Promise<void>): void {
   landscapeQueue.push(task)
   drainLandscapeQueue()
@@ -73,24 +67,18 @@ const isLandscape = computed(() =>
   props.cards.aspectRatio === 'cinema_21x9',
 )
 
-const imdbId = computed(() => extractImdbId(props.item.nativeId))
-
 const effectiveImageSrc = computed(() => {
   if (!isLandscape.value) return props.item.poster || ''
   if (!backdropFailed.value) {
     const bd = props.item.backdrop || resolvedBackdrop.value
     if (bd) return bd
-    if (imdbId.value) return `https://images.metahub.space/background/medium/${imdbId.value}/img`
   }
   return props.item.poster || ''
 })
 
 const effectiveLogoSrc = computed(() => {
   if (!isLandscape.value || logoFailed.value) return ''
-  const lg = props.item.logo || resolvedLogo.value
-  if (lg) return lg
-  if (imdbId.value) return `https://images.metahub.space/logo/medium/${imdbId.value}/img`
-  return ''
+  return props.item.logo || resolvedLogo.value || ''
 })
 
 function handleBackdropError(): void {
@@ -104,7 +92,6 @@ function handleBackdropError(): void {
 function maybeFetchLandscapeArtwork(): void {
   if (!isLandscape.value || !isTauriRuntime() || !props.item.pluginId || props.item.type === 'live') return
   if (props.item.backdrop && props.item.logo) return
-  if (imdbId.value) return
   const key = `${props.item.pluginId}:${props.item.nativeId}`
   const cached = landscapeArtworkCache.get(key)
   if (cached) {

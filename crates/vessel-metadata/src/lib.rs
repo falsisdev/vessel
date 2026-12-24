@@ -13,6 +13,36 @@ pub use clients::{
     MIN_MATCH_CONFIDENCE, MetaEndpoints, MetadataClients, MetadataProviderFilter,
     MetadataSearchHit, MetadataSearchResponse, title_match_confidence,
 };
+
+mod default_tmdb {
+    use std::sync::OnceLock;
+
+    include!(concat!(env!("OUT_DIR"), "/default_tmdb_key.rs"));
+
+    pub fn get() -> Option<&'static str> {
+        static KEY: OnceLock<Option<String>> = OnceLock::new();
+        KEY.get_or_init(|| {
+            if OBF_TMDB_KEY.is_empty() || OBF_TMDB_MASK.is_empty() {
+                return None;
+            }
+            let decoded: Vec<u8> = OBF_TMDB_KEY
+                .iter()
+                .enumerate()
+                .map(|(i, b)| b ^ OBF_TMDB_MASK[i % OBF_TMDB_MASK.len()])
+                .collect();
+            String::from_utf8(decoded)
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+        })
+        .as_deref()
+    }
+}
+
+/// Returns the optional build-time default TMDB token/key (injected via `VESSEL_DEFAULT_TMDB_KEY`).
+pub fn default_tmdb_api_key() -> Option<&'static str> {
+    default_tmdb::get()
+}
 pub use coordinates::{
     CanonicalEpisodeMeta, SeasonSpan, absolute_to_season_episode, align_episode_metadata,
     season_episode_to_absolute,
@@ -131,16 +161,13 @@ impl MetadataService {
             .resolve_for_detail_with_keys(raw_detail, preferred_lang, tmdb_api_key, simkl_client_id)
             .await?
         else {
-            let mut fallback_detail = raw_detail.clone();
-            apply_imdb_metahub_fallbacks(&mut fallback_detail);
             return Ok(EnrichmentOutcome {
-                detail: fallback_detail,
+                detail: raw_detail.clone(),
                 canonical: None,
             });
         };
 
-        let mut merged = merge_detail(raw_detail, &canonical, preferred_lang);
-        apply_imdb_metahub_fallbacks(&mut merged);
+        let merged = merge_detail(raw_detail, &canonical, preferred_lang);
         Ok(EnrichmentOutcome {
             detail: merged,
             canonical: Some(canonical),
@@ -165,44 +192,6 @@ impl MetadataService {
                 simkl_client_id,
             )
             .await
-    }
-}
-
-/// Populates keyless Metahub logo/backdrop URLs whenever an IMDb id is known on `detail`
-/// (either from `external_ids.imdb` or embedded in `native_id`).
-fn apply_imdb_metahub_fallbacks(detail: &mut MediaDetail) {
-    let imdb = detail
-        .external_ids
-        .imdb
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| s.starts_with("tt"))
-        .map(str::to_owned)
-        .or_else(|| {
-            let raw = detail.native_id.trim();
-            let pos = raw.find("tt")?;
-            let digits: String = raw[pos + 2..]
-                .chars()
-                .take_while(|c| c.is_ascii_digit())
-                .collect();
-            if digits.len() >= 7 {
-                Some(format!("tt{digits}"))
-            } else {
-                None
-            }
-        });
-    let Some(imdb_id) = imdb else {
-        return;
-    };
-    if detail.logo.as_deref().is_none_or(|l| l.trim().is_empty()) {
-        detail.logo = Some(clients::metahub_logo_url(&imdb_id));
-    }
-    if detail
-        .backdrop
-        .as_deref()
-        .is_none_or(|b| b.trim().is_empty())
-    {
-        detail.backdrop = Some(clients::metahub_backdrop_url(&imdb_id));
     }
 }
 

@@ -839,20 +839,21 @@ fn sanitize_external_image_url(raw: Option<String>) -> Option<String> {
     Some(trimmed)
 }
 
+pub(crate) fn apply_tmdb_auth(req: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
+    let key = api_key.trim();
+    if key.starts_with("eyJ") && key.contains('.') {
+        req.bearer_auth(key)
+    } else {
+        req.query(&[("api_key", key)])
+    }
+}
+
 fn sanitize_episode_thumbnail_url(raw: Option<String>) -> Option<String> {
     let trimmed = raw?.trim().to_owned();
     if trimmed.is_empty() {
         return None;
     }
     Some(trimmed)
-}
-
-pub(crate) fn metahub_logo_url(imdb_id: &str) -> String {
-    format!("https://images.metahub.space/logo/medium/{imdb_id}/img")
-}
-
-pub(crate) fn metahub_backdrop_url(imdb_id: &str) -> String {
-    format!("https://images.metahub.space/background/medium/{imdb_id}/img")
 }
 
 fn strip_html_tags(raw: &str) -> String {
@@ -1076,9 +1077,8 @@ fn cinemeta_to_canonical(meta: CinemetaMeta) -> CanonicalMetadata {
         synopsis: meta.description,
         synopsis_lang: Some("en".into()),
         poster: sanitize_external_image_url(meta.poster),
-        backdrop: sanitize_external_image_url(meta.background)
-            .or_else(|| imdb.as_deref().map(metahub_backdrop_url)),
-        logo: imdb.as_deref().map(metahub_logo_url),
+        backdrop: sanitize_external_image_url(meta.background),
+        logo: None,
         trailer_url,
         genres: meta.genres,
         rating,
@@ -1560,12 +1560,10 @@ impl MetadataClients {
         let lang = map_tmdb_lang(preferred_lang);
         let base_lang = lang.split('-').next().unwrap_or("en");
         let url = format!(
-            "{}/{kind}/{id}?api_key={api_key}&language={lang}&append_to_response=external_ids,videos,images&include_video_language={base_lang},en,null&include_image_language={base_lang},en,null",
+            "{}/{kind}/{id}?language={lang}&append_to_response=external_ids,videos,images&include_video_language={base_lang},en,null&include_image_language={base_lang},en,null",
             self.endpoints.tmdb_api_base
         );
-        let resp = self
-            .http
-            .get(&url)
+        let resp = apply_tmdb_auth(self.http.get(&url), api_key)
             .send()
             .await
             .map_err(|err| VesselError::Network(format!("TMDB detail failed: {err}")))?;
@@ -1589,8 +1587,7 @@ impl MetadataClients {
         let logo = detail
             .images
             .as_ref()
-            .and_then(|imgs| pick_best_tmdb_logo(&imgs.logos, base_lang, &self.endpoints.tmdb_image_base))
-            .or_else(|| imdb_id.as_deref().map(metahub_logo_url));
+            .and_then(|imgs| pick_best_tmdb_logo(&imgs.logos, base_lang, &self.endpoints.tmdb_image_base));
         let external_ids = ExternalIds {
             tmdb: Some(detail.id),
             imdb: imdb_id,
@@ -1624,13 +1621,17 @@ impl MetadataClients {
             for span in season_spans.iter().take(12) {
                 let s_num = span.season;
                 let s_url = format!(
-                    "{}/tv/{}/season/{}?api_key={}&language={}",
-                    self.endpoints.tmdb_api_base, detail.id, s_num, api_key, lang
+                    "{}/tv/{}/season/{}?language={}",
+                    self.endpoints.tmdb_api_base, detail.id, s_num, lang
                 );
                 let http = self.http.clone();
                 let img_base = self.endpoints.tmdb_image_base.clone();
+                let auth_key = api_key.to_owned();
                 set.spawn(async move {
-                    let resp = http.get(&s_url).send().await.ok()?;
+                    let resp = apply_tmdb_auth(http.get(&s_url), &auth_key)
+                        .send()
+                        .await
+                        .ok()?;
                     if !resp.status().is_success() {
                         return None;
                     }
@@ -1752,16 +1753,14 @@ impl MetadataClients {
         };
         let clean = clean_search_title(title);
         let lang = map_tmdb_lang(preferred_lang);
-        let resp = self
-            .http
-            .get(format!("{}/search/{kind}", self.endpoints.tmdb_api_base))
-            .query(&[
-                ("api_key", api_key),
-                ("query", clean.as_str()),
-                ("language", &lang),
-            ])
-            .send()
-            .await
+        let resp = apply_tmdb_auth(
+            self.http
+                .get(format!("{}/search/{kind}", self.endpoints.tmdb_api_base))
+                .query(&[("query", clean.as_str()), ("language", &lang)]),
+            api_key,
+        )
+        .send()
+        .await
             .map_err(|err| VesselError::Network(format!("TMDB search failed: {err}")))?;
         if !resp.status().is_success() {
             return Ok(None);
@@ -1903,13 +1902,11 @@ impl MetadataClients {
     ) -> VesselResult<Option<CanonicalMetadata>> {
         let lang = map_tmdb_lang(preferred_lang);
         let url = format!(
-            "{}/find/{}?api_key={api_key}&external_source=imdb_id&language={lang}",
+            "{}/find/{}?external_source=imdb_id&language={lang}",
             self.endpoints.tmdb_api_base,
             encode_path_segment(imdb_id)
         );
-        let resp = self
-            .http
-            .get(&url)
+        let resp = apply_tmdb_auth(self.http.get(&url), api_key)
             .send()
             .await
             .map_err(|err| VesselError::Network(format!("TMDB find by IMDb failed: {err}")))?;
@@ -2646,12 +2643,14 @@ impl MetadataClients {
         api_key: &str,
     ) -> Vec<MetadataSearchHit> {
         let lang = map_tmdb_lang(preferred_lang);
-        let Ok(resp) = self
-            .http
-            .get(format!("{}/search/multi", self.endpoints.tmdb_api_base))
-            .query(&[("api_key", api_key), ("query", query), ("language", &lang)])
-            .send()
-            .await
+        let Ok(resp) = apply_tmdb_auth(
+            self.http
+                .get(format!("{}/search/multi", self.endpoints.tmdb_api_base))
+                .query(&[("query", query), ("language", &lang)]),
+            api_key,
+        )
+        .send()
+        .await
         else {
             return Vec::new();
         };

@@ -153,6 +153,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("io.coil-kt.coil3:coil-compose:3.1.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.1.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     // Media3 ExoPlayer + FFmpeg Audio Extension (AC3 / EAC3 / DDP / DTS / TrueHD)
     val media3Version = "1.6.1"

@@ -1216,10 +1216,7 @@ fun HomeScreen(
                                 ) {
                                     if (useCenteredShowcase) {
                                         // Centered cinematic title logo (fallback to text)
-                                        val heroImdbId = detail?.externalIds?.imdb?.trim()?.takeIf { it.startsWith("tt") }
-                                            ?: dev.falsis.vessel.ui.components.extractImdbIdFromNative(hero.summary.nativeId)
                                         val heroLogoUrl = detail?.logo?.takeIf { it.isNotBlank() }
-                                            ?: heroImdbId?.let { "https://images.metahub.space/logo/medium/${it.lowercase(Locale.US)}/img" }
                                         var heroLogoFailed by remember(heroLogoUrl) { mutableStateOf(false) }
                                         if (heroLogoUrl != null && !heroLogoFailed) {
                                             AsyncImage(
@@ -1363,10 +1360,7 @@ fun HomeScreen(
                                             }
                                         }
 
-                                        val heroTvImdbId = detail?.externalIds?.imdb?.trim()?.takeIf { it.startsWith("tt") }
-                                            ?: dev.falsis.vessel.ui.components.extractImdbIdFromNative(hero.summary.nativeId)
                                         val heroTvLogoUrl = detail?.logo?.takeIf { it.isNotBlank() }
-                                            ?: heroTvImdbId?.let { "https://images.metahub.space/logo/medium/${it.lowercase(Locale.US)}/img" }
                                         var heroTvLogoFailed by remember(heroTvLogoUrl) { mutableStateOf(false) }
                                         if (heroTvLogoUrl != null && !heroTvLogoFailed) {
                                             AsyncImage(

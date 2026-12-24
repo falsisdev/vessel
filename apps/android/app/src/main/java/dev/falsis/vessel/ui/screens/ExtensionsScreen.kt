@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
@@ -52,7 +53,9 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -316,6 +320,16 @@ fun ExtensionsScreen(
     }
 
     var sourceInput by remember(initialSourceInput) { mutableStateOf(initialSourceInput ?: "") }
+    var phoneLinkReceiver by remember { mutableStateOf<dev.falsis.vessel.util.PhoneLinkReceiver?>(null) }
+    var phoneLinkError by remember { mutableStateOf<String?>(null) }
+    var showPhoneLinkDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            phoneLinkReceiver?.close()
+            phoneLinkReceiver = null
+        }
+    }
     var resolving by remember { mutableStateOf(false) }
     var resolved by remember { mutableStateOf<ResolvedSource?>(null) }
     var repoFilter by remember { mutableStateOf("") }
@@ -485,8 +499,8 @@ fun ExtensionsScreen(
         }
     }
 
-    fun inspectSource() {
-        val raw = sourceInput.trim()
+    fun inspectSource(overrideRaw: String? = null) {
+        val raw = (overrideRaw ?: sourceInput).trim()
         if (raw.isEmpty()) return
         resolving = true
         repoFilter = ""
@@ -1850,11 +1864,124 @@ fun ExtensionsScreen(
                         ) {
                             Text(VesselI18n.tr("extensions.resolve"))
                         }
+                        VesselOutlinedButton(
+                            onClick = {
+                                phoneLinkReceiver?.close()
+                                phoneLinkError = null
+                                showPhoneLinkDialog = true
+                                val started = dev.falsis.vessel.util.PhoneLinkReceiver.start { received ->
+                                    sourceInput = received
+                                    showPhoneLinkDialog = false
+                                    phoneLinkReceiver = null
+                                    phoneLinkError = null
+                                    inspectSource(received)
+                                }
+                                started
+                                    .onSuccess { phoneLinkReceiver = it }
+                                    .onFailure { phoneLinkError = it.message ?: it.toString() }
+                            },
+                            enabled = !resolving && !batchInstalling,
+                            modifier = Modifier.vesselFocusBorder(RoundedCornerShape(10.dp)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(VesselI18n.tr("extensions.send_from_phone", "Telefondan Gönder"))
+                        }
                         if (resolving) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         }
                     }
                 }
+            }
+        }
+
+        if (showPhoneLinkDialog) {
+            item(key = "phone-link-qr-dialog") {
+                val activeReceiver = phoneLinkReceiver
+                AlertDialog(
+                    onDismissRequest = {
+                        showPhoneLinkDialog = false
+                        phoneLinkReceiver?.close()
+                        phoneLinkReceiver = null
+                        phoneLinkError = null
+                    },
+                    title = {
+                        Text(
+                            text = VesselI18n.tr("extensions.send_from_phone_title", "Telefondan Eklenti Linki Gönder"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            when {
+                                phoneLinkError != null -> {
+                                    Text(
+                                        text = phoneLinkError!!,
+                                        color = palette.danger,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                activeReceiver != null -> {
+                                    val qrBitmap = remember(activeReceiver.url) {
+                                        runCatching {
+                                            dev.falsis.vessel.util.PhoneLinkReceiver.renderQrBitmap(activeReceiver.url, 480)
+                                        }.getOrNull()
+                                    }
+                                    if (qrBitmap != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = Color.White,
+                                        ) {
+                                            androidx.compose.foundation.Image(
+                                                bitmap = qrBitmap.asImageBitmap(),
+                                                contentDescription = "QR",
+                                                modifier = Modifier
+                                                    .padding(12.dp)
+                                                    .size(210.dp),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = VesselI18n.tr(
+                                            "extensions.send_from_phone_desc",
+                                            "Telefon kameranızla QR kodu okutun, eklenti linkini yapıştırıp gönderin. Link buraya otomatik düşüp incelenecek.",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textMuted,
+                                    )
+                                    Text(
+                                        text = activeReceiver.url,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.accent,
+                                    )
+                                }
+                                else -> {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        VesselTextButton(
+                            onClick = {
+                                showPhoneLinkDialog = false
+                                phoneLinkReceiver?.close()
+                                phoneLinkReceiver = null
+                                phoneLinkError = null
+                            },
+                        ) {
+                            Text(VesselI18n.tr("common.close"))
+                        }
+                    },
+                )
             }
         }
 

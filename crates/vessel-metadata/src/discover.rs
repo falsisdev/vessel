@@ -302,7 +302,6 @@ async fn fetch_tmdb_discover(
         "en-US"
     };
     let mut params: Vec<(&str, String)> = vec![
-        ("api_key", api_key.to_owned()),
         ("language", lang.to_owned()),
         ("sort_by", sort_by.to_owned()),
         ("page", page.to_string()),
@@ -339,9 +338,7 @@ async fn fetch_tmdb_discover(
     }
 
     let url = format!("{}/discover/{kind}", endpoints.tmdb_api_base.trim_end_matches('/'));
-    let resp = http
-        .get(&url)
-        .query(&params)
+    let resp = crate::clients::apply_tmdb_auth(http.get(&url).query(&params), api_key)
         .send()
         .await
         .map_err(|e| VesselError::Network(format!("tmdb discover: {e}")))?;

@@ -18,6 +18,9 @@ concurrency:
   group: android-builds-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
+env:
+  VESSEL_DEFAULT_TMDB_KEY: ${{ secrets.VESSEL_DEFAULT_TMDB_KEY }}
+
 jobs:
   android-apk:
     name: Android (.apk — Phone, Tablet, TV & Chromebook)

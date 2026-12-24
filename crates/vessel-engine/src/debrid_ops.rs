@@ -301,7 +301,12 @@ impl VesselEngine {
         };
         apply_canonical_override_hint(&mut stub, canonical_id);
 
-        let tmdb_key = self.secrets.get(TMDB_API_KEY_SECRET).await?;
+        let tmdb_key = self
+            .secrets
+            .get(TMDB_API_KEY_SECRET)
+            .await?
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
         let simkl_key = self.secrets.get(SIMKL_CLIENT_ID_SECRET).await?;
         let outcome = self
             .metadata

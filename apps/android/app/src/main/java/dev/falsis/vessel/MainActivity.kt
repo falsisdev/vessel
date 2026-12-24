@@ -569,6 +569,15 @@ fun VesselAndroidApp(
             LocalLayoutDirection provides dir,
             dev.falsis.vessel.ui.theme.LocalIsInPipMode provides isInPipMode,
             dev.falsis.vessel.ui.theme.LocalEnterPipMode provides onEnterPipMode,
+            dev.falsis.vessel.ui.components.LocalLandscapeArtworkLoader provides remember(repo) {
+                { pid, nid ->
+                    val d = repo.getDetails(pid, nid)
+                    dev.falsis.vessel.ui.components.LandscapeArtwork(
+                        backdrop = d.backdrop,
+                        logo = d.logo,
+                    )
+                }
+            },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(

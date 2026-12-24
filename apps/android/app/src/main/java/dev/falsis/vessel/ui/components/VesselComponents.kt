@@ -90,6 +90,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1039,18 +1043,19 @@ fun cardAspectRatioValue(aspectRatio: String): Float = when (aspectRatio) {
 fun isLandscapeCardRatio(aspectRatio: String): Boolean =
     cardAspectRatioValue(aspectRatio) >= (4f / 3f - 0.01f)
 
-private val IMDB_ID_REGEX = Regex("(tt\\d{7,})", RegexOption.IGNORE_CASE)
-
-internal fun extractImdbIdFromNative(nativeId: String?): String? {
-    if (nativeId.isNullOrBlank()) return null
-    return IMDB_ID_REGEX.find(nativeId)?.groupValues?.getOrNull(1)?.lowercase(Locale.US)
-}
-
 fun scaledAdaptiveCardMinSize(cards: CardPreferences): Dp {
     val base = if (isLandscapeCardRatio(cards.aspectRatio)) 168.dp else 110.dp
     val scale = cards.scalePercent.coerceIn(70, 150) / 100f
     return base * scale
 }
+
+data class LandscapeArtwork(val backdrop: String? = null, val logo: String? = null)
+
+val LocalLandscapeArtworkLoader =
+    staticCompositionLocalOf<(suspend (pluginId: String, nativeId: String) -> LandscapeArtwork?)?> { null }
+
+private val landscapeArtworkCache = ConcurrentHashMap<String, LandscapeArtwork>()
+private val landscapeArtworkSemaphore = Semaphore(3)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1066,29 +1071,53 @@ fun MediaPosterCard(
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
     val isTv = LocalIsTvDevice.current
+    val artworkLoader = LocalLandscapeArtworkLoader.current
     var showMenu by remember { mutableStateOf(false) }
     val targetAspect = cardAspectRatioValue(cards.aspectRatio)
     val isLandscape = isLandscapeCardRatio(cards.aspectRatio)
-    val imdbId = remember(item.nativeId) { extractImdbIdFromNative(item.nativeId) }
-    var backdropFailed by remember(item.backdrop, imdbId, item.poster) { mutableStateOf(false) }
-    var logoFailed by remember(item.logo, imdbId) { mutableStateOf(false) }
-    val cardImageUrl = remember(isLandscape, item.backdrop, item.poster, imdbId, backdropFailed) {
+    val artworkKey = remember(item.pluginId, item.nativeId) {
+        val pid = item.pluginId?.takeIf { it.isNotBlank() }
+        if (pid != null) "$pid:${item.nativeId}" else null
+    }
+    var resolvedArtwork by remember(artworkKey, isLandscape) {
+        mutableStateOf(if (artworkKey != null) landscapeArtworkCache[artworkKey] else null)
+    }
+    LaunchedEffect(isLandscape, artworkKey, item.backdrop, item.logo, item.type, artworkLoader) {
+        if (!isLandscape || item.type == "live" || artworkLoader == null || artworkKey == null) return@LaunchedEffect
+        val pid = item.pluginId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (!item.backdrop.isNullOrBlank() && !item.logo.isNullOrBlank()) return@LaunchedEffect
+        val cached = landscapeArtworkCache[artworkKey]
+        if (cached != null) {
+            resolvedArtwork = cached
+            return@LaunchedEffect
+        }
+        val fetched = landscapeArtworkSemaphore.withPermit {
+            landscapeArtworkCache[artworkKey]
+                ?: runCatching { artworkLoader(pid, item.nativeId) }.getOrNull()
+                    ?.also { landscapeArtworkCache[artworkKey] = it }
+        }
+        if (fetched != null) {
+            resolvedArtwork = fetched
+        }
+    }
+    val effectiveBackdrop = item.backdrop?.takeIf { it.isNotBlank() } ?: resolvedArtwork?.backdrop?.takeIf { it.isNotBlank() }
+    val effectiveLogo = item.logo?.takeIf { it.isNotBlank() } ?: resolvedArtwork?.logo?.takeIf { it.isNotBlank() }
+    var backdropFailed by remember(effectiveBackdrop, item.poster) { mutableStateOf(false) }
+    var logoFailed by remember(effectiveLogo) { mutableStateOf(false) }
+    val cardImageUrl = remember(isLandscape, effectiveBackdrop, item.poster, backdropFailed) {
         if (!isLandscape) {
             item.poster
         } else if (!backdropFailed) {
-            item.backdrop?.takeIf { it.isNotBlank() }
-                ?: imdbId?.let { "https://images.metahub.space/background/medium/$it/img" }
-                ?: item.poster
+            effectiveBackdrop ?: item.poster
         } else {
             item.poster
         }
     }
-    val cardLogoUrl = remember(isLandscape, item.logo, imdbId, logoFailed) {
+    val cardLogoUrl = remember(isLandscape, effectiveLogo, logoFailed) {
         if (!isLandscape || logoFailed) {
             null
         } else {
-            item.logo?.takeIf { it.isNotBlank() }
-                ?: imdbId?.let { "https://images.metahub.space/logo/medium/$it/img" }
+            effectiveLogo
         }
     }
     val cardScale = cards.scalePercent.coerceIn(70, 150) / 100f

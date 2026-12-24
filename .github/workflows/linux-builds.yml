@@ -18,6 +18,9 @@ concurrency:
   group: linux-builds-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
+env:
+  VESSEL_DEFAULT_TMDB_KEY: ${{ secrets.VESSEL_DEFAULT_TMDB_KEY }}
+
 jobs:
   linux-packages:
     name: Linux x64 (.AppImage / .deb / .rpm)
