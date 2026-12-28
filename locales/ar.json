@@ -920,7 +920,7 @@
     "drive_synced": "اكتملت المزامنة ({count} تغييرات).",
     "trackers_title": "متتبعات المشاهدة",
     "trackers_subtitle": "اربط حساب AniList بنقرة واحدة؛ Trakt وSimkl وMyAnimeList وKitsu قريباً.",
-    "connect_oauth": "ربط AniList",
+    "connect_oauth": "ربط {provider}",
     "configure_oauth": "عميل OAuth مخصص",
     "client_id_placeholder": "معرّف عميل OAuth...",
     "client_secret_placeholder": "OAuth Client Secret (اختياري)...",

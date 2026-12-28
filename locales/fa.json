@@ -920,7 +920,7 @@
     "drive_synced": "همگام‌سازی انجام شد ({count} تغییر اعمال شد).",
     "trackers_title": "ردیاب‌های تماشا",
     "trackers_subtitle": "حساب AniList را با یک کلیک متصل کنید؛ Trakt، Simkl، MyAnimeList و Kitsu به‌زودی اضافه می‌شوند.",
-    "connect_oauth": "اتصال AniList",
+    "connect_oauth": "اتصال {provider}",
     "configure_oauth": "کلاینت OAuth سفارشی",
     "client_id_placeholder": "شناسه کلاینت OAuth...",
     "client_secret_placeholder": "OAuth Client Secret (اختیاری)...",

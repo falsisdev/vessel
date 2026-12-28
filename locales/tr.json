@@ -920,7 +920,7 @@
     "drive_synced": "Bulut eşitleme tamamlandı ({count} uzak değişiklik uygulandı).",
     "trackers_title": "İzleme Takipçileri",
     "trackers_subtitle": "Otomatik scrobble ve liste eşitlemesi için AniList hesabınızı tek tıkla bağlayın; Trakt, Simkl, MyAnimeList ve Kitsu yakında eklenecek.",
-    "connect_oauth": "AniList Bağla",
+    "connect_oauth": "{provider} Bağla",
     "configure_oauth": "Özel OAuth İstemcisi",
     "client_id_placeholder": "OAuth Client ID...",
     "client_secret_placeholder": "OAuth Client Secret (PKCE için isteğe bağlı)...",

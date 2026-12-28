@@ -1001,7 +1001,7 @@ onBeforeUnmount(() => {
                 @click="startBrowserOAuth(acc.provider)"
               >
                 <ExternalLink :size="13" />
-                {{ acc.connected ? t('sync.reconnect') : t('sync.connect_oauth') }}
+                {{ acc.connected ? t('sync.reconnect') : t('sync.connect_oauth', { provider: acc.displayName }) }}
               </button>
               <button
                 type="button"

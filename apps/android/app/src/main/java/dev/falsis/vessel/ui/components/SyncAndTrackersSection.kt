@@ -1016,7 +1016,12 @@ private fun SyncAndTrackersContent(
                                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
-                                                    if (acc.connected) VesselI18n.tr("sync.reconnect") else VesselI18n.tr("sync.connect_oauth"),
+                                                    if (acc.connected) {
+                                                        VesselI18n.tr("sync.reconnect")
+                                                    } else {
+                                                        VesselI18n.tr("sync.connect_oauth", "Connect {provider}")
+                                                            .replace("{provider}", acc.displayName)
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                 )
                                             }

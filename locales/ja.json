@@ -920,7 +920,7 @@
     "drive_synced": "クラウド同期完了（{count}件の変更を適用）。",
     "trackers_title": "視聴トラッカー",
     "trackers_subtitle": "ワンクリックで AniList を接続できます。Trakt・Simkl・MyAnimeList・Kitsu は近日対応予定です。",
-    "connect_oauth": "AniList を接続",
+    "connect_oauth": "{provider} を接続",
     "configure_oauth": "カスタム OAuth クライアント",
     "client_id_placeholder": "OAuth Client ID...",
     "client_secret_placeholder": "OAuth Client Secret（任意）...",

@@ -920,7 +920,7 @@
     "drive_synced": "Synchronisation terminée ({count} modifications appliquées).",
     "trackers_title": "Suivi de lecture",
     "trackers_subtitle": "Connectez AniList en un clic ; Trakt, Simkl, MyAnimeList et Kitsu arrivent bientôt.",
-    "connect_oauth": "Connecter AniList",
+    "connect_oauth": "Connecter {provider}",
     "configure_oauth": "Client OAuth personnalisé",
     "client_id_placeholder": "ID client OAuth...",
     "client_secret_placeholder": "OAuth Client Secret (optionnel)...",

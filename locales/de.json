@@ -920,7 +920,7 @@
     "drive_synced": "Cloud-Synchronisierung abgeschlossen ({count} Änderungen angewendet).",
     "trackers_title": "Watch-Tracker",
     "trackers_subtitle": "Verbinden Sie AniList mit einem Klick; Trakt, Simkl, MyAnimeList und Kitsu folgen in Kürze.",
-    "connect_oauth": "AniList verbinden",
+    "connect_oauth": "{provider} verbinden",
     "configure_oauth": "Eigener OAuth-Client",
     "client_id_placeholder": "OAuth Client-ID...",
     "client_secret_placeholder": "OAuth Client Secret (optional)...",

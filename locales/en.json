@@ -920,7 +920,7 @@
     "drive_synced": "Cloud sync complete ({count} remote changes applied).",
     "trackers_title": "Watch Trackers",
     "trackers_subtitle": "Connect your AniList account in one click for automatic scrobbling & watchlist sync; Trakt, Simkl, MyAnimeList, and Kitsu are coming soon.",
-    "connect_oauth": "Connect AniList",
+    "connect_oauth": "Connect {provider}",
     "configure_oauth": "Custom OAuth Client",
     "client_id_placeholder": "OAuth Client ID...",
     "client_secret_placeholder": "OAuth Client Secret (optional for PKCE)...",
