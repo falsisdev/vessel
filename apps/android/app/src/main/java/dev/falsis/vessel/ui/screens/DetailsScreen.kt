@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -109,9 +111,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -813,8 +818,11 @@ fun DetailsScreen(
     } ?: d.episodes.firstOrNull()
 
     val watchButtonFocus = rememberSafeFocusRequester()
+    val sourcesTriggerFocus = rememberSafeFocusRequester()
+    val includeSourcesTriggerFocus = rememberSafeFocusRequester()
     val firstLayoutFocus = rememberSafeFocusRequester()
     val firstSeasonFocus = rememberSafeFocusRequester()
+    var lastOverlayKind by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(isTv, isActive, loading, d.nativeId, resumeCandidateEp?.streamId) {
         if (isTv && isActive && !loading && resumeCandidateEp != null) {
@@ -824,6 +832,25 @@ fun DetailsScreen(
     }
 
     val hasFullscreenOverlay = activeEpisodeForSources != null || showIncludeSources
+    var prevHasFullscreenOverlay by remember { mutableStateOf(false) }
+    LaunchedEffect(activeEpisodeForSources, showIncludeSources) {
+        when {
+            activeEpisodeForSources != null -> lastOverlayKind = "sources"
+            showIncludeSources -> lastOverlayKind = "include"
+        }
+        if (prevHasFullscreenOverlay && !hasFullscreenOverlay && isTv) {
+            delay(60)
+            val restored = when (lastOverlayKind) {
+                "sources" -> sourcesTriggerFocus.requestFocusSafely()
+                "include" -> includeSourcesTriggerFocus.requestFocusSafely()
+                else -> false
+            }
+            if (!restored) {
+                watchButtonFocus.requestFocusSafely()
+            }
+        }
+        prevHasFullscreenOverlay = hasFullscreenOverlay
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
@@ -960,11 +987,15 @@ fun DetailsScreen(
                             size = 34.dp,
                             containerColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.45f),
                             borderColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
-                            modifier = if (resumeCandidateEp != null) {
-                                Modifier.focusProperties { down = watchButtonFocus.orDefault() }
-                            } else {
-                                Modifier
-                            },
+                            modifier = Modifier
+                                .safeFocusRequester(includeSourcesTriggerFocus)
+                                .then(
+                                    if (resumeCandidateEp != null) {
+                                        Modifier.focusProperties { down = watchButtonFocus.orDefault() }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             Icon(
                                 Icons.Default.Layers,
@@ -1145,11 +1176,15 @@ fun DetailsScreen(
                     }
                     VesselOutlinedButton(
                         onClick = { openEpisodeSources(resumeCandidateEp) },
-                        modifier = if (downFromHeroTarget != null) {
-                            Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
-                        } else {
-                            Modifier
-                        },
+                        modifier = Modifier
+                            .safeFocusRequester(sourcesTriggerFocus)
+                            .then(
+                                if (downFromHeroTarget != null) {
+                                    Modifier.focusProperties { down = downFromHeroTarget.orDefault() }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
@@ -2096,16 +2131,55 @@ fun DetailsScreen(
             plugin = activePlugin,
         )
 
+        val sourcesBackFocus = rememberSafeFocusRequester()
+        val sourcesRefreshFocus = rememberSafeFocusRequester()
+        val sourcesFilterFocus = rememberSafeFocusRequester()
+        val sourcesFirstItemFocus = rememberSafeFocusRequester()
+        val sourcesRetryFocus = rememberSafeFocusRequester()
+        var autoFocusedFirstStream by remember(epSheet.streamId) { mutableStateOf(false) }
+        var userInteractedWithSources by remember(epSheet.streamId) { mutableStateOf(false) }
+
+        LaunchedEffect(epSheet.streamId) {
+            if (isTv) {
+                delay(60)
+                sourcesBackFocus.requestFocusSafely()
+            }
+        }
+        LaunchedEffect(epSheet.streamId, filteredStreams.isNotEmpty()) {
+            if (isTv && filteredStreams.isNotEmpty() && !autoFocusedFirstStream && !userInteractedWithSources) {
+                delay(60)
+                if (sourcesFirstItemFocus.requestFocusSafely()) {
+                    autoFocusedFirstStream = true
+                }
+            }
+        }
+        LaunchedEffect(epSheet.streamId, loadingStreams, sr.streams.isEmpty()) {
+            if (isTv && !loadingStreams && sr.streams.isEmpty() && !userInteractedWithSources) {
+                delay(60)
+                sourcesRetryFocus.requestFocusSafely()
+            }
+        }
+
+        val sourcesDownFromTopBar = when {
+            repoBadges.isNotEmpty() -> sourcesFilterFocus
+            filteredStreams.isNotEmpty() -> sourcesFirstItemFocus
+            !loadingStreams && sr.streams.isEmpty() -> sourcesRetryFocus
+            else -> null
+        }
+        val overlayHorizontalPad = if (isTv) 28.dp else 16.dp
+
         BackHandler(enabled = true) { closeEpisodeSources() }
-        val overlayClickSource = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = overlayClickSource,
-                    indication = null,
-                    onClick = {},
-                ),
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                }
+                .focusGroup(),
             color = palette.bgBase,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -2150,13 +2224,22 @@ fun DetailsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .focusGroup()
+                                .padding(horizontal = if (isTv) 24.dp else 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             VesselCompactIconButton(
                                 size = 40.dp,
                                 onClick = { closeEpisodeSources() },
+                                modifier = Modifier
+                                    .safeFocusRequester(sourcesBackFocus)
+                                    .focusProperties {
+                                        up = FocusRequester.Cancel
+                                        left = FocusRequester.Cancel
+                                        right = if (!loadingStreams) sourcesRefreshFocus.orDefault() else FocusRequester.Cancel
+                                        down = sourcesDownFromTopBar?.orDefault() ?: FocusRequester.Cancel
+                                    },
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
@@ -2194,6 +2277,15 @@ fun DetailsScreen(
                                 size = 40.dp,
                                 enabled = !loadingStreams,
                                 onClick = { openEpisodeSources(epSheet) },
+                                modifier = Modifier
+                                    .safeFocusRequester(sourcesRefreshFocus)
+                                    .onFocusChanged { if (it.isFocused) userInteractedWithSources = true }
+                                    .focusProperties {
+                                        up = FocusRequester.Cancel
+                                        right = FocusRequester.Cancel
+                                        left = sourcesBackFocus.orDefault()
+                                        down = sourcesDownFromTopBar?.orDefault() ?: FocusRequester.Cancel
+                                    },
                             ) {
                                 Icon(
                                     Icons.Default.Refresh,
@@ -2208,7 +2300,7 @@ fun DetailsScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = overlayHorizontalPad, vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(
@@ -2260,7 +2352,11 @@ fun DetailsScreen(
                                 badges = repoBadges,
                                 selectedKey = effectiveFilter,
                                 onSelect = { selectedStreamFilter = it },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = overlayHorizontalPad, vertical = 8.dp),
+                                firstBadgeFocus = sourcesFilterFocus,
+                                upTarget = sourcesBackFocus,
+                                downTarget = if (filteredStreams.isNotEmpty()) sourcesFirstItemFocus else sourcesRetryFocus,
+                                onBadgeFocused = { userInteractedWithSources = true },
                             )
                         }
 
@@ -2315,13 +2411,22 @@ fun DetailsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textMuted,
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            VesselButton(onClick = {
-                                                onOpenPluginStore()
-                                            }) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.focusGroup(),
+                                        ) {
+                                            VesselButton(
+                                                onClick = { onOpenPluginStore() },
+                                                modifier = Modifier.focusProperties { up = sourcesBackFocus.orDefault() },
+                                            ) {
                                                 Text(VesselI18n.tr("details.open_plugin_store"))
                                             }
-                                            VesselOutlinedButton(onClick = { openEpisodeSources(epSheet) }) {
+                                            VesselOutlinedButton(
+                                                onClick = { openEpisodeSources(epSheet) },
+                                                modifier = Modifier
+                                                    .safeFocusRequester(sourcesRetryFocus)
+                                                    .focusProperties { up = sourcesBackFocus.orDefault() },
+                                            ) {
                                                 Text(VesselI18n.tr("common.retry", "Retry"))
                                             }
                                         }
@@ -2332,160 +2437,198 @@ fun DetailsScreen(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .weight(1f),
+                                    .weight(1f)
+                                    .focusGroup(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+                                contentPadding = PaddingValues(start = overlayHorizontalPad, end = overlayHorizontalPad, top = 6.dp, bottom = 28.dp),
                             ) {
-                                items(
+                                itemsIndexed(
                                     items = filteredStreams,
-                                    key = { "${it.originalIndex}:${it.stream.url}:${it.stream.label}" },
-                                ) { item ->
+                                    key = { _, it -> "${it.originalIndex}:${it.stream.url}:${it.stream.label}" },
+                                ) { rowIdx, item ->
                                     val idx = item.originalIndex
                                     val candidate = item.stream
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = palette.bgElevated,
-                                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+                                    val ownPlayFocus = rememberSafeFocusRequester()
+                                    val playFocus = if (rowIdx == 0) sourcesFirstItemFocus else ownPlayFocus
+                                    val dlFocus = rememberSafeFocusRequester()
+                                    val topUpFromPlay = if (repoBadges.isNotEmpty()) sourcesFilterFocus else sourcesBackFocus
+                                    val topUpFromDl = if (repoBadges.isNotEmpty()) sourcesFilterFocus else sourcesRefreshFocus
+
+                                    // Sibling Row (never nested focusables): Up/Down glides smoothly across
+                                    // source cards; Right moves to that row's Download button, Left returns.
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .vesselFocusBorder(RoundedCornerShape(12.dp))
-                                            .clickable(enabled = !resolvingTorrent) {
-                                                val savedPos = progressFor(epSheet)?.takeIf { !it.completed }?.positionMs ?: 0L
-                                                scope.launch {
-                                                    resolveAndLaunchCandidate(d, epSheet, sr, idx, savedPos)
-                                                }
-                                            },
+                                            .focusGroup(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = palette.accent.copy(alpha = 0.16f),
-                                                modifier = Modifier.size(38.dp),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        Icons.Default.PlayArrow,
-                                                        contentDescription = null,
-                                                        tint = palette.accent,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = palette.bgElevated,
+                                            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .safeFocusRequester(playFocus)
+                                                .vesselFocusBorder(RoundedCornerShape(12.dp))
+                                                .onFocusChanged { if (it.isFocused) userInteractedWithSources = true }
+                                                .focusProperties {
+                                                    left = FocusRequester.Cancel
+                                                    right = if (!isLiveMedia) dlFocus.orDefault() else FocusRequester.Cancel
+                                                    if (rowIdx == 0) {
+                                                        up = topUpFromPlay.orDefault()
+                                                    }
                                                 }
-                                            }
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                .clickable(enabled = !resolvingTorrent) {
+                                                    val savedPos = progressFor(epSheet)?.takeIf { !it.completed }?.positionMs ?: 0L
+                                                    scope.launch {
+                                                        resolveAndLaunchCandidate(d, epSheet, sr, idx, savedPos)
+                                                    }
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             ) {
-                                                Text(
-                                                    text = candidate.label,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                                Text(
-                                                    text = listOfNotNull(
-                                                        candidate.pluginName ?: candidate.pluginId,
-                                                        candidate.quality,
-                                                        candidate.kind.uppercase(Locale.US),
-                                                        candidate.audioType,
-                                                    ).joinToString(" · "),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.textMuted,
-                                                )
-                                                if (candidate.torrent != null || candidate.debridCache != null) {
-                                                    FlowRow(
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                    ) {
-                                                        candidate.debridCache?.let { cache ->
-                                                            val isCached = cache.state == "cached"
-                                                            val isUncached = cache.state == "uncached"
-                                                            Surface(
-                                                                shape = RoundedCornerShape(6.dp),
-                                                                color = when {
-                                                                    isCached -> Color(0x2822C55E)
-                                                                    isUncached -> Color(0x28F59E0B)
-                                                                    else -> palette.bgSurface
-                                                                },
-                                                            ) {
-                                                                Text(
-                                                                    text = when {
-                                                                        isCached -> "⚡ ${cache.label}"
-                                                                        isUncached -> "☁️ ${cache.label}"
-                                                                        else -> cache.label
-                                                                    },
-                                                                    style = MaterialTheme.typography.labelSmall,
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = palette.accent.copy(alpha = 0.16f),
+                                                    modifier = Modifier.size(38.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Default.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = palette.accent,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                    }
+                                                }
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                ) {
+                                                    Text(
+                                                        text = candidate.label,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                    Text(
+                                                        text = listOfNotNull(
+                                                            candidate.pluginName ?: candidate.pluginId,
+                                                            candidate.quality,
+                                                            candidate.kind.uppercase(Locale.US),
+                                                            candidate.audioType,
+                                                        ).joinToString(" · "),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.textMuted,
+                                                    )
+                                                    if (candidate.torrent != null || candidate.debridCache != null) {
+                                                        FlowRow(
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            candidate.debridCache?.let { cache ->
+                                                                val isCached = cache.state == "cached"
+                                                                val isUncached = cache.state == "uncached"
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(6.dp),
                                                                     color = when {
-                                                                        isCached -> Color(0xFF4ADE80)
-                                                                        isUncached -> Color(0xFFFBBF24)
-                                                                        else -> palette.textMuted
+                                                                        isCached -> Color(0x2822C55E)
+                                                                        isUncached -> Color(0x28F59E0B)
+                                                                        else -> palette.bgSurface
                                                                     },
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                )
+                                                                ) {
+                                                                    Text(
+                                                                        text = when {
+                                                                            isCached -> "⚡ ${cache.label}"
+                                                                            isUncached -> "☁️ ${cache.label}"
+                                                                            else -> cache.label
+                                                                        },
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = when {
+                                                                            isCached -> Color(0xFF4ADE80)
+                                                                            isUncached -> Color(0xFFFBBF24)
+                                                                            else -> palette.textMuted
+                                                                        },
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    )
+                                                                }
                                                             }
-                                                        }
-                                                        candidate.torrent?.sizeBytes?.takeIf { it > 0L }?.let { bytes ->
-                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                                Text(
-                                                                    text = formatSizeBytes(bytes),
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = palette.textMuted,
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                )
+                                                            candidate.torrent?.sizeBytes?.takeIf { it > 0L }?.let { bytes ->
+                                                                Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                    Text(
+                                                                        text = formatSizeBytes(bytes),
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = palette.textMuted,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    )
+                                                                }
                                                             }
-                                                        }
-                                                        candidate.torrent?.seeders?.let { seeders ->
-                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                                Text(
-                                                                    text = "👤 $seeders",
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = palette.textMuted,
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                )
+                                                            candidate.torrent?.seeders?.let { seeders ->
+                                                                Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                    Text(
+                                                                        text = "👤 $seeders",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = palette.textMuted,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    )
+                                                                }
                                                             }
-                                                        }
-                                                        candidate.torrent?.trackerSource?.takeIf { it.isNotBlank() }?.let { tr ->
-                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
-                                                                Text(
-                                                                    text = tr,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = palette.textMuted,
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                )
+                                                            candidate.torrent?.trackerSource?.takeIf { it.isNotBlank() }?.let { tr ->
+                                                                Surface(shape = RoundedCornerShape(6.dp), color = palette.bgSurface) {
+                                                                    Text(
+                                                                        text = tr,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = palette.textMuted,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    )
+                                                                }
                                                             }
-                                                        }
-                                                        candidate.torrent?.hdr?.takeIf { it.isNotBlank() }?.let { hdr ->
-                                                            Surface(shape = RoundedCornerShape(6.dp), color = palette.accent.copy(alpha = 0.16f)) {
-                                                                Text(
-                                                                    text = hdr,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = palette.accent,
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                )
+                                                            candidate.torrent?.hdr?.takeIf { it.isNotBlank() }?.let { hdr ->
+                                                                Surface(shape = RoundedCornerShape(6.dp), color = palette.accent.copy(alpha = 0.16f)) {
+                                                                    Text(
+                                                                        text = hdr,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = palette.accent,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                            if (!isLiveMedia) {
-                                                VesselCompactIconButton(
-                                                    size = 36.dp,
-                                                    enabled = !resolvingTorrent,
-                                                    onClick = {
-                                                        scope.launch {
-                                                            resolveAndDownloadCandidate(d, epSheet, sr, idx)
+                                        }
+                                        if (!isLiveMedia) {
+                                            VesselCompactIconButton(
+                                                size = 42.dp,
+                                                containerColor = palette.bgElevated,
+                                                borderColor = palette.border.copy(alpha = 0.5f),
+                                                enabled = !resolvingTorrent,
+                                                onClick = {
+                                                    scope.launch {
+                                                        resolveAndDownloadCandidate(d, epSheet, sr, idx)
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .safeFocusRequester(dlFocus)
+                                                    .onFocusChanged { if (it.isFocused) userInteractedWithSources = true }
+                                                    .focusProperties {
+                                                        left = playFocus.orDefault()
+                                                        right = FocusRequester.Cancel
+                                                        if (rowIdx == 0) {
+                                                            up = topUpFromDl.orDefault()
                                                         }
                                                     },
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Download,
-                                                        contentDescription = VesselI18n.tr("details.download_episode"),
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Download,
+                                                    contentDescription = VesselI18n.tr("details.download_episode"),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
                                             }
                                         }
                                     }
@@ -2904,16 +3047,45 @@ fun DetailsScreen(
             }
         }
 
+        val incBackFocus = rememberSafeFocusRequester()
+        val incRefreshFocus = rememberSafeFocusRequester()
+        val incSearchFieldFocus = rememberSafeFocusRequester()
+        val incScanBtnFocus = rememberSafeFocusRequester()
+        val incFirstMatchFocus = rememberSafeFocusRequester()
+        var autoFocusedFirstMatch by remember(showIncludeSources) { mutableStateOf(false) }
+        var userInteractedWithInclude by remember(showIncludeSources) { mutableStateOf(false) }
+        val uniqueDiscoveredMatches = remember(discoveredMatches) {
+            discoveredMatches.distinctBy { "${it.pluginId}:${it.nativeId}" }
+        }
+        val includeHorizontalPad = if (isTvDevice) 28.dp else 16.dp
+
+        LaunchedEffect(showIncludeSources) {
+            if (isTvDevice) {
+                delay(60)
+                incBackFocus.requestFocusSafely()
+            }
+        }
+        LaunchedEffect(showIncludeSources, uniqueDiscoveredMatches.isNotEmpty()) {
+            if (isTvDevice && uniqueDiscoveredMatches.isNotEmpty() && !autoFocusedFirstMatch && !userInteractedWithInclude) {
+                delay(60)
+                if (incFirstMatchFocus.requestFocusSafely()) {
+                    autoFocusedFirstMatch = true
+                }
+            }
+        }
+
         BackHandler(enabled = true) { closeIncludeSources() }
-        val includeClickSource = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = includeClickSource,
-                    indication = null,
-                    onClick = {},
-                ),
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                }
+                .focusGroup(),
             color = palette.bgBase,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -2955,13 +3127,22 @@ fun DetailsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .focusGroup()
+                                .padding(horizontal = if (isTvDevice) 24.dp else 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             VesselCompactIconButton(
                                 size = 40.dp,
                                 onClick = { closeIncludeSources() },
+                                modifier = Modifier
+                                    .safeFocusRequester(incBackFocus)
+                                    .focusProperties {
+                                        up = FocusRequester.Cancel
+                                        left = FocusRequester.Cancel
+                                        right = incRefreshFocus.orDefault()
+                                        down = incSearchFieldFocus.orDefault()
+                                    },
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
@@ -2991,6 +3172,15 @@ fun DetailsScreen(
                             VesselCompactIconButton(
                                 size = 40.dp,
                                 onClick = { runAutoDiscovery() },
+                                modifier = Modifier
+                                    .safeFocusRequester(incRefreshFocus)
+                                    .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
+                                    .focusProperties {
+                                        up = FocusRequester.Cancel
+                                        right = FocusRequester.Cancel
+                                        left = incBackFocus.orDefault()
+                                        down = incScanBtnFocus.orDefault()
+                                    },
                             ) {
                                 Icon(
                                     Icons.Default.Refresh,
@@ -3003,7 +3193,7 @@ fun DetailsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(horizontal = includeHorizontalPad, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
@@ -3015,6 +3205,9 @@ fun DetailsScreen(
                                 color = palette.textMuted,
                             )
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -3025,9 +3218,29 @@ fun DetailsScreen(
                                     singleLine = true,
                                     modifier = Modifier
                                         .weight(1f)
+                                        .safeFocusRequester(incSearchFieldFocus)
+                                        .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
+                                        .focusProperties {
+                                            up = incBackFocus.orDefault()
+                                            left = FocusRequester.Cancel
+                                            right = incScanBtnFocus.orDefault()
+                                            down = if (uniqueDiscoveredMatches.isNotEmpty()) incFirstMatchFocus.orDefault() else FocusRequester.Cancel
+                                        }
                                         .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
                                 )
-                                VesselCompactIconButton(size = 44.dp, onClick = { runAutoDiscovery() }) {
+                                VesselCompactIconButton(
+                                    size = 44.dp,
+                                    onClick = { runAutoDiscovery() },
+                                    modifier = Modifier
+                                        .safeFocusRequester(incScanBtnFocus)
+                                        .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
+                                        .focusProperties {
+                                            up = incRefreshFocus.orDefault()
+                                            left = incSearchFieldFocus.orDefault()
+                                            right = FocusRequester.Cancel
+                                            down = if (uniqueDiscoveredMatches.isNotEmpty()) incFirstMatchFocus.orDefault() else FocusRequester.Cancel
+                                        },
+                                ) {
                                     Icon(Icons.Default.Search, contentDescription = "Tara", modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -3035,7 +3248,7 @@ fun DetailsScreen(
 
                         Spacer(Modifier.height(8.dp))
 
-                        if (discovering && discoveredMatches.isEmpty()) {
+                        if (discovering && uniqueDiscoveredMatches.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3058,7 +3271,7 @@ fun DetailsScreen(
                                     Text(progressLabel, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                                 }
                             }
-                        } else if (!discovering && discoveredMatches.isEmpty()) {
+                        } else if (!discovering && uniqueDiscoveredMatches.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3076,8 +3289,9 @@ fun DetailsScreen(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    .weight(1f)
+                                    .focusGroup(),
+                                contentPadding = PaddingValues(horizontal = includeHorizontalPad, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 if (discovering) {
@@ -3100,11 +3314,13 @@ fun DetailsScreen(
                                         }
                                     }
                                 }
-                                items(
-                                    items = discoveredMatches.distinctBy { "${it.pluginId}:${it.nativeId}" },
-                                    key = { "${it.pluginId}:${it.nativeId}" },
-                                ) { m ->
+                                itemsIndexed(
+                                    items = uniqueDiscoveredMatches,
+                                    key = { _, m -> "${m.pluginId}:${m.nativeId}" },
+                                ) { matchIdx, m ->
                                     val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
+                                    // Single focusable row card (non-focusable visual status badge on right)
+                                    // so D-pad Up/Down never traps on a duplicate inner button.
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = palette.bgSurface,
@@ -3115,6 +3331,16 @@ fun DetailsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
+                                            .then(if (matchIdx == 0) Modifier.safeFocusRequester(incFirstMatchFocus) else Modifier)
+                                            .vesselFocusBorder(RoundedCornerShape(12.dp))
+                                            .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
+                                            .focusProperties {
+                                                left = FocusRequester.Cancel
+                                                right = FocusRequester.Cancel
+                                                if (matchIdx == 0) {
+                                                    up = incSearchFieldFocus.orDefault()
+                                                }
+                                            }
                                             .clickable {
                                                 scope.launch {
                                                     val next = if (linked != null) {
@@ -3158,30 +3384,27 @@ fun DetailsScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            VesselCompactIconButton(
-                                                size = 36.dp,
-                                                containerColor = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
-                                                onClick = {
-                                                    scope.launch {
-                                                        val next = if (linked != null) {
-                                                            linkedSources.filterNot { it.pluginId == m.pluginId }
-                                                        } else {
-                                                            linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
-                                                                pluginId = m.pluginId,
-                                                                pluginName = m.pluginName,
-                                                                nativeId = m.nativeId,
-                                                                title = m.matchedTitle,
-                                                                poster = m.poster,
-                                                            )
-                                                        }
-                                                        linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
-                                                    }
-                                                },
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
+                                                modifier = Modifier.size(36.dp),
                                             ) {
-                                                if (linked != null) {
-                                                    Icon(Icons.Default.Delete, contentDescription = VesselI18n.tr("common.remove"), tint = palette.danger, modifier = Modifier.size(16.dp))
-                                                } else {
-                                                    Icon(Icons.Default.Check, contentDescription = VesselI18n.tr("details.include_btn"), tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    if (linked != null) {
+                                                        Icon(
+                                                            Icons.Default.Delete,
+                                                            contentDescription = VesselI18n.tr("common.remove"),
+                                                            tint = palette.danger,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = VesselI18n.tr("details.include_btn"),
+                                                            tint = palette.accent,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
