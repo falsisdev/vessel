@@ -118,6 +118,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -135,6 +136,7 @@ import dev.falsis.vessel.data.MediaDetail
 import dev.falsis.vessel.data.StreamCandidate
 import dev.falsis.vessel.data.StreamResult
 import dev.falsis.vessel.data.VesselRepository
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.FlowRow
 import dev.falsis.vessel.ui.components.DomainPromptDialog
 import dev.falsis.vessel.ui.components.VesselButton
@@ -142,6 +144,7 @@ import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
+import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.components.vesselFocusBorder
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.LocalIsTvDevice
@@ -386,7 +389,14 @@ fun VesselAndroidApp(
     val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var overlayStack by remember { mutableStateOf<List<OverlayRoute>>(emptyList()) }
 
-    LaunchedEffect(isReady) {
+    val isTvDevice = LocalIsTvDevice.current
+    val isHardwareTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val tvLayoutActive = when (prefs.shell.androidDeviceMode) {
+        "tv", "tablet" -> true
+        "phone" -> false
+        else -> isTvDevice || isHardwareTablet
+    }
+    LaunchedEffect(isReady, tvLayoutActive) {
         if (isReady && !startupTabApplied) {
             startupTabApplied = true
             val targetKey = when (prefs.shell.startTab) {
@@ -394,13 +404,15 @@ fun VesselAndroidApp(
                 else -> prefs.shell.startTab
             }
             val targetTab = when (targetKey) {
-                "discover" -> TopTab.DISCOVER
+                "discover" -> if (tvLayoutActive) TopTab.SEARCH else TopTab.DISCOVER
                 "search" -> TopTab.SEARCH
                 "library" -> TopTab.LIBRARY
                 "live_tv", "iptv" -> TopTab.LIVE_TV
                 else -> TopTab.HOME
             }
             selectedTab = targetTab.ordinal
+        } else if (tvLayoutActive && selectedTab == TopTab.DISCOVER.ordinal) {
+            selectedTab = TopTab.SEARCH.ordinal
         }
     }
 
@@ -562,6 +574,18 @@ fun VesselAndroidApp(
         repo.toasts.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
+    LaunchedEffect(repo) {
+        repo.metadataEnriched.collect { ev ->
+            if (!ev.detail.logo.isNullOrBlank() || !ev.detail.backdrop.isNullOrBlank()) {
+                dev.falsis.vessel.ui.components.publishEnrichedArtwork(
+                    key = "${ev.pluginId}:${ev.nativeId}",
+                    backdrop = ev.detail.backdrop,
+                    logo = ev.detail.logo,
+                )
+            }
+        }
+    }
+
     val dir = if (VesselI18n.isRtl(locale)) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     VesselTheme(themeSpec = theme, shell = prefs.shell, appearance = activeStudioProfile?.appearance) {
@@ -580,7 +604,13 @@ fun VesselAndroidApp(
             },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                val onboardingVisible = isReady && !onboardingDone
                 Scaffold(
+                    modifier = if (onboardingVisible) {
+                        Modifier.focusProperties { canFocus = false }
+                    } else {
+                        Modifier
+                    },
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 ) { innerPadding ->
@@ -803,25 +833,37 @@ fun VesselAndroidApp(
                                                         )
                                                     },
                                                 )
-                                                TopTab.DISCOVER -> dev.falsis.vessel.ui.screens.DiscoverScreen(
-                                                    repo = repo,
-                                                    searchState = searchSessionState,
-                                                    searchScope = scope,
-                                                    onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
-                                                    onPlayLiveStream = { pid, detail, ep, streams, idx ->
-                                                        pushOverlay(
-                                                            OverlayRoute.Player(
-                                                                pluginId = pid,
-                                                                nativeId = detail.nativeId,
-                                                                detail = detail,
-                                                                episode = ep,
-                                                                streamResult = streams,
-                                                                streamIndex = idx,
-                                                                positionMs = 0L,
-                                                            ),
-                                                        )
-                                                    },
-                                                )
+                                                TopTab.DISCOVER -> if (isTvLayout) {
+                                                    SearchScreen(
+                                                        repo = repo,
+                                                        state = searchSessionState,
+                                                        searchScope = scope,
+                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                        onPlayLiveStream = { pid, detail, ep, sr, idx ->
+                                                            pushOverlay(OverlayRoute.Player(pid, detail.nativeId, detail, ep, sr, idx, 0L))
+                                                        },
+                                                    )
+                                                } else {
+                                                    dev.falsis.vessel.ui.screens.DiscoverScreen(
+                                                        repo = repo,
+                                                        searchState = searchSessionState,
+                                                        searchScope = scope,
+                                                        onOpenDetails = { pid, nid -> pushOverlay(OverlayRoute.Details(pid, nid)) },
+                                                        onPlayLiveStream = { pid, detail, ep, streams, idx ->
+                                                            pushOverlay(
+                                                                OverlayRoute.Player(
+                                                                    pluginId = pid,
+                                                                    nativeId = detail.nativeId,
+                                                                    detail = detail,
+                                                                    episode = ep,
+                                                                    streamResult = streams,
+                                                                    streamIndex = idx,
+                                                                    positionMs = 0L,
+                                                                ),
+                                                            )
+                                                        },
+                                                    )
+                                                }
                                                 TopTab.SEARCH -> SearchScreen(
                                                     repo = repo,
                                                     state = searchSessionState,
@@ -1096,7 +1138,7 @@ fun VesselAndroidApp(
                                                         horizontalArrangement = Arrangement.Center,
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
-                                                        val tvTopTabs = if (prefs.discover.showInNav) TopTab.entries else TopTab.entries.filter { it != TopTab.DISCOVER }
+                                                        val tvTopTabs = TopTab.entries.filter { it != TopTab.DISCOVER }
                                                         tvTopTabs.forEachIndexed { idx, tab ->
                                                             val realIdx = tab.ordinal
                                                             val isSelected = selectedTab == realIdx
@@ -1170,7 +1212,7 @@ fun VesselAndroidApp(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             modifier = Modifier.fillMaxWidth(),
                                                         ) {
-                                                            val tvRailTabs = if (prefs.discover.showInNav) TopTab.entries else TopTab.entries.filter { it != TopTab.DISCOVER }
+                                                            val tvRailTabs = TopTab.entries.filter { it != TopTab.DISCOVER }
                                                             tvRailTabs.forEachIndexed { idx, tab ->
                                                                 val realIdx = tab.ordinal
                                                                 val isSelected = selectedTab == realIdx
@@ -1461,16 +1503,50 @@ fun VesselAndroidApp(
 
             if (isReady && !onboardingDone) {
                 val palette = LocalVesselPalette.current
+                val isTv = LocalIsTvDevice.current
                 val themes by repo.themes.collectAsState()
+                val visibleThemes = remember(themes) { themes.take(4) }
+                val langOptions = remember {
+                    listOf(
+                        "en" to "English",
+                        "tr" to "Türkçe",
+                        "es" to "Español",
+                        "de" to "Deutsch",
+                        "fr" to "Français",
+                        "ar" to "العربية",
+                    )
+                }
+
+                val obSkipFocus = rememberSafeFocusRequester()
+                val obBackFocus = rememberSafeFocusRequester()
+                val obNextFocus = rememberSafeFocusRequester()
+                val obStoreFocus = rememberSafeFocusRequester()
+                val obLangFocuses = remember { List(6) { dev.falsis.vessel.ui.components.SafeFocusRequester() } }
+                val obThemeFocuses = remember { List(4) { dev.falsis.vessel.ui.components.SafeFocusRequester() } }
+
+                val firstThemeRef = obThemeFocuses.getOrNull(0)
+                val bottomThemeRef = obThemeFocuses.getOrNull(2) ?: firstThemeRef
+                val selectedLangIdx = langOptions.indexOfFirst { it.first == locale }.coerceAtLeast(0)
+                val preferredLangFocus = obLangFocuses.getOrNull(selectedLangIdx) ?: obLangFocuses.first()
+
+                BackHandler(enabled = true) {
+                    if (onboardingStep > 1) {
+                        onboardingStep--
+                    } else {
+                        repo.markOnboardingDone()
+                    }
+                }
+
+                LaunchedEffect(onboardingStep) {
+                    delay(80)
+                    obNextFocus.requestFocusSafely()
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(palette.bgBase)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
+                        .focusGroup(),
                 ) {
                     // Ambient radial glow backdrop
                     Box(
@@ -1491,7 +1567,7 @@ fun VesselAndroidApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .systemBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                            .padding(horizontal = if (isTv) 48.dp else 24.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         // Top bar: brand + progress segments + Skip
@@ -1544,7 +1620,21 @@ fun VesselAndroidApp(
                                 }
                             }
 
-                            VesselTextButton(onClick = { repo.markOnboardingDone() }) {
+                            VesselTextButton(
+                                onClick = { repo.markOnboardingDone() },
+                                modifier = Modifier
+                                    .safeFocusRequester(obSkipFocus)
+                                    .focusProperties {
+                                        up = FocusRequester.Cancel
+                                        left = FocusRequester.Cancel
+                                        right = FocusRequester.Cancel
+                                        down = when (onboardingStep) {
+                                            1 -> preferredLangFocus.orDefault()
+                                            2 -> obStoreFocus.orDefault()
+                                            else -> obNextFocus.orDefault()
+                                        }
+                                    },
+                            ) {
                                 Text(
                                     text = VesselI18n.tr("onboarding.skip"),
                                     color = palette.textMuted,
@@ -1552,18 +1642,14 @@ fun VesselAndroidApp(
                             }
                         }
 
-                        // Center stage
-                        AnimatedContent(
-                            targetState = onboardingStep,
-                            label = "onboarding-step",
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp),
-                        ) { step ->
+                        // Center stage — keyed by step so focus attaches deterministically on TV
+                        androidx.compose.runtime.key(onboardingStep) {
+                            val step = onboardingStep
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp)
                                     .verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = if (step == 1) Alignment.Start else Alignment.CenterHorizontally,
@@ -1583,7 +1669,7 @@ fun VesselAndroidApp(
                                                 color = palette.textMuted,
                                             )
                                         }
-                                        Spacer(Modifier.height(24.dp))
+                                        Spacer(Modifier.height(if (isTv) 18.dp else 24.dp))
 
                                         Surface(
                                             shape = RoundedCornerShape(20.dp),
@@ -1602,21 +1688,26 @@ fun VesselAndroidApp(
                                                     color = palette.textMuted,
                                                 )
                                                 FlowRow(
+                                                    modifier = Modifier.focusGroup(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
-                                                    listOf(
-                                                        "en" to "English",
-                                                        "tr" to "Türkçe",
-                                                        "es" to "Español",
-                                                        "de" to "Deutsch",
-                                                        "fr" to "Français",
-                                                        "ar" to "العربية",
-                                                    ).forEach { (code, label) ->
+                                                    langOptions.forEachIndexed { idx, (code, label) ->
+                                                        val chipFocus = obLangFocuses[idx]
                                                         VesselFilterChip(
                                                             selected = locale == code,
                                                             onClick = { scope.launch { repo.setLocale(code) } },
                                                             label = label,
+                                                            modifier = Modifier
+                                                                .safeFocusRequester(chipFocus)
+                                                                .focusProperties {
+                                                                    up = obSkipFocus.orDefault()
+                                                                    if (visibleThemes.isNotEmpty()) {
+                                                                        down = firstThemeRef?.orDefault() ?: obNextFocus.orDefault()
+                                                                    } else {
+                                                                        down = obNextFocus.orDefault()
+                                                                    }
+                                                                },
                                                         )
                                                     }
                                                 }
@@ -1632,7 +1723,9 @@ fun VesselAndroidApp(
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             Column(
-                                                modifier = Modifier.padding(18.dp),
+                                                modifier = Modifier
+                                                    .padding(18.dp)
+                                                    .focusGroup(),
                                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                             ) {
                                                 Text(
@@ -1641,50 +1734,80 @@ fun VesselAndroidApp(
                                                     fontWeight = FontWeight.Bold,
                                                     color = palette.textMuted,
                                                 )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                ) {
-                                                    themes.take(4).chunked(2).forEach { col ->
-                                                        Column(
-                                                            modifier = Modifier.weight(1f),
-                                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                                        ) {
-                                                            col.forEach { th ->
-                                                                val isSelected = theme.id == th.id
-                                                                Surface(
-                                                                    shape = RoundedCornerShape(14.dp),
-                                                                    color = th.toPalette().bgSurface,
-                                                                    border = BorderStroke(
-                                                                        if (isSelected) 2.dp else 1.dp,
-                                                                        if (isSelected) th.toPalette().accent else th.toPalette().border,
-                                                                    ),
-                                                                    modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        .clickable { repo.selectTheme(th.id) },
-                                                                ) {
-                                                                    Row(
-                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                                    ) {
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .size(12.dp)
-                                                                                .clip(CircleShape)
-                                                                                .background(th.toPalette().accent),
-                                                                        )
-                                                                        Text(
-                                                                            text = th.name,
-                                                                            style = MaterialTheme.typography.labelLarge,
-                                                                            fontWeight = FontWeight.SemiBold,
-                                                                            color = th.toPalette().textPrimary,
-                                                                            maxLines = 1,
-                                                                            overflow = TextOverflow.Ellipsis,
-                                                                        )
+                                                val themeRows = visibleThemes.chunked(2)
+                                                themeRows.forEachIndexed { rowIdx, rowThemes ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    ) {
+                                                        rowThemes.forEachIndexed { colIdx, th ->
+                                                            val flatIdx = rowIdx * 2 + colIdx
+                                                            val cardFocus = obThemeFocuses.getOrNull(flatIdx)
+                                                            val isSelected = theme.id == th.id
+                                                            val upTarget = if (rowIdx > 0) {
+                                                                obThemeFocuses.getOrNull(flatIdx - 2)?.orDefault() ?: preferredLangFocus.orDefault()
+                                                            } else {
+                                                                preferredLangFocus.orDefault()
+                                                            }
+                                                            val downTarget = if (rowIdx + 1 < themeRows.size && flatIdx + 2 < visibleThemes.size) {
+                                                                obThemeFocuses.getOrNull(flatIdx + 2)?.orDefault() ?: obNextFocus.orDefault()
+                                                            } else {
+                                                                obNextFocus.orDefault()
+                                                            }
+                                                            val leftTarget = if (colIdx > 0) {
+                                                                obThemeFocuses.getOrNull(flatIdx - 1)?.orDefault() ?: FocusRequester.Cancel
+                                                            } else {
+                                                                FocusRequester.Cancel
+                                                            }
+                                                            val rightTarget = if (colIdx + 1 < rowThemes.size && flatIdx + 1 < visibleThemes.size) {
+                                                                obThemeFocuses.getOrNull(flatIdx + 1)?.orDefault() ?: FocusRequester.Cancel
+                                                            } else {
+                                                                FocusRequester.Cancel
+                                                            }
+                                                            Surface(
+                                                                shape = RoundedCornerShape(14.dp),
+                                                                color = th.toPalette().bgSurface,
+                                                                border = BorderStroke(
+                                                                    if (isSelected) 2.dp else 1.dp,
+                                                                    if (isSelected) th.toPalette().accent else th.toPalette().border,
+                                                                ),
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .clip(RoundedCornerShape(14.dp))
+                                                                    .then(cardFocus?.let { Modifier.safeFocusRequester(it) } ?: Modifier)
+                                                                    .vesselFocusBorder(RoundedCornerShape(14.dp))
+                                                                    .focusProperties {
+                                                                        up = upTarget
+                                                                        down = downTarget
+                                                                        left = leftTarget
+                                                                        right = rightTarget
                                                                     }
+                                                                    .clickable { repo.selectTheme(th.id) },
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(12.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(th.toPalette().accent),
+                                                                    )
+                                                                    Text(
+                                                                        text = th.name,
+                                                                        style = MaterialTheme.typography.labelLarge,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = th.toPalette().textPrimary,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
                                                                 }
                                                             }
+                                                        }
+                                                        if (rowThemes.size == 1) {
+                                                            Spacer(Modifier.weight(1f))
                                                         }
                                                     }
                                                 }
@@ -1740,7 +1863,15 @@ fun VesselAndroidApp(
                                                         repo.markOnboardingDone()
                                                         pushOverlay(OverlayRoute.Extensions())
                                                     },
-                                                    modifier = Modifier.fillMaxWidth(),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .safeFocusRequester(obStoreFocus)
+                                                        .focusProperties {
+                                                            up = obSkipFocus.orDefault()
+                                                            down = obNextFocus.orDefault()
+                                                            left = FocusRequester.Cancel
+                                                            right = FocusRequester.Cancel
+                                                        },
                                                 ) {
                                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
@@ -1799,15 +1930,39 @@ fun VesselAndroidApp(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             if (onboardingStep > 1) {
-                                VesselOutlinedButton(onClick = { onboardingStep-- }) {
+                                VesselOutlinedButton(
+                                    onClick = { onboardingStep-- },
+                                    modifier = Modifier
+                                        .safeFocusRequester(obBackFocus)
+                                        .focusProperties {
+                                            left = FocusRequester.Cancel
+                                            down = FocusRequester.Cancel
+                                            right = obNextFocus.orDefault()
+                                            up = if (onboardingStep == 2) obStoreFocus.orDefault() else obSkipFocus.orDefault()
+                                        },
+                                ) {
                                     Text(VesselI18n.tr("common.back"))
                                 }
                             } else {
                                 Spacer(Modifier.width(1.dp))
                             }
-                            VesselButton(onClick = {
-                                if (onboardingStep < 3) onboardingStep++ else repo.markOnboardingDone()
-                            }) {
+                            VesselButton(
+                                onClick = {
+                                    if (onboardingStep < 3) onboardingStep++ else repo.markOnboardingDone()
+                                },
+                                modifier = Modifier
+                                    .safeFocusRequester(obNextFocus)
+                                    .focusProperties {
+                                        right = FocusRequester.Cancel
+                                        down = FocusRequester.Cancel
+                                        left = if (onboardingStep > 1) obBackFocus.orDefault() else FocusRequester.Cancel
+                                        up = when (onboardingStep) {
+                                            1 -> bottomThemeRef?.orDefault() ?: preferredLangFocus.orDefault()
+                                            2 -> obStoreFocus.orDefault()
+                                            else -> obSkipFocus.orDefault()
+                                        }
+                                    },
+                            ) {
                                 Text(
                                     if (onboardingStep < 3) VesselI18n.tr("onboarding.next")
                                     else VesselI18n.tr("onboarding.start_exploring"),
