@@ -5,6 +5,7 @@ import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import AppNav from '@/components/layout/AppNav.vue'
 import DomainPermissionModal from '@/components/overlays/DomainPermissionModal.vue'
 import NowPlayingBar from '@/components/overlays/NowPlayingBar.vue'
+import SplashOverlay from '@/components/overlays/SplashOverlay.vue'
 import ToastContainer from '@/components/overlays/ToastContainer.vue'
 import UpdateModal from '@/components/overlays/UpdateModal.vue'
 import { useAppUpdater } from '@/composables/useAppUpdater'
@@ -41,6 +42,7 @@ const mountedPlayer = shallowRef<{
   nativeId: string
   routePath: string
 } | null>(null)
+const showSplash = shallowRef(true)
 
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
@@ -494,7 +496,7 @@ onUnmounted(() => {
     <ShortcutsModal v-if="shortcutsModalOpen" @close="shortcutsModalOpen = false" />
 
     <OnboardingModal
-      v-if="onboardingOpen"
+      v-if="onboardingOpen && !showSplash"
       @done="finishOnboarding(false)"
       @open-store="finishOnboarding(true)"
     />
@@ -513,6 +515,8 @@ onUnmounted(() => {
     <UpdateModal />
 
     <ToastContainer :items="toasts" />
+
+    <SplashOverlay v-if="showSplash" @done="showSplash = false" />
   </div>
 </template>
 

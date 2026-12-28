@@ -142,6 +142,7 @@ import dev.falsis.vessel.ui.components.DomainPromptDialog
 import dev.falsis.vessel.ui.components.VesselButton
 import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
+import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
 import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
 import dev.falsis.vessel.ui.components.safeFocusRequester
@@ -444,6 +445,8 @@ fun VesselAndroidApp(
 
     val searchSessionState = remember { SearchSessionState() }
     val liveTvSessionState = remember { LiveTvSessionState() }
+    var splashAnimDone by remember { mutableStateOf(false) }
+    val showSplash = !splashAnimDone || (!isReady && initError == null)
     var pendingOpenFeedsModal by remember { mutableStateOf(false) }
 
     // Keep collecting streaming search results even when navigating to Details and returning back
@@ -604,7 +607,7 @@ fun VesselAndroidApp(
             },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val onboardingVisible = isReady && !onboardingDone
+                val onboardingVisible = isReady && !showSplash && !onboardingDone
                 Scaffold(
                     modifier = if (onboardingVisible) {
                         Modifier.focusProperties { canFocus = false }
@@ -1499,9 +1502,12 @@ fun VesselAndroidApp(
                     }
                 }
 
+                if (showSplash) {
+                    VesselSplashOverlay(onDone = { splashAnimDone = true })
+                }
             }
 
-            if (isReady && !onboardingDone) {
+            if (isReady && !showSplash && !onboardingDone) {
                 val palette = LocalVesselPalette.current
                 val isTv = LocalIsTvDevice.current
                 val themes by repo.themes.collectAsState()
