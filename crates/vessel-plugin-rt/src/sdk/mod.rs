@@ -240,6 +240,7 @@ pub struct HostServices {
     pub http_client: reqwest::Client,
     pub ts_cache: Arc<TsCompileCache>,
     pub webview: Option<Arc<WebViewCoordinator>>,
+    interrupt: RwLock<Option<crate::sandbox::SandboxInterrupt>>,
 }
 
 impl std::fmt::Debug for HostServices {
@@ -280,7 +281,23 @@ impl HostServices {
             http_client,
             ts_cache,
             webview: None,
+            interrupt: RwLock::new(None),
         })
+    }
+
+    pub(crate) fn attach_interrupt(&self, interrupt: crate::sandbox::SandboxInterrupt) {
+        if let Ok(mut guard) = self.interrupt.write() {
+            *guard = Some(interrupt);
+        }
+    }
+
+    pub(crate) fn interrupt_state(&self) -> Option<crate::sandbox::SandboxInterrupt> {
+        self.interrupt.read().ok().and_then(|g| g.clone())
+    }
+
+    pub(crate) fn is_interrupted(&self) -> bool {
+        self.interrupt_state()
+            .is_some_and(|st| st.is_interrupted())
     }
 
     /// Attaches a shared `WebViewCoordinator` for transparent Cloudflare bypass and `{ webview: true }` fetches.
@@ -338,12 +355,25 @@ fn attach_console<'js>(ctx: &Ctx<'js>, host: &Arc<HostServices>) -> QjsResult<()
 pub(crate) fn install_sdk<'js>(ctx: &Ctx<'js>, host: Arc<HostServices>) -> QjsResult<()> {
     let vessel_obj = Object::new(ctx.clone())?;
     vessel_obj.set("definePlugin", Function::new(ctx.clone(), define_plugin)?)?;
+    let sleep_host = Arc::clone(&host);
     vessel_obj.set(
         "__sleep",
         Function::new(
             ctx.clone(),
-            Async(|ms: u64| async move {
-                tokio::time::sleep(std::time::Duration::from_millis(ms.min(60_000))).await;
+            Async(move |ms: u64| {
+                let interrupt = sleep_host.interrupt_state();
+                async move {
+                    let sleep = tokio::time::sleep(std::time::Duration::from_millis(ms.min(60_000)));
+                    match interrupt {
+                        Some(st) => {
+                            tokio::select! {
+                                () = sleep => {}
+                                () = st.wait_interrupted() => {}
+                            }
+                        }
+                        None => sleep.await,
+                    }
+                }
             }),
         )?,
     )?;

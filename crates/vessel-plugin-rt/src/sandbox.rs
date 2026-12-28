@@ -49,7 +49,7 @@ pub struct SandboxMemoryStats {
     pub memory_used_size: usize,
 }
 
-struct InterruptState {
+pub(crate) struct InterruptState {
     epoch: Instant,
     /// Relative nanosecond deadline from `epoch`; `0` means no active execution deadline.
     deadline_ns: AtomicU64,
@@ -58,6 +58,7 @@ struct InterruptState {
     cancelled_op_id: AtomicU64,
     timed_out: AtomicBool,
     cancelled: AtomicBool,
+    cancel_notify: tokio::sync::Notify,
 }
 
 impl InterruptState {
@@ -70,6 +71,7 @@ impl InterruptState {
             cancelled_op_id: AtomicU64::new(0),
             timed_out: AtomicBool::new(false),
             cancelled: AtomicBool::new(false),
+            cancel_notify: tokio::sync::Notify::new(),
         }
     }
 
@@ -88,8 +90,39 @@ impl InterruptState {
         self.active_op_id.store(0, Ordering::Release);
     }
 
+    fn trigger_timeout(&self) {
+        self.timed_out.store(true, Ordering::Release);
+        self.cancel_notify.notify_waiters();
+    }
+
+    fn trigger_cancel_op(&self, op_id: u64) {
+        self.cancelled_op_id.store(op_id, Ordering::Release);
+        self.cancel_notify.notify_waiters();
+    }
+
+    pub(crate) fn is_interrupted(&self) -> bool {
+        if self.cancelled.load(Ordering::Acquire) || self.timed_out.load(Ordering::Acquire) {
+            return true;
+        }
+        let active = self.active_op_id.load(Ordering::Acquire);
+        active != 0 && self.cancelled_op_id.load(Ordering::Acquire) == active
+    }
+
+    pub(crate) async fn wait_interrupted(&self) {
+        loop {
+            let notified = self.cancel_notify.notified();
+            if self.is_interrupted() {
+                return;
+            }
+            notified.await;
+            if self.is_interrupted() {
+                return;
+            }
+        }
+    }
+
     fn should_interrupt(&self) -> bool {
-        if self.cancelled.load(Ordering::Acquire) {
+        if self.cancelled.load(Ordering::Acquire) || self.timed_out.load(Ordering::Acquire) {
             return true;
         }
         let active = self.active_op_id.load(Ordering::Acquire);
@@ -101,12 +134,17 @@ impl InterruptState {
             let now_ns = u64::try_from(self.epoch.elapsed().as_nanos()).unwrap_or(u64::MAX);
             if now_ns >= deadline {
                 self.timed_out.store(true, Ordering::Release);
+                self.cancel_notify.notify_waiters();
                 return true;
             }
         }
         false
     }
 }
+
+/// Shared crate-internal handle letting host SDK futures (`http`, `sleep`) abort cooperatively
+/// without ever dropping an in-flight QuickJS `AsyncContext::async_with` future.
+pub(crate) type SandboxInterrupt = Arc<InterruptState>;
 
 /// Per-call cancellation handle for aborting an in-flight sandbox call without poisoning others.
 #[derive(Clone)]
@@ -121,9 +159,7 @@ impl CallCancellation {
     pub fn cancel(&self) {
         let _ = self.cancel_tx.send(true);
         if self.interrupt.active_op_id.load(Ordering::Acquire) == self.op_id {
-            self.interrupt
-                .cancelled_op_id
-                .store(self.op_id, Ordering::Release);
+            self.interrupt.trigger_cancel_op(self.op_id);
         }
     }
 
@@ -230,9 +266,15 @@ impl PluginSandbox {
         self.limits
     }
 
+    /// Exposes the interrupt handle for cooperative cancellation inside host SDK async calls.
+    pub(crate) fn interrupt_state(&self) -> SandboxInterrupt {
+        Arc::clone(&self.interrupt)
+    }
+
     /// Signals any in-flight JS execution to abort at the next QuickJS interrupt checkpoint.
     pub fn cancel(&self) {
         self.interrupt.cancelled.store(true, Ordering::Release);
+        self.interrupt.cancel_notify.notify_waiters();
     }
 
     /// Clears a previous cancellation signal before starting a fresh operation.
@@ -343,31 +385,53 @@ impl PluginSandbox {
             return Err(VesselError::Cancelled);
         }
 
-        let eval_future = self.context.async_with(f);
-        let outcome = match cancel {
-            Some(c) => {
-                tokio::select! {
-                    biased;
-                    () = c.cancelled() => {
-                        self.interrupt.cancelled_op_id.store(c.op_id, Ordering::Release);
-                        return Err(VesselError::Cancelled);
+        // Never drop `AsyncContext::async_with` mid-flight via `tokio::select!` or `timeout`:
+        // aborting QuickJS futures corrupts runtime state and crashes the process on back press.
+        // Instead, signal timeout/cancel cooperatively via `InterruptState` so both QuickJS's
+        // interrupt handler and in-flight host async calls (`http`, `sleep`) unwind cleanly.
+        let watchdog_interrupt = Arc::clone(&self.interrupt);
+        let watchdog_cancel = cancel.cloned();
+        let watchdog = tokio::spawn(async move {
+            match watchdog_cancel {
+                Some(c) => {
+                    tokio::select! {
+                        () = tokio::time::sleep(timeout) => {
+                            watchdog_interrupt.trigger_timeout();
+                        }
+                        () = c.cancelled() => {
+                            watchdog_interrupt.trigger_cancel_op(c.op_id);
+                        }
                     }
-                    res = tokio::time::timeout(timeout, eval_future) => res,
+                }
+                None => {
+                    tokio::time::sleep(timeout).await;
+                    watchdog_interrupt.trigger_timeout();
                 }
             }
-            None => tokio::time::timeout(timeout, eval_future).await,
-        };
-        match outcome {
-            Err(_) => Err(VesselError::Timeout),
-            Ok(Ok(value)) => Ok(value),
-            Ok(Err(message)) => {
-                if self.interrupt.timed_out.load(Ordering::Acquire) {
+        });
+
+        let eval_result = self.context.async_with(f).await;
+        watchdog.abort();
+
+        let was_timed_out = self.interrupt.timed_out.load(Ordering::Acquire);
+        let was_cancelled = self.interrupt.cancelled.load(Ordering::Acquire)
+            || (op_id != 0 && self.interrupt.cancelled_op_id.load(Ordering::Acquire) == op_id)
+            || cancel.is_some_and(CallCancellation::is_cancelled);
+
+        match eval_result {
+            Ok(value) => {
+                if was_cancelled {
+                    Err(VesselError::Cancelled)
+                } else if was_timed_out {
                     Err(VesselError::Timeout)
-                } else if self.interrupt.cancelled.load(Ordering::Acquire)
-                    || (op_id != 0
-                        && self.interrupt.cancelled_op_id.load(Ordering::Acquire) == op_id)
-                    || cancel.is_some_and(CallCancellation::is_cancelled)
-                {
+                } else {
+                    Ok(value)
+                }
+            }
+            Err(message) => {
+                if was_timed_out {
+                    Err(VesselError::Timeout)
+                } else if was_cancelled {
                     Err(VesselError::Cancelled)
                 } else if let Some(domain_err) =
                     crate::security::parse_domain_blocked_message(&message)
@@ -569,6 +633,67 @@ mod tests {
             .eval("21 + 21")
             .await
             .expect("subsequent call on same sandbox must succeed");
+        assert_eq!(recovered, 42);
+
+        sandbox.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn call_cancellation_unwinds_async_promise_without_dropping_context() {
+        let sandbox = PluginSandbox::with_defaults(anthology_id())
+            .await
+            .expect("create sandbox");
+
+        let interrupt = sandbox.interrupt_state();
+        let cancel = sandbox.new_call_cancellation();
+        let trigger = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            trigger.cancel();
+        });
+
+        let started = std::time::Instant::now();
+        let err = sandbox
+            .run_in_context_cancellable(Duration::from_secs(5), Some(&cancel), async move |ctx| {
+                let wait_interrupt = std::sync::Arc::clone(&interrupt);
+                ctx.globals()
+                    .set(
+                        "__test_wait",
+                        rquickjs::Function::new(
+                            ctx.clone(),
+                            rquickjs::prelude::Async(move || {
+                                let st = std::sync::Arc::clone(&wait_interrupt);
+                                async move {
+                                    tokio::select! {
+                                        () = tokio::time::sleep(Duration::from_secs(10)) => {}
+                                        () = st.wait_interrupted() => {}
+                                    }
+                                }
+                            }),
+                        )
+                        .map_err(|e| e.to_string())?,
+                    )
+                    .map_err(|e| e.to_string())?;
+                let promise: rquickjs::Promise<'_> = ctx
+                    .eval("(async () => { await globalThis.__test_wait(); return 1; })()")
+                    .map_err(|e| e.to_string())?;
+                let _: i32 = promise.into_future().await.map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .await
+            .expect_err("async promise must cancel cooperatively");
+
+        assert_eq!(err, VesselError::Cancelled);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "cancel should unwind promptly, took {:?}",
+            started.elapsed()
+        );
+
+        let recovered: i32 = sandbox
+            .eval("10 + 32")
+            .await
+            .expect("runtime must remain healthy after async cancel");
         assert_eq!(recovered, 42);
 
         sandbox.shutdown().await;

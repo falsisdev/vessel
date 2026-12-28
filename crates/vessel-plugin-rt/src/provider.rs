@@ -65,6 +65,7 @@ impl QuickJsContentProvider {
         let import_specifier = format!("./{entry}");
 
         let sandbox = PluginSandbox::new(plugin_id.clone(), limits).await?;
+        host.attach_interrupt(sandbox.interrupt_state());
         sandbox
             .set_loader(
                 PluginResolver::new(Arc::clone(&bundle)),

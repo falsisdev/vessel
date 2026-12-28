@@ -293,9 +293,11 @@ fun DetailsScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            activeStreamsReqId?.let { repo.cancelStreams(it) }
+            val prevReqId = activeStreamsReqId
+            activeStreamsReqId = null
             startStreamsJob?.cancel()
             startStreamsJob = null
+            prevReqId?.let { repo.cancelStreams(it) }
             includeDiscoveryJob?.cancel()
             includeDiscoveryJob = null
         }
@@ -617,12 +619,14 @@ fun DetailsScreen(
     }
 
     fun closeEpisodeSources() {
-        activeStreamsReqId?.let { repo.cancelStreams(it) }
+        val prevReqId = activeStreamsReqId
+        activeStreamsReqId = null
         startStreamsJob?.cancel()
         startStreamsJob = null
-        activeStreamsReqId = null
+        prevReqId?.let { repo.cancelStreams(it) }
         streamChallenge = null
         activeEpisodeForSources = null
+        resolvedStreamResult = null
         loadingStreams = false
         streamsCompletedCount = 0
         streamsTotalCount = 0

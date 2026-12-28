@@ -235,6 +235,9 @@ async fn send_once_with_redirects(
     follow_redirects: bool,
 ) -> VesselResult<(ExecutedResponse, Url, bool)> {
     for hop in 0..=MAX_REDIRECTS {
+        if host.is_interrupted() {
+            return Err(VesselError::Cancelled);
+        }
         validate_dns_target(host, &current_url).await?;
         let hostname = current_url.host_str().unwrap_or_default().to_owned();
         let (hop_headers, used_session) =
@@ -249,7 +252,18 @@ async fn send_once_with_redirects(
             req = req.body(payload.clone());
         }
 
-        let resp = req.send().await.map_err(|err| {
+        let interrupt = host.interrupt_state();
+        let send_res = match interrupt.as_ref() {
+            Some(st) => {
+                tokio::select! {
+                    biased;
+                    () = st.wait_interrupted() => return Err(VesselError::Cancelled),
+                    res = req.send() => res,
+                }
+            }
+            None => req.send().await,
+        };
+        let resp = send_res.map_err(|err| {
             VesselError::Network(format!(
                 "http request to {current_url}: {}",
                 vessel_domain::format_error_chain(&err)
@@ -300,9 +314,17 @@ async fn send_once_with_redirects(
                     .or_insert_with(|| text.to_owned());
             }
         }
-        let bytes = resp
-            .bytes()
-            .await
+        let bytes_res = match interrupt.as_ref() {
+            Some(st) => {
+                tokio::select! {
+                    biased;
+                    () = st.wait_interrupted() => return Err(VesselError::Cancelled),
+                    res = resp.bytes() => res,
+                }
+            }
+            None => resp.bytes().await,
+        };
+        let bytes = bytes_res
             .map_err(|err| VesselError::Network(format!("read response body: {err}")))?
             .to_vec();
 
@@ -403,6 +425,9 @@ async fn execute_http_request(
 
     if !is_cloudflare_challenge(response.status, &response.headers, &response.body) {
         return Ok(response);
+    }
+    if host.is_interrupted() {
+        return Err(VesselError::Cancelled);
     }
 
     let challenge_host = normalize_session_host(final_url.host_str().unwrap_or_default());
