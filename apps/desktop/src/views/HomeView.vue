@@ -1701,7 +1701,7 @@ onUnmounted(() => {
             <MediaCard
               v-for="item in cat.section.items"
               :key="`${cat.pluginId}:${item.nativeId}`"
-              :item="item"
+              :item="item.pluginId ? item : { ...item, pluginId: cat.pluginId }"
               :cards="uiPreferences.cards"
               @open="openDetails"
             />
@@ -1748,7 +1748,7 @@ onUnmounted(() => {
                 class="rail-card-slot"
               >
                 <MediaCard
-                  :item="item"
+                  :item="item.pluginId ? item : { ...item, pluginId: cat.pluginId }"
                   :cards="uiPreferences.cards"
                   @open="openDetails"
                 />

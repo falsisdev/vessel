@@ -2769,6 +2769,12 @@ async fn run_enrichment_and_emit(
         }
     }
 
+    let tmdb_key = secrets
+        .get(TMDB_API_KEY_SECRET)
+        .await?
+        .filter(|k| !k.trim().is_empty())
+        .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
+
     let cache_key = format!(
         "meta5:{}:{}:{}",
         plugin_id.as_str(),
@@ -2778,21 +2784,24 @@ async fn run_enrichment_and_emit(
     if let Some(cached_json) = storage.get_metadata_cache(&cache_key).await?
         && let Ok(cached_canon) = serde_json::from_str::<CanonicalMetadata>(&cached_json)
     {
-        let merged = merge_detail_with_override(raw, &cached_canon, preferred_lang, has_override);
-        persist_episode_snapshot(storage, plugin_id, &merged).await;
-        sink.emit(EngineEvent::MetadataEnriched {
-            plugin_id: plugin_id.clone(),
-            native_id: raw.native_id.clone(),
-            detail: Box::new(merged.clone()),
-        });
-        return Ok(Some(merged));
+        // Bypass legacy/keyless Cinemeta-only cache entries that lack both a logo and a TMDB ID
+        // whenever a TMDB key is available so title logos refresh automatically.
+        let stale_without_tmdb = tmdb_key.is_some()
+            && cached_canon.logo.is_none()
+            && cached_canon.external_ids.tmdb.is_none();
+        if !stale_without_tmdb {
+            let merged =
+                merge_detail_with_override(raw, &cached_canon, preferred_lang, has_override);
+            persist_episode_snapshot(storage, plugin_id, &merged).await;
+            sink.emit(EngineEvent::MetadataEnriched {
+                plugin_id: plugin_id.clone(),
+                native_id: raw.native_id.clone(),
+                detail: Box::new(merged.clone()),
+            });
+            return Ok(Some(merged));
+        }
     }
 
-    let tmdb_key = secrets
-        .get(TMDB_API_KEY_SECRET)
-        .await?
-        .filter(|k| !k.trim().is_empty())
-        .or_else(|| vessel_metadata::default_tmdb_api_key().map(str::to_owned));
     let simkl_key = secrets.get(SIMKL_CLIENT_ID_SECRET).await?;
     let outcome = metadata
         .enrich_detail_with_keys(

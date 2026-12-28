@@ -86,6 +86,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1058,9 +1059,27 @@ private const val LANDSCAPE_CACHE_MAX = 300
 private const val LANDSCAPE_NEG_TTL_MS = 60_000L
 private data class CachedLandscapeArtwork(val artwork: LandscapeArtwork, val expiresAtMs: Long = Long.MAX_VALUE)
 private val landscapeArtworkCache = ConcurrentHashMap<String, CachedLandscapeArtwork>()
+private val enrichedArtworkState = mutableStateMapOf<String, LandscapeArtwork>()
 private val landscapeArtworkSemaphore = Semaphore(3)
 
+fun publishEnrichedArtwork(key: String, backdrop: String?, logo: String?) {
+    val cleanBackdrop = backdrop?.takeIf { it.isNotBlank() }
+    val cleanLogo = logo?.takeIf { it.isNotBlank() }
+    if (cleanBackdrop == null && cleanLogo == null) return
+    val prev = enrichedArtworkState[key] ?: landscapeArtworkCache[key]?.artwork
+    val merged = LandscapeArtwork(
+        backdrop = cleanBackdrop ?: prev?.backdrop,
+        logo = cleanLogo ?: prev?.logo,
+    )
+    putCachedLandscapeArtwork(key, merged)
+    if (enrichedArtworkState.size >= LANDSCAPE_CACHE_MAX && !enrichedArtworkState.containsKey(key)) {
+        enrichedArtworkState.keys.firstOrNull()?.let { enrichedArtworkState.remove(it) }
+    }
+    enrichedArtworkState[key] = merged
+}
+
 private fun getCachedLandscapeArtwork(key: String): LandscapeArtwork? {
+    enrichedArtworkState[key]?.let { return it }
     val hit = landscapeArtworkCache[key] ?: return null
     if (System.currentTimeMillis() > hit.expiresAtMs) {
         landscapeArtworkCache.remove(key)
@@ -1104,33 +1123,58 @@ fun MediaPosterCard(
     var showMenu by remember { mutableStateOf(false) }
     val targetAspect = cardAspectRatioValue(cards.aspectRatio)
     val isLandscape = isLandscapeCardRatio(cards.aspectRatio)
+    val isLiveItem = item.type == "live"
     val artworkKey = remember(item.pluginId, item.nativeId) {
         val pid = item.pluginId?.takeIf { it.isNotBlank() }
         if (pid != null) "$pid:${item.nativeId}" else null
     }
-    var resolvedArtwork by remember(artworkKey, isLandscape) {
+    val liveArtwork = if (artworkKey != null) enrichedArtworkState[artworkKey] else null
+    var resolvedArtwork by remember(artworkKey) {
         mutableStateOf(if (artworkKey != null) getCachedLandscapeArtwork(artworkKey) else null)
     }
-    LaunchedEffect(isLandscape, artworkKey, item.backdrop, item.logo, item.type, artworkLoader) {
-        if (!isLandscape || item.type == "live" || artworkLoader == null || artworkKey == null) return@LaunchedEffect
+    LaunchedEffect(isLandscape, artworkKey, item.backdrop, item.logo, isLiveItem, artworkLoader) {
+        if (isLiveItem || artworkLoader == null || artworkKey == null) return@LaunchedEffect
         val pid = item.pluginId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        if (!item.backdrop.isNullOrBlank() && !item.logo.isNullOrBlank()) return@LaunchedEffect
+        val needsFetch = if (isLandscape) {
+            item.backdrop.isNullOrBlank() || item.logo.isNullOrBlank()
+        } else {
+            item.logo.isNullOrBlank()
+        }
+        if (!needsFetch) return@LaunchedEffect
         val cached = getCachedLandscapeArtwork(artworkKey)
         if (cached != null) {
             resolvedArtwork = cached
-            return@LaunchedEffect
+            val cachedHasWhatWeNeed = if (isLandscape) {
+                !cached.backdrop.isNullOrBlank() && !cached.logo.isNullOrBlank()
+            } else {
+                !cached.logo.isNullOrBlank()
+            }
+            if (cachedHasWhatWeNeed || landscapeArtworkCache[artworkKey]?.expiresAtMs != Long.MAX_VALUE) {
+                return@LaunchedEffect
+            }
         }
         val fetched = landscapeArtworkSemaphore.withPermit {
-            getCachedLandscapeArtwork(artworkKey)
-                ?: runCatching { artworkLoader(pid, item.nativeId) }.getOrNull()
-                    ?.also { putCachedLandscapeArtwork(artworkKey, it) }
+            getCachedLandscapeArtwork(artworkKey)?.takeIf {
+                if (isLandscape) !it.backdrop.isNullOrBlank() && !it.logo.isNullOrBlank()
+                else !it.logo.isNullOrBlank()
+            } ?: runCatching { artworkLoader(pid, item.nativeId) }.getOrNull()
+                ?.also { art ->
+                    putCachedLandscapeArtwork(artworkKey, art)
+                    if (!art.backdrop.isNullOrBlank() || !art.logo.isNullOrBlank()) {
+                        publishEnrichedArtwork(artworkKey, art.backdrop, art.logo)
+                    }
+                }
         }
         if (fetched != null) {
             resolvedArtwork = fetched
         }
     }
-    val effectiveBackdrop = item.backdrop?.takeIf { it.isNotBlank() } ?: resolvedArtwork?.backdrop?.takeIf { it.isNotBlank() }
-    val effectiveLogo = item.logo?.takeIf { it.isNotBlank() } ?: resolvedArtwork?.logo?.takeIf { it.isNotBlank() }
+    val effectiveBackdrop = item.backdrop?.takeIf { it.isNotBlank() }
+        ?: liveArtwork?.backdrop?.takeIf { it.isNotBlank() }
+        ?: resolvedArtwork?.backdrop?.takeIf { it.isNotBlank() }
+    val effectiveLogo = item.logo?.takeIf { it.isNotBlank() }
+        ?: liveArtwork?.logo?.takeIf { it.isNotBlank() }
+        ?: resolvedArtwork?.logo?.takeIf { it.isNotBlank() }
     var backdropFailed by remember(effectiveBackdrop, item.poster) { mutableStateOf(false) }
     var logoFailed by remember(effectiveLogo) { mutableStateOf(false) }
     val cardImageUrl = remember(isLandscape, effectiveBackdrop, item.poster, backdropFailed) {
@@ -1142,8 +1186,8 @@ fun MediaPosterCard(
             item.poster
         }
     }
-    val cardLogoUrl = remember(isLandscape, effectiveLogo, logoFailed) {
-        if (!isLandscape || logoFailed) {
+    val cardLogoUrl = remember(isLiveItem, effectiveLogo, logoFailed) {
+        if (isLiveItem || logoFailed) {
             null
         } else {
             effectiveLogo
@@ -1230,11 +1274,11 @@ fun MediaPosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isLandscape) Modifier.fillMaxHeight(0.72f) else Modifier.height(42.dp))
+                        .fillMaxHeight(if (isLandscape) 0.72f else 0.52f)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = if (isLandscape) 0.84f else 0.72f)),
+                                listOf(Color.Transparent, Color.Black.copy(alpha = if (isLandscape) 0.84f else 0.88f)),
                             ),
                         ),
                 )
@@ -1274,81 +1318,37 @@ fun MediaPosterCard(
                     }
                 }
 
-                if (isLandscape) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        if (!cardLogoUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = cardLogoUrl,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Fit,
-                                alignment = Alignment.BottomStart,
-                                onError = { logoFailed = true },
-                                modifier = Modifier
-                                    .fillMaxWidth(0.72f)
-                                    .heightIn(max = 42.dp),
-                            )
-                        } else {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else if (cards.showContentType) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.60f),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp),
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (isLandscape) 10.dp else 8.dp,
+                            vertical = if (isLandscape) 9.dp else 8.dp,
+                        ),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    if (!cardLogoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = cardLogoUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomStart,
+                            onError = { logoFailed = true },
+                            modifier = Modifier
+                                .fillMaxWidth(if (isLandscape) 0.72f else 0.86f)
+                                .heightIn(max = if (isLandscape) 42.dp else 36.dp),
+                        )
+                    } else {
                         Text(
-                            text = if (item.isAnime) "ANIME" else item.type.uppercase(Locale.US),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = (10f * tokens.scale).sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = item.title,
+                            style = if (isLandscape) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
-                            modifier = Modifier.padding(
-                                horizontal = tokens.badgeHorizontalPadding,
-                                vertical = tokens.badgeVerticalPadding,
-                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-            }
-
-            if (!isLandscape) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = palette.textPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
-                )
-                if (cards.showYear && item.year != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.year.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
                 }
             }
         }

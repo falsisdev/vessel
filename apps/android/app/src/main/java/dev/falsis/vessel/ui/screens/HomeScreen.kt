@@ -2133,8 +2133,9 @@ fun HomeScreen(
                                             ) {
                                                 rowItems.forEach { item ->
                                                     val pid = item.pluginId ?: cat.pluginId
+                                                    val cardItem = if (item.pluginId.isNullOrBlank()) item.copy(pluginId = pid) else item
                                                     MediaPosterCard(
-                                                        item = item,
+                                                        item = cardItem,
                                                         cards = prefs.cards,
                                                         fillGridWidth = true,
                                                         modifier = Modifier.weight(1f),
@@ -2242,8 +2243,9 @@ fun HomeScreen(
                                 ) {
                                     itemsIndexed(section.items, key = { idx, it -> "${cat.pluginId}:${it.nativeId}:$idx" }) { _, item ->
                                         val pid = item.pluginId ?: cat.pluginId
+                                        val cardItem = if (item.pluginId.isNullOrBlank()) item.copy(pluginId = pid) else item
                                         MediaPosterCard(
-                                            item = item,
+                                            item = cardItem,
                                             cards = prefs.cards,
                                             onClick = { onOpenDetails(pid, item.nativeId) },
                                             onQuickStatus = { status ->

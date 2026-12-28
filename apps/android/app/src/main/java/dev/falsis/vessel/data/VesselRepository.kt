@@ -137,7 +137,7 @@ class VesselRepository private constructor(private val appContext: Context) {
     private val _streamEvents = MutableSharedFlow<StreamsProgressEvent>(replay = 32, extraBufferCapacity = 128)
     val streamEvents: SharedFlow<StreamsProgressEvent> = _streamEvents.asSharedFlow()
 
-    private val _metadataEnriched = MutableSharedFlow<MetadataEnrichedEvent>(replay = 8, extraBufferCapacity = 32)
+    private val _metadataEnriched = MutableSharedFlow<MetadataEnrichedEvent>(replay = 8, extraBufferCapacity = 128)
     val metadataEnriched: SharedFlow<MetadataEnrichedEvent> = _metadataEnriched.asSharedFlow()
 
     private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgressSnapshot>>(emptyMap())
@@ -358,6 +358,30 @@ class VesselRepository private constructor(private val appContext: Context) {
 
         val dataDir = File(appContext.filesDir, "vessel-data").apply { mkdirs() }
         val publicRoot = resolvePublicRootDir(appContext).apply { mkdirs() }
+
+        // One-time cleanup for legacy/keyless `meta5:` cache entries saved with `logo: null` and
+        // infinite 2099 expiry so TMDB title logos reload cleanly across hero, details, and cards.
+        if (!prefsStore.getBoolean("purged_stale_meta5_logo_v1", false)) {
+            runCatching {
+                val dbFile = File(dataDir, "vessel.db")
+                if (dbFile.exists() && dbFile.isFile) {
+                    val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                        dbFile.absolutePath,
+                        null,
+                        android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+                    )
+                    try {
+                        db.execSQL(
+                            "DELETE FROM metadata_cache WHERE cache_key LIKE 'meta5:%' " +
+                                "AND (payload_json NOT LIKE '%\"logo\":\"http%' OR payload_json LIKE '%\"logo\":null%')",
+                        )
+                    } finally {
+                        db.close()
+                    }
+                }
+            }
+            prefsStore.edit().putBoolean("purged_stale_meta5_logo_v1", true).apply()
+        }
 
         try {
             val listener = object : EngineEventListener {

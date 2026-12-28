@@ -15,7 +15,7 @@ import {
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import { useI18n } from '@/composables/useI18n'
 import { useLibraryState } from '@/composables/useLibraryState'
-import { pushToast } from '@/composables/useVesselEvents'
+import { enrichedArtworkByKey, pushToast } from '@/composables/useVesselEvents'
 import type { CardPreferences, LibraryStatus, MediaSummary } from '@/types/vessel'
 
 const LANDSCAPE_CACHE_MAX = 300
@@ -76,7 +76,7 @@ const emit = defineEmits<{
   open: [pluginId: string, nativeId: string]
 }>()
 
-const { t } = useI18n()
+const { t, currentLang } = useI18n()
 const { getMediaStatus, setMediaStatus, removeMediaStatus } = useLibraryState()
 
 const imgRef = ref<HTMLImageElement | null>(null)
@@ -98,18 +98,26 @@ const isLandscape = computed(() =>
   props.cards.aspectRatio === 'cinema_21x9',
 )
 
+const artworkKey = computed(() =>
+  props.item.pluginId ? `${props.item.pluginId}:${props.item.nativeId}` : '',
+)
+
+const liveArtwork = computed(() =>
+  artworkKey.value ? enrichedArtworkByKey.value[artworkKey.value] : undefined,
+)
+
 const effectiveImageSrc = computed(() => {
   if (!isLandscape.value) return props.item.poster || ''
   if (!backdropFailed.value) {
-    const bd = props.item.backdrop || resolvedBackdrop.value
+    const bd = props.item.backdrop || liveArtwork.value?.backdrop || resolvedBackdrop.value
     if (bd) return bd
   }
   return props.item.poster || ''
 })
 
 const effectiveLogoSrc = computed(() => {
-  if (!isLandscape.value || logoFailed.value) return ''
-  return props.item.logo || resolvedLogo.value || ''
+  if (props.item.type === 'live' || logoFailed.value) return ''
+  return props.item.logo || liveArtwork.value?.logo || resolvedLogo.value || ''
 })
 
 function handleBackdropError(): void {
@@ -122,8 +130,11 @@ function handleBackdropError(): void {
 
 function maybeFetchLandscapeArtwork(): void {
   if (!isCardMounted || !isCardVisible) return
-  if (!isLandscape.value || !isTauriRuntime() || !props.item.pluginId || props.item.type === 'live') return
-  if (props.item.backdrop && props.item.logo) return
+  if (!isTauriRuntime() || !props.item.pluginId || props.item.type === 'live') return
+  const hasLogo = Boolean(props.item.logo || liveArtwork.value?.logo)
+  const hasBackdrop = Boolean(props.item.backdrop || liveArtwork.value?.backdrop)
+  const needsFetch = isLandscape.value ? (!hasBackdrop || !hasLogo) : !hasLogo
+  if (!needsFetch) return
   const key = `${props.item.pluginId}:${props.item.nativeId}`
   const cached = getCachedLandscape(key)
   if (cached) {
@@ -148,7 +159,11 @@ function maybeFetchLandscapeArtwork(): void {
         return
       }
       try {
-        const detail = await vesselApi.getDetailsWithEnrichment(props.item.pluginId!, props.item.nativeId)
+        const detail = await vesselApi.getDetailsWithEnrichment(
+          props.item.pluginId!,
+          props.item.nativeId,
+          currentLang.value,
+        )
         const entry = {
           backdrop: detail.backdrop || undefined,
           logo: detail.logo || undefined,
@@ -174,7 +189,7 @@ function maybeFetchLandscapeArtwork(): void {
 function attachVisibilityObserver(): void {
   visibilityObserver?.disconnect()
   visibilityObserver = null
-  if (!isLandscape.value || !cardRootRef.value || typeof IntersectionObserver === 'undefined') return
+  if (props.item.type === 'live' || !cardRootRef.value || typeof IntersectionObserver === 'undefined') return
   visibilityObserver = new IntersectionObserver(
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) {
@@ -355,8 +370,8 @@ async function clearStatus(): Promise<void> {
 
         <span class="poster-sheen" aria-hidden="true" />
 
-        <div v-if="isLandscape" class="landscape-scrim" aria-hidden="true" />
-        <div v-if="isLandscape" class="landscape-brand">
+        <div class="landscape-scrim" :class="{ 'is-portrait-scrim': !isLandscape }" aria-hidden="true" />
+        <div class="landscape-brand" :class="{ 'is-portrait-brand': !isLandscape }">
           <img
             v-if="effectiveLogoSrc"
             :src="effectiveLogoSrc"
@@ -422,19 +437,6 @@ async function clearStatus(): Promise<void> {
             </button>
           </div>
         </Transition>
-      </div>
-    </div>
-
-    <div v-if="!isLandscape" class="card-caption">
-      <span class="card-title">{{ item.title }}</span>
-      <div class="card-meta v-muted">
-        <span v-if="cards.showYear && item.year">{{ item.year }}</span>
-        <span v-if="cards.showYear && item.year && cards.showContentType" aria-hidden="true">·</span>
-        <span v-if="cards.showContentType">{{ item.isAnime ? 'Anime' : item.type }}</span>
-        <template v-if="cards.showPluginBadge && item.pluginId">
-          <span aria-hidden="true">·</span>
-          <span>{{ item.pluginId }}</span>
-        </template>
       </div>
     </div>
   </div>
@@ -527,6 +529,15 @@ async function clearStatus(): Promise<void> {
   z-index: 1;
 }
 
+.landscape-scrim.is-portrait-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 42%,
+    rgba(0, 0, 0, 0.28) 62%,
+    rgba(0, 0, 0, 0.88) 100%
+  );
+}
+
 .landscape-brand {
   position: absolute;
   left: 0.75rem;
@@ -536,6 +547,12 @@ async function clearStatus(): Promise<void> {
   display: flex;
   align-items: flex-end;
   pointer-events: none;
+}
+
+.landscape-brand.is-portrait-brand {
+  left: 0.55rem;
+  right: 0.55rem;
+  bottom: 0.55rem;
 }
 
 .landscape-logo {
@@ -549,6 +566,11 @@ async function clearStatus(): Promise<void> {
   filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.7));
 }
 
+.landscape-brand.is-portrait-brand .landscape-logo {
+  max-width: 86%;
+  max-height: 38px;
+}
+
 .landscape-title {
   color: #fff;
   font-size: 0.92rem;
@@ -559,6 +581,10 @@ async function clearStatus(): Promise<void> {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.landscape-brand.is-portrait-brand .landscape-title {
+  font-size: 0.82rem;
 }
 
 .quick-status-menu {

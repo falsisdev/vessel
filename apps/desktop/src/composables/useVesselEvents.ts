@@ -42,6 +42,30 @@ const prevDownloadStatuses = new Map<string, string>()
 const lastEnrichedDetail = ref<{ pluginId: string; nativeId: string; detail: MediaDetail } | null>(
   null,
 )
+export const enrichedArtworkByKey = ref<Record<string, { backdrop?: string; logo?: string }>>({})
+const ENRICHED_ARTWORK_MAX = 300
+
+function recordEnrichedArtwork(pluginId: string, nativeId: string, backdrop?: string, logo?: string): void {
+  const cleanBackdrop = backdrop?.trim() || undefined
+  const cleanLogo = logo?.trim() || undefined
+  if (!cleanBackdrop && !cleanLogo) return
+  const key = `${pluginId}:${nativeId}`
+  const prev = enrichedArtworkByKey.value[key]
+  const next = {
+    backdrop: cleanBackdrop || prev?.backdrop,
+    logo: cleanLogo || prev?.logo,
+  }
+  const map = { ...enrichedArtworkByKey.value }
+  delete map[key]
+  map[key] = next
+  const keys = Object.keys(map)
+  while (keys.length > ENRICHED_ARTWORK_MAX) {
+    const oldest = keys.shift()
+    if (oldest) delete map[oldest]
+  }
+  enrichedArtworkByKey.value = map
+}
+
 export const lastOAuthEvent = ref<{ provider: string; success: boolean; error?: string; seq: number } | null>(
   null,
 )
@@ -162,6 +186,7 @@ function handleEngineEvent(event: EngineEvent): void {
       break
     }
     case 'metadata_enriched': {
+      recordEnrichedArtwork(event.pluginId, event.nativeId, event.detail.backdrop, event.detail.logo)
       lastEnrichedDetail.value = {
         pluginId: event.pluginId,
         nativeId: event.nativeId,
