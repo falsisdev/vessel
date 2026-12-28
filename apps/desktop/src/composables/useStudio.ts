@@ -202,7 +202,7 @@ const draggingTabPos = shallowRef<{ x: number; y: number } | null>(null)
 const activeSnapZone = shallowRef<SnapZone | null>(null)
 const splitPaneRoutes = ref<Record<number, string>>({
   0: '/',
-  1: '/search',
+  1: '/discover',
   2: '/library',
   3: '/iptv',
 })

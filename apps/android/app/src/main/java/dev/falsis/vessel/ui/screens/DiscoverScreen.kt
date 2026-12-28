@@ -39,8 +39,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -493,26 +496,6 @@ fun DiscoverScreen(
             }
         }
 
-        // 3-Mode Discover Switcher (Editorial / Filtered Catalog / Airing Calendar)
-        item(key = "discover-mode-tabs") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "editorial" to VesselI18n.tr("discover.mode_editorial", "Editorial"),
-                    "catalog" to VesselI18n.tr("discover.mode_catalog", "Catalog"),
-                    "calendar" to VesselI18n.tr("discover.mode_calendar", "Calendar"),
-                ).forEach { (mode, label) ->
-                    VesselFilterChip(
-                        selected = activeMode == mode,
-                        onClick = { activeMode = mode },
-                        label = label,
-                    )
-                }
-            }
-        }
-
         // Media Type Filter Chips (previously missing UI for `typeFilter`!)
         if (activeMode == "editorial" || hasActiveSearch) {
             item(key = "discover-type-chips") {
@@ -694,6 +677,53 @@ fun DiscoverScreen(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!hasActiveSearch) {
+            item(key = "discover-mode-icon-bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = palette.bgSurface,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(
+                                Triple("editorial", Icons.Default.AutoAwesome, VesselI18n.tr("discover.mode_editorial", "Editorial")),
+                                Triple("catalog", Icons.Default.GridView, VesselI18n.tr("discover.mode_catalog", "Catalog")),
+                                Triple("calendar", Icons.Default.CalendarMonth, VesselI18n.tr("discover.mode_calendar", "Calendar")),
+                            ).forEach { (mode, icon, label) ->
+                                val selected = activeMode == mode
+                                VesselCompactIconButton(
+                                    size = 30.dp,
+                                    containerColor = if (selected) palette.accent else Color.Transparent,
+                                    borderColor = Color.Transparent,
+                                    onClick = { activeMode = mode },
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = label,
+                                        tint = if (selected) {
+                                            if (palette.isDark) Color(0xFF11111B) else Color.White
+                                        } else {
+                                            palette.textMuted
+                                        },
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                 }
                             }
                         }

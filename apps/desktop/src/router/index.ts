@@ -15,7 +15,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
     { path: '/discover', name: 'discover', component: () => import('@/views/DiscoverView.vue') },
-    { path: '/search', redirect: '/discover' },
+    { path: '/search', redirect: (to) => ({ path: '/discover', query: to.query }) },
     {
       path: '/details/:pluginId/:nativeId',
       name: 'details',

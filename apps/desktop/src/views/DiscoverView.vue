@@ -500,37 +500,6 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- 3-Mode Discover Switcher -->
-    <div class="discover-mode-tabs" role="tablist">
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        :class="{ 'v-btn-primary': activeMode === 'editorial' }"
-        @click="activeMode = 'editorial'"
-      >
-        <Sparkles :size="14" aria-hidden="true" />
-        {{ t('discover.mode_editorial') }}
-      </button>
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        :class="{ 'v-btn-primary': activeMode === 'catalog' }"
-        @click="activeMode = 'catalog'"
-      >
-        <LayoutGrid :size="14" aria-hidden="true" />
-        {{ t('discover.mode_catalog') }}
-      </button>
-      <button
-        type="button"
-        class="v-btn v-btn-sm"
-        :class="{ 'v-btn-primary': activeMode === 'calendar' }"
-        @click="activeMode = 'calendar'"
-      >
-        <Calendar :size="14" aria-hidden="true" />
-        {{ t('discover.mode_calendar') }}
-      </button>
-    </div>
-
     <!-- Unified Search Bar -->
     <template v-if="discoverPrefs.showSearchBar">
       <form class="v-card search-bar" @submit.prevent="runDiscoverSearch()">
@@ -631,18 +600,65 @@ onMounted(() => {
       </div>
     </template>
 
-    <!-- Type filters (always visible independently of Search Bar) -->
-    <div v-if="activeMode === 'editorial' || showSearchResults" class="type-pills" role="group" aria-label="Filter by media type">
-      <button
-        v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
-        :key="tf"
-        type="button"
-        class="v-btn v-btn-sm"
-        :class="{ 'v-btn-primary': typeFilter === tf }"
-        @click="typeFilter = tf"
+    <!-- Type filters + compact right-aligned mode icon switcher below Popular Searches -->
+    <div class="discover-controls-row">
+      <div
+        v-if="activeMode === 'editorial' || showSearchResults"
+        class="type-pills"
+        role="group"
+        aria-label="Filter by media type"
       >
-        {{ t(`discover.type_${tf}`) }}
-      </button>
+        <button
+          v-for="tf in (['all', 'movie', 'series', 'anime'] as const)"
+          :key="tf"
+          type="button"
+          class="v-btn v-btn-sm"
+          :class="{ 'v-btn-primary': typeFilter === tf }"
+          @click="typeFilter = tf"
+        >
+          {{ t(`discover.type_${tf}`) }}
+        </button>
+      </div>
+      <div v-else />
+
+      <div v-if="!showSearchResults" class="discover-mode-icons" role="tablist" :aria-label="t('discover.title')">
+        <button
+          type="button"
+          role="tab"
+          class="mode-icon-btn"
+          :class="{ 'is-active': activeMode === 'editorial' }"
+          :aria-selected="activeMode === 'editorial'"
+          :aria-label="t('discover.mode_editorial')"
+          :title="t('discover.mode_editorial')"
+          @click="activeMode = 'editorial'"
+        >
+          <Sparkles :size="15" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mode-icon-btn"
+          :class="{ 'is-active': activeMode === 'catalog' }"
+          :aria-selected="activeMode === 'catalog'"
+          :aria-label="t('discover.mode_catalog')"
+          :title="t('discover.mode_catalog')"
+          @click="activeMode = 'catalog'"
+        >
+          <LayoutGrid :size="15" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mode-icon-btn"
+          :class="{ 'is-active': activeMode === 'calendar' }"
+          :aria-selected="activeMode === 'calendar'"
+          :aria-label="t('discover.mode_calendar')"
+          :title="t('discover.mode_calendar')"
+          @click="activeMode = 'calendar'"
+        >
+          <Calendar :size="15" aria-hidden="true" />
+        </button>
+      </div>
     </div>
 
     <!-- Mode 2: External Filtered Catalog (TMDB / Cinemeta / AniList) -->
@@ -1062,10 +1078,44 @@ onMounted(() => {
   display: flex;
   gap: 8px;
 }
-.discover-mode-tabs {
+.discover-controls-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
-  gap: 8px;
+}
+.discover-mode-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: var(--vessel-bg-surface);
+  border: 1px solid color-mix(in srgb, var(--vessel-border) 65%, transparent);
+}
+.mode-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vessel-text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.mode-icon-btn:hover {
+  color: var(--vessel-text-primary);
+  background: color-mix(in srgb, var(--vessel-text-primary) 8%, transparent);
+}
+.mode-icon-btn.is-active {
+  color: var(--vessel-btn-primary-fg);
+  background: var(--vessel-btn-primary-bg);
 }
 .catalog-filter-bar {
   display: flex;

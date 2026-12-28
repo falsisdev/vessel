@@ -27,7 +27,7 @@ async function handleAction(action?: UiDslAction | null): Promise<void> {
       await router.push(`/details/${encodeURIComponent(props.pluginId)}/${encodeURIComponent(action.nativeId)}`)
       break
     case 'open_search':
-      await router.push({ path: '/search', query: { q: action.query } })
+      await router.push({ path: '/discover', query: { q: action.query } })
       break
     case 'refresh_module':
       emit('refresh')
