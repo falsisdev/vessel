@@ -26,8 +26,8 @@ where
             if let Ok(y) = trimmed.parse::<u16>() {
                 return Ok((y > 0).then_some(y));
             }
-            if trimmed.len() >= 4
-                && let Ok(y) = trimmed[..4].parse::<u16>()
+            if let Some(prefix) = trimmed.get(..4)
+                && let Ok(y) = prefix.parse::<u16>()
             {
                 return Ok((y > 0).then_some(y));
             }
@@ -424,5 +424,27 @@ mod tests {
 
         progress.position_ms = 2_000;
         assert_eq!(progress.completion_ratio(), 1.0);
+    }
+
+    #[test]
+    fn deserializes_non_ascii_year_without_panicking() {
+        for raw_year in ["Önizleme", "日本語2024", "Üç", "2024-05-01", "2025", ""] {
+            let raw = serde_json::json!({
+                "nativeId": "/movie/test",
+                "type": "movie",
+                "title": "Test",
+                "year": raw_year
+            })
+            .to_string();
+            let parsed: MediaSummary =
+                serde_json::from_str(&raw).expect("parse MediaSummary with arbitrary year string");
+            if raw_year.starts_with("2024") {
+                assert_eq!(parsed.year, Some(2024));
+            } else if raw_year == "2025" {
+                assert_eq!(parsed.year, Some(2025));
+            } else {
+                assert_eq!(parsed.year, None);
+            }
+        }
     }
 }

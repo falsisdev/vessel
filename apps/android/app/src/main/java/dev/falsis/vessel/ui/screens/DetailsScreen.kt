@@ -105,7 +105,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -204,7 +204,7 @@ fun DetailsScreen(
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvDevice.current
     val localContext = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val engineInfo by repo.engineInfo.collectAsState()
@@ -287,8 +287,6 @@ fun DetailsScreen(
     var reviewCandidates by remember { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
     var activeStreamsReqId by remember { mutableStateOf<String?>(null) }
     var startStreamsJob by remember { mutableStateOf<Job?>(null) }
-    var includeDiscoveryJob by remember { mutableStateOf<Job?>(null) }
-    var includeDiscoveryGen by remember { mutableIntStateOf(0) }
     var streamsCompletedCount by remember { mutableIntStateOf(0) }
     var streamsTotalCount by remember { mutableIntStateOf(0) }
     var selectedStreamFilter by remember { mutableStateOf(STREAM_FILTER_ALL) }
@@ -304,8 +302,6 @@ fun DetailsScreen(
             startStreamsJob?.cancel()
             startStreamsJob = null
             prevReqId?.let { repo.cancelStreams(it) }
-            includeDiscoveryJob?.cancel()
-            includeDiscoveryJob = null
         }
     }
 
@@ -321,8 +317,8 @@ fun DetailsScreen(
                 isOfflineMode = true
                 detailChallenge = null
                 val seasons = off.episodes.map { it.season }.distinct().sorted()
-                if (seasons.isNotEmpty() && selectedSeason !in seasons) {
-                    selectedSeason = seasons.first()
+                seasons.firstOrNull()?.let { firstSeason ->
+                    if (selectedSeason !in seasons) selectedSeason = firstSeason
                 }
                 progressList = runCatching { repo.listMediaWatchProgress(pluginId, nativeId) }.getOrDefault(emptyList())
                 currentLibraryStatus = runCatching {
@@ -372,8 +368,8 @@ fun DetailsScreen(
             detailChallenge = null
             linkedSources = if (isVirtual) emptyList() else runCatching { repo.getLinkedSources(pluginId, nativeId) }.getOrDefault(emptyList())
             val seasons = loaded.episodes.map { it.season }.distinct().sorted()
-            if (seasons.isNotEmpty() && selectedSeason !in seasons) {
-                selectedSeason = seasons.first()
+            seasons.firstOrNull()?.let { firstSeason ->
+                if (selectedSeason !in seasons) selectedSeason = firstSeason
             }
             progressList = repo.listMediaWatchProgress(pluginId, nativeId)
             currentLibraryStatus = repo.listLibrary()
@@ -387,8 +383,8 @@ fun DetailsScreen(
                 isOfflineMode = true
                 detailChallenge = null
                 val seasons = off.episodes.map { it.season }.distinct().sorted()
-                if (seasons.isNotEmpty() && selectedSeason !in seasons) {
-                    selectedSeason = seasons.first()
+                seasons.firstOrNull()?.let { firstSeason ->
+                    if (selectedSeason !in seasons) selectedSeason = firstSeason
                 }
                 progressList = runCatching { repo.listMediaWatchProgress(pluginId, nativeId) }.getOrDefault(emptyList())
             } else {
@@ -3052,447 +3048,15 @@ fun DetailsScreen(
     }
 
     if (showIncludeSources) {
-        val isTvDevice = LocalIsTvDevice.current
-        var targetQuery by remember(showIncludeSources) { mutableStateOf(d.title) }
-        var discovering by remember(showIncludeSources) { mutableStateOf(true) }
-        var discoveredMatches by remember(showIncludeSources) { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
-        var discoveryProgress by remember(showIncludeSources) { mutableStateOf(0 to 0) }
-
-        fun closeIncludeSources() {
-            includeDiscoveryGen += 1
-            includeDiscoveryJob?.cancel()
-            includeDiscoveryJob = null
-            showIncludeSources = false
-        }
-
-        fun runAutoDiscovery() {
-            val q = targetQuery.trim()
-            if (q.isEmpty()) return
-            includeDiscoveryJob?.cancel()
-            val gen = ++includeDiscoveryGen
-            discovering = true
-            discoveredMatches = emptyList()
-            discoveryProgress = 0 to 0
-            includeDiscoveryJob = scope.launch {
-                try {
-                    val result = repo.discoverCrossSourceMatches(
-                        excludePluginId = pluginId,
-                        title = q,
-                        originalTitle = d.originalTitle,
-                        year = d.year,
-                        mediaType = d.type,
-                        isTvOrLowRam = isTvDevice,
-                        onPartialMatch = { match, done, total ->
-                            scope.launch(Dispatchers.Main.immediate) {
-                                if (!showIncludeSources || gen != includeDiscoveryGen) return@launch
-                                discoveryProgress = done to total
-                                if (match != null) {
-                                    val updated = (discoveredMatches.filterNot { it.pluginId == match.pluginId && it.nativeId == match.nativeId } + match)
-                                        .sortedWith(compareByDescending<dev.falsis.vessel.data.CrossSourceMatch> { it.score }.thenBy { it.pluginName })
-                                    discoveredMatches = updated
-                                }
-                            }
-                        },
-                    )
-                    if (isActive && showIncludeSources && gen == includeDiscoveryGen) {
-                        discoveredMatches = result.distinctBy { "${it.pluginId}:${it.nativeId}" }
-                    }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (err: Throwable) {
-                    if (showIncludeSources && gen == includeDiscoveryGen) {
-                        repo.notifyError(err, "Discovery failed")
-                    }
-                } finally {
-                    if (showIncludeSources && gen == includeDiscoveryGen) {
-                        discovering = false
-                    }
-                }
-            }
-        }
-
-        DisposableEffect(showIncludeSources) {
-            runAutoDiscovery()
-            onDispose {
-                includeDiscoveryGen += 1
-                includeDiscoveryJob?.cancel()
-                includeDiscoveryJob = null
-            }
-        }
-
-        val incBackFocus = rememberSafeFocusRequester()
-        val incRefreshFocus = rememberSafeFocusRequester()
-        val incSearchFieldFocus = rememberSafeFocusRequester()
-        val incScanBtnFocus = rememberSafeFocusRequester()
-        val incFirstMatchFocus = rememberSafeFocusRequester()
-        var autoFocusedFirstMatch by remember(showIncludeSources) { mutableStateOf(false) }
-        var userInteractedWithInclude by remember(showIncludeSources) { mutableStateOf(false) }
-        val uniqueDiscoveredMatches = remember(discoveredMatches) {
-            discoveredMatches.distinctBy { "${it.pluginId}:${it.nativeId}" }
-        }
-        val includeHorizontalPad = if (isTvDevice) 28.dp else 16.dp
-
-        LaunchedEffect(showIncludeSources) {
-            if (isTvDevice) {
-                delay(60)
-                incBackFocus.requestFocusSafely()
-            }
-        }
-        LaunchedEffect(showIncludeSources, uniqueDiscoveredMatches.isNotEmpty()) {
-            if (isTvDevice && uniqueDiscoveredMatches.isNotEmpty() && !autoFocusedFirstMatch && !userInteractedWithInclude) {
-                delay(60)
-                if (incFirstMatchFocus.requestFocusSafely()) {
-                    autoFocusedFirstMatch = true
-                }
-            }
-        }
-
-        BackHandler(enabled = true) { closeIncludeSources() }
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent()
-                        }
-                    }
-                }
-                .focusGroup(),
-            color = palette.bgBase,
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                    val headerImage = d.backdrop?.takeIf { it.isNotBlank() }
-                        ?: d.poster?.takeIf { it.isNotBlank() }
-                    if (!headerImage.isNullOrBlank()) {
-                        AsyncImage(
-                            model = headerImage,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alpha = 0.22f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .align(Alignment.TopCenter),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            palette.bgBase.copy(alpha = 0.45f),
-                                            palette.bgBase,
-                                        ),
-                                    ),
-                                ),
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusGroup()
-                                .padding(horizontal = if (isTvDevice) 24.dp else 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            VesselCompactIconButton(
-                                size = 40.dp,
-                                onClick = { closeIncludeSources() },
-                                modifier = Modifier
-                                    .safeFocusRequester(incBackFocus)
-                                    .focusProperties {
-                                        up = FocusRequester.Cancel
-                                        left = FocusRequester.Cancel
-                                        right = incRefreshFocus.orDefault()
-                                        down = incSearchFieldFocus.orDefault()
-                                    },
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = VesselI18n.tr("common.back"),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = d.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = VesselI18n.tr("details.include_sources"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            VesselCompactIconButton(
-                                size = 40.dp,
-                                onClick = { runAutoDiscovery() },
-                                modifier = Modifier
-                                    .safeFocusRequester(incRefreshFocus)
-                                    .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
-                                    .focusProperties {
-                                        up = FocusRequester.Cancel
-                                        right = FocusRequester.Cancel
-                                        left = incBackFocus.orDefault()
-                                        down = incScanBtnFocus.orDefault()
-                                    },
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = VesselI18n.tr("common.retry"),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = includeHorizontalPad, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                VesselI18n.tr(
-                                    "details.include_sources_desc",
-                                    "Tüm etkin kaynaklarda başlık otomatik aranır; yalnızca eşleşen kaynaklar seçilebilir.",
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textMuted,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                VesselOutlinedTextField(
-                                    value = targetQuery,
-                                    onValueChange = { targetQuery = it },
-                                    placeholder = { Text(VesselI18n.tr("details.include_search_placeholder")) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .safeFocusRequester(incSearchFieldFocus)
-                                        .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
-                                        .focusProperties {
-                                            up = incBackFocus.orDefault()
-                                            left = FocusRequester.Cancel
-                                            right = incScanBtnFocus.orDefault()
-                                            down = if (uniqueDiscoveredMatches.isNotEmpty()) incFirstMatchFocus.orDefault() else FocusRequester.Cancel
-                                        }
-                                        .vesselDpadInputEscape(isTextEmpty = targetQuery.isEmpty()),
-                                )
-                                VesselCompactIconButton(
-                                    size = 44.dp,
-                                    onClick = { runAutoDiscovery() },
-                                    modifier = Modifier
-                                        .safeFocusRequester(incScanBtnFocus)
-                                        .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
-                                        .focusProperties {
-                                            up = incRefreshFocus.orDefault()
-                                            left = incSearchFieldFocus.orDefault()
-                                            right = FocusRequester.Cancel
-                                            down = if (uniqueDiscoveredMatches.isNotEmpty()) incFirstMatchFocus.orDefault() else FocusRequester.Cancel
-                                        },
-                                ) {
-                                    Icon(Icons.Default.Search, contentDescription = "Tara", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        if (discovering && uniqueDiscoveredMatches.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                                    val (done, total) = discoveryProgress
-                                    val progressLabel = if (total > 0) {
-                                        VesselI18n.tr("details.scanning_sources_progress")
-                                            .replace("{done}", "$done")
-                                            .replace("{total}", "$total")
-                                    } else {
-                                        VesselI18n.tr("details.scanning_all_sources")
-                                    }
-                                    Text(progressLabel, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
-                                }
-                            }
-                        } else if (!discovering && uniqueDiscoveredMatches.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "Başka hiçbir kaynakta eşleşen başlık bulunamadı.",
-                                    color = palette.textMuted,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .focusGroup(),
-                                contentPadding = PaddingValues(horizontal = includeHorizontalPad, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (discovering) {
-                                    item(key = "discovering-header") {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.padding(bottom = 4.dp),
-                                        ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                            val (done, total) = discoveryProgress
-                                            val progressLabel = if (total > 0) {
-                                                VesselI18n.tr("details.scanning_sources_progress")
-                                                    .replace("{done}", "$done")
-                                                    .replace("{total}", "$total")
-                                            } else {
-                                                VesselI18n.tr("details.scanning_all_sources")
-                                            }
-                                            Text(progressLabel, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                                        }
-                                    }
-                                }
-                                itemsIndexed(
-                                    items = uniqueDiscoveredMatches,
-                                    key = { _, m -> "${m.pluginId}:${m.nativeId}" },
-                                ) { matchIdx, m ->
-                                    val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId && !it.excluded }
-                                    // Single focusable row card (non-focusable visual status badge on right)
-                                    // so D-pad Up/Down never traps on a duplicate inner button.
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = palette.bgSurface,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (linked != null) palette.accent.copy(alpha = 0.55f) else palette.border,
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .then(if (matchIdx == 0) Modifier.safeFocusRequester(incFirstMatchFocus) else Modifier)
-                                            .vesselFocusBorder(RoundedCornerShape(12.dp))
-                                            .onFocusChanged { if (it.isFocused) userInteractedWithInclude = true }
-                                            .focusProperties {
-                                                left = FocusRequester.Cancel
-                                                right = FocusRequester.Cancel
-                                                if (matchIdx == 0) {
-                                                    up = incSearchFieldFocus.orDefault()
-                                                }
-                                            }
-                                            .clickable {
-                                                scope.launch {
-                                                    val next = if (linked != null) {
-                                                        linkedSources.filterNot { it.pluginId == m.pluginId }
-                                                    } else {
-                                                        linkedSources.filterNot { it.pluginId == m.pluginId } + LinkedMediaSource(
-                                                            pluginId = m.pluginId,
-                                                            pluginName = m.pluginName,
-                                                            nativeId = m.nativeId,
-                                                            title = m.matchedTitle,
-                                                            poster = m.poster,
-                                                        )
-                                                    }
-                                                    linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
-                                                }
-                                            },
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                                            ) {
-                                                Text(
-                                                    m.pluginName,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val confLabel = when (m.confidence) {
-                                                    "verified" -> VesselI18n.tr("details.match_verified", "ID Verified")
-                                                    "high" -> VesselI18n.tr("details.match_high", "Strict Match")
-                                                    else -> VesselI18n.tr("details.match_needs_review", "Needs Review")
-                                                }
-                                                Text(
-                                                    "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · $confLabel (${m.score}%)",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = if (linked != null) palette.accent else palette.textMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = if (linked != null) palette.danger.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.2f),
-                                                modifier = Modifier.size(36.dp),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    if (linked != null) {
-                                                        Icon(
-                                                            Icons.Default.Delete,
-                                                            contentDescription = VesselI18n.tr("common.remove"),
-                                                            tint = palette.danger,
-                                                            modifier = Modifier.size(16.dp),
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            Icons.Default.Check,
-                                                            contentDescription = VesselI18n.tr("details.include_btn"),
-                                                            tint = palette.accent,
-                                                            modifier = Modifier.size(16.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        IncludeSourcesOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            nativeId = nativeId,
+            detail = d,
+            linkedSources = linkedSources,
+            onLinkedSourcesChanged = { linkedSources = it },
+            onClose = { showIncludeSources = false },
+        )
     }
 
     // CloudStream-style Episode Long-Press Action ModalBottomSheet (Görsel 3 — full D-pad support!)

@@ -64,7 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,13 +135,13 @@ fun DiscoverScreen(
     repo: VesselRepository,
     initialPluginId: String? = null,
     searchState: SearchSessionState = remember { SearchSessionState() },
-    searchScope: CoroutineScope = rememberCoroutineScope(),
+    searchScope: CoroutineScope = rememberSafeCoroutineScope(repo),
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onPlayLiveStream: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult, initialStreamIndex: Int) -> Unit = { _, _, _, _, _ -> },
 ) {
     val palette = LocalVesselPalette.current
     val nestedScrollConn = LocalVesselNestedScroll.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
 
     val plugins by repo.plugins.collectAsState()
     val shelves by repo.homeFeedShelves.collectAsState()
@@ -259,8 +259,9 @@ fun DiscoverScreen(
         if (overrideQuery != null) searchState.query = q
         recordSearchHistory(q)
         searchState.results = emptyList()
+        val chosenPluginId = selectedPluginId
         val targetPluginIds: List<String>? = when {
-            selectedPluginId != null -> listOf(selectedPluginId!!)
+            chosenPluginId != null -> listOf(chosenPluginId)
             searchExcludedSet.isNotEmpty() -> orderedSearchPlugins
                 .filterNot { it.manifest.id in searchExcludedSet }
                 .map { it.manifest.id }
@@ -1269,8 +1270,8 @@ fun DiscoverScreen(
             }
 
             // 4. Surprise Roulette
-            if (discoverPrefs.showRoulette && layout.roulettePool.isNotEmpty()) {
-                val pick = roulettePick ?: layout.roulettePool.first()
+            val pick = roulettePick ?: layout.roulettePool.firstOrNull()
+            if (discoverPrefs.showRoulette && pick != null) {
                 item(key = "discover-roulette") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),

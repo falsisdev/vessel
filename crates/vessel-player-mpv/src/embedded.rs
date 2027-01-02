@@ -74,7 +74,9 @@ extern "C" fn on_render_update(ctx: *mut c_void) {
         return;
     }
     let holder = unsafe { &*(ctx as *const UpdateCallbackHolder) };
-    (holder.cb)();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        (holder.cb)();
+    }));
 }
 
 extern "C" fn on_mpv_wakeup(_ctx: *mut c_void) {}
@@ -144,7 +146,10 @@ impl MpvEmbeddedPlayer {
 
     pub fn set_render_update_callback(&self, cb: Arc<dyn Fn() + Send + Sync>) {
         let raw_ptr = {
-            let mut holder_guard = self.update_holder.lock().expect("lock update holder");
+            let mut holder_guard = self
+                .update_holder
+                .lock()
+                .unwrap_or_else(|err| err.into_inner());
             let boxed = Box::new(UpdateCallbackHolder { cb });
             let ptr = Box::as_ref(&boxed) as *const UpdateCallbackHolder as *mut c_void;
             *holder_guard = Some(boxed);
@@ -163,7 +168,7 @@ impl MpvEmbeddedPlayer {
 
     /// Lazily initializes `libmpv` with low-memory streaming & hardware decoding options.
     pub fn ensure_initialized(&self) -> VesselResult<()> {
-        let mut core_guard = self.core.lock().expect("lock embedded core");
+        let mut core_guard = self.core.lock().unwrap_or_else(|err| err.into_inner());
         if core_guard.is_some() {
             return Ok(());
         }
@@ -171,7 +176,7 @@ impl MpvEmbeddedPlayer {
         let lib = LibMpv::load()?;
         let handle = lib.create()?;
 
-        let wid = *self.wid_target.lock().expect("lock wid");
+        let wid = *self.wid_target.lock().unwrap_or_else(|err| err.into_inner());
         let setup_res = (|| -> VesselResult<()> {
             if let Some(win_id) = wid {
                 lib.set_option_string(handle, "wid", &win_id.to_string())?;
@@ -254,7 +259,7 @@ impl MpvEmbeddedPlayer {
                     let mut changed = false;
                     let mut time_pos_only = false;
                     {
-                        let mut st = state_ev.lock().expect("lock embedded state");
+                        let mut st = state_ev.lock().unwrap_or_else(|err| err.into_inner());
                         match ev.event_id {
                             MPV_EVENT_FILE_LOADED => {
                                 st.active = true;
@@ -316,10 +321,15 @@ impl MpvEmbeddedPlayer {
                             true
                         };
                         if should_emit {
-                            let snap = state_ev.lock().expect("lock state").clone();
-                            if let Some(listener) =
-                                listener_ev.lock().expect("lock listener").as_ref()
-                            {
+                            let snap = state_ev
+                                .lock()
+                                .unwrap_or_else(|err| err.into_inner())
+                                .clone();
+                            let listener_opt = listener_ev
+                                .lock()
+                                .unwrap_or_else(|err| err.into_inner())
+                                .clone();
+                            if let Some(listener) = listener_opt {
                                 listener(snap);
                             }
                         }
@@ -328,7 +338,10 @@ impl MpvEmbeddedPlayer {
             })
             .map_err(|err| VesselError::Player(format!("spawn libmpv event thread: {err}")))?;
 
-        *self.render_lib.lock().expect("lock render lib") = Some(Arc::clone(&lib));
+        *self
+            .render_lib
+            .lock()
+            .unwrap_or_else(|err| err.into_inner()) = Some(Arc::clone(&lib));
         *core_guard = Some(EmbeddedCore {
             lib,
             handle,
@@ -353,7 +366,7 @@ impl MpvEmbeddedPlayer {
         if !self.render_ctx.load(Ordering::Acquire).is_null() {
             return Ok(());
         }
-        let core_guard = self.core.lock().expect("lock core");
+        let core_guard = self.core.lock().unwrap_or_else(|err| err.into_inner());
         let Some(core) = core_guard.as_ref() else {
             return Err(VesselError::Player("libmpv core not initialized".into()));
         };
@@ -364,7 +377,12 @@ impl MpvEmbeddedPlayer {
                 get_proc_address_ctx,
             )?
         };
-        if let Some(holder) = self.update_holder.lock().expect("lock holder").as_ref() {
+        if let Some(holder) = self
+            .update_holder
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
             let ptr = holder.as_ref() as *const UpdateCallbackHolder as *mut c_void;
             unsafe {
                 core.lib
@@ -419,7 +437,7 @@ impl MpvEmbeddedPlayer {
         self.ensure_initialized()?;
 
         let (lib, handle) = {
-            let guard = self.core.lock().expect("lock core");
+            let guard = self.core.lock().unwrap_or_else(|err| err.into_inner());
             let core = guard
                 .as_ref()
                 .ok_or_else(|| VesselError::Player("embedded libmpv core unavailable".into()))?;
@@ -427,7 +445,7 @@ impl MpvEmbeddedPlayer {
         };
 
         {
-            let mut st = self.state.lock().expect("lock state");
+            let mut st = self.state.lock().unwrap_or_else(|err| err.into_inner());
             st.active = true;
             st.is_buffering = true;
             st.is_playing = false;
@@ -607,7 +625,7 @@ impl MpvEmbeddedPlayer {
     pub fn destroy(&self) {
         self.free_opengl_render_context();
         let popped = {
-            let mut guard = self.core.lock().expect("lock core");
+            let mut guard = self.core.lock().unwrap_or_else(|err| err.into_inner());
             guard.take()
         };
         if let Some(mut core) = popped {
@@ -618,7 +636,10 @@ impl MpvEmbeddedPlayer {
             }
             core.lib.terminate_destroy(core.handle);
         }
-        *self.render_lib.lock().expect("lock render lib") = None;
+        *self
+            .render_lib
+            .lock()
+            .unwrap_or_else(|err| err.into_inner()) = None;
         if let Ok(mut st) = self.state.lock() {
             *st = EmbeddedPlayerState {
                 volume: st.volume,
@@ -633,7 +654,7 @@ impl MpvEmbeddedPlayer {
     where
         F: FnOnce(&LibMpv, *mut MpvHandle) -> VesselResult<()>,
     {
-        let guard = self.core.lock().expect("lock embedded core");
+        let guard = self.core.lock().unwrap_or_else(|err| err.into_inner());
         let Some(core) = guard.as_ref() else {
             return Err(VesselError::Player("embedded libmpv is not active".into()));
         };
@@ -641,8 +662,17 @@ impl MpvEmbeddedPlayer {
     }
 
     fn emit_current_state(&self) {
-        let snap = self.state.lock().expect("lock state").clone();
-        if let Some(listener) = self.state_listener.lock().expect("lock listener").as_ref() {
+        let snap = self
+            .state
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone();
+        let listener_opt = self
+            .state_listener
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone();
+        if let Some(listener) = listener_opt {
             listener(snap);
         }
     }

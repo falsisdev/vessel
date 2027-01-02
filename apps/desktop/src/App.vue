@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onErrorCaptured, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
 import AppNav from '@/components/layout/AppNav.vue'
@@ -15,6 +15,7 @@ import { useStudio } from '@/composables/useStudio'
 import { useTheme } from '@/composables/useTheme'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast, useVesselEvents } from '@/composables/useVesselEvents'
+import { safeJsonParse } from '@/utils/safeJson'
 import type { StudioScreenKind } from '@/types/vessel'
 
 const PlayerView = defineAsyncComponent(() => import('@/views/PlayerView.vue'))
@@ -43,6 +44,30 @@ const mountedPlayer = shallowRef<{
   routePath: string
 } | null>(null)
 const showSplash = shallowRef(true)
+const viewCrashError = shallowRef<string | null>(null)
+const viewRecoveryKey = shallowRef(0)
+
+function recoverView(): void {
+  viewCrashError.value = null
+  viewRecoveryKey.value += 1
+}
+
+function recoverToHome(): void {
+  viewCrashError.value = null
+  mountedPlayer.value = null
+  viewRecoveryKey.value += 1
+  void router.replace('/').catch(() => {})
+}
+
+onErrorCaptured((err, _instance, info) => {
+  const msg = err instanceof Error ? err.message : String(err || 'Unexpected view error')
+  console.error(`[Vessel:ErrorBoundary:${info}]`, err)
+  if (isPlayerRoute.value) {
+    mountedPlayer.value = null
+  }
+  viewCrashError.value = msg
+  return false
+})
 
 const { refreshThemes } = useTheme()
 const { refreshLocales, currentLang, setLocale } = useI18n()
@@ -256,7 +281,7 @@ onMounted(async () => {
           .getAppSetting('app_setting:sidebar_collapsed')
           .then((raw) => {
             if (raw !== null && raw !== undefined) {
-              const parsed = JSON.parse(raw) as boolean
+              const parsed = safeJsonParse<boolean>(raw, sidebarCollapsed.value)
               sidebarCollapsed.value = Boolean(parsed)
               if (typeof localStorage !== 'undefined') {
                 localStorage.setItem(SIDEBAR_COLLAPSED_KEY, parsed ? '1' : '0')
@@ -273,7 +298,7 @@ onMounted(async () => {
     if (isTauriRuntime()) {
       try {
         const raw = await vesselApi.getAppSetting('app_setting:onboarding_done')
-        if (raw) remoteOb = Boolean(JSON.parse(raw))
+        if (raw) remoteOb = Boolean(safeJsonParse<boolean>(raw, false))
       } catch {
         // Non-fatal
       }
@@ -298,7 +323,7 @@ onMounted(async () => {
       if (isTauriRuntime()) {
         try {
           const raw = await vesselApi.getAppSetting('app_setting:last_visited_tab')
-          if (raw) savedTab = JSON.parse(raw) as string
+          if (raw) savedTab = safeJsonParse<string | null>(raw, null)
         } catch {
           // Non-fatal
         }
@@ -396,6 +421,9 @@ watch(pendingNavigateScreen, (scr) => {
 watch(
   () => route.name,
   (name) => {
+    if (viewCrashError.value) {
+      viewCrashError.value = null
+    }
     const screenMap: Record<string, StudioScreenKind> = {
       home: 'home',
       discover: 'search',
@@ -451,7 +479,21 @@ onUnmounted(() => {
         @update:collapsed="setSidebarCollapsed"
       />
       <main id="main-content" class="shell-main" tabindex="-1">
-        <RouterView v-slot="{ Component, route: currentRoute }">
+        <section v-if="viewCrashError" class="view-crash-boundary" role="alert">
+          <div class="view-crash-card">
+            <h2>Something went wrong</h2>
+            <p class="view-crash-detail">{{ viewCrashError }}</p>
+            <div class="view-crash-actions">
+              <button type="button" class="view-crash-btn primary" @click="recoverView">
+                Reload View
+              </button>
+              <button type="button" class="view-crash-btn" @click="recoverToHome">
+                Go Home
+              </button>
+            </div>
+          </div>
+        </section>
+        <RouterView v-else v-slot="{ Component, route: currentRoute }">
           <Transition
             :name="uiPreferences.shell.reducedMotion ? undefined : 'page-fade'"
             :css="!uiPreferences.shell.reducedMotion"
@@ -462,11 +504,11 @@ onUnmounted(() => {
             <KeepAlive :include="['HomeView', 'DiscoverView', 'LibraryView', 'ExtensionsView']">
               <component
                 :is="Component"
-                :key="
+                :key="`${viewRecoveryKey}:${
                   currentRoute.name === 'details' || currentRoute.name === 'player'
                     ? currentRoute.fullPath
                     : String(currentRoute.name)
-                "
+                }`"
               />
             </KeepAlive>
           </Transition>
@@ -545,5 +587,60 @@ onUnmounted(() => {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 0;
+}
+
+.view-crash-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px;
+}
+
+.view-crash-card {
+  max-width: 460px;
+  width: 100%;
+  padding: 24px;
+  border-radius: var(--vessel-radius, 12px);
+  background: var(--vessel-bg-surface);
+  border: 1px solid var(--vessel-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.view-crash-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.view-crash-detail {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--vessel-text-muted);
+  word-break: break-word;
+}
+
+.view-crash-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.view-crash-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--vessel-border);
+  background: var(--vessel-bg-elevated);
+  color: var(--vessel-text-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-crash-btn.primary {
+  background: var(--vessel-accent);
+  color: #0b0b12;
+  border-color: transparent;
 }
 </style>

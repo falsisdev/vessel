@@ -80,7 +80,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,7 +153,7 @@ fun LiveTvScreen(
 ) {
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvDevice.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val livePrefs = prefs.liveTv
@@ -290,7 +290,8 @@ fun LiveTvScreen(
     LaunchedEffect(tab, livePlugins, isOffline) {
         if (tab == 0 && livePlugins.isNotEmpty() && !isOffline) {
             val current = selectedLivePluginId?.takeIf { id -> livePlugins.any { it.manifest.id == id } }
-                ?: livePlugins.first().manifest.id
+                ?: livePlugins.firstOrNull()?.manifest?.id
+                ?: return@LaunchedEffect
             val switchedPlugin = selectedLivePluginId != current
             if (switchedPlugin || pluginLiveSections.isEmpty()) {
                 selectedLivePluginId = current
@@ -501,7 +502,7 @@ fun LiveTvScreen(
                 val nowOffline = isDeviceOffline(liveContext)
                 isOffline = nowOffline
                 if (!nowOffline && tab == 0 && livePlugins.isNotEmpty()) {
-                    val current = selectedLivePluginId ?: livePlugins.first().manifest.id
+                    val current = selectedLivePluginId ?: livePlugins.firstOrNull()?.manifest?.id ?: return@VesselOfflineEmptyScreen
                     scope.launch { loadPluginSections(current, resetSection = false) }
                 }
             },

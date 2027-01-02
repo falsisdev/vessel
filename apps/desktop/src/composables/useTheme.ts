@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { safeJsonParse } from '@/utils/safeJson'
 import type { ThemeSpec } from '@/types/vessel'
 
 const DEFAULT_MOCHA: ThemeSpec = {
@@ -76,7 +77,7 @@ export function useTheme() {
       try {
         const persisted = await vesselApi.getAppSetting('app_setting:theme_id')
         if (persisted) {
-          const clean = JSON.parse(persisted) as string
+          const clean = safeJsonParse<string>(persisted, '')
           if (clean) {
             activeThemeId.value = clean
             if (typeof localStorage !== 'undefined') {

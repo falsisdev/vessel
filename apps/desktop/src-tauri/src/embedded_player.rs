@@ -185,7 +185,9 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
     }
 
     unsafe extern "C" fn prepare_opengl(this: *mut AnyObject, _sel: Sel) {
-        let super_cls = AnyClass::get(c"NSOpenGLView").expect("NSOpenGLView class");
+        let Some(super_cls) = AnyClass::get(c"NSOpenGLView") else {
+            return;
+        };
         let _: () = unsafe { msg_send![super(this, super_cls), prepareOpenGL] };
         let ctx: *mut AnyObject = unsafe { msg_send![this, openGLContext] };
         if !ctx.is_null() {
@@ -257,15 +259,14 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
         std::ptr::null_mut()
     }
 
-    fn gl_view_class() -> &'static AnyClass {
-        static VIEW_CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
-        VIEW_CLASS.get_or_init(|| {
+    fn gl_view_class() -> Option<&'static AnyClass> {
+        static VIEW_CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+        *VIEW_CLASS.get_or_init(|| {
             if let Some(existing) = AnyClass::get(c"VesselMpvGlView") {
-                return existing;
+                return Some(existing);
             }
-            let super_cls = AnyClass::get(c"NSOpenGLView").expect("NSOpenGLView available");
-            let mut builder =
-                ClassBuilder::new(c"VesselMpvGlView", super_cls).expect("define VesselMpvGlView");
+            let super_cls = AnyClass::get(c"NSOpenGLView")?;
+            let mut builder = ClassBuilder::new(c"VesselMpvGlView", super_cls)?;
             unsafe {
                 builder.add_method(
                     sel!(prepareOpenGL),
@@ -285,7 +286,7 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
                         as unsafe extern "C" fn(*mut AnyObject, Sel, CGPoint) -> *mut AnyObject,
                 );
             }
-            builder.register()
+            Some(builder.register())
         })
     }
 
@@ -325,8 +326,10 @@ fn macos_set_surface_visible(window: &WebviewWindow, visible: bool) -> VesselRes
                             msg_send![class!(NSOpenGLPixelFormat), alloc];
                         pf = msg_send![pf_alloc2, initWithAttributes: fallback.as_ptr()];
                     }
-                    let view_alloc: *mut AnyObject = msg_send![gl_view_class(), alloc];
-                    view_ptr = msg_send![view_alloc, initWithFrame: bounds, pixelFormat: pf];
+                    if let Some(view_cls) = gl_view_class() {
+                        let view_alloc: *mut AnyObject = msg_send![view_cls, alloc];
+                        view_ptr = msg_send![view_alloc, initWithFrame: bounds, pixelFormat: pf];
+                    }
                     if !pf.is_null() {
                         let _: () = msg_send![pf, release];
                     }

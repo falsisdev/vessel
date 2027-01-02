@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -29,6 +29,29 @@ use vessel_storage::{
 
 uniffi::setup_scaffolding!();
 
+/// Installs a one-time panic hook so Rust panics on mobile/FFI threads log clear diagnostics.
+fn install_panic_hook() {
+    static INSTALLED: OnceLock<()> = OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let location = info
+                .location()
+                .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                .unwrap_or_else(|| "unknown".to_owned());
+            let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+                (*s).to_owned()
+            } else if let Some(s) = info.payload().downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "non-string panic payload".to_owned()
+            };
+            eprintln!("[VesselPanicError]: Rust panic at {location}: {payload}");
+            prev(info);
+        }));
+    });
+}
+
 /// Initializes `rustls-platform-verifier` on Android with the Application context before any HTTP call.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -37,6 +60,7 @@ pub extern "system" fn Java_dev_falsis_vessel_VesselApp_nativeInitTls<'local>(
     _class: jni::objects::JClass<'local>,
     context: jni::objects::JObject<'local>,
 ) {
+    install_panic_hook();
     use jni::errors::ThrowRuntimeExAndDefault;
     unowned_env
         .with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
@@ -503,6 +527,7 @@ impl VesselMobileCore {
         listener: Option<Box<dyn EngineEventListener>>,
         secret_bridge: Option<Box<dyn NativeSecretBridge>>,
     ) -> Result<Arc<Self>, FfiError> {
+        install_panic_hook();
         let paths = VesselPaths::with_data_dir(root_dir, data_dir)?;
         let runtime = Arc::new(
             Builder::new_multi_thread()

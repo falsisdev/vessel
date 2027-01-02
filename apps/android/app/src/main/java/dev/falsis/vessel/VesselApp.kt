@@ -15,18 +15,29 @@ import coil3.request.allowHardware
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import dev.falsis.vessel.data.VesselRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.time.Instant
 
 class VesselApp : Application(), SingletonImageLoader.Factory {
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        Log.e("VesselApp", "Uncaught background coroutine exception", throwable)
+    }
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + appExceptionHandler)
 
     private external fun nativeInitTls(context: Context)
 
     override fun onCreate() {
         super.onCreate()
+        installCrashLogger()
         runCatching {
             System.loadLibrary("vessel_ffi")
             nativeInitTls(this)
@@ -36,9 +47,30 @@ class VesselApp : Application(), SingletonImageLoader.Factory {
         }
         val repo = VesselRepository.get(this)
         appScope.launch {
-            repo.initialize()
+            runCatching { repo.initialize() }
+                .onFailure { err -> Log.e("VesselApp", "Repository initialize failed", err) }
         }
-        dev.falsis.vessel.service.NewEpisodeCheckWorker.schedule(this)
+        runCatching { dev.falsis.vessel.service.NewEpisodeCheckWorker.schedule(this) }
+            .onFailure { err -> Log.e("VesselApp", "NewEpisodeCheckWorker schedule failed", err) }
+    }
+
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val report = buildString {
+                    appendLine("timestamp=${Instant.now()}")
+                    appendLine("version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    appendLine("thread=${thread.name}")
+                    appendLine(sw.toString())
+                }
+                File(filesDir, "last_crash.log").writeText(report)
+                Log.e("VesselApp", "Uncaught exception on thread ${thread.name}", throwable)
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

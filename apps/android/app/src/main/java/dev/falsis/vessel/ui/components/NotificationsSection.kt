@@ -73,7 +73,7 @@ fun NotificationsSection(
     onOpenUpdates: (() -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val items by repo.notifications.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
 

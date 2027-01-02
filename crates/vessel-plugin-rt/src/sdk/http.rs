@@ -340,7 +340,7 @@ async fn send_once_with_redirects(
         ));
     }
 
-    unreachable!("redirect loop always returns or errors by MAX_REDIRECTS")
+    Err(VesselError::Network("too many redirects".into()))
 }
 
 #[allow(clippy::too_many_arguments)]

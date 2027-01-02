@@ -41,7 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +79,7 @@ fun DownloadsScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val liveProgress by repo.downloadProgress.collectAsState()
     var downloads by remember { mutableStateOf<List<StoredDownload>>(emptyList()) }
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -373,8 +373,8 @@ fun DownloadsScreen(
         } else {
             // Level 1: Content -> Level 2: Season -> Level 3: Episode -> Level 4: Stream
             groupedByContent.forEach { (cKey, items) ->
+                val sample = items.firstOrNull() ?: return@forEach
                 item(key = "c:$cKey") {
-                    val sample = items.first()
                     val isExpanded = cKey in expandedContents
                     val cleanTitle = sample.title.replace(Regex("\\s+—\\s+S\\d+E\\d+$", RegexOption.IGNORE_CASE), "")
                     val isMovie = items.all { it.season == null && it.episode == null }

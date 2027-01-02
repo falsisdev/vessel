@@ -43,7 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +82,7 @@ fun LibraryScreen(
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvDevice.current
     val nestedScrollConn = LocalVesselNestedScroll.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val prefs by repo.uiPreferences.collectAsState()
     val libraryStats by repo.libraryStats.collectAsState()
     val studioState by repo.studioState.collectAsState()

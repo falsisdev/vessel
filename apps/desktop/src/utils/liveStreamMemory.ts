@@ -1,4 +1,5 @@
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { safeJsonParse } from '@/utils/safeJson'
 import type { StreamCandidate } from '@/types/vessel'
 
 const LIVE_STREAM_PREFS_KEY = 'live_channel_preferred_streams'
@@ -27,7 +28,7 @@ function readLocalCache(): Record<string, LiveChannelStreamPref> {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCAL_CACHE_KEY) : null
     if (!raw) return {}
-    const parsed = JSON.parse(raw)
+    const parsed = safeJsonParse<unknown>(raw, null)
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, LiveChannelStreamPref>) : {}
   } catch {
     return {}
@@ -43,9 +44,11 @@ export async function loadLiveStreamMemory(): Promise<Record<string, LiveChannel
       try {
         const raw = await vesselApi.getAppSetting(LIVE_STREAM_PREFS_KEY)
         if (raw) {
-          const remote = JSON.parse(raw) as Record<string, LiveChannelStreamPref>
-          memoryMap = { ...local, ...remote }
-          return memoryMap
+          const remote = safeJsonParse<Record<string, LiveChannelStreamPref> | null>(raw, null)
+          if (remote && typeof remote === 'object') {
+            memoryMap = { ...local, ...remote }
+            return memoryMap
+          }
         }
       } catch {
         // Non-fatal fallback to local cache

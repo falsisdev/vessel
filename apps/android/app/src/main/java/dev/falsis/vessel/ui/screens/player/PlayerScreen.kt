@@ -105,7 +105,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -264,7 +264,7 @@ private fun PlayerScreenState.PlayerScreenBody(
     val activity = context as? Activity
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvDevice.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val prefs by repo.uiPreferences.collectAsState()
     val appLocale by repo.locale.collectAsState()
     val plugins by repo.plugins.collectAsState()
@@ -501,16 +501,16 @@ private fun PlayerScreenState.PlayerScreenBody(
     val prevEpisode = remember(episodes, currentEpIdx, isLive) {
         when {
             isLive && episodes.size > 1 && currentEpIdx >= 0 ->
-                if (currentEpIdx > 0) episodes[currentEpIdx - 1] else episodes.last()
-            currentEpIdx > 0 -> episodes[currentEpIdx - 1]
+                if (currentEpIdx > 0) episodes.getOrNull(currentEpIdx - 1) else episodes.lastOrNull()
+            currentEpIdx > 0 -> episodes.getOrNull(currentEpIdx - 1)
             else -> null
         }
     }
     val nextEpisode = remember(episodes, currentEpIdx, isLive) {
         when {
             isLive && episodes.size > 1 && currentEpIdx >= 0 ->
-                if (currentEpIdx + 1 < episodes.size) episodes[currentEpIdx + 1] else episodes.first()
-            currentEpIdx >= 0 && currentEpIdx + 1 < episodes.size -> episodes[currentEpIdx + 1]
+                if (currentEpIdx + 1 < episodes.size) episodes.getOrNull(currentEpIdx + 1) else episodes.firstOrNull()
+            currentEpIdx >= 0 && currentEpIdx + 1 < episodes.size -> episodes.getOrNull(currentEpIdx + 1)
             else -> null
         }
     }
@@ -1859,7 +1859,7 @@ private fun PlayerScreenState.PlayerScreenBody(
 
                             if (mode == 3) continue // wait for all fingers up after pinch
 
-                            val change = pressed.first()
+                            val change = pressed.firstOrNull() ?: continue
                             val delta = change.positionChange()
                             if (delta.x == 0f && delta.y == 0f) continue
                             totalDx += delta.x
@@ -2149,6 +2149,93 @@ private fun PlayerScreenState.PlayerScreenBody(
             }
         }
 
+        // Extracted HUD / controls / overlays into a dedicated Composable method to keep
+        // PlayerScreenBody DEX register pressure well below ART's 256-register verifier ceiling.
+        PlayerControlsOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            scope = scope,
+            palette = palette,
+            isLive = isLive,
+            isTv = isTv,
+            isInPipMode = isInPipMode,
+            episodes = episodes,
+            prevEpisode = prevEpisode,
+            nextEpisode = nextEpisode,
+            activeCandidate = activeCandidate,
+            validSkipSegments = validSkipSegments,
+            activeSkip = activeSkip,
+            showUpNext = showUpNext,
+            controller = controller,
+            onBack = onBack,
+            onGoToDetails = onGoToDetails,
+            playEpisode = ::playEpisode,
+            togglePlayPause = ::togglePlayPause,
+            toggleOrientation = ::toggleOrientation,
+            bumpControls = ::bumpControls,
+            showHud = ::showHud,
+            onLoadCandidate = { cand, startPos, fHls, fProxy ->
+                loadCandidate(cand, startPos, fHls, fProxy)
+            },
+        )
+
+        // Compact Slide-Over Drawer (extracted to its own Composable method to keep DEX method size & register count low)
+        PlayerDrawerOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            scope = scope,
+            palette = palette,
+            prefs = prefs,
+            plugins = plugins,
+            isLive = isLive,
+            isTv = isTv,
+            episodes = episodes,
+            currentEpIdx = currentEpIdx,
+            activeCandidate = activeCandidate,
+            availableExternalSubs = availableExternalSubs,
+            audioTracks = audioTracks,
+            embeddedSubTracks = embeddedSubTracks,
+            controller = controller,
+            playerProfiles = playerProfiles,
+            activeSessionProfile = activeSessionProfile,
+            defaultPreferredSubLangs = defaultPreferredSubLangs,
+            playEpisode = ::playEpisode,
+            runExternalSubSearch = ::runExternalSubSearch,
+            bumpControls = ::bumpControls,
+            showHud = ::showHud,
+        )
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerScreenState.PlayerControlsOverlay(
+    repo: VesselRepository,
+    pluginId: String,
+    scope: kotlinx.coroutines.CoroutineScope,
+    palette: dev.falsis.vessel.ui.theme.VesselPalette,
+    isLive: Boolean,
+    isTv: Boolean,
+    isInPipMode: Boolean,
+    episodes: List<Episode>,
+    prevEpisode: Episode?,
+    nextEpisode: Episode?,
+    activeCandidate: StreamCandidate?,
+    validSkipSegments: List<SkipSegment>,
+    activeSkip: SkipSegment?,
+    showUpNext: Boolean,
+    controller: VesselPlayerController,
+    onBack: () -> Unit,
+    onGoToDetails: () -> Unit,
+    playEpisode: (Episode) -> Unit,
+    togglePlayPause: () -> Unit,
+    toggleOrientation: () -> Unit,
+    bumpControls: () -> Unit,
+    showHud: (String) -> Unit,
+    onLoadCandidate: suspend (StreamCandidate, Long, Boolean, Boolean) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
         val showStreamLoadingOverlay =
             !streamLoadingSkipped && activeStreamResult.streams.isEmpty() && (isDiscoveringStreams || discoveryError != null)
 
@@ -2430,11 +2517,11 @@ private fun PlayerScreenState.PlayerScreenBody(
                                     forceHlsRetry = false
                                     forceProxyRetry = false
                                     scope.launch {
-                                        loadCandidate(
-                                            cand = cand,
-                                            startPosMs = if (isLive) 0L else currentPosMs,
-                                            forceHls = false,
-                                            forceProxy = false,
+                                        onLoadCandidate(
+                                            cand,
+                                            if (isLive) 0L else currentPosMs,
+                                            false,
+                                            false,
                                         )
                                     }
                                 },
@@ -2624,7 +2711,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                                                 .clickable {
                                                     activeCandidate?.let { cand ->
                                                         scope.launch {
-                                                            loadCandidate(cand, 0L, forceHls = false, forceProxy = false)
+                                                            onLoadCandidate(cand, 0L, false, false)
                                                         }
                                                         repo.notify("Yayın yenileniyor…")
                                                         bumpControls()
@@ -2734,7 +2821,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                         if (!isLive || episodes.size > 1) {
                             HudCircleIconButton(
                                 enabled = prevEpisode != null,
-                                onClick = { prevEpisode?.let(::playEpisode) },
+                                onClick = { prevEpisode?.let(playEpisode) },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
                                     up = sourcesPillFocus.orDefault()
@@ -2819,7 +2906,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                         if (!isLive || episodes.size > 1) {
                             HudCircleIconButton(
                                 enabled = nextEpisode != null,
-                                onClick = { nextEpisode?.let(::playEpisode) },
+                                onClick = { nextEpisode?.let(playEpisode) },
                                 size = 40.dp,
                                 modifier = Modifier.focusProperties {
                                     up = sourcesPillFocus.orDefault()
@@ -2876,7 +2963,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                                     isScrubbing = false
                                     bumpControls()
                                 },
-                                onTogglePlayPause = ::togglePlayPause,
+                                onTogglePlayPause = togglePlayPause,
                                 scrubberModifier = Modifier
                                     .safeFocusRequester(scrubberFocus)
                                     .focusProperties {
@@ -2959,7 +3046,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             HudCircleIconButton(
-                                onClick = ::togglePlayPause,
+                                onClick = togglePlayPause,
                                 size = 36.dp,
                                 modifier = Modifier
                                     .safeFocusRequester(bottomPlayPauseFocus)
@@ -3056,7 +3143,7 @@ private fun PlayerScreenState.PlayerScreenBody(
                             }
                             if (!isTv) {
                                 HudCircleIconButton(
-                                    onClick = ::toggleOrientation,
+                                    onClick = toggleOrientation,
                                     size = 36.dp,
                                     modifier = Modifier.focusProperties { up = bottomUpTarget.orDefault() },
                                 ) {
@@ -3236,31 +3323,6 @@ private fun PlayerScreenState.PlayerScreenBody(
             }
         }
 
-        // Compact Slide-Over Drawer (extracted to its own Composable method to keep DEX method size & register count low)
-        PlayerDrawerOverlay(
-            repo = repo,
-            pluginId = pluginId,
-            scope = scope,
-            palette = palette,
-            prefs = prefs,
-            plugins = plugins,
-            isLive = isLive,
-            isTv = isTv,
-            episodes = episodes,
-            currentEpIdx = currentEpIdx,
-            activeCandidate = activeCandidate,
-            availableExternalSubs = availableExternalSubs,
-            audioTracks = audioTracks,
-            embeddedSubTracks = embeddedSubTracks,
-            controller = controller,
-            playerProfiles = playerProfiles,
-            activeSessionProfile = activeSessionProfile,
-            defaultPreferredSubLangs = defaultPreferredSubLangs,
-            playEpisode = ::playEpisode,
-            runExternalSubSearch = ::runExternalSubSearch,
-            bumpControls = ::bumpControls,
-            showHud = ::showHud,
-        )
     }
 }
 

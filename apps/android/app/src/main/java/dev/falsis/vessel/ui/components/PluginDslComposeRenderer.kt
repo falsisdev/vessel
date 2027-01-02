@@ -179,7 +179,7 @@ fun PluginDslComposeRenderer(
             val tabs = node.arr("tabs").mapNotNull { it as? JsonObject }
             if (tabs.isNotEmpty()) {
                 var selectedId by remember(tabs) {
-                    mutableStateOf(node.str("activeId") ?: tabs.first().str("id").orEmpty())
+                    mutableStateOf(node.str("activeId") ?: tabs.firstOrNull()?.str("id").orEmpty())
                 }
                 Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -195,8 +195,8 @@ fun PluginDslComposeRenderer(
                             )
                         }
                     }
-                    val current = tabs.firstOrNull { it.str("id") == selectedId } ?: tabs.first()
-                    current.obj("content")?.let {
+                    val current = tabs.firstOrNull { it.str("id") == selectedId } ?: tabs.firstOrNull()
+                    current?.obj("content")?.let {
                         PluginDslComposeRenderer(it, onAction, onInteract, depth = depth + 1)
                     }
                 }

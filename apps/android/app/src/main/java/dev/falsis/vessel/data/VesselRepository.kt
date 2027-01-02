@@ -11,6 +11,8 @@ import dev.falsis.vessel.BuildConfig
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.ui.theme.DYNAMIC_MATERIAL_THEME_ID
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -49,7 +51,12 @@ import java.net.URL
 import java.time.Instant
 
 class VesselRepository private constructor(private val appContext: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val repoExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        android.util.Log.e("VesselRepo", "Uncaught repository coroutine exception", throwable)
+        notifyError(throwable, "Unexpected background error")
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + repoExceptionHandler)
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -1339,8 +1346,7 @@ class VesselRepository private constructor(private val appContext: Context) {
         val matched = runCatching {
             listDownloads().filter { it.status == "completed" && it.pluginId == pluginId && it.nativeId == nativeId }
         }.getOrDefault(emptyList())
-        if (matched.isEmpty()) return@withContext null
-        val sample = matched.first()
+        val sample = matched.firstOrNull() ?: return@withContext null
         val cleanTitle = sample.title.replace(Regex("\\s+—\\s+S\\d+E\\d+$", RegexOption.IGNORE_CASE), "")
         val isMovie = matched.all { it.season == null && it.episode == null }
         MediaDetail(
@@ -1965,7 +1971,11 @@ class VesselRepository private constructor(private val appContext: Context) {
                 data = Uri.parse("package:${appContext.packageName}")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            appContext.startActivity(permIntent)
+            runCatching {
+                appContext.startActivity(permIntent)
+            }.onFailure { err ->
+                notifyError(err, "Failed to open install permission settings")
+            }
             return@withContext
         }
 
@@ -2093,7 +2103,11 @@ class VesselRepository private constructor(private val appContext: Context) {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            appContext.startActivity(installIntent)
+            runCatching {
+                appContext.startActivity(installIntent)
+            }.onFailure { err ->
+                notifyError(err, "Failed to launch APK installer")
+            }
         }
     }
 

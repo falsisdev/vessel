@@ -55,7 +55,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,7 +113,7 @@ internal fun HomeFeedsModal(
     onReloadHome: suspend () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val grouped = remember(homeEligiblePlugins) {
         homeEligiblePlugins.groupBy(::resolveLiveGroupName).toList()
     }
@@ -775,7 +775,7 @@ internal fun HomeEditContinueWatchingDialog(
     onReloadHome: suspend () -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     var episodesList by remember(entry) { mutableStateOf<List<Episode>>(emptyList()) }
     var progressRows by remember(entry) { mutableStateOf<List<PlaybackProgress>>(emptyList()) }
     var loadingEps by remember(entry) { mutableStateOf(entry.mediaType != "movie") }

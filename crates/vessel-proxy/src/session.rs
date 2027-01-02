@@ -62,7 +62,7 @@ impl ProxySessionStore {
         let mut guard = self
             .sessions
             .write()
-            .expect("proxy session store write lock poisoned");
+            .unwrap_or_else(|err| err.into_inner());
         let ttl = self.ttl;
         guard.retain(|_, session| session.created_at.elapsed() <= ttl);
         guard.insert(
@@ -81,7 +81,7 @@ impl ProxySessionStore {
         let guard = self
             .sessions
             .read()
-            .expect("proxy session store read lock poisoned");
+            .unwrap_or_else(|err| err.into_inner());
         let session = guard.get(token)?;
         if session.created_at.elapsed() > self.ttl {
             return None;
@@ -93,7 +93,7 @@ impl ProxySessionStore {
     pub fn revoke(&self, token: &str) -> bool {
         self.sessions
             .write()
-            .expect("proxy session store write lock poisoned")
+            .unwrap_or_else(|err| err.into_inner())
             .remove(token)
             .is_some()
     }

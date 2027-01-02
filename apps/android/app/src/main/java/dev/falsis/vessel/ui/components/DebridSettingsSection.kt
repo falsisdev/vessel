@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 fun DebridSettingsSection(repo: VesselRepository) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val context = androidx.compose.ui.platform.LocalContext.current
     fun copyToClipboard(label: String, text: String) {
         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -498,7 +498,8 @@ fun DebridSettingsSection(repo: VesselRepository) {
                                             size = 28.dp,
                                             onClick = {
                                                 scope.launch {
-                                                    runCatching { repo.unrestrictDebridCloudLink(item.target, item.links.first()) }
+                                                    val firstLink = item.links.firstOrNull() ?: return@launch
+                                                    runCatching { repo.unrestrictDebridCloudLink(item.target, firstLink) }
                                                         .onSuccess { resolved ->
                                                             copyToClipboard("url", resolved.url)
                                                             repo.notify("Resolved & copied stream URL")

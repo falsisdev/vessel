@@ -90,7 +90,7 @@ private val SUBTITLE_CONTAINER_SOURCES = listOf(
 @Composable
 fun AutomationBuilderSection(repo: VesselRepository) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val rules by repo.automationRules.collectAsState()
     val profiles by repo.playerProfiles.collectAsState()
     val themes by repo.themes.collectAsState()
@@ -188,7 +188,7 @@ private fun ShortcutsRulesPane(
     onSaveRules: (List<AutomationRule>) -> Unit,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
 
     var editingRuleId by remember { mutableStateOf<String?>(null) }
     var showEditor by remember { mutableStateOf(false) }

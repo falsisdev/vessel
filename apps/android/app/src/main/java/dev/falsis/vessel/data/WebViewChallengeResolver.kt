@@ -227,7 +227,13 @@ class WebViewChallengeResolver(private val context: Context) : FfiChallengeResol
                 putExtra(ChallengeWebViewActivity.EXTRA_URL, url)
                 putExtra(ChallengeWebViewActivity.EXTRA_HOST, targetHost)
             }
-            context.startActivity(intent)
+            runCatching {
+                context.startActivity(intent)
+            }.getOrElse { err ->
+                throw FfiException.Vessel(
+                    "[VesselNetworkError]: Failed to open verification window: ${err.message ?: err.javaClass.simpleName}",
+                )
+            }
 
             val boundedMs = timeoutMs.toLong().coerceIn(5_000L, 120_000L)
             if (!latch.await(boundedMs, TimeUnit.MILLISECONDS)) {

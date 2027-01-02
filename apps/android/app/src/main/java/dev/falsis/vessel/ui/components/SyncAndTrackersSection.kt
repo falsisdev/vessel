@@ -134,7 +134,7 @@ private fun SyncAndTrackersContent(
     val tokens = LocalVesselUiTokens.current
     val isTv = LocalIsTvLayout.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val uriHandler = LocalUriHandler.current
 
     var cloudStatus by remember { mutableStateOf<CloudSyncStatus?>(null) }

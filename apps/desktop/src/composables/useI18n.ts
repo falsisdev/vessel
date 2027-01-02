@@ -1,6 +1,7 @@
 import { ref, shallowRef } from 'vue'
 import enLocale from '@locales/en.json'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { safeJsonParse } from '@/utils/safeJson'
 
 type NestedDict = Record<string, unknown>
 
@@ -122,7 +123,7 @@ export function useI18n() {
     try {
       const persisted = await vesselApi.getAppSetting('app_setting:locale')
       if (persisted) {
-        const clean = JSON.parse(persisted) as string
+        const clean = safeJsonParse<string>(persisted, '')
         if (clean && clean !== currentLang.value) {
           currentLang.value = clean
           applyDocumentLang(clean)

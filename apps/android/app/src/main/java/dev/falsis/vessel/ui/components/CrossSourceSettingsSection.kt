@@ -40,7 +40,7 @@ fun CrossSourceSettingsSection(repo: VesselRepository) {
     val palette = LocalVesselPalette.current
     val prefs by repo.uiPreferences.collectAsState()
     val cross = prefs.crossSource
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     var plugins by remember { mutableStateOf<List<PluginListEntry>>(emptyList()) }
 
     LaunchedEffect(Unit) {

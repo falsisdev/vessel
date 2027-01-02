@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import { safeJsonParse } from '@/utils/safeJson'
 import { useTheme } from '@/composables/useTheme'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { pushToast } from '@/composables/useVesselEvents'
@@ -170,7 +171,7 @@ const playerProfiles = ref<PlayerProfile[]>(
   (() => {
     try {
       const raw = localStorage.getItem(LOCAL_PLAYER_PROFILES_KEY)
-      return raw ? (JSON.parse(raw) as PlayerProfile[]) : []
+      return safeJsonParse<PlayerProfile[]>(raw, [])
     } catch {
       return []
     }
@@ -361,9 +362,17 @@ export function useStudio() {
     } else {
       try {
         const raw = localStorage.getItem(LOCAL_STUDIO_KEY)
-        if (raw) studioState.value = JSON.parse(raw) as StudioState
+        if (raw) {
+          const parsedStudio = safeJsonParse<StudioState | null>(raw, null)
+          if (parsedStudio && Array.isArray(parsedStudio.profiles) && parsedStudio.profiles.length > 0) {
+            studioState.value = parsedStudio
+          }
+        }
         const rawRules = localStorage.getItem(LOCAL_RULES_KEY)
-        if (rawRules) automationRules.value = JSON.parse(rawRules) as AutomationRule[]
+        if (rawRules) {
+          const parsedRules = safeJsonParse<AutomationRule[] | null>(rawRules, null)
+          if (Array.isArray(parsedRules)) automationRules.value = parsedRules
+        }
       } catch {
         // Ignore parse issues
       }

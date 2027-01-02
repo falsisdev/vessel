@@ -90,12 +90,12 @@ private fun parseAssOrSsa(rawText: String): List<SubtitleCue> {
         if (!inEvents && !line.startsWith("Dialogue:", ignoreCase = true)) continue
 
         if (line.startsWith("Format:", ignoreCase = true)) {
-            formatFields = line.substring(7).split(',').map { it.trim().lowercase() }
+            formatFields = line.substringAfter(':', "").split(',').map { it.trim().lowercase() }
             continue
         }
 
         if (line.startsWith("Dialogue:", ignoreCase = true)) {
-            val payload = line.substring(9).trim()
+            val payload = line.substringAfter(':', "").trim()
             val parts = payload.split(',')
             val textIdx = maxOf(formatFields.indexOf("text"), 9)
             if (parts.size <= textIdx) continue

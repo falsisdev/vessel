@@ -86,7 +86,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -300,7 +300,7 @@ fun SettingsScreen(
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
     val nestedScrollConn = LocalVesselNestedScroll.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val activeTheme by repo.activeTheme.collectAsState()
     val activeLocale by repo.locale.collectAsState()
     val plugins by repo.plugins.collectAsState()
@@ -566,7 +566,7 @@ fun SettingsSubPageScreen(
 ) {
     val palette = LocalVesselPalette.current
     val tokens = LocalVesselUiTokens.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val engineInfo by repo.engineInfo.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val themes by repo.themes.collectAsState()

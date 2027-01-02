@@ -62,7 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -310,7 +310,7 @@ fun ExtensionsScreen(
 ) {
     val palette = LocalVesselPalette.current
     val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     var disabledStreamAddons by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -2351,10 +2351,11 @@ fun ExtensionsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val errText = phoneLinkError
                     when {
-                        phoneLinkError != null -> {
+                        errText != null -> {
                             Text(
-                                text = phoneLinkError!!,
+                                text = errText,
                                 color = palette.danger,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -2429,7 +2430,7 @@ private fun InlinePluginSettingsSection(
     repo: VesselRepository,
 ) {
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     var loading by remember(manifest.id) { mutableStateOf(true) }
     var saving by remember(manifest.id) { mutableStateOf(false) }
     val values = remember(manifest.id) { mutableStateMapOf<String, JsonElement>() }

@@ -144,6 +144,7 @@ import dev.falsis.vessel.ui.components.VesselFilterChip
 import dev.falsis.vessel.ui.components.VesselOutlinedButton
 import dev.falsis.vessel.ui.components.VesselSplashOverlay
 import dev.falsis.vessel.ui.components.VesselTextButton
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import dev.falsis.vessel.ui.components.rememberSafeFocusRequester
 import dev.falsis.vessel.ui.components.safeFocusRequester
 import dev.falsis.vessel.ui.components.vesselFocusBorder
@@ -358,7 +359,7 @@ fun VesselAndroidApp(
     onEnterPipMode: () -> Unit = {},
     onPlayerActiveChanged: (Boolean) -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val uriHandler = LocalUriHandler.current
     val theme by repo.activeTheme.collectAsState()
     val locale by repo.locale.collectAsState()
@@ -1533,7 +1534,7 @@ fun VesselAndroidApp(
                 val firstThemeRef = obThemeFocuses.getOrNull(0)
                 val bottomThemeRef = obThemeFocuses.getOrNull(2) ?: firstThemeRef
                 val selectedLangIdx = langOptions.indexOfFirst { it.first == locale }.coerceAtLeast(0)
-                val preferredLangFocus = obLangFocuses.getOrNull(selectedLangIdx) ?: obLangFocuses.first()
+                val preferredLangFocus = obLangFocuses.getOrNull(selectedLangIdx) ?: obLangFocuses.firstOrNull() ?: obNextFocus
 
                 BackHandler(enabled = true) {
                     if (onboardingStep > 1) {

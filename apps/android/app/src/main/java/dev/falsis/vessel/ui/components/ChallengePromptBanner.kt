@@ -61,7 +61,7 @@ fun ChallengePromptBanner(
 ) {
     val palette = LocalVesselPalette.current
     val isTv = LocalIsTvLayout.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     var verifying by remember { mutableStateOf(false) }
 
     Surface(

@@ -64,7 +64,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,7 +139,7 @@ class SearchSessionState {
 fun SearchScreen(
     repo: VesselRepository,
     state: SearchSessionState = remember { SearchSessionState() },
-    searchScope: CoroutineScope = rememberCoroutineScope(),
+    searchScope: CoroutineScope = rememberSafeCoroutineScope(repo),
     onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
     onPlayLiveStream: (pluginId: String, detail: MediaDetail, episode: Episode, streams: StreamResult, initialStreamIndex: Int) -> Unit = { _, _, _, _, _ -> },
 ) {
@@ -152,7 +152,7 @@ fun SearchScreen(
         )
         return
     }
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val plugins by repo.plugins.collectAsState()
     val prefs by repo.uiPreferences.collectAsState()
     val enabledPlugins = remember(plugins) {
@@ -236,8 +236,9 @@ fun SearchScreen(
         if (overrideQuery != null) state.query = q
         recordSearchHistory(q)
         state.results = emptyList()
+        val chosenPluginId = state.selectedPluginId
         val targetPluginIds: List<String>? = when {
-            state.selectedPluginId != null -> listOf(state.selectedPluginId!!)
+            chosenPluginId != null -> listOf(chosenPluginId)
             searchExcludedSet.isNotEmpty() -> orderedSearchPlugins
                 .filterNot { it.manifest.id in searchExcludedSet }
                 .map { it.manifest.id }
@@ -450,7 +451,112 @@ fun SearchScreen(
             )
         }
 
-        val showEmpty = groupedBuckets.isEmpty() && !state.searching
+        SearchResultsBody(
+            repo = repo,
+            scope = scope,
+            prefs = prefs,
+            palette = palette,
+            groupedBuckets = groupedBuckets,
+            searching = state.searching,
+            pluginNameMap = pluginNameMap,
+            pluginMap = pluginMap,
+            libraryStatusMap = libraryStatusMap,
+            launchingLiveKey = launchingLiveKey,
+            onLaunchingLiveKeyChange = { launchingLiveKey = it },
+            onLibraryStatusUpdate = { key, status -> libraryStatusMap = libraryStatusMap + (key to status) },
+            onTriggerSearch = { term -> triggerSearch(term) },
+            onRemoveHistoryItem = ::removeHistoryItem,
+            onClearSearchHistory = ::clearSearchHistory,
+            onOpenDetails = onOpenDetails,
+            onPlayLiveStream = onPlayLiveStream,
+        )
+    }
+
+    if (enabledPlugins.isNotEmpty()) {
+        Surface(
+            shape = CircleShape,
+            color = palette.bgElevated.copy(alpha = 0.94f),
+            border = BorderStroke(
+                1.dp,
+                if (hasCustomSearchOrder) palette.accent.copy(alpha = 0.85f) else palette.border.copy(alpha = 0.65f),
+            ),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp + LocalVesselFloatingNavInset.current)
+                .size(46.dp)
+                .clip(CircleShape)
+                .vesselFocusBorder(CircleShape)
+                .clickable { showSourcesModal = true },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.FilterList,
+                    contentDescription = VesselI18n.tr("search.sources_order_btn"),
+                    tint = palette.accent,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+    }
+    }
+
+    if (showSourcesModal) {
+        SearchSourcesOrderDialog(
+            plugins = orderedSearchPlugins,
+            excludedIds = searchExcludedSet,
+            hasCustomOrder = hasCustomSearchOrder,
+            onMove = { pluginId, delta ->
+                val ids = orderedSearchPlugins.map { it.manifest.id }.toMutableList()
+                val idx = ids.indexOf(pluginId)
+                val target = idx + delta
+                if (idx >= 0 && target in ids.indices) {
+                    val item = ids.removeAt(idx)
+                    ids.add(target, item)
+                    persistSearchSourcePrefs(ids, searchExcludedSet.toList())
+                }
+            },
+            onToggleIncluded = { pluginId, included ->
+                val next = searchExcludedSet.toMutableSet()
+                if (included) next.remove(pluginId) else next.add(pluginId)
+                persistSearchSourcePrefs(searchPluginOrder, next.toList())
+            },
+            onReset = {
+                persistSearchSourcePrefs(emptyList(), emptyList())
+            },
+            onDismiss = { showSourcesModal = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchResultsBody(
+    repo: VesselRepository,
+    scope: CoroutineScope,
+    prefs: dev.falsis.vessel.data.UiPreferences,
+    palette: dev.falsis.vessel.ui.theme.VesselPalette,
+    groupedBuckets: List<Pair<String, List<Pair<String, MediaSummary>>>>,
+    searching: Boolean,
+    pluginNameMap: Map<String, String>,
+    pluginMap: Map<String, PluginListEntry>,
+    libraryStatusMap: Map<String, String>,
+    launchingLiveKey: String?,
+    onLaunchingLiveKeyChange: (String?) -> Unit,
+    onLibraryStatusUpdate: (String, String) -> Unit,
+    onTriggerSearch: (String) -> Unit,
+    onRemoveHistoryItem: (String) -> Unit,
+    onClearSearchHistory: () -> Unit,
+    onOpenDetails: (pluginId: String, nativeId: String) -> Unit,
+    onPlayLiveStream: (
+        pluginId: String,
+        detail: MediaDetail,
+        episode: Episode,
+        streams: StreamResult,
+        selectedIdx: Int,
+    ) -> Unit,
+) {
+        val showEmpty = groupedBuckets.isEmpty() && !searching
         Box(modifier = Modifier.fillMaxSize()) {
             if (showEmpty) {
                 val history = prefs.searchHistory.take(MAX_SEARCH_HISTORY)
@@ -478,7 +584,7 @@ fun SearchScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                            VesselTextButton(onClick = { clearSearchHistory() }, height = 30.dp) {
+                            VesselTextButton(onClick = { onClearSearchHistory() }, height = 30.dp) {
                                 Text(VesselI18n.tr("search.clear_history"))
                             }
                         }
@@ -500,7 +606,7 @@ fun SearchScreen(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                                .clickable { triggerSearch(term) }
+                                                .clickable { onTriggerSearch(term) }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                         ) {
                                             Text(
@@ -511,7 +617,7 @@ fun SearchScreen(
                                             )
                                         }
                                         VesselCompactIconButton(
-                                            onClick = { removeHistoryItem(term) },
+                                            onClick = { onRemoveHistoryItem(term) },
                                             size = 24.dp,
                                         ) {
                                             Icon(
@@ -544,7 +650,7 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
                                             .vesselFocusBorder(RoundedCornerShape(999.dp))
-                                            .clickable { triggerSearch(term) },
+                                            .clickable { onTriggerSearch(term) },
                                     ) {
                                         Text(
                                             text = term,
@@ -651,7 +757,7 @@ fun SearchScreen(
                                                 if (!isLiveItem) {
                                                     onOpenDetails(pid, item.nativeId)
                                                 } else if (launchingLiveKey == null) {
-                                                    launchingLiveKey = itemKey
+                                                    onLaunchingLiveKeyChange(itemKey)
                                                     scope.launch {
                                                         runCatching {
                                                             val detail = repo.getDetails(pid, item.nativeId)
@@ -682,7 +788,7 @@ fun SearchScreen(
                                                         }.onFailure {
                                                             repo.notifyError(it, "Failed to play ${item.title}")
                                                         }
-                                                        launchingLiveKey = null
+                                                        onLaunchingLiveKeyChange(null)
                                                     }
                                                 }
                                             },
@@ -698,7 +804,7 @@ fun SearchScreen(
                                                             status = status,
                                                         ),
                                                     )
-                                                    libraryStatusMap = libraryStatusMap + (itemKey to status)
+                                                    onLibraryStatusUpdate(itemKey, status)
                                                     repo.notify("${item.title} · ${VesselI18n.tr("library.$status")}")
                                                 }
                                             },
@@ -711,63 +817,6 @@ fun SearchScreen(
                 }
             }
         }
-    }
-
-    if (enabledPlugins.isNotEmpty()) {
-        Surface(
-            shape = CircleShape,
-            color = palette.bgElevated.copy(alpha = 0.94f),
-            border = BorderStroke(
-                1.dp,
-                if (hasCustomSearchOrder) palette.accent.copy(alpha = 0.85f) else palette.border.copy(alpha = 0.65f),
-            ),
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 14.dp + LocalVesselFloatingNavInset.current)
-                .size(46.dp)
-                .clip(CircleShape)
-                .vesselFocusBorder(CircleShape)
-                .clickable { showSourcesModal = true },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.FilterList,
-                    contentDescription = VesselI18n.tr("search.sources_order_btn"),
-                    tint = palette.accent,
-                    modifier = Modifier.size(21.dp),
-                )
-            }
-        }
-    }
-    }
-
-    if (showSourcesModal) {
-        SearchSourcesOrderDialog(
-            plugins = orderedSearchPlugins,
-            excludedIds = searchExcludedSet,
-            hasCustomOrder = hasCustomSearchOrder,
-            onMove = { pluginId, delta ->
-                val ids = orderedSearchPlugins.map { it.manifest.id }.toMutableList()
-                val idx = ids.indexOf(pluginId)
-                val target = idx + delta
-                if (idx >= 0 && target in ids.indices) {
-                    val item = ids.removeAt(idx)
-                    ids.add(target, item)
-                    persistSearchSourcePrefs(ids, searchExcludedSet.toList())
-                }
-            },
-            onToggleIncluded = { pluginId, included ->
-                val next = searchExcludedSet.toMutableSet()
-                if (included) next.remove(pluginId) else next.add(pluginId)
-                persistSearchSourcePrefs(searchPluginOrder, next.toList())
-            },
-            onReset = {
-                persistSearchSourcePrefs(emptyList(), emptyList())
-            },
-            onDismiss = { showSourcesModal = false },
-        )
-    }
 }
 
 @Composable

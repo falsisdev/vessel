@@ -20,6 +20,8 @@ import dev.falsis.vessel.data.DownloadProgressSnapshot
 import dev.falsis.vessel.data.StoredDownload
 import dev.falsis.vessel.ui.i18n.VesselI18n
 import dev.falsis.vessel.data.VesselRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,7 +37,11 @@ import kotlinx.coroutines.launch
  * and emits completion / failure notifications with quick actions.
  */
 class DownloadForegroundService : Service() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serviceExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        android.util.Log.e("VesselDownloadService", "Uncaught download service coroutine error", throwable)
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + serviceExceptionHandler)
     private var observerJob: Job? = null
     private var isForegroundStarted: Boolean = false
     private var lastNotifyAtMs: Long = 0L
@@ -177,7 +183,13 @@ class DownloadForegroundService : Service() {
         snapshots: Map<String, DownloadProgressSnapshot>,
     ): Notification {
         val current = active.firstOrNull { (snapshots[it.id]?.status ?: it.status) == "downloading" }
-            ?: active.first()
+            ?: active.firstOrNull()
+            ?: return buildNotification(
+                title = VesselI18n.tr("nav.downloads", "Downloads"),
+                text = VesselI18n.tr("downloads.preparing", "Preparing download…"),
+                percent = null,
+                activeDownloadId = null,
+            )
         currentActiveDownloadId = current.id
         val snap = snapshots[current.id]
         val bytesDownloaded = snap?.bytesDownloaded ?: current.bytesDownloaded

@@ -113,7 +113,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.falsis.vessel.ui.components.rememberSafeCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -311,7 +311,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val palette = LocalVesselPalette.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberSafeCoroutineScope(repo)
     val nestedScrollConn = LocalVesselNestedScroll.current
     val topBarActive = LocalTopBarEnabled.current
     val floatingTopBarActive = LocalFloatingTopBarActive.current
@@ -564,10 +564,10 @@ fun HomeScreen(
         runCatching { repo.refreshLibraryStats() }
         runCatching { libraryPool = repo.listLibrary() }
         runCatching {
-            val profiles = repo.listIptvProfiles()
-            if (profiles.isNotEmpty()) {
-                val favs = repo.searchIptvChannels(profiles.first().id, favoritesOnly = true)
-                recentIptvChannels = favs.ifEmpty { repo.searchIptvChannels(profiles.first().id, favoritesOnly = false) }.take(12)
+            val firstProfile = repo.listIptvProfiles().firstOrNull()
+            if (firstProfile != null) {
+                val favs = repo.searchIptvChannels(firstProfile.id, favoritesOnly = true)
+                recentIptvChannels = favs.ifEmpty { repo.searchIptvChannels(firstProfile.id, favoritesOnly = false) }.take(12)
             }
         }
         val targetFeedIds = (effectiveHomeIds + effectiveHeroIds).distinct()

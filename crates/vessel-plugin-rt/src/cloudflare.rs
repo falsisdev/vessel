@@ -379,7 +379,9 @@ impl WebViewCoordinator {
         };
 
         // Follower path: wait for the leader's result on the same host.
-        let mut rx = maybe_rx.expect("follower receiver must exist");
+        let Some(mut rx) = maybe_rx else {
+            return Ok(CoordinatedSilentResult::NeedsInteractive);
+        };
         while matches!(*rx.borrow(), InFlightOutcome::Pending) {
             if rx.changed().await.is_err() {
                 return Ok(CoordinatedSilentResult::NeedsInteractive);
