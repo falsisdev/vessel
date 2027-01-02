@@ -1971,171 +1971,194 @@ onActivated(() => {
         </div>
       </Teleport>
 
-      <!-- Fix Match Modal (6-provider title search + manual ID fallback) -->
+      <!-- Full-page Fix Match View (6-provider title search + manual ID fallback) -->
       <Teleport to="body">
         <Transition name="modal-pop">
           <div
             v-if="showFixMatchModal"
-            class="stream-backdrop"
+            class="fullpage-sheet"
             role="dialog"
             aria-modal="true"
             :aria-label="t('details.fix_match')"
+            @keydown.esc="showFixMatchModal = false"
           >
-            <div class="v-card stream-modal fix-modal-wide">
-              <div class="picker-head">
-                <div class="picker-title-group">
-                  <h3 class="picker-title">{{ t('details.fix_match') }}</h3>
-                  <span class="v-muted picker-sub">
-                    {{ t('details.fix_match_desc') }}
-                  </span>
+            <div v-if="detail?.backdrop || detail?.poster" class="fullpage-backdrop-wrap" aria-hidden="true">
+              <img :src="detail.backdrop || detail.poster" alt="" class="fullpage-backdrop-img" decoding="async" />
+              <div class="fullpage-backdrop-scrim" />
+            </div>
+
+            <div class="fullpage-shell">
+              <header class="fullpage-topbar">
+                <button
+                  type="button"
+                  class="v-btn v-btn-icon"
+                  :aria-label="t('common.back')"
+                  @click="showFixMatchModal = false"
+                >
+                  <ArrowLeft :size="18" aria-hidden="true" />
+                </button>
+                <div class="fullpage-title-group">
+                  <h2 class="fullpage-title">{{ detail?.title }}</h2>
+                  <span class="v-muted fullpage-sub">{{ t('details.fix_match') }}</span>
                 </div>
                 <button
                   type="button"
                   class="v-btn v-btn-icon"
-                  aria-label="Close Fix Match dialog"
-                  @click="showFixMatchModal = false"
-                >
-                  <X :size="16" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div class="fix-search-bar">
-                <input
-                  v-model="fixSearchQuery"
-                  type="search"
-                  class="v-input"
-                  :placeholder="t('details.match_search_placeholder')"
-                  @keydown.enter.prevent="runFixMatchSearch"
-                />
-                <button
-                  type="button"
-                  class="v-btn v-btn-primary"
                   :disabled="fixSearchLoading"
+                  :title="t('common.retry')"
+                  :aria-label="t('common.retry')"
                   @click="runFixMatchSearch"
                 >
-                  <Loader2 v-if="fixSearchLoading" :size="14" class="spin" aria-hidden="true" />
-                  <Search v-else :size="14" aria-hidden="true" />
-                  {{ t('common.search') }}
+                  <RefreshCw :size="16" :class="{ spin: fixSearchLoading }" aria-hidden="true" />
                 </button>
-              </div>
+              </header>
 
-              <div class="fix-provider-chips">
-                <button
-                  v-for="opt in [
-                    { key: 'all', label: t('common.all') },
-                    { key: 'tmdb', label: 'TMDB' },
-                    { key: 'imdb', label: 'IMDb' },
-                    { key: 'simkl', label: 'Simkl' },
-                    { key: 'anilist', label: 'AniList' },
-                    { key: 'mal', label: 'MyAnimeList' },
-                    { key: 'kitsu', label: 'Kitsu' },
-                  ]"
-                  :key="opt.key"
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  :class="{ 'v-btn-primary': fixSearchFilter === opt.key }"
-                  @click="fixSearchFilter = opt.key as MetadataProviderFilter; void runFixMatchSearch()"
-                >
-                  {{ opt.label }}
-                </button>
-              </div>
-
-              <div v-if="fixSearchNotes.length" class="fix-notes-box">
-                <p v-for="(n, idx) in fixSearchNotes" :key="idx" class="v-muted fix-note-line">{{ n }}</p>
-              </div>
-
-              <div v-if="fixSearchLoading" class="resolver-state compact">
-                <Loader2 :size="22" class="spin accent-icon" aria-hidden="true" />
-                <span class="v-muted">{{ t('search.searching') }}</span>
-              </div>
-
-              <div v-else-if="fixSearchHits.length" class="fix-hits-list">
-                <button
-                  v-for="hit in fixSearchHits"
-                  :key="hit.canonicalId"
-                  type="button"
-                  class="fix-hit-card"
-                  :disabled="savingFixMatch"
-                  @click="applyMetadataHit(hit)"
-                >
-                  <img
-                    v-if="hit.poster"
-                    :src="hit.poster"
-                    :alt="hit.title"
-                    loading="lazy"
-                    class="fix-hit-poster"
+              <div class="fullpage-controls">
+                <p class="v-muted fullpage-desc">{{ t('details.fix_match_desc') }}</p>
+                <div class="fix-search-bar">
+                  <input
+                    v-model="fixSearchQuery"
+                    type="search"
+                    class="v-input"
+                    :placeholder="t('details.match_search_placeholder')"
+                    @keydown.enter.prevent="runFixMatchSearch"
                   />
-                  <div v-else class="fix-hit-poster placeholder" />
-                  <div class="fix-hit-body">
-                    <div class="fix-hit-top">
-                      <strong class="fix-hit-title">{{ hit.title }}</strong>
-                      <span class="v-badge v-badge-accent">{{ hit.provider.toUpperCase() }}</span>
-                    </div>
-                    <div class="v-muted fix-hit-meta">
-                      <span v-if="hit.year">{{ hit.year }}</span>
-                      <span v-if="hit.mediaType">· {{ hit.mediaType }}</span>
-                      <span>· <code>{{ hit.canonicalId }}</code></span>
-                    </div>
-                    <p v-if="hit.synopsis" class="v-muted fix-hit-syn">{{ hit.synopsis }}</p>
-                  </div>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    class="v-btn v-btn-primary"
+                    :disabled="fixSearchLoading"
+                    @click="runFixMatchSearch"
+                  >
+                    <Loader2 v-if="fixSearchLoading" :size="14" class="spin" aria-hidden="true" />
+                    <Search v-else :size="14" aria-hidden="true" />
+                    {{ t('common.search') }}
+                  </button>
+                </div>
 
-              <div v-else class="v-muted fix-empty-hits">
-                {{ t('details.match_no_hits') }}
-              </div>
+                <div class="fix-provider-chips">
+                  <button
+                    v-for="opt in [
+                      { key: 'all', label: t('common.all') },
+                      { key: 'tmdb', label: 'TMDB' },
+                      { key: 'imdb', label: 'IMDb' },
+                      { key: 'simkl', label: 'Simkl' },
+                      { key: 'anilist', label: 'AniList' },
+                      { key: 'mal', label: 'MyAnimeList' },
+                      { key: 'kitsu', label: 'Kitsu' },
+                    ]"
+                    :key="opt.key"
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    :class="{ 'v-btn-primary': fixSearchFilter === opt.key }"
+                    @click="fixSearchFilter = opt.key as MetadataProviderFilter; void runFixMatchSearch()"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
 
-              <div class="manual-id-section">
-                <button
-                  type="button"
-                  class="v-btn v-btn-sm"
-                  @click="showManualFixId = !showManualFixId"
-                >
-                  {{ t('details.match_manual_toggle') }}
-                </button>
-
-                <div v-if="showManualFixId" class="fix-form">
-                  <div class="fix-row">
-                    <select v-model="fixProvider" aria-label="Metadata source" class="v-select fix-provider">
-                      <option value="tmdb_tv">TMDB TV</option>
-                      <option value="tmdb_movie">TMDB Movie</option>
-                      <option value="imdb">IMDb</option>
-                      <option value="simkl">Simkl</option>
-                      <option value="anilist">AniList</option>
-                      <option value="mal">MyAnimeList</option>
-                      <option value="kitsu">Kitsu</option>
-                    </select>
-                    <input
-                      v-model="fixIdInput"
-                      name="canonicalId"
-                      autocomplete="off"
-                      aria-label="External metadata ID"
-                      class="v-input"
-                      placeholder="e.g. 1399, 918, tt0944947…"
-                    />
-                  </div>
+                <div v-if="fixSearchNotes.length" class="fix-notes-box">
+                  <p v-for="(n, idx) in fixSearchNotes" :key="idx" class="v-muted fix-note-line">{{ n }}</p>
                 </div>
               </div>
 
-              <label class="v-switch">
-                <input v-model="fixDisableEnrichment" type="checkbox" class="v-switch-input" />
-                <span class="v-switch-track" aria-hidden="true" />
-                <span>{{ t('details.fix_match_disable') }}</span>
-              </label>
+              <div class="fullpage-body">
+                <div v-if="fixSearchLoading" class="resolver-state fullpage-center-state">
+                  <Loader2 :size="28" class="spin accent-icon" aria-hidden="true" />
+                  <strong>{{ t('search.searching') }}</strong>
+                </div>
 
-              <div class="fix-actions">
-                <button type="button" class="v-btn" @click="showFixMatchModal = false">
-                  {{ t('common.cancel') }}
-                </button>
-                <button
-                  v-if="showManualFixId || fixDisableEnrichment"
-                  type="button"
-                  class="v-btn v-btn-primary"
-                  :disabled="savingFixMatch"
-                  @click="applyFixMatch"
-                >
-                  {{ savingFixMatch ? t('common.loading') : t('details.fix_match_apply') }}
-                </button>
+                <div v-else-if="fixSearchHits.length" class="fullpage-list fix-hits-full">
+                  <button
+                    v-for="hit in fixSearchHits"
+                    :key="hit.canonicalId"
+                    type="button"
+                    class="fix-hit-card"
+                    :disabled="savingFixMatch"
+                    @click="applyMetadataHit(hit)"
+                  >
+                    <img
+                      v-if="hit.poster"
+                      :src="hit.poster"
+                      :alt="hit.title"
+                      loading="lazy"
+                      class="fix-hit-poster"
+                    />
+                    <div v-else class="fix-hit-poster placeholder" />
+                    <div class="fix-hit-body">
+                      <div class="fix-hit-top">
+                        <strong class="fix-hit-title">{{ hit.title }}</strong>
+                        <span class="v-badge v-badge-accent">{{ hit.provider.toUpperCase() }}</span>
+                      </div>
+                      <div class="v-muted fix-hit-meta">
+                        <span v-if="hit.year">{{ hit.year }}</span>
+                        <span v-if="hit.mediaType">· {{ hit.mediaType }}</span>
+                        <span>· <code>{{ hit.canonicalId }}</code></span>
+                      </div>
+                      <p v-if="hit.synopsis" class="v-muted fix-hit-syn">{{ hit.synopsis }}</p>
+                    </div>
+                  </button>
+                </div>
+
+                <div v-else class="resolver-state fullpage-center-state">
+                  <span class="v-muted">{{ t('details.match_no_hits') }}</span>
+                </div>
+
+                <div class="v-card fix-manual-card">
+                  <div class="manual-id-section">
+                    <button
+                      type="button"
+                      class="v-btn v-btn-sm"
+                      @click="showManualFixId = !showManualFixId"
+                    >
+                      {{ t('details.match_manual_toggle') }}
+                    </button>
+
+                    <div v-if="showManualFixId" class="fix-form">
+                      <div class="fix-row">
+                        <select v-model="fixProvider" aria-label="Metadata source" class="v-select fix-provider">
+                          <option value="tmdb_tv">TMDB TV</option>
+                          <option value="tmdb_movie">TMDB Movie</option>
+                          <option value="imdb">IMDb</option>
+                          <option value="simkl">Simkl</option>
+                          <option value="anilist">AniList</option>
+                          <option value="mal">MyAnimeList</option>
+                          <option value="kitsu">Kitsu</option>
+                        </select>
+                        <input
+                          v-model="fixIdInput"
+                          name="canonicalId"
+                          autocomplete="off"
+                          aria-label="External metadata ID"
+                          class="v-input"
+                          placeholder="e.g. 1399, 918, tt0944947…"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="fix-manual-footer">
+                    <label class="v-switch">
+                      <input v-model="fixDisableEnrichment" type="checkbox" class="v-switch-input" />
+                      <span class="v-switch-track" aria-hidden="true" />
+                      <span>{{ t('details.fix_match_disable') }}</span>
+                    </label>
+
+                    <div class="fix-actions">
+                      <button type="button" class="v-btn" @click="showFixMatchModal = false">
+                        {{ t('common.cancel') }}
+                      </button>
+                      <button
+                        v-if="showManualFixId || fixDisableEnrichment"
+                        type="button"
+                        class="v-btn v-btn-primary"
+                        :disabled="savingFixMatch"
+                        @click="applyFixMatch"
+                      >
+                        {{ savingFixMatch ? t('common.loading') : t('details.fix_match_apply') }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3815,6 +3838,28 @@ onActivated(() => {
   gap: 0.5rem;
   max-height: 280px;
   overflow-y: auto;
+}
+
+.fix-hits-full {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.fix-manual-card {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.fix-manual-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .fix-hit-card {
