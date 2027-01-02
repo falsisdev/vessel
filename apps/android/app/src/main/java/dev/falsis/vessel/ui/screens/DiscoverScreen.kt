@@ -161,11 +161,14 @@ fun DiscoverScreen(
     val pluginMap = remember(plugins) { plugins.associateBy { it.manifest.id } }
     val pluginNameMap = remember(plugins) { plugins.associate { it.manifest.id to it.manifest.name } }
     val searchExcludedSet = remember(prefs.searchExcludedPluginIds) { prefs.searchExcludedPluginIds.toSet() }
-    val orderedSearchPlugins = remember(searchablePlugins, prefs.searchPluginOrder) {
-        if (prefs.searchPluginOrder.isEmpty()) searchablePlugins
-        else {
-            val rank = prefs.searchPluginOrder.withIndex().associate { it.value to it.index }
-            searchablePlugins.sortedBy { rank[it.manifest.id] ?: Int.MAX_VALUE }
+    val orderedSearchPlugins = remember(searchablePlugins, prefs.searchPluginOrder, prefs.crossSource.pinTitlesContainerFirst) {
+        val rank = prefs.searchPluginOrder.withIndex().associate { it.value to it.index }
+        val hasExplicitTitles = "titles-container" in rank
+        val pinFirst = prefs.crossSource.pinTitlesContainerFirst
+        searchablePlugins.sortedBy { p ->
+            val id = p.manifest.id
+            if (pinFirst && !hasExplicitTitles && id == "titles-container") -1
+            else rank[id] ?: Int.MAX_VALUE
         }
     }
 

@@ -89,6 +89,7 @@ const activeCrossSourceReqId = shallowRef('')
 const crossSourceProgress = ref({ completed: 0, total: 0 })
 const activeStreamsReqId = shallowRef('')
 const streamsProgress = ref({ completed: 0, total: 0 })
+const reviewCandidates = ref<import('@/types/vessel').CrossSourceMatch[]>([])
 
 const unsubProgressiveEvents = subscribeEngineEvents((ev) => {
   if (ev.type === 'cross_source_partial_match' && ev.requestId === activeCrossSourceReqId.value) {
@@ -115,6 +116,16 @@ const unsubProgressiveEvents = subscribeEngineEvents((ev) => {
     if (ev.skipSegments.length) {
       episodeSkipSegments.value = [...episodeSkipSegments.value, ...ev.skipSegments]
     }
+  } else if (ev.type === 'streams_review_candidates' && ev.requestId === activeStreamsReqId.value) {
+    const merged = [...reviewCandidates.value]
+    for (const c of ev.candidates) {
+      if (!merged.some((x) => x.pluginId === c.pluginId && x.nativeId === c.nativeId)) {
+        merged.push(c)
+      }
+    }
+    reviewCandidates.value = merged.sort(
+      (a, b) => b.score - a.score || a.pluginName.localeCompare(b.pluginName),
+    )
   } else if (ev.type === 'streams_completed' && ev.requestId === activeStreamsReqId.value) {
     streamsProgress.value = { completed: ev.totalCount, total: ev.totalCount }
     resolvingStreams.value = false
@@ -191,15 +202,43 @@ async function runCrossSourceDiscovery(): Promise<void> {
 async function toggleDiscoveredMatch(m: import('@/types/vessel').CrossSourceMatch): Promise<void> {
   savingLinkedSources.value = true
   try {
-    const existing = linkedSources.value.find((s) => s.pluginId === m.pluginId)
+    const existing = linkedSources.value.find((s) => s.pluginId === m.pluginId && !s.excluded)
     const next = existing
       ? linkedSources.value.filter((s) => s.pluginId !== m.pluginId)
       : [
           ...linkedSources.value.filter((s) => s.pluginId !== m.pluginId),
           {
             pluginId: m.pluginId,
+            pluginName: m.pluginName,
             nativeId: m.nativeId,
             title: m.matchedTitle,
+            poster: m.poster,
+            excluded: false,
+          },
+        ]
+    linkedSources.value = await vesselApi.setLinkedSources(props.pluginId, props.nativeId, next)
+    reviewCandidates.value = reviewCandidates.value.filter((r) => r.pluginId !== m.pluginId)
+  } catch (err) {
+    pushToast('error', String(err))
+  } finally {
+    savingLinkedSources.value = false
+  }
+}
+
+async function toggleExcludeDiscoveredMatch(m: import('@/types/vessel').CrossSourceMatch): Promise<void> {
+  savingLinkedSources.value = true
+  try {
+    const alreadyExcluded = linkedSources.value.some((s) => s.pluginId === m.pluginId && s.excluded)
+    const next = alreadyExcluded
+      ? linkedSources.value.filter((s) => s.pluginId !== m.pluginId)
+      : [
+          ...linkedSources.value.filter((s) => s.pluginId !== m.pluginId),
+          {
+            pluginId: m.pluginId,
+            pluginName: m.pluginName,
+            nativeId: m.nativeId,
+            title: m.matchedTitle,
+            excluded: true,
           },
         ]
     linkedSources.value = await vesselApi.setLinkedSources(props.pluginId, props.nativeId, next)
@@ -208,6 +247,19 @@ async function toggleDiscoveredMatch(m: import('@/types/vessel').CrossSourceMatc
   } finally {
     savingLinkedSources.value = false
   }
+}
+
+async function approveReviewCandidate(m: import('@/types/vessel').CrossSourceMatch): Promise<void> {
+  await toggleDiscoveredMatch(m)
+  if (resolverEpisode.value) {
+    void openSourceResolver(resolverEpisode.value)
+  }
+}
+
+function confidenceLabel(confidence?: import('@/types/vessel').CrossSourceConfidence): string {
+  if (confidence === 'verified') return t('details.match_verified')
+  if (confidence === 'high') return t('details.match_high')
+  return t('details.match_needs_review')
 }
 const { uiPreferences, savePreferences } = useUiPreferences()
 const { lastEnrichedDetail } = useVesselEvents()
@@ -1002,7 +1054,11 @@ const selectableSourcePlugins = computed(() => {
 })
 
 function findLinkedFor(pluginId: string): LinkedMediaSource | undefined {
-  return linkedSources.value.find((s) => s.pluginId === pluginId)
+  return linkedSources.value.find((s) => s.pluginId === pluginId && !s.excluded)
+}
+
+function isExcludedFor(pluginId: string): boolean {
+  return linkedSources.value.some((s) => s.pluginId === pluginId && s.excluded)
 }
 
 async function openIncludeSourcesModal(): Promise<void> {
@@ -1122,6 +1178,7 @@ async function openSourceResolver(ep: Episode): Promise<void> {
   resolverError.value = ''
   selectedStreamFilter.value = STREAM_FILTER_ALL
   streamChoices.value = []
+  reviewCandidates.value = []
   episodeSubtitles.value = []
   episodeSkipSegments.value = []
   streamsProgress.value = { completed: 0, total: 0 }
@@ -1155,6 +1212,7 @@ function closeSourceResolver(): void {
   resolverError.value = ''
   selectedStreamFilter.value = STREAM_FILTER_ALL
   streamChoices.value = []
+  reviewCandidates.value = []
   episodeSubtitles.value = []
   episodeSkipSegments.value = []
 }
@@ -1467,17 +1525,6 @@ onActivated(() => {
             >
               <Bell v-if="isSubscribedNewEp" :size="16" aria-hidden="true" />
               <BellOff v-else :size="16" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              class="v-btn v-btn-icon v-btn-sm"
-              :class="{ 'v-btn-accent': linkedSources.length > 0 }"
-              :title="linkedSources.length ? `${t('details.include_sources')} (+${linkedSources.length})` : t('details.include_sources')"
-              :aria-label="t('details.include_sources')"
-              @click="openIncludeSourcesModal"
-            >
-              <Layers :size="16" aria-hidden="true" />
             </button>
 
             <button
@@ -2193,10 +2240,19 @@ onActivated(() => {
                       <div class="linked-plugin-info">
                         <strong>{{ m.pluginName }}</strong>
                         <span class="v-muted linked-match-line">
-                          {{ m.matchedTitle }} <template v-if="m.year">({{ m.year }})</template> · %{{ m.score }} eşleşme
+                          {{ m.matchedTitle }} <template v-if="m.year">({{ m.year }})</template> · {{ confidenceLabel(m.confidence) }} ({{ m.score }}%)
                         </span>
                       </div>
                       <div class="linked-plugin-btns">
+                        <button
+                          type="button"
+                          class="v-btn v-btn-sm"
+                          :class="isExcludedFor(m.pluginId) ? 'v-btn-warn' : ''"
+                          :disabled="savingLinkedSources"
+                          @click="toggleExcludeDiscoveredMatch(m)"
+                        >
+                          {{ isExcludedFor(m.pluginId) ? t('details.unexclude_source') : t('details.exclude_source') }}
+                        </button>
                         <button
                           type="button"
                           class="v-btn v-btn-sm"
@@ -2262,16 +2318,27 @@ onActivated(() => {
                     </template>
                   </span>
                 </div>
-                <button
-                  type="button"
-                  class="v-btn v-btn-icon"
-                  :disabled="resolvingStreams"
-                  :title="t('common.retry')"
-                  :aria-label="t('common.retry')"
-                  @click="openSourceResolver(resolverEpisode)"
-                >
-                  <RefreshCw :size="16" :class="{ spin: resolvingStreams }" aria-hidden="true" />
-                </button>
+                <div class="fullpage-topbar-actions">
+                  <button
+                    type="button"
+                    class="v-btn v-btn-sm"
+                    :title="t('details.manage_source_matches')"
+                    @click="openIncludeSourcesModal"
+                  >
+                    <Layers :size="14" aria-hidden="true" />
+                    <span>{{ t('details.manage_source_matches') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="v-btn v-btn-icon"
+                    :disabled="resolvingStreams"
+                    :title="t('common.retry')"
+                    :aria-label="t('common.retry')"
+                    @click="openSourceResolver(resolverEpisode)"
+                  >
+                    <RefreshCw :size="16" :class="{ spin: resolvingStreams }" aria-hidden="true" />
+                  </button>
+                </div>
               </header>
 
               <div class="fullpage-body">
@@ -2321,6 +2388,30 @@ onActivated(() => {
                     <button type="button" class="v-btn v-btn-sm" @click="closeSourceResolver">
                       {{ t('common.cancel') }}
                     </button>
+                  </div>
+                  <div v-if="reviewCandidates.length > 0" class="review-candidates-box">
+                    <div class="review-candidates-head">
+                      <strong>{{ t('details.review_candidates_title', { count: reviewCandidates.length }) }}</strong>
+                      <span class="v-muted">{{ t('details.review_candidates_desc') }}</span>
+                    </div>
+                    <div
+                      v-for="cand in reviewCandidates"
+                      :key="`${cand.pluginId}:${cand.nativeId}`"
+                      class="review-candidate-row"
+                    >
+                      <div class="review-candidate-info">
+                        <strong>{{ cand.pluginName }}</strong>
+                        <span class="v-muted">{{ cand.matchedTitle }} <template v-if="cand.year">({{ cand.year }})</template></span>
+                      </div>
+                      <button
+                        type="button"
+                        class="v-btn v-btn-sm v-btn-primary"
+                        :disabled="savingLinkedSources"
+                        @click="approveReviewCandidate(cand)"
+                      >
+                        <Check :size="13" aria-hidden="true" /> {{ t('details.include_btn') }}
+                      </button>
+                    </div>
                   </div>
                   </template>
                 </div>
@@ -2432,6 +2523,31 @@ onActivated(() => {
                     >
                       <Download :size="15" aria-hidden="true" />
                     </button>
+                  </div>
+
+                  <div v-if="reviewCandidates.length > 0" class="review-candidates-box">
+                    <div class="review-candidates-head">
+                      <strong>{{ t('details.review_candidates_title', { count: reviewCandidates.length }) }}</strong>
+                      <span class="v-muted">{{ t('details.review_candidates_desc') }}</span>
+                    </div>
+                    <div
+                      v-for="cand in reviewCandidates"
+                      :key="`${cand.pluginId}:${cand.nativeId}`"
+                      class="review-candidate-row"
+                    >
+                      <div class="review-candidate-info">
+                        <strong>{{ cand.pluginName }}</strong>
+                        <span class="v-muted">{{ cand.matchedTitle }} <template v-if="cand.year">({{ cand.year }})</template></span>
+                      </div>
+                      <button
+                        type="button"
+                        class="v-btn v-btn-sm v-btn-primary"
+                        :disabled="savingLinkedSources"
+                        @click="approveReviewCandidate(cand)"
+                      >
+                        <Check :size="13" aria-hidden="true" /> {{ t('details.include_btn') }}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3941,5 +4057,44 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.fullpage-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-candidates-box {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--vessel-accent) 40%, var(--vessel-border));
+  background: color-mix(in srgb, var(--vessel-bg-surface) 82%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 780px;
+}
+.review-candidates-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.review-candidate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--vessel-bg-elevated) 75%, transparent);
+}
+.review-candidate-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
 }
 </style>

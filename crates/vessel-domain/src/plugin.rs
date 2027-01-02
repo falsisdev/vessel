@@ -20,6 +20,35 @@ pub enum PluginCapability {
     Debrid,
 }
 
+/// Controls how a plugin integrates with `Titles Container` in search and auto cross-source discovery.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TitlesIntegrationMode {
+    /// Default: `Stream`-capable plugins merge under `Titles Container` (hidden from duplicate search rows),
+    /// while standard VOD/Search scrapers stay visible in search and participate in verified cross-source discovery.
+    #[default]
+    Auto,
+    /// Hide duplicate search rows and merge under `Titles Container` + cross-source aggregation.
+    Merge,
+    /// Always keep an independent search row even if ID/Stream-capable, while still contributing streams.
+    Standalone,
+    /// Opt out of automatic `Titles Container` / cross-source stream aggregation (only used when opened directly).
+    Exclude,
+}
+
+/// Confidence tier assigned to an automatically discovered cross-source candidate.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CrossSourceConfidence {
+    /// Matched directly via shared external ID (IMDb / TMDB / AniList / TVDB).
+    Verified,
+    /// Exact normalized title + compatible media type & year (or unique non-generic title with no conflict).
+    High,
+    /// Possible match or unverified short/ambiguous title; surfaced for user review instead of auto-streaming.
+    #[default]
+    NeedsReview,
+}
+
 /// Catalog/discovery category advertised by a plugin for UI filtering and metadata routing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -188,6 +217,8 @@ pub struct PluginManifest {
     pub ui_modules: Vec<PluginUiModuleDecl>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configure_url: Option<String>,
+    #[serde(default)]
+    pub titles_integration: TitlesIntegrationMode,
 }
 
 impl PluginManifest {
@@ -368,6 +399,10 @@ pub struct CrossSourceMatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<String>,
     pub score: u8,
+    #[serde(default)]
+    pub confidence: CrossSourceConfidence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_reason: Option<String>,
 }
 
 #[cfg(test)]

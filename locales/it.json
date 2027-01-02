@@ -221,7 +221,15 @@
     "download_season": "Scarica stagione",
     "season_queued": "{count} episodi messi in coda per il download",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "Gestisci corrispondenze",
+    "review_candidates_title": "{count} altra/e fonte/i possibile/i — verifica",
+    "review_candidates_desc": "Sospese per evitare titoli errati o remake. Conferma per caricare gli stream.",
+    "match_verified": "ID verificato",
+    "match_high": "Corrispondenza esatta",
+    "match_needs_review": "Da verificare",
+    "exclude_source": "Escludi",
+    "unexclude_source": "Ripristina"
   },
   "library": {
     "title": "Libreria",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "Fonti automatiche e Titles Container",
+    "cross_source_enabled": "Cerca automaticamente in altre fonti attive",
+    "cross_source_enabled_desc": "Recupera automaticamente stream verificati da tutti i plugin compatibili.",
+    "cross_source_prematch": "Pre-ricerca in background nei Dettagli",
+    "cross_source_prematch_desc": "Salva le corrispondenze in una cache RAM temporanea all'apertura dei dettagli.",
+    "cross_source_pin_titles": "Fissa Titles Container in cima alla ricerca",
+    "cross_source_pin_titles_desc": "Mostra sempre per primi i risultati localizzati di Titles Container.",
+    "cross_source_plugins_title": "Controllo per plugin",
+    "cross_source_plugins_desc": "Gestisci inclusione automatica e integrazione di ogni plugin.",
+    "cross_source_mode_default": "Predefinito plugin",
+    "cross_source_mode_merge": "Unisci in Titles Container",
+    "cross_source_mode_standalone": "Mostra separato in ricerca",
+    "cross_source_mode_exclude": "Escludi da unione auto"
   },
   "subtitles": {
     "preview_title": "Anteprima sottotitoli",

@@ -2,6 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { Bell, ChevronDown, ChevronRight, Download, ExternalLink, FolderOpen, Palette, RefreshCw, RotateCcw, Search, Shield, Sliders, Sparkles, Upload } from 'lucide-vue-next'
 import { isTauriRuntime, vesselApi } from '@/api/vessel'
+import CrossSourceSettingsSection from '@/components/settings/CrossSourceSettingsSection.vue'
 import DebridSettingsSection from '@/components/settings/DebridSettingsSection.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import SyncAndTrackersSection from '@/components/settings/SyncAndTrackersSection.vue'
@@ -31,7 +32,7 @@ const SETTINGS_TAB_KEYWORDS: Record<string, string> = {
   navigation: 'navigation bar tabs sidebar top menu gezinme menü sekme',
   playback: 'playback player download subtitle audio proxy mpv oynatıcı indirme altyazı ses',
   notifications: 'notifications alerts episode unread bildirim uyarı bölüm',
-  integrations: 'sync tracker anilist trakt simkl debrid real-debrid torbox oauth eşitleme hesap',
+  integrations: 'sync tracker anilist trakt simkl debrid real-debrid torbox oauth cross source titles container eşitleme hesap kaynak birleştirme',
   system: 'backup export import update version reset cache yedek güncelleme sürüm sıfırla',
 }
 function matchesSettingsTab(tab: keyof typeof SETTINGS_TAB_KEYWORDS): boolean {
@@ -1534,6 +1535,7 @@ async function onBackupFileSelected(ev: Event): Promise<void> {
     </div>
 
     <div v-show="activeSettingsTab === 'integrations'" class="settings-stack-group">
+      <CrossSourceSettingsSection />
       <DebridSettingsSection />
       <SyncAndTrackersSection />
     </div>

@@ -151,6 +151,13 @@ export function defaultUiPreferences(): UiPreferences {
       showPluginWidgets: true,
       showInNav: true,
     },
+    crossSource: {
+      enabled: true,
+      preMatchOnDetails: true,
+      pinTitlesContainerFirst: true,
+      pluginOverrides: {},
+      disabledPluginIds: [],
+    },
   }
 }
 
@@ -238,6 +245,16 @@ export function useUiPreferences() {
           discover: {
             ...defaults.discover!,
             ...(loaded.discover ?? {}),
+          },
+          crossSource: {
+            enabled: loaded.crossSource?.enabled ?? defaults.crossSource!.enabled,
+            preMatchOnDetails:
+              loaded.crossSource?.preMatchOnDetails ?? defaults.crossSource!.preMatchOnDetails,
+            pinTitlesContainerFirst:
+              loaded.crossSource?.pinTitlesContainerFirst ??
+              defaults.crossSource!.pinTitlesContainerFirst,
+            pluginOverrides: { ...(loaded.crossSource?.pluginOverrides ?? {}) },
+            disabledPluginIds: [...(loaded.crossSource?.disabledPluginIds ?? [])],
           },
         }
       } finally {

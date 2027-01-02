@@ -138,6 +138,8 @@ pub struct MediaSummary {
     #[serde(default)]
     pub is_anime: bool,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_title: Option<String>,
     #[serde(
         default,
         deserialize_with = "de_opt_u16",
@@ -156,6 +158,8 @@ pub struct MediaSummary {
         skip_serializing_if = "Option::is_none"
     )]
     pub rating: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ids: Option<ExternalIds>,
 }
 
 /// Optional lazy-loaded season descriptor for long-running series.
@@ -303,6 +307,9 @@ pub struct LinkedMediaSource {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poster: Option<String>,
+    /// When `true`, explicitly suppresses automatic cross-source inclusion for this plugin on this title.
+    #[serde(default)]
+    pub excluded: bool,
 }
 
 impl PlaybackProgress {

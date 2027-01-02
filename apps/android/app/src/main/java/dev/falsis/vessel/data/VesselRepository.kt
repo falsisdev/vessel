@@ -559,6 +559,21 @@ class VesselRepository private constructor(private val appContext: Context) {
                 runCatching { json.decodeFromJsonElement<StreamsProgressEvent>(obj) }
                     .onSuccess { _streamEvents.tryEmit(it.copy(done = false)) }
             }
+            "streams_review_candidates" -> {
+                val rid = obj["requestId"]?.jsonPrimitive?.content ?: return
+                val cands = obj["candidates"]?.let { el ->
+                    runCatching { json.decodeFromJsonElement<List<CrossSourceMatch>>(el) }.getOrNull()
+                }.orEmpty()
+                if (cands.isNotEmpty()) {
+                    _streamEvents.tryEmit(
+                        StreamsProgressEvent(
+                            requestId = rid,
+                            reviewCandidates = cands,
+                            done = false,
+                        ),
+                    )
+                }
+            }
             "plugin_update_available" -> {
                 if (_uiPreferences.value.playback.updateNotificationsEnabled) {
                     val pluginName = obj["pluginName"]?.jsonPrimitive?.content

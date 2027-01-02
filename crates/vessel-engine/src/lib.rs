@@ -1,6 +1,7 @@
 //! Pure-Rust core orchestrator (`VesselEngine`) binding plugins, storage, proxy, and playback.
 
 pub mod builtins;
+pub mod cross_source;
 mod debrid_ops;
 mod download_ops;
 pub mod drive_sync;
@@ -298,6 +299,10 @@ pub struct VesselEngine {
     active_streams: Arc<Mutex<HashMap<String, CancellationToken>>>,
     home_feed_cache: Arc<Mutex<HomeFeedCacheMap>>,
     details_cache: Arc<Mutex<DetailsCacheMap>>,
+    search_context: Arc<Mutex<cross_source::SearchContextCache>>,
+    cross_source_cache: Arc<Mutex<cross_source::CrossSourceDiscoveryCache>>,
+    localized_titles_cache: Arc<Mutex<cross_source::LocalizedTitlesCache>>,
+    episode_source_affinity: Arc<Mutex<cross_source::EpisodeSourceAffinity>>,
     plugin_health: health_ops::PluginHealthMap,
 }
 
@@ -480,6 +485,16 @@ impl VesselEngine {
             active_streams: Arc::new(Mutex::new(HashMap::new())),
             home_feed_cache: Arc::new(Mutex::new(HashMap::new())),
             details_cache: Arc::new(Mutex::new(HashMap::new())),
+            search_context: Arc::new(Mutex::new(cross_source::SearchContextCache::default())),
+            cross_source_cache: Arc::new(Mutex::new(
+                cross_source::CrossSourceDiscoveryCache::default(),
+            )),
+            localized_titles_cache: Arc::new(Mutex::new(
+                cross_source::LocalizedTitlesCache::default(),
+            )),
+            episode_source_affinity: Arc::new(Mutex::new(
+                cross_source::EpisodeSourceAffinity::default(),
+            )),
             plugin_health: Arc::new(std::sync::RwLock::new(HashMap::new())),
         })
     }
@@ -890,6 +905,48 @@ impl VesselEngine {
         self.search_selected(query, filters, page, None).await
     }
 
+    /// Resolves the effective language for `Titles Container` and cross-source queries:
+    /// explicit `titles-container` plugin language setting (unless `"auto"`), falling back to the
+    /// active app locale (`app_setting:locale`), and finally `"en-US"`.
+    pub(crate) async fn resolve_effective_app_language(&self) -> String {
+        if let Ok(titles_id) = PluginId::new(builtins::TITLES_CONTAINER_ID)
+            && let Ok(settings) = self.get_plugin_settings(&titles_id).await
+            && let Some(raw) = settings.get("language").and_then(|v| v.as_str())
+        {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
+                return trimmed.to_owned();
+            }
+        }
+        if let Ok(Some(app_locale)) = self
+            .storage
+            .get_json_setting::<String>("app_setting:locale")
+            .await
+        {
+            let trimmed = app_locale.trim();
+            if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
+                return trimmed.to_owned();
+            }
+        }
+        "en-US".to_owned()
+    }
+
+    pub(crate) async fn resolve_tmdb_api_key(&self) -> Option<String> {
+        if let Ok(Some(k)) = self.secrets.get(TMDB_API_KEY_SECRET).await
+            && !k.trim().is_empty()
+        {
+            return Some(k);
+        }
+        if let Ok(titles_id) = PluginId::new(builtins::TITLES_CONTAINER_ID)
+            && let Ok(settings) = self.get_plugin_settings(&titles_id).await
+            && let Some(k) = settings.get("tmdbApiKey").and_then(|v| v.as_str())
+            && !k.trim().is_empty()
+        {
+            return Some(k.to_owned());
+        }
+        vessel_metadata::default_tmdb_api_key().map(str::to_owned)
+    }
+
     /// Runs a streaming search across either all enabled plugins or an explicit `plugin_ids` subset.
     pub async fn search_selected(
         &self,
@@ -907,19 +964,69 @@ impl VesselEngine {
             *active = Some((search_id.clone(), token.clone()));
         }
 
+        let cross_prefs = self
+            .get_ui_preferences()
+            .await
+            .unwrap_or_default()
+            .cross_source;
+        let all_plugins = self.list_plugins().await.unwrap_or_default();
+        let manifest_map: HashMap<PluginId, vessel_domain::PluginManifest> = all_plugins
+            .into_iter()
+            .filter(|p| p.enabled)
+            .map(|p| (p.manifest.id.clone(), p.manifest))
+            .collect();
+
         let enabled = self
             .pool
             .enabled_plugin_ids_with_any(&[PluginCapability::Search, PluginCapability::Vod])
             .await;
-        let plugin_ids: Vec<PluginId> = match target_plugins {
+        let is_global_search = target_plugins
+            .as_ref()
+            .is_none_or(|requested| requested.is_empty());
+        let mut plugin_ids: Vec<PluginId> = match target_plugins {
             Some(requested) if !requested.is_empty() => enabled
                 .into_iter()
                 .filter(|id| requested.contains(id))
                 .collect(),
-            _ => enabled,
+            _ => enabled
+                .into_iter()
+                .filter(|id| {
+                    manifest_map
+                        .get(id)
+                        .is_none_or(|m| !cross_source::should_hide_in_global_search(m, &cross_prefs))
+                })
+                .collect(),
         };
+
+        // Ensure `titles-container` starts first in global search so localized canonical results appear immediately.
+        if is_global_search
+            && cross_prefs.pin_titles_container_first
+            && let Some(pos) = plugin_ids
+                .iter()
+                .position(|id| id.as_str() == builtins::TITLES_CONTAINER_ID)
+        {
+            let tc = plugin_ids.remove(pos);
+            plugin_ids.insert(0, tc);
+        }
+
+        let effective_lang = filters
+            .get("lang")
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(self.resolve_effective_app_language().await);
+        let tmdb_key = self.resolve_tmdb_api_key().await;
+
+        {
+            self.search_context
+                .lock()
+                .await
+                .begin_search(search_id.clone(), query.to_owned());
+        }
+
         let query_owned = query.to_owned();
         let pool = Arc::clone(&self.pool);
+        let metadata = self.metadata.clone();
+        let search_context = Arc::clone(&self.search_context);
         let sink = Arc::clone(&self.event_sink);
         let active_search = Arc::clone(&self.active_search);
         let token_clone = token.clone();
@@ -932,17 +1039,58 @@ impl VesselEngine {
 
             for plugin_id in plugin_ids {
                 let pool = Arc::clone(&pool);
+                let metadata = metadata.clone();
+                let search_context = Arc::clone(&search_context);
                 let sink = Arc::clone(&sink);
                 let token = token_clone.clone();
                 let q = query_owned.clone();
                 let f = filters.clone();
                 let sid_inner = sid.clone();
                 let sem = Arc::clone(&sem);
+                let eff_lang = effective_lang.clone();
+                let tmdb_k = tmdb_key.clone();
 
                 set.spawn(async move {
                     if token.is_cancelled() {
                         return;
                     }
+
+                    // Engine-powered multilingual Titles Container search (localized TMDB + IMDb + AniList)
+                    // with seamless fallback to the built-in QuickJS Cinemeta/IMDb provider.
+                    if plugin_id.as_str() == builtins::TITLES_CONTAINER_ID && page <= 1 {
+                        let multi_items = tokio::select! {
+                            biased;
+                            () = token.cancelled() => return,
+                            res = tokio::time::timeout(
+                                SEARCH_PLUGIN_TIMEOUT,
+                                metadata.search_titles_multilingual(&q, &eff_lang, tmdb_k.as_deref()),
+                            ) => res.unwrap_or_default(),
+                        };
+                        if token.is_cancelled() {
+                            return;
+                        }
+                        if !multi_items.is_empty() {
+                            let filtered = filter_search_items(
+                                multi_items,
+                                &q,
+                                f.get("mediaType").map(String::as_str),
+                            );
+                            if !filtered.is_empty() {
+                                search_context.lock().await.record_plugin_results(
+                                    &sid_inner,
+                                    plugin_id.as_str(),
+                                    filtered.clone(),
+                                );
+                                sink.emit(EngineEvent::SearchPartialResult {
+                                    search_id: sid_inner,
+                                    plugin_id,
+                                    items: filtered,
+                                });
+                                return;
+                            }
+                        }
+                    }
+
                     let _permit = tokio::select! {
                         biased;
                         () = token.cancelled() => return,
@@ -1000,6 +1148,11 @@ impl VesselEngine {
                                 &q,
                                 f.get("mediaType").map(String::as_str),
                             );
+                            search_context.lock().await.record_plugin_results(
+                                &sid_inner,
+                                plugin_id.as_str(),
+                                filtered.clone(),
+                            );
                             sink.emit(EngineEvent::SearchPartialResult {
                                 search_id: sid_inner,
                                 plugin_id,
@@ -1051,6 +1204,10 @@ impl VesselEngine {
     pub async fn clear_runtime_caches(&self) {
         self.home_feed_cache.lock().await.clear();
         self.details_cache.lock().await.clear();
+        self.search_context.lock().await.clear();
+        self.cross_source_cache.lock().await.clear();
+        self.localized_titles_cache.lock().await.clear();
+        self.episode_source_affinity.lock().await.clear();
         let _ = self.storage.clear_home_feed_cache(None).await;
         let _ = self.pool.evict_all().await;
     }
@@ -1333,8 +1490,27 @@ impl VesselEngine {
             }
         }
 
-        let provider = self.pool.get_or_load(plugin_id).await?;
-        let detail = provider.details(native_id).await?;
+        let detail = if plugin_id.as_str() == builtins::TITLES_CONTAINER_ID {
+            let eff_lang = self.resolve_effective_app_language().await;
+            let tmdb_key = self.resolve_tmdb_api_key().await;
+            match self
+                .metadata
+                .resolve_titles_container_detail(native_id, &eff_lang, tmdb_key.as_deref())
+                .await
+            {
+                Ok(Some(mut d)) => {
+                    d.plugin_id = Some(plugin_id.clone());
+                    d
+                }
+                _ => {
+                    let provider = self.pool.get_or_load(plugin_id).await?;
+                    provider.details(native_id).await?
+                }
+            }
+        } else {
+            let provider = self.pool.get_or_load(plugin_id).await?;
+            provider.details(native_id).await?
+        };
 
         let mut cache = self.details_cache.lock().await;
         if cache.len() >= MAX_DETAILS_CACHE_ENTRIES {
@@ -1355,6 +1531,8 @@ impl VesselEngine {
 
     /// Returns the plugin's immediate `MediaDetail` (0 ms UI latency) and runs background
     /// enrichment (`AniList` / `TMDB` / `Cinemeta`), emitting `EngineEvent::MetadataEnriched`.
+    /// When cross-source pre-matching is enabled, also runs a lightweight background search
+    /// warm-up (short RAM TTL, search-only without invoking `getDetails`/`getStreams`).
     pub async fn details_with_enrichment(
         &self,
         plugin_id: &PluginId,
@@ -1367,13 +1545,25 @@ impl VesselEngine {
         let secrets = Arc::clone(&self.secrets);
         let metadata = self.metadata.clone();
         let sink = Arc::clone(&self.event_sink);
+        let details_cache = Arc::clone(&self.details_cache);
+        let pool = Arc::clone(&self.pool);
+        let search_context = Arc::clone(&self.search_context);
+        let cross_source_cache = Arc::clone(&self.cross_source_cache);
+        let localized_titles_cache = Arc::clone(&self.localized_titles_cache);
         let enabled = self.metadata_enabled();
         let pid = plugin_id.clone();
         let raw_clone = raw.clone();
         let lang = preferred_lang.to_owned();
+        let cross_prefs = self
+            .get_ui_preferences()
+            .await
+            .unwrap_or_default()
+            .cross_source;
+        let effective_lang = self.resolve_effective_app_language().await;
+        let tmdb_key = self.resolve_tmdb_api_key().await;
 
         let task = tokio::spawn(async move {
-            if let Err(err) = run_enrichment_and_emit(
+            let enriched_detail = match run_enrichment_and_emit(
                 &storage,
                 secrets.as_ref(),
                 &metadata,
@@ -1385,11 +1575,42 @@ impl VesselEngine {
             )
             .await
             {
-                sink.emit(EngineEvent::PluginLog {
-                    plugin_id: pid,
-                    level: LogLevel::Warn,
-                    message: format!("Metadata enrichment error: {err}"),
-                });
+                Ok(Some(merged)) => {
+                    details_cache.lock().await.insert(
+                        (pid.clone(), merged.native_id.clone()),
+                        (Instant::now(), merged.clone()),
+                    );
+                    merged
+                }
+                Ok(None) => raw_clone,
+                Err(err) => {
+                    sink.emit(EngineEvent::PluginLog {
+                        plugin_id: pid.clone(),
+                        level: LogLevel::Warn,
+                        message: format!("Metadata enrichment error: {err}"),
+                    });
+                    raw_clone
+                }
+            };
+
+            if cross_prefs.enabled
+                && cross_prefs.pre_match_on_details
+                && enriched_detail.media_type != MediaType::Live
+            {
+                run_background_pre_match(
+                    &storage,
+                    &pool,
+                    &metadata,
+                    &search_context,
+                    &cross_source_cache,
+                    &localized_titles_cache,
+                    &pid,
+                    &enriched_detail,
+                    &cross_prefs,
+                    &effective_lang,
+                    tmdb_key.as_deref(),
+                )
+                .await;
             }
         });
 
@@ -1517,6 +1738,10 @@ impl VesselEngine {
         }
         let key = Self::linked_sources_key(media);
         self.storage.set_json_setting(&key, &deduped).await?;
+        self.cross_source_cache
+            .lock()
+            .await
+            .invalidate_media(media.plugin_id.as_str(), &media.native_id);
         Ok(deduped)
     }
 
@@ -1543,8 +1768,8 @@ impl VesselEngine {
         .await
     }
 
-    /// Resolves playable stream candidates from `media.plugin_id`, linked providers, and automatic
-    /// `PluginCapability::Stream` addons using `external_ids` (or cached detail metadata).
+    /// Resolves playable stream candidates from `media.plugin_id`, linked providers, automatic
+    /// `PluginCapability::Stream` addons (IMDb or TMDB ID), and cached verified cross-source matches.
     #[allow(clippy::too_many_arguments)]
     pub async fn streams_with_external_ids(
         &self,
@@ -1566,14 +1791,27 @@ impl VesselEngine {
             .cloned()
             .unwrap_or_else(|| media.plugin_id.as_str().to_owned());
 
-        let linked = self.get_linked_sources(media).await.unwrap_or_default();
-        let is_virtual_meta =
-            media.plugin_id.as_str() == "vessel.metadata" || episode_id.starts_with("virtual::");
+        let cross_prefs = self
+            .get_ui_preferences()
+            .await
+            .unwrap_or_default()
+            .cross_source;
+        let raw_linked = self.get_linked_sources(media).await.unwrap_or_default();
+        let excluded_for_media: HashSet<String> = raw_linked
+            .iter()
+            .filter(|l| l.excluded)
+            .map(|l| l.plugin_id.as_str().to_owned())
+            .collect();
+        let pinned_links: Vec<LinkedMediaSource> =
+            raw_linked.into_iter().filter(|l| !l.excluded).collect();
+        let is_catalog_only = media.plugin_id.as_str() == "vessel.metadata"
+            || media.plugin_id.as_str() == builtins::TITLES_CONTAINER_ID
+            || episode_id.starts_with("virtual::");
 
         let mut merged = StreamResult::default();
         let mut primary_err: Option<VesselError> = None;
 
-        if !is_virtual_meta {
+        if !is_catalog_only {
             let primary_res = self.streams(&media.plugin_id, episode_id).await;
             match primary_res {
                 Ok(mut res) => {
@@ -1591,47 +1829,47 @@ impl VesselEngine {
             }
         }
 
-        // Determine IMDb / Kitsu ID from argument, cached detail, or virtual streamId.
-        let mut resolved_imdb = external_ids
-            .and_then(|e| e.imdb.clone())
-            .filter(|s| !s.trim().is_empty());
-        if resolved_imdb.is_none()
-            && let Some(raw_imdb) = episode_id.split("::").find(|part| {
-                part.starts_with("tt") && part[2..].chars().all(|c| c.is_ascii_digit())
-            })
-        {
-            resolved_imdb = Some(raw_imdb.to_owned());
-        }
-        if resolved_imdb.is_none() {
+        let cached_detail = {
             let guard = self.details_cache.lock().await;
-            if let Some((_, cached_det)) =
-                guard.get(&(media.plugin_id.clone(), media.native_id.clone()))
-            {
-                resolved_imdb = cached_det.external_ids.imdb.clone();
-            }
-        }
+            guard
+                .get(&(media.plugin_id.clone(), media.native_id.clone()))
+                .map(|(_, d)| d.clone())
+        };
+        let (resolved_imdb, resolved_tmdb, merged_ids) =
+            resolve_target_external_ids(episode_id, external_ids, cached_detail.as_ref());
 
-        // Collect automatic `PluginCapability::Stream` addons (such as Torrentio / MediaFusion).
-        let stream_addons: Vec<(PluginId, String)> = if let Some(ref imdb) = resolved_imdb {
-            let linked_ids: HashSet<&str> = linked.iter().map(|l| l.plugin_id.as_str()).collect();
-            let auto_disabled: HashSet<String> = self
-                .storage
-                .get_json_setting::<Vec<String>>("stream_addons.disabled")
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default()
-                .into_iter()
-                .collect();
-            let _ = imdb;
+        let legacy_disabled: HashSet<String> = self
+            .storage
+            .get_json_setting::<Vec<String>>("stream_addons.disabled")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+
+        let stream_target_id = build_stream_addon_target_id(
+            resolved_imdb.as_deref(),
+            resolved_tmdb,
+            season,
+            episode,
+            is_movie,
+        );
+
+        let pinned_ids: HashSet<&str> = pinned_links.iter().map(|l| l.plugin_id.as_str()).collect();
+        let stream_addons: Vec<(PluginId, String)> = if stream_target_id.is_some() {
             plugins_list
                 .iter()
                 .filter(|p| {
                     p.enabled
-                        && p.manifest.id != media.plugin_id
-                        && p.manifest.capabilities.contains(&PluginCapability::Stream)
-                        && !linked_ids.contains(p.manifest.id.as_str())
-                        && !auto_disabled.contains(p.manifest.id.as_str())
+                        && !pinned_ids.contains(p.manifest.id.as_str())
+                        && cross_source::is_eligible_stream_addon(
+                            &p.manifest,
+                            &cross_prefs,
+                            &legacy_disabled,
+                            &excluded_for_media,
+                            media.plugin_id.as_str(),
+                        )
                 })
                 .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
                 .collect()
@@ -1639,15 +1877,49 @@ impl VesselEngine {
             Vec::new()
         };
 
+        let target_type = if is_movie {
+            MediaType::Movie
+        } else {
+            MediaType::Series
+        };
+        let target_year = cached_detail.as_ref().and_then(|d| d.year);
+
+        // Also include already-cached verified/high automatic matches from pre-match or recent search.
+        let mut auto_links: Vec<(PluginId, String, String)> = Vec::new();
+        if cross_prefs.enabled {
+            let media_key = cross_source::CrossSourceDiscoveryCache::media_key(
+                media.plugin_id.as_str(),
+                &media.native_id,
+            );
+            let stream_addon_ids: HashSet<String> = stream_addons
+                .iter()
+                .map(|(id, _)| id.as_str().to_owned())
+                .collect();
+            if let Some(cached_disc) = self.cross_source_cache.lock().await.get_fresh(&media_key) {
+                for m in cached_disc.auto_matches {
+                    if pinned_ids.contains(m.plugin_id.as_str())
+                        || excluded_for_media.contains(&m.plugin_id)
+                        || stream_addon_ids.contains(&m.plugin_id)
+                    {
+                        continue;
+                    }
+                    if let Ok(pid) = PluginId::new(&m.plugin_id) {
+                        auto_links.push((pid, m.native_id, m.plugin_name));
+                    }
+                }
+            }
+        }
+
         if let Some(ref err) = primary_err
-            && linked.is_empty()
+            && pinned_links.is_empty()
             && stream_addons.is_empty()
+            && auto_links.is_empty()
         {
             return Err(err.clone());
         }
 
         let mut set = JoinSet::new();
-        for link in linked {
+        for link in pinned_links {
             let link_pid = link.plugin_id.clone();
             let link_nid = link.native_id.clone();
             let link_name = link
@@ -1711,18 +1983,61 @@ impl VesselEngine {
             });
         }
 
-        if let Some(imdb) = resolved_imdb.clone() {
+        for (auto_pid, auto_nid, auto_name) in auto_links {
+            let pool = Arc::clone(&self.pool);
+            let details_cache = Arc::clone(&self.details_cache);
+            let t_ids = merged_ids.clone();
+            set.spawn(async move {
+                let cached = {
+                    let guard = details_cache.lock().await;
+                    let key = (auto_pid.clone(), auto_nid.clone());
+                    guard
+                        .get(&key)
+                        .filter(|(ts, _)| ts.elapsed() < DETAILS_CACHE_TTL)
+                        .map(|(_, d)| d.clone())
+                };
+                let provider = pool.get_or_load(&auto_pid).await.ok()?;
+                let detail = match cached {
+                    Some(d) => d,
+                    None => {
+                        let fetched = provider.details(&auto_nid).await.ok()?;
+                        let mut guard = details_cache.lock().await;
+                        guard.insert(
+                            (auto_pid.clone(), auto_nid.clone()),
+                            (Instant::now(), fetched.clone()),
+                        );
+                        fetched
+                    }
+                };
+                // Post-details verification gate for automatic scraper matches.
+                if !cross_source::verify_candidate_detail(target_type, target_year, &t_ids, &detail)
+                {
+                    return None;
+                }
+                let ep = match_linked_episode(
+                    &detail.episodes,
+                    season,
+                    episode,
+                    absolute_episode,
+                    is_movie,
+                )?;
+                let mut sr = provider.streams(&ep.stream_id).await.ok()?;
+                for cand in &mut sr.streams {
+                    cand.plugin_id = Some(auto_pid.as_str().to_owned());
+                    cand.plugin_name = Some(auto_name.clone());
+                }
+                Some(sr)
+            });
+        }
+
+        if let Some(target_stream_id) = stream_target_id {
             for (addon_pid, addon_name) in stream_addons.clone() {
                 let pool = Arc::clone(&self.pool);
                 let sink = Arc::clone(&self.event_sink);
-                let target_stream_id = if is_movie {
-                    format!("movie::{imdb}")
-                } else {
-                    format!("series::{imdb}:{season}:{episode}")
-                };
+                let target_id = target_stream_id.clone();
                 set.spawn(async move {
                     let provider = pool.get_or_load(&addon_pid).await.ok()?;
-                    let mut sr = match provider.streams(&target_stream_id).await {
+                    let mut sr = match provider.streams(&target_id).await {
                         Ok(res) => res,
                         Err(VesselError::DomainBlocked {
                             plugin_id: blocked_id,
@@ -1800,10 +2115,14 @@ impl VesselEngine {
         Ok(merged)
     }
 
-    /// Starts progressive stream aggregation across the primary plugin, all user-linked sources,
-    /// and enabled `PluginCapability::Stream` addons (e.g. Torrentio, TorrentsDB, TVVoo).
-    /// Immediately returns a `request_id`; each source emits `EngineEvent::StreamsPartialResult`
-    /// as soon as it resolves, followed by `EngineEvent::StreamsCompleted`.
+    /// Starts progressive 2-phase stream aggregation across:
+    /// - Phase 1 (Immediate): primary plugin, pinned manual sources, ID-based `Stream` addons
+    ///   (IMDb or TMDB ID), and previously working / pre-matched verified cross-source providers.
+    /// - Phase 2 (Silent Background): remaining eligible VOD/Search providers queried with
+    ///   language-agnostic titles, strict remake-safe scoring, and post-details verification gates.
+    ///
+    /// Emits `StreamsPartialResult`, `StreamsReviewCandidates` (for ambiguous/short titles),
+    /// and `StreamsCompleted`. Cancels cooperatively via `cancel_streams(request_id)`.
     #[allow(clippy::too_many_arguments)]
     pub async fn start_streams_with_linked(
         &self,
@@ -1816,64 +2135,222 @@ impl VesselEngine {
         external_ids: Option<ExternalIds>,
     ) -> VesselResult<String> {
         let request_id = next_unique_id("strm");
-        let linked = self.get_linked_sources(&media).await.unwrap_or_default();
+        let cross_prefs = self
+            .get_ui_preferences()
+            .await
+            .unwrap_or_default()
+            .cross_source;
+        let raw_linked = self.get_linked_sources(&media).await.unwrap_or_default();
+        let excluded_for_media: HashSet<String> = raw_linked
+            .iter()
+            .filter(|l| l.excluded)
+            .map(|l| l.plugin_id.as_str().to_owned())
+            .collect();
+        let pinned_links: Vec<LinkedMediaSource> =
+            raw_linked.into_iter().filter(|l| !l.excluded).collect();
+        let pinned_ids: HashSet<String> = pinned_links
+            .iter()
+            .map(|l| l.plugin_id.as_str().to_owned())
+            .collect();
+
         let plugins_list = self.storage.list_plugins().await.unwrap_or_default();
         let name_map: HashMap<String, String> = plugins_list
             .iter()
             .map(|p| (p.manifest.id.as_str().to_owned(), p.manifest.name.clone()))
             .collect();
 
-        let is_virtual =
-            media.plugin_id.as_str() == "vessel.metadata" || episode_id.starts_with("virtual::");
+        let is_catalog_only = media.plugin_id.as_str() == "vessel.metadata"
+            || media.plugin_id.as_str() == builtins::TITLES_CONTAINER_ID
+            || episode_id.starts_with("virtual::");
 
-        let mut resolved_imdb = external_ids
-            .as_ref()
-            .and_then(|e| e.imdb.clone())
-            .filter(|s| !s.trim().is_empty());
-        if resolved_imdb.is_none()
-            && let Some(raw_imdb) = episode_id.split("::").find(|part| {
-                part.starts_with("tt") && part[2..].chars().all(|c| c.is_ascii_digit())
-            })
-        {
-            resolved_imdb = Some(raw_imdb.to_owned());
-        }
-        if resolved_imdb.is_none() {
+        let cached_detail = {
             let guard = self.details_cache.lock().await;
-            if let Some((_, cached_det)) =
-                guard.get(&(media.plugin_id.clone(), media.native_id.clone()))
-            {
-                resolved_imdb = cached_det.external_ids.imdb.clone();
-            }
-        }
+            guard
+                .get(&(media.plugin_id.clone(), media.native_id.clone()))
+                .map(|(_, d)| d.clone())
+        };
+        let (resolved_imdb, resolved_tmdb, target_ids) =
+            resolve_target_external_ids(&episode_id, external_ids.as_ref(), cached_detail.as_ref());
 
-        let stream_addons: Vec<(PluginId, String)> = if resolved_imdb.is_some() {
-            let linked_ids: HashSet<&str> = linked.iter().map(|l| l.plugin_id.as_str()).collect();
-            let auto_disabled: HashSet<String> = self
-                .storage
-                .get_json_setting::<Vec<String>>("stream_addons.disabled")
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default()
-                .into_iter()
-                .collect();
+        let legacy_disabled: HashSet<String> = self
+            .storage
+            .get_json_setting::<Vec<String>>("stream_addons.disabled")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+
+        let stream_target_id = build_stream_addon_target_id(
+            resolved_imdb.as_deref(),
+            resolved_tmdb,
+            season,
+            episode,
+            is_movie,
+        );
+
+        let stream_addons: Vec<(PluginId, String)> = if stream_target_id.is_some() {
             plugins_list
                 .iter()
                 .filter(|p| {
                     p.enabled
-                        && p.manifest.id != media.plugin_id
-                        && p.manifest.capabilities.contains(&PluginCapability::Stream)
-                        && !linked_ids.contains(p.manifest.id.as_str())
-                        && !auto_disabled.contains(p.manifest.id.as_str())
+                        && !pinned_ids.contains(p.manifest.id.as_str())
+                        && cross_source::is_eligible_stream_addon(
+                            &p.manifest,
+                            &cross_prefs,
+                            &legacy_disabled,
+                            &excluded_for_media,
+                            media.plugin_id.as_str(),
+                        )
                 })
                 .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
                 .collect()
         } else {
             Vec::new()
         };
+        let stream_addon_ids: HashSet<String> = stream_addons
+            .iter()
+            .map(|(id, _)| id.as_str().to_owned())
+            .collect();
 
-        let total_count = usize::from(!is_virtual) + linked.len() + stream_addons.len();
+        let target_type = if is_movie {
+            MediaType::Movie
+        } else {
+            MediaType::Series
+        };
+        let target_is_anime = cached_detail.as_ref().is_some_and(|d| d.is_anime);
+        let target_year = cached_detail.as_ref().and_then(|d| d.year);
+        let target_title = cached_detail
+            .as_ref()
+            .map(|d| d.title.clone())
+            .unwrap_or_default();
+        let target_orig_title = cached_detail
+            .as_ref()
+            .and_then(|d| d.original_title.clone());
+        let media_key = cross_source::CrossSourceDiscoveryCache::media_key(
+            media.plugin_id.as_str(),
+            &media.native_id,
+        );
+
+        // Gather zero-request handoff + cached pre-match discoveries & prior-episode affinities.
+        let mut phase1_auto: Vec<vessel_domain::CrossSourceMatch> = Vec::new();
+        let mut phase2_prematched: Vec<vessel_domain::CrossSourceMatch> = Vec::new();
+        let mut initial_review: Vec<vessel_domain::CrossSourceMatch> = Vec::new();
+        let mut phase2_search_plugins: Vec<vessel_domain::PluginManifest> = Vec::new();
+
+        if cross_prefs.enabled && !target_title.trim().is_empty() && target_type != MediaType::Live
+        {
+            let affinity = self
+                .episode_source_affinity
+                .lock()
+                .await
+                .prioritized_plugins(&media_key);
+            let cached_disc = self.cross_source_cache.lock().await.get_fresh(&media_key);
+            let recent_search_by_plugin =
+                self.search_context.lock().await.recent_items_by_plugin();
+
+            let mut known_auto_by_pid: HashMap<String, vessel_domain::CrossSourceMatch> =
+                HashMap::new();
+            let mut searched_already: HashSet<String> = HashSet::new();
+
+            if let Some(disc) = cached_disc {
+                searched_already = disc.searched_plugins;
+                for m in disc.auto_matches {
+                    known_auto_by_pid.insert(m.plugin_id.clone(), m);
+                }
+                initial_review.extend(disc.review_matches);
+            }
+
+            let empty_trans = BTreeMap::new();
+            let handoff_target = cross_source::MatchTarget {
+                title: &target_title,
+                original_title: target_orig_title.as_deref(),
+                year: target_year,
+                media_type: target_type,
+                external_ids: &target_ids,
+                localized_titles: &empty_trans,
+            };
+
+            let eligible_vods: Vec<vessel_domain::PluginManifest> = plugins_list
+                .iter()
+                .filter(|p| {
+                    p.enabled
+                        && !pinned_ids.contains(p.manifest.id.as_str())
+                        && cross_source::is_eligible_vod_cross_source(
+                            &p.manifest,
+                            &cross_prefs,
+                            Some(media.plugin_id.as_str()),
+                            &excluded_for_media,
+                            &stream_addon_ids,
+                            target_type,
+                            target_is_anime,
+                        )
+                })
+                .map(|p| p.manifest.clone())
+                .collect();
+
+            for manifest in eligible_vods {
+                let pid = manifest.id.as_str();
+                if let Some(existing) = known_auto_by_pid.remove(pid) {
+                    if affinity.is_empty() || affinity.contains(pid) {
+                        phase1_auto.push(existing);
+                    } else {
+                        // Previously didn't yield a stream on an earlier episode: keep trying silently in Phase 2
+                        // because this episode may exist on this provider!
+                        phase2_prematched.push(existing);
+                    }
+                    continue;
+                }
+
+                // Zero-request Search-Context Handoff from recent Search results.
+                if let Some(items) = recent_search_by_plugin.get(pid) {
+                    if let Some(hit) = cross_source::pick_best_plugin_match(
+                        pid,
+                        &manifest.name,
+                        manifest.icon.as_deref(),
+                        &handoff_target,
+                        items,
+                    ) {
+                        match hit.confidence {
+                            vessel_domain::CrossSourceConfidence::Verified
+                            | vessel_domain::CrossSourceConfidence::High => {
+                                if affinity.is_empty() || affinity.contains(pid) {
+                                    phase1_auto.push(hit);
+                                } else {
+                                    phase2_prematched.push(hit);
+                                }
+                            }
+                            vessel_domain::CrossSourceConfidence::NeedsReview => {
+                                if !initial_review.iter().any(|r| r.plugin_id == hit.plugin_id) {
+                                    initial_review.push(hit);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+
+                if !searched_already.contains(pid) {
+                    phase2_search_plugins.push(manifest);
+                }
+            }
+        }
+
+        let phase1_count = usize::from(!is_catalog_only)
+            + pinned_links.len()
+            + stream_addons.len()
+            + phase1_auto.len();
+        let total_count =
+            phase1_count + phase2_prematched.len() + phase2_search_plugins.len();
+
         if total_count == 0 {
+            if !initial_review.is_empty() {
+                self.event_sink.emit(EngineEvent::StreamsReviewCandidates {
+                    request_id: request_id.clone(),
+                    candidates: initial_review,
+                });
+            }
             self.event_sink.emit(EngineEvent::StreamsCompleted {
                 request_id: request_id.clone(),
                 total_count: 0,
@@ -1881,8 +2358,14 @@ impl VesselEngine {
             return Ok(request_id);
         }
 
+        let effective_lang = self.resolve_effective_app_language().await;
+        let tmdb_key = self.resolve_tmdb_api_key().await;
         let pool = Arc::clone(&self.pool);
         let details_cache = Arc::clone(&self.details_cache);
+        let cross_source_cache = Arc::clone(&self.cross_source_cache);
+        let localized_titles_cache = Arc::clone(&self.localized_titles_cache);
+        let episode_affinity = Arc::clone(&self.episode_source_affinity);
+        let metadata = self.metadata.clone();
         let debrid = Arc::clone(&self.debrid);
         let sink = Arc::clone(&self.event_sink);
         let active_streams = Arc::clone(&self.active_streams);
@@ -1907,9 +2390,9 @@ impl VesselEngine {
             }
 
             type TaskOut = (String, String, Result<StreamResult, String>);
-            let mut set = JoinSet::<TaskOut>::new();
+            let mut phase1_set = JoinSet::<TaskOut>::new();
 
-            if !is_virtual {
+            if !is_catalog_only {
                 let primary_pid = media.plugin_id.clone();
                 let primary_name = name_map
                     .get(primary_pid.as_str())
@@ -1918,7 +2401,7 @@ impl VesselEngine {
                 let ep_id = episode_id.clone();
                 let pool = Arc::clone(&pool);
                 let cancel_tok_task = cancel_token.clone();
-                set.spawn(async move {
+                phase1_set.spawn(async move {
                     let res = async {
                         if cancel_tok_task.is_cancelled() {
                             return Ok::<StreamResult, VesselError>(StreamResult::default());
@@ -1950,7 +2433,8 @@ impl VesselEngine {
                 });
             }
 
-            for link in linked {
+            // Pinned manual linked sources (exempt from post-details gate because user explicitly picked them).
+            for link in pinned_links {
                 let link_pid = link.plugin_id.clone();
                 let link_nid = link.native_id.clone();
                 let link_name = link
@@ -1961,94 +2445,34 @@ impl VesselEngine {
                 let pool = Arc::clone(&pool);
                 let details_cache = Arc::clone(&details_cache);
                 let cancel_tok_task = cancel_token.clone();
-                set.spawn(async move {
-                    let res = async {
-                        if cancel_tok_task.is_cancelled() {
-                            return Ok::<StreamResult, VesselError>(StreamResult::default());
-                        }
-                        let cached = {
-                            let guard = details_cache.lock().await;
-                            let key = (link_pid.clone(), link_nid.clone());
-                            guard
-                                .get(&key)
-                                .filter(|(ts, _)| ts.elapsed() < DETAILS_CACHE_TTL)
-                                .map(|(_, d)| d.clone())
-                        };
-                        let provider = pool.get_or_load(&link_pid).await?;
-                        let detail = match cached {
-                            Some(d) => d,
-                            None => {
-                                let fetched = provider.details(&link_nid).await?;
-                                let mut guard = details_cache.lock().await;
-                                guard.insert(
-                                    (link_pid.clone(), link_nid.clone()),
-                                    (Instant::now(), fetched.clone()),
-                                );
-                                fetched
-                            }
-                        };
-                        if cancel_tok_task.is_cancelled() {
-                            return Ok(StreamResult::default());
-                        }
-                        let synthetic_stream_id;
-                        let target_stream_id = if let Some(ep) = match_linked_episode(
-                            &detail.episodes,
-                            season,
-                            episode,
-                            absolute_episode,
-                            is_movie,
-                        ) {
-                            ep.stream_id.as_str()
-                        } else if let Some(only_ep) = detail
-                            .episodes
-                            .first()
-                            .filter(|_| detail.episodes.len() == 1)
-                            && let Some(raw_rest) = only_ep.stream_id.strip_prefix("vns::")
-                            && let Some((mtype, rest_after_type)) = raw_rest.split_once("::")
-                            && let Some((_, rest_after_s)) = rest_after_type.split_once("::")
-                            && let Some((_, raw_id)) = rest_after_s.split_once("::")
-                        {
-                            synthetic_stream_id =
-                                format!("vns::{mtype}::{season}::{episode}::{raw_id}");
-                            synthetic_stream_id.as_str()
-                        } else {
-                            return Ok(StreamResult::default());
-                        };
-                        let call_cancel = provider.sandbox().new_call_cancellation();
-                        let watcher_tok = cancel_tok_task.clone();
-                        let watcher_cancel = call_cancel.clone();
-                        let cancel_watcher = tokio::spawn(async move {
-                            watcher_tok.cancelled().await;
-                            watcher_cancel.cancel();
-                        });
-                        let sr_res = provider
-                            .streams_cancellable(target_stream_id, &call_cancel)
-                            .await;
-                        cancel_watcher.abort();
-                        let mut sr = sr_res?;
-                        for cand in &mut sr.streams {
-                            cand.plugin_id = Some(link_pid.as_str().to_owned());
-                            cand.plugin_name = Some(link_name.clone());
-                        }
-                        Ok::<StreamResult, VesselError>(sr)
-                    }
+                phase1_set.spawn(async move {
+                    let res = resolve_linked_vod_streams(
+                        &pool,
+                        &details_cache,
+                        &link_pid,
+                        &link_nid,
+                        &link_name,
+                        season,
+                        episode,
+                        absolute_episode,
+                        is_movie,
+                        None,
+                        &cancel_tok_task,
+                    )
                     .await
                     .map_err(|e| e.to_string());
                     (link_pid.to_string(), link_name, res)
                 });
             }
 
-            if let Some(imdb) = resolved_imdb {
+            // Automatic ID-based `PluginCapability::Stream` addons (IMDb or TMDB ID).
+            if let Some(target_stream_id) = stream_target_id {
                 for (addon_pid, addon_name) in stream_addons {
                     let pool = Arc::clone(&pool);
                     let sink_perm = Arc::clone(&sink);
-                    let target_stream_id = if is_movie {
-                        format!("movie::{imdb}")
-                    } else {
-                        format!("series::{imdb}:{season}:{episode}")
-                    };
+                    let target_id = target_stream_id.clone();
                     let cancel_tok_task = cancel_token.clone();
-                    set.spawn(async move {
+                    phase1_set.spawn(async move {
                         let res = async {
                             if cancel_tok_task.is_cancelled() {
                                 return Ok::<StreamResult, VesselError>(StreamResult::default());
@@ -2062,7 +2486,7 @@ impl VesselEngine {
                                 watcher_cancel.cancel();
                             });
                             let sr_res = provider
-                                .streams_cancellable(&target_stream_id, &call_cancel)
+                                .streams_cancellable(&target_id, &call_cancel)
                                 .await;
                             cancel_watcher.abort();
                             let mut sr = match sr_res {
@@ -2108,15 +2532,56 @@ impl VesselEngine {
                 }
             }
 
+            // Phase 1 pre-matched / handoff verified VOD sources (with Post-Details Verification Gate).
+            for matched in phase1_auto {
+                let Ok(auto_pid) = PluginId::new(&matched.plugin_id) else {
+                    continue;
+                };
+                let auto_nid = matched.native_id;
+                let auto_name = matched.plugin_name;
+                let pool = Arc::clone(&pool);
+                let details_cache = Arc::clone(&details_cache);
+                let cancel_tok_task = cancel_token.clone();
+                let gate_ids = target_ids.clone();
+                phase1_set.spawn(async move {
+                    let res = resolve_linked_vod_streams(
+                        &pool,
+                        &details_cache,
+                        &auto_pid,
+                        &auto_nid,
+                        &auto_name,
+                        season,
+                        episode,
+                        absolute_episode,
+                        is_movie,
+                        Some((target_type, target_year, gate_ids)),
+                        &cancel_tok_task,
+                    )
+                    .await
+                    .map_err(|e| e.to_string());
+                    (auto_pid.to_string(), auto_name, res)
+                });
+            }
+
             let mut completed_count = 0usize;
             let mut cancelled = false;
+
+            // Emit any already-known review candidates immediately so UI can show them smoothly.
+            if !initial_review.is_empty() && !cancel_token.is_cancelled() {
+                sink.emit(EngineEvent::StreamsReviewCandidates {
+                    request_id: req_id_bg.clone(),
+                    candidates: initial_review.clone(),
+                });
+            }
+
+            // Drain Phase 1 (high-priority providers) first.
             loop {
                 let joined = tokio::select! {
                     _ = cancel_token.cancelled() => {
                         cancelled = true;
                         break;
                     }
-                    next = set.join_next() => next,
+                    next = phase1_set.join_next() => next,
                 };
                 let Some(joined) = joined else {
                     break;
@@ -2125,50 +2590,304 @@ impl VesselEngine {
                 let Ok((pid, pname, res)) = joined else {
                     continue;
                 };
-                match res {
-                    Ok(mut sr) => {
-                        if has_debrid && sr.streams.iter().any(StreamCandidate::is_torrent) {
-                            debrid.probe_cache(&mut sr.streams, &prefs).await;
-                            if prefs.only_cached {
-                                sr.streams.retain(|c| {
-                                    !c.is_torrent()
-                                        || c.debrid_cache.as_ref().is_some_and(|info| {
-                                            info.state != vessel_domain::DebridCacheState::Uncached
-                                        })
+                if emit_stream_task_outcome(
+                    &sink,
+                    &debrid,
+                    &prefs,
+                    has_debrid,
+                    &episode_affinity,
+                    &media_key,
+                    &req_id_bg,
+                    pid,
+                    pname,
+                    res,
+                    completed_count,
+                    total_count,
+                    &cancel_token,
+                )
+                .await
+                {
+                    cancelled = true;
+                    break;
+                }
+            }
+
+            // Phase 2 (Silent Background): run remaining pre-matched non-affinity providers
+            // + discover remaining eligible VOD plugins via language-agnostic search.
+            if !cancelled
+                && (!phase2_prematched.is_empty() || !phase2_search_plugins.is_empty())
+            {
+                let localized_titles = if !phase2_search_plugins.is_empty() {
+                    resolve_localized_titles_cached(
+                        &metadata,
+                        &localized_titles_cache,
+                        &target_ids,
+                        target_type,
+                        tmdb_key.as_deref(),
+                    )
+                    .await
+                } else {
+                    BTreeMap::new()
+                };
+
+                let concurrency = pool.recommended_search_concurrency().await;
+                let sem = Arc::new(tokio::sync::Semaphore::new(concurrency));
+                type Phase2Out = (
+                    String,
+                    String,
+                    Result<StreamResult, String>,
+                    Option<vessel_domain::CrossSourceMatch>,
+                );
+                let mut phase2_set = JoinSet::<Phase2Out>::new();
+
+                for matched in phase2_prematched {
+                    let Ok(auto_pid) = PluginId::new(&matched.plugin_id) else {
+                        continue;
+                    };
+                    let auto_nid = matched.native_id;
+                    let auto_name = matched.plugin_name;
+                    let pool = Arc::clone(&pool);
+                    let details_cache = Arc::clone(&details_cache);
+                    let sem = Arc::clone(&sem);
+                    let cancel_tok_task = cancel_token.clone();
+                    let gate_ids = target_ids.clone();
+                    phase2_set.spawn(async move {
+                        let _permit = tokio::select! {
+                            biased;
+                            () = cancel_tok_task.cancelled() => {
+                                return (auto_pid.to_string(), auto_name, Ok(StreamResult::default()), None);
+                            }
+                            p = sem.acquire_owned() => match p {
+                                Ok(permit) => permit,
+                                Err(_) => return (auto_pid.to_string(), auto_name, Ok(StreamResult::default()), None),
+                            }
+                        };
+                        let res = resolve_linked_vod_streams(
+                            &pool,
+                            &details_cache,
+                            &auto_pid,
+                            &auto_nid,
+                            &auto_name,
+                            season,
+                            episode,
+                            absolute_episode,
+                            is_movie,
+                            Some((target_type, target_year, gate_ids)),
+                            &cancel_tok_task,
+                        )
+                        .await
+                        .map_err(|e| e.to_string());
+                        (auto_pid.to_string(), auto_name, res, None)
+                    });
+                }
+
+                for manifest in phase2_search_plugins {
+                    let pid = manifest.id.clone();
+                    let pname = manifest.name.clone();
+                    let picon = manifest.icon.clone();
+                    let queries = cross_source::pick_queries_for_plugin(
+                        &manifest,
+                        &target_title,
+                        target_orig_title.as_deref(),
+                        &effective_lang,
+                        &localized_titles,
+                    );
+                    let pool = Arc::clone(&pool);
+                    let details_cache = Arc::clone(&details_cache);
+                    let sem = Arc::clone(&sem);
+                    let cancel_tok_task = cancel_token.clone();
+                    let t_title = target_title.clone();
+                    let t_orig = target_orig_title.clone();
+                    let t_ids = target_ids.clone();
+                    let t_trans = localized_titles.clone();
+
+                    phase2_set.spawn(async move {
+                        if cancel_tok_task.is_cancelled() {
+                            return (pid.to_string(), pname, Ok(StreamResult::default()), None);
+                        }
+                        let _permit = tokio::select! {
+                            biased;
+                            () = cancel_tok_task.cancelled() => {
+                                return (pid.to_string(), pname, Ok(StreamResult::default()), None);
+                            }
+                            p = sem.acquire_owned() => match p {
+                                Ok(permit) => permit,
+                                Err(_) => return (pid.to_string(), pname, Ok(StreamResult::default()), None),
+                            }
+                        };
+
+                        let target = cross_source::MatchTarget {
+                            title: &t_title,
+                            original_title: t_orig.as_deref(),
+                            year: target_year,
+                            media_type: target_type,
+                            external_ids: &t_ids,
+                            localized_titles: &t_trans,
+                        };
+                        let mut best_match: Option<vessel_domain::CrossSourceMatch> = None;
+
+                        for q in queries {
+                            if cancel_tok_task.is_cancelled() {
+                                return (pid.to_string(), pname, Ok(StreamResult::default()), None);
+                            }
+                            let search_res = tokio::time::timeout(Duration::from_secs(7), async {
+                                let provider = pool.get_or_load(&pid).await?;
+                                let call_cancel = provider.sandbox().new_call_cancellation();
+                                let watcher_tok = cancel_tok_task.clone();
+                                let watcher_cancel = call_cancel.clone();
+                                let watcher = tokio::spawn(async move {
+                                    watcher_tok.cancelled().await;
+                                    watcher_cancel.cancel();
                                 });
+                                let empty_filters = BTreeMap::new();
+                                let out = provider
+                                    .search_cancellable(&q, &empty_filters, 1, &call_cancel)
+                                    .await;
+                                watcher.abort();
+                                out
+                            })
+                            .await;
+
+                            let Ok(Ok(page)) = search_res else {
+                                continue;
+                            };
+                            if let Some(hit) = cross_source::pick_best_plugin_match(
+                                pid.as_str(),
+                                &pname,
+                                picon.as_deref(),
+                                &target,
+                                &page.items,
+                            ) {
+                                let is_strict = hit.confidence
+                                    != vessel_domain::CrossSourceConfidence::NeedsReview;
+                                if best_match.as_ref().is_none_or(|b| hit.score > b.score) {
+                                    best_match = Some(hit);
+                                }
+                                if is_strict {
+                                    break;
+                                }
                             }
                         }
-                        if cancel_token.is_cancelled() {
+
+                        let Some(matched) = best_match else {
+                            return (pid.to_string(), pname, Ok(StreamResult::default()), None);
+                        };
+
+                        if matched.confidence == vessel_domain::CrossSourceConfidence::NeedsReview {
+                            return (
+                                pid.to_string(),
+                                pname,
+                                Ok(StreamResult::default()),
+                                Some(matched),
+                            );
+                        }
+
+                        let stream_res = resolve_linked_vod_streams(
+                            &pool,
+                            &details_cache,
+                            &pid,
+                            &matched.native_id,
+                            &pname,
+                            season,
+                            episode,
+                            absolute_episode,
+                            is_movie,
+                            Some((target_type, target_year, t_ids)),
+                            &cancel_tok_task,
+                        )
+                        .await
+                        .map_err(|e| e.to_string());
+                        (pid.to_string(), pname, stream_res, Some(matched))
+                    });
+                }
+
+                let mut newly_discovered_auto: Vec<vessel_domain::CrossSourceMatch> = Vec::new();
+                let mut newly_discovered_review: Vec<vessel_domain::CrossSourceMatch> = Vec::new();
+                let mut newly_searched: HashSet<String> = HashSet::new();
+
+                loop {
+                    let joined = tokio::select! {
+                        _ = cancel_token.cancelled() => {
                             cancelled = true;
                             break;
                         }
-                        sink.emit(EngineEvent::StreamsPartialResult {
-                            request_id: req_id_bg.clone(),
-                            plugin_id: pid,
-                            plugin_name: pname,
-                            streams: sr.streams,
-                            subtitles: sr.subtitles,
-                            skip_segments: sr.skip_segments,
-                            error: None,
-                            completed_count,
-                            total_count,
-                        });
+                        next = phase2_set.join_next() => next,
+                    };
+                    let Some(joined) = joined else {
+                        break;
+                    };
+                    completed_count += 1;
+                    let Ok((pid, pname, res, discovered)) = joined else {
+                        continue;
+                    };
+                    newly_searched.insert(pid.clone());
+                    if let Some(m) = discovered {
+                        if m.confidence == vessel_domain::CrossSourceConfidence::NeedsReview {
+                            if !initial_review.iter().any(|r| r.plugin_id == m.plugin_id)
+                                && !newly_discovered_review
+                                    .iter()
+                                    .any(|r| r.plugin_id == m.plugin_id)
+                            {
+                                newly_discovered_review.push(m);
+                            }
+                        } else {
+                            newly_discovered_auto.push(m);
+                        }
                     }
-                    Err(err_msg) => {
-                        if cancel_token.is_cancelled() {
-                            cancelled = true;
-                            break;
+
+                    if emit_stream_task_outcome(
+                        &sink,
+                        &debrid,
+                        &prefs,
+                        has_debrid,
+                        &episode_affinity,
+                        &media_key,
+                        &req_id_bg,
+                        pid,
+                        pname,
+                        res,
+                        completed_count,
+                        total_count,
+                        &cancel_token,
+                    )
+                    .await
+                    {
+                        cancelled = true;
+                        break;
+                    }
+                }
+
+                if cancelled {
+                    while phase2_set.join_next().await.is_some() {}
+                } else {
+                    // Merge Phase 2 discoveries back into the short-TTL RAM pre-match cache for next episodes.
+                    {
+                        let mut cache = cross_source_cache.lock().await;
+                        let mut disc = cache.get_fresh(&media_key).unwrap_or_default();
+                        disc.searched_plugins.extend(newly_searched);
+                        for m in newly_discovered_auto {
+                            if !disc.auto_matches.iter().any(|x| x.plugin_id == m.plugin_id) {
+                                disc.auto_matches.push(m);
+                            }
                         }
-                        sink.emit(EngineEvent::StreamsPartialResult {
+                        for m in &newly_discovered_review {
+                            if !disc.review_matches.iter().any(|x| x.plugin_id == m.plugin_id) {
+                                disc.review_matches.push(m.clone());
+                            }
+                        }
+                        cache.put(media_key.clone(), disc);
+                    }
+
+                    if !newly_discovered_review.is_empty() {
+                        let mut combined_review = initial_review;
+                        for r in newly_discovered_review {
+                            if !combined_review.iter().any(|x| x.plugin_id == r.plugin_id) {
+                                combined_review.push(r);
+                            }
+                        }
+                        sink.emit(EngineEvent::StreamsReviewCandidates {
                             request_id: req_id_bg.clone(),
-                            plugin_id: pid,
-                            plugin_name: pname,
-                            streams: Vec::new(),
-                            subtitles: Vec::new(),
-                            skip_segments: Vec::new(),
-                            error: Some(err_msg),
-                            completed_count,
-                            total_count,
+                            candidates: combined_review,
                         });
                     }
                 }
@@ -2176,8 +2895,8 @@ impl VesselEngine {
 
             active_streams.lock().await.remove(&req_id_bg);
             if cancelled {
-                // Drain tasks cooperatively so QuickJS runtimes are never aborted mid-execution.
-                while set.join_next().await.is_some() {}
+                // Drain Phase 1 tasks cooperatively so QuickJS runtimes are never aborted mid-execution.
+                while phase1_set.join_next().await.is_some() {}
             } else {
                 sink.emit(EngineEvent::StreamsCompleted {
                     request_id: req_id_bg,
@@ -2677,6 +3396,515 @@ fn infer_stream_kind_from_url(url: &str) -> StreamKind {
     } else {
         StreamKind::Auto
     }
+}
+
+fn resolve_target_external_ids(
+    episode_id: &str,
+    external_ids: Option<&ExternalIds>,
+    cached_detail: Option<&MediaDetail>,
+) -> (Option<String>, Option<u64>, ExternalIds) {
+    let mut merged = cached_detail
+        .map(|d| d.external_ids.clone())
+        .unwrap_or_default();
+    if let Some(ext) = external_ids {
+        if ext.imdb.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            merged.imdb = ext.imdb.clone();
+        }
+        if ext.tmdb.is_some() {
+            merged.tmdb = ext.tmdb;
+        }
+        if ext.anilist.is_some() {
+            merged.anilist = ext.anilist;
+        }
+        if ext.tvdb.is_some() {
+            merged.tvdb = ext.tvdb;
+        }
+        if ext.mal.is_some() {
+            merged.mal = ext.mal;
+        }
+        if ext.kitsu.is_some() {
+            merged.kitsu = ext.kitsu;
+        }
+        if ext.simkl.is_some() {
+            merged.simkl = ext.simkl;
+        }
+    }
+
+    if merged
+        .imdb
+        .as_deref()
+        .is_none_or(|s| s.trim().is_empty())
+        && let Some(raw_imdb) = episode_id.split([':', '/']).find(|part| {
+            part.starts_with("tt")
+                && part.len() >= 5
+                && part[2..].chars().all(|c| c.is_ascii_digit())
+        })
+    {
+        merged.imdb = Some(raw_imdb.to_owned());
+    }
+
+    if merged.tmdb.is_none() {
+        let parts: Vec<&str> = episode_id.split(':').collect();
+        for win in parts.windows(2) {
+            if win[0].eq_ignore_ascii_case("tmdb")
+                && let Ok(id) = win[1].parse::<u64>()
+                && id > 0
+            {
+                merged.tmdb = Some(id);
+                break;
+            }
+        }
+    }
+
+    let imdb = merged
+        .imdb
+        .clone()
+        .filter(|s| !s.trim().is_empty());
+    let tmdb = merged.tmdb.filter(|&id| id > 0);
+    (imdb, tmdb, merged)
+}
+
+fn build_stream_addon_target_id(
+    imdb: Option<&str>,
+    tmdb: Option<u64>,
+    season: u32,
+    episode: u32,
+    is_movie: bool,
+) -> Option<String> {
+    if let Some(imdb_id) = imdb {
+        return Some(if is_movie {
+            format!("movie::{imdb_id}")
+        } else {
+            format!("series::{imdb_id}:{season}:{episode}")
+        });
+    }
+    if let Some(tmdb_id) = tmdb {
+        return Some(if is_movie {
+            format!("movie::tmdb:{tmdb_id}")
+        } else {
+            format!("series::tmdb:{tmdb_id}:{season}:{episode}")
+        });
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn resolve_linked_vod_streams(
+    pool: &PluginPool,
+    details_cache: &Mutex<DetailsCacheMap>,
+    link_pid: &PluginId,
+    link_nid: &str,
+    link_name: &str,
+    season: u32,
+    episode: u32,
+    absolute_episode: Option<u32>,
+    is_movie: bool,
+    verification_gate: Option<(MediaType, Option<u16>, ExternalIds)>,
+    cancel_token: &CancellationToken,
+) -> VesselResult<StreamResult> {
+    if cancel_token.is_cancelled() {
+        return Ok(StreamResult::default());
+    }
+    let cached = {
+        let guard = details_cache.lock().await;
+        let key = (link_pid.clone(), link_nid.to_owned());
+        guard
+            .get(&key)
+            .filter(|(ts, _)| ts.elapsed() < DETAILS_CACHE_TTL)
+            .map(|(_, d)| d.clone())
+    };
+    let provider = pool.get_or_load(link_pid).await?;
+    let detail = match cached {
+        Some(d) => d,
+        None => {
+            let fetched = provider.details(link_nid).await?;
+            let mut guard = details_cache.lock().await;
+            guard.insert(
+                (link_pid.clone(), link_nid.to_owned()),
+                (Instant::now(), fetched.clone()),
+            );
+            fetched
+        }
+    };
+    if cancel_token.is_cancelled() {
+        return Ok(StreamResult::default());
+    }
+    if let Some((target_type, target_year, ref target_ids)) = verification_gate
+        && !cross_source::verify_candidate_detail(target_type, target_year, target_ids, &detail)
+    {
+        return Ok(StreamResult::default());
+    }
+
+    let synthetic_stream_id;
+    let target_stream_id = if let Some(ep) =
+        match_linked_episode(&detail.episodes, season, episode, absolute_episode, is_movie)
+    {
+        ep.stream_id.as_str()
+    } else if let Some(only_ep) = detail
+        .episodes
+        .first()
+        .filter(|_| detail.episodes.len() == 1)
+        && let Some(raw_rest) = only_ep.stream_id.strip_prefix("vns::")
+        && let Some((mtype, rest_after_type)) = raw_rest.split_once("::")
+        && let Some((_, rest_after_s)) = rest_after_type.split_once("::")
+        && let Some((_, raw_id)) = rest_after_s.split_once("::")
+    {
+        synthetic_stream_id = format!("vns::{mtype}::{season}::{episode}::{raw_id}");
+        synthetic_stream_id.as_str()
+    } else {
+        return Ok(StreamResult::default());
+    };
+
+    let call_cancel = provider.sandbox().new_call_cancellation();
+    let watcher_tok = cancel_token.clone();
+    let watcher_cancel = call_cancel.clone();
+    let cancel_watcher = tokio::spawn(async move {
+        watcher_tok.cancelled().await;
+        watcher_cancel.cancel();
+    });
+    let sr_res = provider
+        .streams_cancellable(target_stream_id, &call_cancel)
+        .await;
+    cancel_watcher.abort();
+    let mut sr = sr_res?;
+    for cand in &mut sr.streams {
+        cand.plugin_id = Some(link_pid.as_str().to_owned());
+        cand.plugin_name = Some(link_name.to_owned());
+    }
+    Ok(sr)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn emit_stream_task_outcome(
+    sink: &Arc<dyn EventSink>,
+    debrid: &Arc<DebridManager>,
+    prefs: &vessel_domain::DebridPreferences,
+    has_debrid: bool,
+    episode_affinity: &Mutex<cross_source::EpisodeSourceAffinity>,
+    media_key: &str,
+    request_id: &str,
+    pid: String,
+    pname: String,
+    res: Result<StreamResult, String>,
+    completed_count: usize,
+    total_count: usize,
+    cancel_token: &CancellationToken,
+) -> bool {
+    match res {
+        Ok(mut sr) => {
+            if has_debrid && sr.streams.iter().any(StreamCandidate::is_torrent) {
+                debrid.probe_cache(&mut sr.streams, prefs).await;
+                if prefs.only_cached {
+                    sr.streams.retain(|c| {
+                        !c.is_torrent()
+                            || c.debrid_cache.as_ref().is_some_and(|info| {
+                                info.state != vessel_domain::DebridCacheState::Uncached
+                            })
+                    });
+                }
+            }
+            if cancel_token.is_cancelled() {
+                return true;
+            }
+            if !sr.streams.is_empty() {
+                episode_affinity
+                    .lock()
+                    .await
+                    .record_success(media_key, &pid);
+            }
+            sink.emit(EngineEvent::StreamsPartialResult {
+                request_id: request_id.to_owned(),
+                plugin_id: pid,
+                plugin_name: pname,
+                streams: sr.streams,
+                subtitles: sr.subtitles,
+                skip_segments: sr.skip_segments,
+                error: None,
+                completed_count,
+                total_count,
+            });
+            false
+        }
+        Err(err_msg) => {
+            if cancel_token.is_cancelled() {
+                return true;
+            }
+            sink.emit(EngineEvent::StreamsPartialResult {
+                request_id: request_id.to_owned(),
+                plugin_id: pid,
+                plugin_name: pname,
+                streams: Vec::new(),
+                subtitles: Vec::new(),
+                skip_segments: Vec::new(),
+                error: Some(err_msg),
+                completed_count,
+                total_count,
+            });
+            false
+        }
+    }
+}
+
+async fn resolve_localized_titles_cached(
+    metadata: &MetadataService,
+    cache: &Mutex<cross_source::LocalizedTitlesCache>,
+    external_ids: &ExternalIds,
+    media_type: MediaType,
+    tmdb_key: Option<&str>,
+) -> BTreeMap<String, String> {
+    let cache_key = if let Some(tmdb) = external_ids.tmdb {
+        format!("tmdb:{:?}:{tmdb}", media_type)
+    } else if let Some(ref imdb) = external_ids.imdb {
+        format!("imdb:{:?}:{imdb}", media_type)
+    } else {
+        return BTreeMap::new();
+    };
+    if let Some(hit) = cache.lock().await.get_fresh(&cache_key) {
+        return hit;
+    }
+    let fetched = metadata
+        .fetch_localized_titles(external_ids, media_type, tmdb_key)
+        .await;
+    cache.lock().await.put(cache_key, fetched.clone());
+    fetched
+}
+
+/// Lightweight background pre-match executed when opening Details (search-only, no `getDetails`/`getStreams`).
+#[allow(clippy::too_many_arguments)]
+async fn run_background_pre_match(
+    storage: &SqliteStorage,
+    pool: &Arc<PluginPool>,
+    metadata: &MetadataService,
+    search_context: &Mutex<cross_source::SearchContextCache>,
+    cross_source_cache: &Mutex<cross_source::CrossSourceDiscoveryCache>,
+    localized_titles_cache: &Mutex<cross_source::LocalizedTitlesCache>,
+    primary_plugin_id: &PluginId,
+    detail: &MediaDetail,
+    cross_prefs: &vessel_domain::CrossSourcePreferences,
+    effective_lang: &str,
+    tmdb_key: Option<&str>,
+) {
+    if detail.title.trim().is_empty() || detail.media_type == MediaType::Live {
+        return;
+    }
+    let media_key = cross_source::CrossSourceDiscoveryCache::media_key(
+        primary_plugin_id.as_str(),
+        &detail.native_id,
+    );
+    {
+        let mut guard = cross_source_cache.lock().await;
+        if guard.get_fresh(&media_key).is_some() || !guard.mark_in_flight(&media_key) {
+            return;
+        }
+    }
+
+    let result = async {
+        let plugins_list = storage.list_plugins().await.unwrap_or_default();
+        let linked_key = format!(
+            "linked_sources:{}:{}",
+            primary_plugin_id.as_str(),
+            detail.native_id
+        );
+        let raw_linked = storage
+            .get_json_setting::<Vec<LinkedMediaSource>>(&linked_key)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let excluded_for_media: HashSet<String> = raw_linked
+            .iter()
+            .filter(|l| l.excluded)
+            .map(|l| l.plugin_id.as_str().to_owned())
+            .collect();
+        let pinned_ids: HashSet<String> = raw_linked
+            .iter()
+            .filter(|l| !l.excluded)
+            .map(|l| l.plugin_id.as_str().to_owned())
+            .collect();
+        let legacy_disabled: HashSet<String> = storage
+            .get_json_setting::<Vec<String>>("stream_addons.disabled")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+
+        let has_stream_id = detail
+            .external_ids
+            .imdb
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+            || detail.external_ids.tmdb.is_some_and(|id| id > 0);
+        let stream_addon_ids: HashSet<String> = if has_stream_id {
+            plugins_list
+                .iter()
+                .filter(|p| {
+                    p.enabled
+                        && cross_source::is_eligible_stream_addon(
+                            &p.manifest,
+                            cross_prefs,
+                            &legacy_disabled,
+                            &excluded_for_media,
+                            primary_plugin_id.as_str(),
+                        )
+                })
+                .map(|p| p.manifest.id.as_str().to_owned())
+                .collect()
+        } else {
+            HashSet::new()
+        };
+
+        let targets: Vec<vessel_domain::PluginManifest> = plugins_list
+            .into_iter()
+            .filter(|p| {
+                p.enabled
+                    && !pinned_ids.contains(p.manifest.id.as_str())
+                    && cross_source::is_eligible_vod_cross_source(
+                        &p.manifest,
+                        cross_prefs,
+                        Some(primary_plugin_id.as_str()),
+                        &excluded_for_media,
+                        &stream_addon_ids,
+                        detail.media_type,
+                        detail.is_anime,
+                    )
+            })
+            .map(|p| p.manifest)
+            .collect();
+
+        if targets.is_empty() {
+            return cross_source::CachedCrossSourceDiscovery::default();
+        }
+
+        let localized_titles = resolve_localized_titles_cached(
+            metadata,
+            localized_titles_cache,
+            &detail.external_ids,
+            detail.media_type,
+            tmdb_key,
+        )
+        .await;
+        let recent_search_by_plugin = search_context.lock().await.recent_items_by_plugin();
+
+        let mut discovery = cross_source::CachedCrossSourceDiscovery::default();
+        let mut to_query: Vec<vessel_domain::PluginManifest> = Vec::new();
+        let handoff_target = cross_source::MatchTarget {
+            title: &detail.title,
+            original_title: detail.original_title.as_deref(),
+            year: detail.year,
+            media_type: detail.media_type,
+            external_ids: &detail.external_ids,
+            localized_titles: &localized_titles,
+        };
+
+        for manifest in targets {
+            let pid = manifest.id.as_str();
+            if let Some(items) = recent_search_by_plugin.get(pid) {
+                discovery.searched_plugins.insert(pid.to_owned());
+                if let Some(hit) = cross_source::pick_best_plugin_match(
+                    pid,
+                    &manifest.name,
+                    manifest.icon.as_deref(),
+                    &handoff_target,
+                    items,
+                ) {
+                    if hit.confidence == vessel_domain::CrossSourceConfidence::NeedsReview {
+                        discovery.review_matches.push(hit);
+                    } else {
+                        discovery.auto_matches.push(hit);
+                    }
+                    continue;
+                }
+            }
+            to_query.push(manifest);
+        }
+
+        let concurrency = pool.recommended_search_concurrency().await.min(3);
+        let sem = Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
+        let mut set = JoinSet::new();
+
+        for manifest in to_query {
+            let pid = manifest.id.clone();
+            let pname = manifest.name.clone();
+            let picon = manifest.icon.clone();
+            let queries = cross_source::pick_queries_for_plugin(
+                &manifest,
+                &detail.title,
+                detail.original_title.as_deref(),
+                effective_lang,
+                &localized_titles,
+            );
+            let pool_ref = Arc::clone(pool);
+            let sem = Arc::clone(&sem);
+            let t_title = detail.title.clone();
+            let t_orig = detail.original_title.clone();
+            let t_year = detail.year;
+            let t_type = detail.media_type;
+            let t_ids = detail.external_ids.clone();
+            let t_trans = localized_titles.clone();
+
+            set.spawn(async move {
+                let _permit = sem.acquire_owned().await;
+                let target = cross_source::MatchTarget {
+                    title: &t_title,
+                    original_title: t_orig.as_deref(),
+                    year: t_year,
+                    media_type: t_type,
+                    external_ids: &t_ids,
+                    localized_titles: &t_trans,
+                };
+                let mut best: Option<vessel_domain::CrossSourceMatch> = None;
+                for q in queries {
+                    let res = tokio::time::timeout(Duration::from_secs(6), async {
+                        let provider = pool_ref.get_or_load(&pid).await?;
+                        let empty_filters = BTreeMap::new();
+                        provider.search(&q, &empty_filters, 1).await
+                    })
+                    .await;
+                    let Ok(Ok(page)) = res else {
+                        continue;
+                    };
+                    if let Some(hit) = cross_source::pick_best_plugin_match(
+                        pid.as_str(),
+                        &pname,
+                        picon.as_deref(),
+                        &target,
+                        &page.items,
+                    ) {
+                        let is_strict = hit.confidence
+                            != vessel_domain::CrossSourceConfidence::NeedsReview;
+                        if best.as_ref().is_none_or(|b| hit.score > b.score) {
+                            best = Some(hit);
+                        }
+                        if is_strict {
+                            break;
+                        }
+                    }
+                }
+                (pid.to_string(), best)
+            });
+        }
+
+        while let Some(joined) = set.join_next().await {
+            if let Ok((pid, maybe_hit)) = joined {
+                discovery.searched_plugins.insert(pid);
+                if let Some(hit) = maybe_hit {
+                    if hit.confidence == vessel_domain::CrossSourceConfidence::NeedsReview {
+                        discovery.review_matches.push(hit);
+                    } else {
+                        discovery.auto_matches.push(hit);
+                    }
+                }
+            }
+        }
+        discovery
+    }
+    .await;
+
+    let mut guard = cross_source_cache.lock().await;
+    guard.put(media_key.clone(), result);
+    guard.clear_in_flight(&media_key);
 }
 
 fn match_linked_episode(
@@ -3498,7 +4726,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn engine_syncs_iptv_searches_fts5_plays_via_proxy_and_completes_download() {
-        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        use std::time::{SystemTime, UNIX_EPOCH};
         use vessel_domain::DownloadStatus;
         use vessel_downloader::DownloadRequest;
         use vessel_iptv::{IptvKind, IptvProfile};
@@ -3645,7 +4873,7 @@ mod tests {
                 completed = Some(cur);
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         let completed = completed.expect("download finished");
         let saved = tokio::fs::read(completed.local_media_path.expect("path"))
@@ -3747,6 +4975,7 @@ mod tests {
                     native_id: "mir-gintama".into(),
                     title: "Gintama".into(),
                     poster: None,
+                    excluded: false,
                 }],
             )
             .await
@@ -4367,6 +5596,230 @@ mod tests {
         let stats = engine.get_playback_stats().await;
         assert!(stats.is_debrid_stream);
         assert_eq!(stats.file_size_bytes, Some(2684354560));
+
+        engine.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn auto_cross_source_aggregates_streams_rejects_remake_and_surfaces_review() {
+        let (engine, _, recorder) = test_engine().await;
+        let install = |id: &str, caps: &str, src: &str| {
+            let manifest = serde_json::from_str::<vessel_domain::PluginManifest>(&format!(
+                r#"{{
+                    "schemaVersion": 1,
+                    "id": "{id}",
+                    "name": "{id}",
+                    "version": "1.0.0",
+                    "entry": "index.ts",
+                    "capabilities": {caps},
+                    "contentTypes": ["movie"],
+                    "languages": ["en"]
+                }}"#
+            ))
+            .expect("manifest");
+            let bundle = PluginBundle::new([("index.ts", src)]).expect("bundle");
+            LoadedPackage {
+                manifest,
+                bundle,
+                icon_png: None,
+                sha256: sha256_hex(src.as_bytes()),
+            }
+        };
+
+        let primary_pkg = install(
+            "primary-site",
+            r#"["vod", "search"]"#,
+            r#"export default {
+                async search() { return { items: [], hasMore: false }; },
+                async getDetails() {
+                    return {
+                        nativeId: "lk-2019",
+                        type: "movie",
+                        title: "The Lion King",
+                        year: 2019,
+                        externalIds: { tmdb: 420818 },
+                        episodes: [{ streamId: "p-lk-2019", season: 1, episode: 1 }]
+                    };
+                },
+                async getStreams() {
+                    return { streams: [{ url: "https://cdn.example/primary.m3u8", label: "Primary 1080p", kind: "hls" }] };
+                }
+            };"#,
+        );
+        let good_pkg = install(
+            "good-mirror",
+            r#"["vod", "search"]"#,
+            r#"export default {
+                async search() {
+                    return { items: [{ nativeId: "g-lk-2019", type: "movie", title: "The Lion King", year: 2019 }], hasMore: false };
+                },
+                async getDetails() {
+                    return {
+                        nativeId: "g-lk-2019",
+                        type: "movie",
+                        title: "The Lion King",
+                        year: 2019,
+                        episodes: [{ streamId: "g-ep", season: 1, episode: 1 }]
+                    };
+                },
+                async getStreams() {
+                    return { streams: [{ url: "https://cdn.example/good.m3u8", label: "Good Mirror 1080p", kind: "hls" }] };
+                }
+            };"#,
+        );
+        let remake_pkg = install(
+            "remake-trap",
+            r#"["vod", "search"]"#,
+            r#"export default {
+                async search() {
+                    return { items: [{ nativeId: "r-lk-1994", type: "movie", title: "The Lion King" }], hasMore: false };
+                },
+                async getDetails() {
+                    return {
+                        nativeId: "r-lk-1994",
+                        type: "movie",
+                        title: "The Lion King",
+                        year: 1994,
+                        episodes: [{ streamId: "r-ep", season: 1, episode: 1 }]
+                    };
+                },
+                async getStreams() {
+                    return { streams: [{ url: "https://cdn.example/remake-wrong.m3u8", label: "Wrong 1994 Remake", kind: "hls" }] };
+                }
+            };"#,
+        );
+        let ambiguous_pkg = install(
+            "ambiguous-site",
+            r#"["vod", "search"]"#,
+            r#"export default {
+                async search() {
+                    return {
+                        items: [
+                            { nativeId: "a-1", type: "movie", title: "The Lion King" },
+                            { nativeId: "a-2", type: "movie", title: "The Lion King" }
+                        ],
+                        hasMore: false
+                    };
+                },
+                async getDetails() { return { nativeId: "a-1", type: "movie", title: "The Lion King", episodes: [{ streamId: "a-ep", season: 1, episode: 1 }] }; },
+                async getStreams() { return { streams: [{ url: "https://cdn.example/ambig.m3u8", label: "Ambiguous", kind: "hls" }] }; }
+            };"#,
+        );
+        let tmdb_stream_pkg = install(
+            "tmdb-stream-addon",
+            r#"["vod", "search", "stream"]"#,
+            r#"export default {
+                async search() {
+                    return { items: [{ nativeId: "ts-1", type: "movie", title: "The Lion King", year: 2019 }], hasMore: false };
+                },
+                async getStreams(streamId) {
+                    if (streamId === "movie::tmdb:420818") {
+                        return { streams: [{ url: "https://cdn.example/tmdb-addon.m3u8", label: "TMDB Stream 4K", kind: "hls" }] };
+                    }
+                    return { streams: [] };
+                }
+            };"#,
+        );
+
+        for (pkg, path) in [
+            (primary_pkg, "/tmp/xs-primary"),
+            (good_pkg, "/tmp/xs-good"),
+            (remake_pkg, "/tmp/xs-remake"),
+            (ambiguous_pkg, "/tmp/xs-ambig"),
+            (tmdb_stream_pkg, "/tmp/xs-tmdb"),
+        ] {
+            engine
+                .install_package(pkg, None, "local", path)
+                .await
+                .expect("install pkg");
+        }
+
+        // Verify global search hides `tmdb-stream-addon` (Auto + Stream) while keeping standard VOD scrapers visible.
+        let search_handle = engine
+            .search_all("The Lion King", BTreeMap::new(), 1)
+            .await;
+        let _ = search_handle.done.await;
+        let search_plugins: std::collections::HashSet<String> = recorder
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|ev| match ev {
+                EngineEvent::SearchPartialResult {
+                    search_id,
+                    plugin_id,
+                    ..
+                } if search_id == &search_handle.search_id => Some(plugin_id.as_str().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(!search_plugins.contains("tmdb-stream-addon"));
+        assert!(search_plugins.contains("good-mirror"));
+
+        // Fetch primary details so details_cache has title, year (2019), and tmdb ID (420818).
+        let primary_id = PluginId::new("primary-site").unwrap();
+        let det = engine.details(&primary_id, "lk-2019").await.expect("details");
+        let media = MediaRef::new(primary_id, "lk-2019").unwrap();
+
+        let req_id = engine
+            .start_streams_with_linked(
+                media,
+                "p-lk-2019".into(),
+                1,
+                1,
+                None,
+                true,
+                Some(det.external_ids.clone()),
+            )
+            .await
+            .expect("start progressive streams");
+
+        for _ in 0..120 {
+            let done = recorder.events.lock().unwrap().iter().any(|ev| {
+                matches!(ev, EngineEvent::StreamsCompleted { request_id, .. } if request_id == &req_id)
+            });
+            if done {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        let events = recorder.events.lock().unwrap().clone();
+        let stream_urls: Vec<String> = events
+            .iter()
+            .filter_map(|ev| match ev {
+                EngineEvent::StreamsPartialResult {
+                    request_id,
+                    streams,
+                    ..
+                } if request_id == &req_id => Some(streams.iter().map(|s| s.url.clone()).collect::<Vec<_>>()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+
+        // Primary + Good Mirror (auto) + TMDB Stream Addon (via movie::tmdb:420818) must all be included.
+        assert!(stream_urls.iter().any(|u| u.contains("primary.m3u8")), "missing primary: {stream_urls:?}");
+        assert!(stream_urls.iter().any(|u| u.contains("good.m3u8")), "missing good-mirror: {stream_urls:?}");
+        assert!(stream_urls.iter().any(|u| u.contains("tmdb-addon.m3u8")), "missing tmdb-stream-addon: {stream_urls:?}");
+
+        // Remake trap (1994 != 2019 caught by Post-Details Gate) and Ambiguous site MUST NOT be auto-streamed!
+        assert!(!stream_urls.iter().any(|u| u.contains("remake-wrong.m3u8")), "remake trap leaked: {stream_urls:?}");
+        assert!(!stream_urls.iter().any(|u| u.contains("ambig.m3u8")), "ambiguous site leaked: {stream_urls:?}");
+
+        // Ambiguous site must be surfaced via `StreamsReviewCandidates` for optional user confirmation.
+        let review_pids: Vec<String> = events
+            .iter()
+            .filter_map(|ev| match ev {
+                EngineEvent::StreamsReviewCandidates {
+                    request_id,
+                    candidates,
+                } if request_id == &req_id => Some(candidates.iter().map(|c| c.plugin_id.clone()).collect::<Vec<_>>()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert!(review_pids.contains(&"ambiguous-site".to_owned()), "missing review candidate: {review_pids:?}");
 
         engine.shutdown().await;
     }

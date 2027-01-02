@@ -221,7 +221,15 @@
     "download_season": "Download Season",
     "season_queued": "Queued {count} episodes for download",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "Manage Matches",
+    "review_candidates_title": "{count} possible extra source(s) found — verify to include",
+    "review_candidates_desc": "Held back to avoid wrong titles or remakes. Approve to fetch streams.",
+    "match_verified": "ID Verified",
+    "match_high": "Strict Match",
+    "match_needs_review": "Needs Review",
+    "exclude_source": "Exclude",
+    "unexclude_source": "Unexclude"
   },
   "library": {
     "title": "Library",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "Auto Cross-Source & Titles Container",
+    "cross_source_enabled": "Automatically search other enabled sources",
+    "cross_source_enabled_desc": "Fetch verified & remake-safe streams from all compatible plugins automatically when playing.",
+    "cross_source_prematch": "Background pre-match on Details",
+    "cross_source_prematch_desc": "Pre-scan matching titles into a short RAM cache (few minutes) while viewing Details for faster playback.",
+    "cross_source_pin_titles": "Pin Titles Container to top of Search",
+    "cross_source_pin_titles_desc": "Always show localized Titles Container results first unless overridden by custom search order.",
+    "cross_source_plugins_title": "Per-Plugin Integration & Overrides",
+    "cross_source_plugins_desc": "Toggle automatic stream inclusion or override how each plugin integrates with Titles Container.",
+    "cross_source_mode_default": "Plugin Default",
+    "cross_source_mode_merge": "Merge in Titles Container",
+    "cross_source_mode_standalone": "Show Separately in Search",
+    "cross_source_mode_exclude": "Exclude from Auto-Merge"
   },
   "subtitles": {
     "preview_title": "Subtitle Preview",

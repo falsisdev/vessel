@@ -221,7 +221,15 @@
     "download_season": "Staffel herunterladen",
     "season_queued": "{count} Episoden zum Download eingereiht",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "Zuordnungen verwalten",
+    "review_candidates_title": "{count} weitere mögliche Quelle(n) gefunden — prüfen",
+    "review_candidates_desc": "Zurückgehalten, um falsche Titel oder Remakes zu vermeiden. Zum Laden bestätigen.",
+    "match_verified": "ID verifiziert",
+    "match_high": "Strikter Treffer",
+    "match_needs_review": "Prüfen",
+    "exclude_source": "Ausschließen",
+    "unexclude_source": "Wieder zulassen"
   },
   "library": {
     "title": "Mediathek",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "Automatische Quellen & Titles Container",
+    "cross_source_enabled": "Andere aktive Quellen automatisch durchsuchen",
+    "cross_source_enabled_desc": "Lädt beim Abspielen automatisch verifizierte Streams aller kompatiblen Plugins.",
+    "cross_source_prematch": "Hintergrund-Vorabsuche auf Detailseite",
+    "cross_source_prematch_desc": "Sucht passende Quellen beim Öffnen der Details im Kurzzeit-RAM-Cache für schnelleren Start.",
+    "cross_source_pin_titles": "Titles Container in der Suche oben anheften",
+    "cross_source_pin_titles_desc": "Zeigt lokalisierte Titles-Container-Ergebnisse standardmäßig ganz oben.",
+    "cross_source_plugins_title": "Plugin-Integration & Ausnahmen",
+    "cross_source_plugins_desc": "Steuere die automatische Einbindung und das Suchverhalten je Plugin.",
+    "cross_source_mode_default": "Plugin-Standard",
+    "cross_source_mode_merge": "In Titles Container zusammenführen",
+    "cross_source_mode_standalone": "In Suche separat anzeigen",
+    "cross_source_mode_exclude": "Von Auto-Suche ausschließen"
   },
   "subtitles": {
     "preview_title": "Untertitel-Vorschau",

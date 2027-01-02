@@ -221,7 +221,15 @@
     "download_season": "Скачать сезон",
     "season_queued": "В очередь загрузки добавлено серий: {count}",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "Управление совпадениями",
+    "review_candidates_title": "Найдено ещё {count} возм. источник(ов) — проверьте",
+    "review_candidates_desc": "Скрыто для защиты от неверных тайтлов и ремейков. Подтвердите для загрузки потоков.",
+    "match_verified": "ID подтверждён",
+    "match_high": "Точное совпадение",
+    "match_needs_review": "Проверить",
+    "exclude_source": "Исключить",
+    "unexclude_source": "Вернуть"
   },
   "library": {
     "title": "Библиотека",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "Автопоиск источников и Titles Container",
+    "cross_source_enabled": "Автоматически искать в других активных источниках",
+    "cross_source_enabled_desc": "Автоматически собирает проверенные потоки со всех совместимых плагинов.",
+    "cross_source_prematch": "Фоновый предпоиск на странице деталей",
+    "cross_source_prematch_desc": "Кэширует совпадения в RAM на несколько минут при открытии страницы для быстрого старта.",
+    "cross_source_pin_titles": "Закрепить Titles Container вверху поиска",
+    "cross_source_pin_titles_desc": "Всегда показывать локализованный Titles Container первым по умолчанию.",
+    "cross_source_plugins_title": "Настройка по плагинам",
+    "cross_source_plugins_desc": "Управляйте автопоиском и интеграцией каждого плагина с Titles Container.",
+    "cross_source_mode_default": "По умолчанию плагина",
+    "cross_source_mode_merge": "Объединить в Titles Container",
+    "cross_source_mode_standalone": "Показывать отдельно в поиске",
+    "cross_source_mode_exclude": "Исключить из автопоиска"
   },
   "subtitles": {
     "preview_title": "Предпросмотр субтитров",

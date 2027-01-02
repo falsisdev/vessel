@@ -167,13 +167,15 @@ fun SearchScreen(
     var libraryStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val searchPluginOrder = prefs.searchPluginOrder
+    val pinTitlesFirst = prefs.crossSource.pinTitlesContainerFirst
     val searchExcludedSet = remember(prefs.searchExcludedPluginIds) { prefs.searchExcludedPluginIds.toSet() }
-    val orderedSearchPlugins = remember(enabledPlugins, searchPluginOrder) {
-        if (searchPluginOrder.isEmpty()) {
-            enabledPlugins
-        } else {
-            val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
-            enabledPlugins.sortedBy { rank[it.manifest.id] ?: Int.MAX_VALUE }
+    val orderedSearchPlugins = remember(enabledPlugins, searchPluginOrder, pinTitlesFirst) {
+        val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
+        val hasExplicitTitles = "titles-container" in rank
+        enabledPlugins.sortedBy { p ->
+            val id = p.manifest.id
+            if (pinTitlesFirst && !hasExplicitTitles && id == "titles-container") -1
+            else rank[id] ?: Int.MAX_VALUE
         }
     }
     val hasCustomSearchOrder = searchPluginOrder.isNotEmpty() || searchExcludedSet.isNotEmpty()
@@ -271,7 +273,7 @@ fun SearchScreen(
         searchScope.launch { repo.cancelSearch() }
     }
 
-    val groupedBuckets = remember(state.results, state.selectedType, state.selectedPluginId, searchPluginOrder, searchExcludedSet) {
+    val groupedBuckets = remember(state.results, state.selectedType, state.selectedPluginId, searchPluginOrder, searchExcludedSet, pinTitlesFirst) {
         val filtered = state.results.filter { (pid, item) ->
             val pluginMatch = if (state.selectedPluginId != null) {
                 pid == state.selectedPluginId
@@ -287,11 +289,11 @@ fun SearchScreen(
             pluginMatch && typeMatch
         }
         val buckets = filtered.groupBy { it.first }.toList()
-        if (searchPluginOrder.isEmpty()) {
-            buckets
-        } else {
-            val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
-            buckets.sortedBy { rank[it.first] ?: Int.MAX_VALUE }
+        val rank = searchPluginOrder.withIndex().associate { it.value to it.index }
+        val hasExplicitTitles = "titles-container" in rank
+        buckets.sortedBy { (pid, _) ->
+            if (pinTitlesFirst && !hasExplicitTitles && pid == "titles-container") -1
+            else rank[pid] ?: Int.MAX_VALUE
         }
     }
 

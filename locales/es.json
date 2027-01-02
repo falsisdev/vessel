@@ -221,7 +221,15 @@
     "download_season": "Descargar temporada",
     "season_queued": "{count} episodios añadidos a la cola de descarga",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "Gestionar coincidencias",
+    "review_candidates_title": "{count} fuente(s) posible(s) adicional(es) — verificar",
+    "review_candidates_desc": "Retenidas para evitar títulos incorrectos o remakes. Aprueba para cargar streams.",
+    "match_verified": "ID verificado",
+    "match_high": "Coincidencia exacta",
+    "match_needs_review": "Revisar",
+    "exclude_source": "Excluir",
+    "unexclude_source": "Incluir de nuevo"
   },
   "library": {
     "title": "Biblioteca",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "Fuentes automáticas y Titles Container",
+    "cross_source_enabled": "Buscar automáticamente en otras fuentes activas",
+    "cross_source_enabled_desc": "Obtiene automáticamente streams verificados de todos los complementos compatibles.",
+    "cross_source_prematch": "Prebúsqueda en segundo plano en Detalles",
+    "cross_source_prematch_desc": "Almacena coincidencias en caché temporal de RAM al abrir Detalles para acelerar la reproducción.",
+    "cross_source_pin_titles": "Fijar Titles Container al inicio de la búsqueda",
+    "cross_source_pin_titles_desc": "Muestra siempre primero los resultados localizados de Titles Container salvo orden personalizado.",
+    "cross_source_plugins_title": "Control por complemento",
+    "cross_source_plugins_desc": "Activa o anula cómo se integra cada complemento con Titles Container.",
+    "cross_source_mode_default": "Predeterminado del complemento",
+    "cross_source_mode_merge": "Fusionar en Titles Container",
+    "cross_source_mode_standalone": "Mostrar aparte en búsqueda",
+    "cross_source_mode_exclude": "Excluir de fusión automática"
   },
   "subtitles": {
     "preview_title": "Vista previa de subtítulos",

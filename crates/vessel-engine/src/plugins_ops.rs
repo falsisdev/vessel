@@ -868,58 +868,9 @@ fn is_newer_version(current: &str, latest: &str) -> bool {
     lat_clean != cur_clean
 }
 
-fn normalize_match_title(raw: &str) -> String {
-    raw.to_lowercase()
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn score_cross_source_candidate(
-    query_titles: &[String],
-    target_year: Option<u16>,
-    target_type: MediaType,
-    cand_title: &str,
-    cand_year: Option<u16>,
-    cand_type: MediaType,
-) -> u8 {
-    let norm_cand = normalize_match_title(cand_title);
-    if norm_cand.is_empty() {
-        return 0;
-    }
-    let mut best: u8 = 0;
-    for q in query_titles {
-        if q.is_empty() {
-            continue;
-        }
-        let mut score: u8 = if &norm_cand == q {
-            92
-        } else if norm_cand.contains(q) || q.contains(&norm_cand) {
-            72
-        } else {
-            let q_words: std::collections::HashSet<&str> = q.split_whitespace().collect();
-            let c_words: std::collections::HashSet<&str> = norm_cand.split_whitespace().collect();
-            let overlap = q_words.intersection(&c_words).count();
-            let denom = q_words.len().max(c_words.len()).max(1);
-            ((overlap * 70) / denom) as u8
-        };
-        if cand_type == target_type {
-            score = score.saturating_add(5);
-        }
-        if let (Some(ty), Some(cy)) = (target_year, cand_year) {
-            if ty == cy {
-                score = score.saturating_add(8);
-            } else if ty.abs_diff(cy) <= 1 {
-                score = score.saturating_add(3);
-            }
-        }
-        best = best.max(score.min(100));
-    }
-    best
-}
+use crate::cross_source::{
+    MatchTarget, is_eligible_vod_cross_source, pick_best_plugin_match, pick_queries_for_plugin,
+};
 
 impl VesselEngine {
     /// Builds the grouped Shortcode Store catalog:
@@ -1111,8 +1062,8 @@ impl VesselEngine {
         Ok(entries)
     }
 
-    /// Searches all enabled VOD/search plugins with RAM-safe bounded concurrency and returns
-    /// only plugins that have a confident title/year match for cross-source stream inclusion.
+    /// Searches all enabled VOD/search plugins with RAM-safe bounded concurrency, language-agnostic
+    /// queries, and strict remake-safe scoring, returning candidates sorted by confidence and score.
     pub async fn discover_cross_source_matches(
         &self,
         exclude_plugin_id: Option<&str>,
@@ -1121,86 +1072,105 @@ impl VesselEngine {
         year: Option<u16>,
         media_type: MediaType,
     ) -> VesselResult<Vec<CrossSourceMatch>> {
-        let mut query_titles = vec![normalize_match_title(title)];
-        if let Some(orig) = original_title {
-            let norm = normalize_match_title(orig);
-            if !norm.is_empty() && !query_titles.contains(&norm) {
-                query_titles.push(norm);
-            }
-        }
         let search_query = title.trim().to_owned();
         if search_query.is_empty() {
             return Ok(Vec::new());
         }
 
+        let app_lang = self.resolve_effective_app_language().await;
+        let prefs = self.get_ui_preferences().await.unwrap_or_default().cross_source;
         let plugins = self.list_plugins().await?;
+        let empty_set = std::collections::HashSet::new();
         let targets: Vec<_> = plugins
             .into_iter()
             .filter(|p| {
                 p.enabled
-                    && p.manifest.id.as_str() != builtins::TITLES_CONTAINER_ID
-                    && p.manifest.id.as_str() != builtins::SUBTITLES_CONTAINER_ID
-                    && exclude_plugin_id.is_none_or(|ex| ex != p.manifest.id.as_str())
-                    && p.manifest.capabilities.contains(&PluginCapability::Vod)
-                    && p.manifest.capabilities.contains(&PluginCapability::Search)
+                    && is_eligible_vod_cross_source(
+                        &p.manifest,
+                        &prefs,
+                        exclude_plugin_id,
+                        &empty_set,
+                        &empty_set,
+                        media_type,
+                        false,
+                    )
             })
             .collect();
 
+        let cached_search_items = self.search_context.lock().await.recent_items_by_plugin();
         let concurrency = self.pool.recommended_search_concurrency().await;
         let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
         let mut set = tokio::task::JoinSet::new();
+        let empty_ids = vessel_domain::ExternalIds::default();
+        let localized_titles = std::collections::BTreeMap::new();
 
         for stored in targets {
             let pid = stored.manifest.id.clone();
             let pname = stored.manifest.name.clone();
             let picon = stored.manifest.icon.clone();
+            let queries = pick_queries_for_plugin(
+                &stored.manifest,
+                &search_query,
+                original_title,
+                &app_lang,
+                &localized_titles,
+            );
+            let pre_items = cached_search_items.get(pid.as_str()).cloned();
             let pool = Arc::clone(&self.pool);
             let sem = Arc::clone(&semaphore);
-            let q = search_query.clone();
-            let q_titles = query_titles.clone();
+            let t_title = search_query.clone();
+            let t_orig = original_title.map(str::to_owned);
+            let t_ids = empty_ids.clone();
+            let t_trans = localized_titles.clone();
 
             set.spawn(async move {
-                let _permit = sem.acquire().await;
-                let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
-                    let provider = pool.get_or_load(&pid).await?;
-                    let empty_filters = std::collections::BTreeMap::new();
-                    <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
-                        &provider,
-                        &q,
-                        &empty_filters,
-                        1,
-                    )
-                    .await
-                })
-                .await;
-
-                let Ok(Ok(page)) = res else {
-                    return None;
+                let target = MatchTarget {
+                    title: &t_title,
+                    original_title: t_orig.as_deref(),
+                    year,
+                    media_type,
+                    external_ids: &t_ids,
+                    localized_titles: &t_trans,
                 };
+                if let Some(ref cached) = pre_items
+                    && let Some(hit) =
+                        pick_best_plugin_match(pid.as_str(), &pname, picon.as_deref(), &target, cached)
+                {
+                    return Some(hit);
+                }
+
+                let _permit = sem.acquire().await;
                 let mut best: Option<CrossSourceMatch> = None;
-                for item in page.items {
-                    let score = score_cross_source_candidate(
-                        &q_titles,
-                        year,
-                        media_type,
-                        &item.title,
-                        item.year,
-                        item.media_type,
-                    );
-                    if score < 45 {
+                for q in queries {
+                    let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                        let provider = pool.get_or_load(&pid).await?;
+                        let empty_filters = std::collections::BTreeMap::new();
+                        <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
+                            &provider,
+                            &q,
+                            &empty_filters,
+                            1,
+                        )
+                        .await
+                    })
+                    .await;
+                    let Ok(Ok(page)) = res else {
                         continue;
-                    }
-                    if best.as_ref().is_none_or(|b| score > b.score) {
-                        best = Some(CrossSourceMatch {
-                            plugin_id: pid.to_string(),
-                            plugin_name: pname.clone(),
-                            plugin_icon_url: picon.clone(),
-                            native_id: item.native_id,
-                            matched_title: item.title,
-                            year: item.year,
-                            poster: item.poster,
-                            score,
-                        });
+                    };
+                    if let Some(hit) = pick_best_plugin_match(
+                        pid.as_str(),
+                        &pname,
+                        picon.as_deref(),
+                        &target,
+                        &page.items,
+                    ) {
+                        let is_strict = hit.confidence != vessel_domain::CrossSourceConfidence::NeedsReview;
+                        if best.as_ref().is_none_or(|b| hit.score > b.score) {
+                            best = Some(hit);
+                        }
+                        if is_strict {
+                            break;
+                        }
                     }
                 }
                 best
@@ -1222,8 +1192,8 @@ impl VesselEngine {
     }
 
     /// Starts progressive cross-source discovery in the background and immediately returns a
-    /// `request_id`. As each plugin finishes searching, matching results are emitted immediately
-    /// via `EngineEvent::CrossSourcePartialMatch`, followed by `EngineEvent::CrossSourceCompleted`.
+    /// `request_id`. Uses recent search results (zero-request handoff) first and emits
+    /// `EngineEvent::CrossSourcePartialMatch` as each plugin resolves.
     pub async fn start_cross_source_discovery(
         &self,
         exclude_plugin_id: Option<String>,
@@ -1233,13 +1203,6 @@ impl VesselEngine {
         media_type: MediaType,
     ) -> VesselResult<String> {
         let request_id = crate::next_unique_id("xsrc");
-        let mut query_titles = vec![normalize_match_title(&title)];
-        if let Some(ref orig) = original_title {
-            let norm = normalize_match_title(orig);
-            if !norm.is_empty() && !query_titles.contains(&norm) {
-                query_titles.push(norm);
-            }
-        }
         let search_query = title.trim().to_owned();
         if search_query.is_empty() {
             self.event_sink.emit(EngineEvent::CrossSourceCompleted {
@@ -1249,6 +1212,8 @@ impl VesselEngine {
             return Ok(request_id);
         }
 
+        let app_lang = self.resolve_effective_app_language().await;
+        let prefs = self.get_ui_preferences().await.unwrap_or_default().cross_source;
         let plugins = self.list_plugins().await?;
         let targets: Vec<_> = plugins
             .into_iter()
@@ -1261,6 +1226,8 @@ impl VesselEngine {
                         .is_none_or(|ex| ex != p.manifest.id.as_str())
                     && p.manifest.capabilities.contains(&PluginCapability::Vod)
                     && p.manifest.capabilities.contains(&PluginCapability::Search)
+                    && crate::cross_source::effective_titles_integration(&p.manifest, &prefs)
+                        != vessel_domain::TitlesIntegrationMode::Exclude
             })
             .collect();
 
@@ -1273,6 +1240,7 @@ impl VesselEngine {
             return Ok(request_id);
         }
 
+        let cached_search_items = self.search_context.lock().await.recent_items_by_plugin();
         let concurrency = self.pool.recommended_search_concurrency().await;
         let pool = Arc::clone(&self.pool);
         let sink = Arc::clone(&self.event_sink);
@@ -1281,58 +1249,82 @@ impl VesselEngine {
         tokio::spawn(async move {
             let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
             let mut set = tokio::task::JoinSet::new();
+            let empty_ids = vessel_domain::ExternalIds::default();
+            let localized_titles = std::collections::BTreeMap::new();
 
             for stored in targets {
                 let pid = stored.manifest.id.clone();
                 let pname = stored.manifest.name.clone();
                 let picon = stored.manifest.icon.clone();
+                let queries = pick_queries_for_plugin(
+                    &stored.manifest,
+                    &search_query,
+                    original_title.as_deref(),
+                    &app_lang,
+                    &localized_titles,
+                );
+                let pre_items = cached_search_items.get(pid.as_str()).cloned();
                 let pool = Arc::clone(&pool);
                 let sem = Arc::clone(&semaphore);
-                let q = search_query.clone();
-                let q_titles = query_titles.clone();
+                let t_title = search_query.clone();
+                let t_orig = original_title.clone();
+                let t_ids = empty_ids.clone();
+                let t_trans = localized_titles.clone();
 
                 set.spawn(async move {
-                    let _permit = sem.acquire().await;
-                    let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
-                        let provider = pool.get_or_load(&pid).await?;
-                        let empty_filters = std::collections::BTreeMap::new();
-                        <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
-                            &provider,
-                            &q,
-                            &empty_filters,
-                            1,
-                        )
-                        .await
-                    })
-                    .await;
-
-                    let Ok(Ok(page)) = res else {
-                        return None;
+                    let target = MatchTarget {
+                        title: &t_title,
+                        original_title: t_orig.as_deref(),
+                        year,
+                        media_type,
+                        external_ids: &t_ids,
+                        localized_titles: &t_trans,
                     };
+                    if let Some(ref cached) = pre_items
+                        && let Some(hit) = pick_best_plugin_match(
+                            pid.as_str(),
+                            &pname,
+                            picon.as_deref(),
+                            &target,
+                            cached,
+                        )
+                    {
+                        return Some(hit);
+                    }
+
+                    let _permit = sem.acquire().await;
                     let mut best: Option<CrossSourceMatch> = None;
-                    for item in page.items {
-                        let score = score_cross_source_candidate(
-                            &q_titles,
-                            year,
-                            media_type,
-                            &item.title,
-                            item.year,
-                            item.media_type,
-                        );
-                        if score < 45 {
+                    for q in queries {
+                        let res = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                            let provider = pool.get_or_load(&pid).await?;
+                            let empty_filters = std::collections::BTreeMap::new();
+                            <vessel_plugin_rt::QuickJsContentProvider as vessel_domain::ContentProvider>::search(
+                                &provider,
+                                &q,
+                                &empty_filters,
+                                1,
+                            )
+                            .await
+                        })
+                        .await;
+                        let Ok(Ok(page)) = res else {
                             continue;
-                        }
-                        if best.as_ref().is_none_or(|b| score > b.score) {
-                            best = Some(CrossSourceMatch {
-                                plugin_id: pid.to_string(),
-                                plugin_name: pname.clone(),
-                                plugin_icon_url: picon.clone(),
-                                native_id: item.native_id,
-                                matched_title: item.title,
-                                year: item.year,
-                                poster: item.poster,
-                                score,
-                            });
+                        };
+                        if let Some(hit) = pick_best_plugin_match(
+                            pid.as_str(),
+                            &pname,
+                            picon.as_deref(),
+                            &target,
+                            &page.items,
+                        ) {
+                            let is_strict = hit.confidence
+                                != vessel_domain::CrossSourceConfidence::NeedsReview;
+                            if best.as_ref().is_none_or(|b| hit.score > b.score) {
+                                best = Some(hit);
+                            }
+                            if is_strict {
+                                break;
+                            }
                         }
                     }
                     best

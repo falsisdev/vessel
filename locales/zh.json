@@ -221,7 +221,15 @@
     "download_season": "下载整季",
     "season_queued": "已将 {count} 集加入下载队列",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "管理匹配源",
+    "review_candidates_title": "发现 {count} 个可能匹配的来源（请确认）",
+    "review_candidates_desc": "为避免错片或翻拍误匹配已暂缓加载，确认后即可获取播放源。",
+    "match_verified": "ID 已验证",
+    "match_high": "精确匹配",
+    "match_needs_review": "需确认",
+    "exclude_source": "排除",
+    "unexclude_source": "取消排除"
   },
   "library": {
     "title": "媒体库",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "自动跨源聚合与 Titles Container",
+    "cross_source_enabled": "自动搜索其他已启用来源",
+    "cross_source_enabled_desc": "播放时自动从所有兼容插件获取经校验的播放流。",
+    "cross_source_prematch": "详情页后台预匹配",
+    "cross_source_prematch_desc": "打开详情页时在短期内存缓存中预匹配来源，加快选源速度。",
+    "cross_source_pin_titles": "在搜索顶部置顶 Titles Container",
+    "cross_source_pin_titles_desc": "未自定义顺序时，始终优先展示与系统语言同步的 Titles Container 结果。",
+    "cross_source_plugins_title": "按插件自定义集成",
+    "cross_source_plugins_desc": "控制每个插件是否参与自动聚合及在搜索中的展示方式。",
+    "cross_source_mode_default": "插件默认",
+    "cross_source_mode_merge": "合并至 Titles Container",
+    "cross_source_mode_standalone": "在搜索中独立显示",
+    "cross_source_mode_exclude": "排除自动聚合"
   },
   "subtitles": {
     "preview_title": "字幕预览",

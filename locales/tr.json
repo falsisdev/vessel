@@ -221,7 +221,15 @@
     "download_season": "Sezonu İndir",
     "season_queued": "{count} bölüm indirme kuyruğuna eklendi",
     "no_streams_cta_desc": "Bu içerik için yayın kaynağı bulunamadı. İzlemek için mağazadan bir yayın eklentisi kurun.",
-    "open_plugin_store": "Eklenti Mağazasını Aç"
+    "open_plugin_store": "Eklenti Mağazasını Aç",
+    "manage_source_matches": "Eşleşmeleri Düzenle",
+    "review_candidates_title": "Eşleşebilecek {count} kaynak daha bulundu (kontrol et)",
+    "review_candidates_desc": "Yanlış içerik veya remake riskini önlemek için bekletildi. Onaylarsanız akışları getirilir.",
+    "match_verified": "ID Doğrulandı",
+    "match_high": "Katı Eşleşme",
+    "match_needs_review": "Kontrol Et",
+    "exclude_source": "Hariç Tut",
+    "unexclude_source": "Hariçten Çıkar"
   },
   "library": {
     "title": "Kütüphane",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Sinematik",
     "preset_minimal": "Minimal",
     "preset_compact": "Kompakt",
-    "spoiler_thumbnails": "İzlenmemiş bölüm kapaklarını bulanıklaştır"
+    "spoiler_thumbnails": "İzlenmemiş bölüm kapaklarını bulanıklaştır",
+    "cross_source_title": "Otomatik Kaynak Birleştirme & Titles Container",
+    "cross_source_enabled": "Diğer etkin kaynaklardan otomatik akış ara",
+    "cross_source_enabled_desc": "Bir içerik açıldığında uyumlu tüm eklentilerden doğrulanmış ve remake korumalı akışları otomatik getirir.",
+    "cross_source_prematch": "Detay sayfasında arka planda ön-keşif",
+    "cross_source_prematch_desc": "Detay sayfası açıldığında eşleşen kaynakları birkaç dakikalık geçici belleğe alarak akış aramayı hızlandırır.",
+    "cross_source_pin_titles": "Aramada Titles Container'ı en üste sabitle",
+    "cross_source_pin_titles_desc": "Özel arama sırası belirtilmedikçe cihaz dilindeki Titles Container sonuçlarını en üstte gösterir.",
+    "cross_source_plugins_title": "Eklenti Bazlı Birleştirme & Kontroller",
+    "cross_source_plugins_desc": "Her eklentinin otomatik akış aramasına katılımını ve Titles Container davranışını özelleştirin.",
+    "cross_source_mode_default": "Eklenti Varsayılanı",
+    "cross_source_mode_merge": "Titles Container'da Birleş",
+    "cross_source_mode_standalone": "Aramada Bağımsız Göster",
+    "cross_source_mode_exclude": "Otomatikten Hariç Tut"
   },
   "subtitles": {
     "preview_title": "Altyazı Önizleme",

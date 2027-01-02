@@ -350,7 +350,8 @@ async function getOptionalTmdbDetails(
 } | null> {
   const apiKey = await readSetting("tmdbApiKey");
   if (!apiKey) return null;
-  const lang = (await readSetting("language")) || "en-US";
+  const rawLang = await readSetting("language");
+  const lang = !rawLang || rawLang.toLowerCase() === "auto" ? "en-US" : rawLang;
   const url = `${TMDB_BASE}/find/${encodeURIComponent(imdbId)}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=${encodeURIComponent(lang)}`;
   const data = await fetchJson<{
     movie_results?: Array<{
@@ -525,7 +526,8 @@ function getCatalogTitles(rawLang: string): CatalogTitleSet {
 export default definePlugin({
   async getHomeFeed() {
     const startedAt = Date.now();
-    const lang = (await readSetting("language")) || "en-US";
+    const rawLang = await readSetting("language");
+  const lang = !rawLang || rawLang.toLowerCase() === "auto" ? "en-US" : rawLang;
     const titles = getCatalogTitles(lang);
     const [topMovies, topSeries, ratedMovies, ratedSeries] = await Promise.all([
       fetchCatalog("movie", "top", undefined, 4500),

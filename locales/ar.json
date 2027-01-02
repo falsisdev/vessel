@@ -221,7 +221,15 @@
     "download_season": "تنزيل الموسم",
     "season_queued": "تمت إضافة {count} حلقة إلى قائمة التنزيل",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "إدارة التطابقات",
+    "review_candidates_title": "تم العثور على {count} مصدر إضافي محتمل — تحقق للدمج",
+    "review_candidates_desc": "تم تعليقها لتجنب العناوين الخاطئة أو النسخ المعاد إنتاجها. وافق لجلب التدفقات.",
+    "match_verified": "تطابق معرّف مؤكد",
+    "match_high": "تطابق دقيق",
+    "match_needs_review": "يحتاج مراجعة",
+    "exclude_source": "استبعاد",
+    "unexclude_source": "إلغاء الاستبعاد"
   },
   "library": {
     "title": "المكتبة",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "دمج المصادر التلقائي و Titles Container",
+    "cross_source_enabled": "البحث تلقائياً في المصادر المفعّلة الأخرى",
+    "cross_source_enabled_desc": "يجلب التدفقات المؤكدة والآمنة تلقائياً من جميع الإضافات المتوافقة عند التشغيل.",
+    "cross_source_prematch": "مطابقة مسبقة في الخلفية عند فتح التفاصيل",
+    "cross_source_prematch_desc": "يحفظ التطابقات مؤقتاً في الذاكرة لبضع دقائق عند فتح صفحة التفاصيل لتسريع التشغيل.",
+    "cross_source_pin_titles": "تثبيت Titles Container أعلى نتائج البحث",
+    "cross_source_pin_titles_desc": "يعرض نتائج Titles Container المترجمة أولاً دائماً ما لم يُحدد ترتيب مخصص.",
+    "cross_source_plugins_title": "التحكم لكل إضافة",
+    "cross_source_plugins_desc": "تحكم بمشاركة كل إضافة في البحث التلقائي وطريقة دمجها مع Titles Container.",
+    "cross_source_mode_default": "افتراضي الإضافة",
+    "cross_source_mode_merge": "دمج في Titles Container",
+    "cross_source_mode_standalone": "إظهار بشكل مستقل في البحث",
+    "cross_source_mode_exclude": "استبعاد من الدمج التلقائي"
   },
   "subtitles": {
     "preview_title": "معاينة الترجمة",

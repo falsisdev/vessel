@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -683,6 +684,7 @@ fun SettingsSubPageScreen(
         localSub == "bars" -> VesselI18n.tr("settings.sub_bars")
         localSub == "startup_tv" -> VesselI18n.tr("settings.sub_startup_tv")
         localSub == "playback_behavior" -> VesselI18n.tr("settings.sub_playback_behavior")
+        localSub == "cross_source" -> VesselI18n.tr("settings.cross_source_title")
         localSub == "downloads_notifs" -> VesselI18n.tr("settings.sub_downloads_notifs")
         localSub == "network_proxy" -> VesselI18n.tr("settings.sub_network_proxy")
         localSub == "metadata_api" -> VesselI18n.tr("settings.sub_metadata_api")
@@ -2058,6 +2060,13 @@ fun SettingsSubPageScreen(
                                     )
                                     HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
                                     SettingsMenuRow(
+                                        icon = Icons.Default.Layers,
+                                        title = VesselI18n.tr("settings.cross_source_title"),
+                                        subtitle = if (prefs.crossSource.enabled) VesselI18n.tr("settings.cross_source_enabled") else VesselI18n.tr("common.disabled", "Disabled"),
+                                        onClick = { localSub = "cross_source" },
+                                    )
+                                    HorizontalDivider(color = palette.border.copy(alpha = 0.35f))
+                                    SettingsMenuRow(
                                         icon = Icons.Default.Notifications,
                                         title = VesselI18n.tr("settings.sub_downloads_notifs"),
                                         subtitle = VesselI18n.tr("settings.sub_downloads_notifs_desc"),
@@ -2065,6 +2074,11 @@ fun SettingsSubPageScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                    "cross_source" -> {
+                        item {
+                            dev.falsis.vessel.ui.components.CrossSourceSettingsSection(repo = repo)
                         }
                     }
                     "playback_behavior" -> {

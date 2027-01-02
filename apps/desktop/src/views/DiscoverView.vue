@@ -78,10 +78,16 @@ const showSearchResults = computed(() => activeSearchQuery.value.trim().length >
 const searchBucketEntries = computed(() => {
   const excluded = new Set(uiPreferences.value.searchExcludedPluginIds ?? [])
   const order = uiPreferences.value.searchPluginOrder ?? []
+  const pinTitlesFirst = uiPreferences.value.crossSource?.pinTitlesContainerFirst !== false
+  const hasExplicitTitlesOrder = order.includes('titles-container')
   const rank = new Map(order.map((id, i) => [id, i]))
+  const rankFor = (pid: string): number => {
+    if (pinTitlesFirst && !hasExplicitTitlesOrder && pid === 'titles-container') return -1
+    return rank.get(pid) ?? 9999
+  }
   return Object.entries(searchBuckets.value)
     .filter(([pid]) => (selectedPluginId.value ? pid === selectedPluginId.value : !excluded.has(pid)))
-    .sort(([a], [b]) => (rank.get(a) ?? 9999) - (rank.get(b) ?? 9999))
+    .sort(([a], [b]) => rankFor(a) - rankFor(b))
     .map(([pid, list]) => {
       const tf = typeFilter.value
       const filtered = tf === 'all'

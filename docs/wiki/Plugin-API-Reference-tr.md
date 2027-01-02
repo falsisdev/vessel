@@ -45,6 +45,7 @@ Bu sayfa **Vessel Eklenti Çalışma Zamanı (`vessel-plugin-rt`)** için eksiks
 | `settingsSchema` | `PluginSettingField[]` | Hayır | Eklenti Detay → Ayarlar ekranında otomatik oluşturulan ayarlar. |
 | `uiModules` | `PluginUiModuleDecl[]` | Hayır | Deklaratif yerel widget/sayfa tanımları. |
 | `configureUrl` | `string` | Hayır | Harici yapılandırma bağlantısı (opsiyonel). |
+| `titlesIntegration` | `"auto" \| "merge" \| "standalone" \| "exclude"` | Hayır | Eklentinin Arama ve otomatik çapraz-kaynak birleştirmede `Titles Container` ile davranışını belirler (varsayılan `"auto"`). Kullanıcı Ayarlar'dan eklenti bazlı ezebilir. |
 
 ---
 

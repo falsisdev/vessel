@@ -142,6 +142,11 @@ pub enum EngineEvent {
         total_count: usize,
     },
     #[serde(rename_all = "camelCase")]
+    StreamsReviewCandidates {
+        request_id: String,
+        candidates: Vec<CrossSourceMatch>,
+    },
+    #[serde(rename_all = "camelCase")]
     StreamsCompleted {
         request_id: String,
         total_count: usize,

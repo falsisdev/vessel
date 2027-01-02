@@ -221,7 +221,15 @@
     "download_season": "シーズンをダウンロード",
     "season_queued": "{count}話のダウンロードをキューに追加しました",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "一致ソースを管理",
+    "review_candidates_title": "一致候補のソースが {count} 件見つかりました（確認）",
+    "review_candidates_desc": "別作品やリメイクの誤一致を防ぐため保留しています。承認するとストリームを取得します。",
+    "match_verified": "ID一致",
+    "match_high": "厳密一致",
+    "match_needs_review": "要確認",
+    "exclude_source": "除外",
+    "unexclude_source": "除外解除"
   },
   "library": {
     "title": "ライブラリ",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "自動クロスソース & Titles Container",
+    "cross_source_enabled": "他の有効なソースから自動検索",
+    "cross_source_enabled_desc": "再生時に対応プラグインから検証済みのストリームを自動収集します。",
+    "cross_source_prematch": "詳細画面でバックグラウンド事前一致",
+    "cross_source_prematch_desc": "詳細を開いた際に数分間のRAMキャッシュへ一致候補を保持し、再生開始を高速化します。",
+    "cross_source_pin_titles": "検索結果の最上部に Titles Container を固定",
+    "cross_source_pin_titles_desc": "カスタム並び順がない限り、アプリ言語の Titles Container を最上部に表示します。",
+    "cross_source_plugins_title": "プラグイン別の統合設定",
+    "cross_source_plugins_desc": "各プラグインの自動参加と Titles Container との統合方法を調整します。",
+    "cross_source_mode_default": "プラグイン標準",
+    "cross_source_mode_merge": "Titles Container に統合",
+    "cross_source_mode_standalone": "検索に個別表示",
+    "cross_source_mode_exclude": "自動統合から除外"
   },
   "subtitles": {
     "preview_title": "字幕プレビュー",

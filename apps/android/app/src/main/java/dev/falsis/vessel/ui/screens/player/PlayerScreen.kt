@@ -180,6 +180,7 @@ import dev.falsis.vessel.ui.isLiveMediaIdentifier
 import dev.falsis.vessel.ui.screens.player.ExoPlayerController
 import dev.falsis.vessel.ui.screens.player.MpvKitController
 import dev.falsis.vessel.ui.screens.player.PlayerBackendEngine
+import dev.falsis.vessel.ui.screens.player.PlayerTrackItem
 import dev.falsis.vessel.ui.screens.player.VesselPlayerController
 import dev.falsis.vessel.ui.components.VesselSwitchRow
 import dev.falsis.vessel.ui.theme.LocalIsInPipMode
@@ -218,6 +219,46 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onGoToDetails: () -> Unit,
 ) {
+    val prefs by repo.uiPreferences.collectAsState()
+    val state = remember {
+        PlayerScreenState(
+            initialDetail = detail,
+            initialEpisode = episode,
+            initialStreamResult = streamResult,
+            initialStreamIndex = initialStreamIndex,
+            initialPositionMs = initialPositionMs,
+            initialSecondarySubPos = prefs.dualSubtitle.secondaryPosition,
+        )
+    }
+    state.syncInputs(
+        detail = detail,
+        episode = episode,
+        streamResult = streamResult,
+        initialStreamIndex = initialStreamIndex,
+        initialPositionMs = initialPositionMs,
+    )
+    state.PlayerScreenBody(
+        repo = repo,
+        pluginId = pluginId,
+        nativeId = nativeId,
+        channelStreams = channelStreams,
+        onBack = onBack,
+        onGoToDetails = onGoToDetails,
+    )
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerScreenState.PlayerScreenBody(
+    repo: VesselRepository,
+    pluginId: String,
+    nativeId: String,
+    channelStreams: Map<String, List<StreamCandidate>>,
+    onBack: () -> Unit,
+    onGoToDetails: () -> Unit,
+) {
+    syncDerivedKeys()
     val context = LocalContext.current
     val view = LocalView.current
     val activity = context as? Activity
@@ -230,36 +271,6 @@ fun PlayerScreen(
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
-
-    var activeDetail by remember(detail) { mutableStateOf(detail) }
-    var currentEpisode by remember(episode) { mutableStateOf(episode) }
-    val initialNonNullStreamResult = streamResult ?: StreamResult()
-    var activeStreamResult by remember(streamResult) { mutableStateOf(initialNonNullStreamResult) }
-    var selectedIndex by remember(streamResult) {
-        mutableIntStateOf(initialStreamIndex.coerceIn(0, (initialNonNullStreamResult.streams.size - 1).coerceAtLeast(0)))
-    }
-    var currentStartPosMs by remember(episode) { mutableLongStateOf(initialPositionMs) }
-
-    // Progressive CloudStream-style stream discovery state
-    var isDiscoveringStreams by remember(episode, streamResult) { mutableStateOf(streamResult == null || streamResult.streams.isEmpty()) }
-    var streamLoadingSkipped by remember(episode, streamResult) { mutableStateOf(false) }
-    var discoveryCheckedCount by remember(episode, streamResult) { mutableIntStateOf(0) }
-    var discoveryTotalCount by remember(episode, streamResult) { mutableIntStateOf(1) }
-    var discoveryError by remember(episode, streamResult) { mutableStateOf<String?>(null) }
-    var discoveryRetryNonce by remember { mutableIntStateOf(0) }
-
-    // Brightness (-0.72f..1.0f where <=0 is extra-dim overlay + min hardware brightness) & opposite-side vertical HUD bars
-    var virtualBrightness by remember { mutableFloatStateOf(0.5f) }
-    var extraDimAlpha by remember { mutableFloatStateOf(0f) }
-    var verticalBarType by remember { mutableStateOf<String?>(null) } // "volume" | "brightness"
-    var verticalBarFraction by remember { mutableFloatStateOf(0.5f) }
-    var verticalBarPercent by remember { mutableStateOf("50%") }
-    var verticalBarNonce by remember { mutableIntStateOf(0) }
-
-    // YouTube-style horizontal swipe-to-seek state
-    var swipeSeekActive by remember { mutableStateOf(false) }
-    var swipeSeekDeltaMs by remember { mutableLongStateOf(0L) }
-    var swipeSeekBaseMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(verticalBarNonce) {
         if (verticalBarType != null) {
@@ -295,73 +306,11 @@ fun PlayerScreen(
         )
     }
 
-    var isLocked by remember { mutableStateOf(false) }
-    var isLandscape by remember { mutableStateOf(true) }
-    var controlsVisible by remember { mutableStateOf(true) }
-    var showStatsHud by remember { mutableStateOf(false) }
-    var playbackStats by remember { mutableStateOf<PlaybackStats?>(null) }
-    var interactionNonce by remember { mutableIntStateOf(0) }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-    var activeDrawer by remember { mutableStateOf<PlayerDrawer?>(null) }
-    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
-    var longPressSpeedActive by remember { mutableStateOf(false) }
-    var playerVolume by remember { mutableFloatStateOf(1.0f) }
-    var isMuted by remember { mutableStateOf(false) }
-
-    var isPlaying by remember { mutableStateOf(false) }
-    var isBuffering by remember { mutableStateOf(true) }
-    var torrentStatusLabel by remember { mutableStateOf<String?>(null) }
-    var playbackError by remember { mutableStateOf<String?>(null) }
-    var switchingEpisode by remember { mutableStateOf(false) }
-    var forceHlsRetry by remember { mutableStateOf(false) }
-    var forceProxyRetry by remember { mutableStateOf(false) }
-    var autoMpvFallbackForStream by remember(currentEpisode, selectedIndex) { mutableStateOf(false) }
-
     LaunchedEffect(isLive) {
         if (isLive && (activeDrawer == PlayerDrawer.AUDIO || activeDrawer == PlayerDrawer.SUBTITLES)) {
             activeDrawer = null
         }
     }
-    var lastLoadWasProxied by remember { mutableStateOf(false) }
-
-    var embeddedSubsDisabled by remember { mutableStateOf(true) }
-
-    // External parsed subtitles (full Desktop SubtitleParser + Sync Delay + Styling parity)
-    var activeExternalSubIndex by remember(currentEpisode, selectedIndex) { mutableIntStateOf(-1) }
-    var subtitleDelayMs by remember { mutableLongStateOf(0L) }
-    var subtitleTranscriptOpen by remember { mutableStateOf(false) }
-    var subtitleTranscriptQuery by remember { mutableStateOf("") }
-    var externalCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
-    var secondarySubIndex by remember { mutableStateOf(-1) }
-    var secondaryCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
-    var secondarySubPos by remember { mutableStateOf(prefs.dualSubtitle.secondaryPosition) }
-    var loadingSubtitle by remember { mutableStateOf(false) }
-    var subtitleError by remember { mutableStateOf<String?>(null) }
-    var extraFetchedSubs by remember(currentEpisode) { mutableStateOf<List<SubtitleTrack>>(emptyList()) }
-    var extSubOpen by remember(currentEpisode) { mutableStateOf(false) }
-    var extSubQueryText by remember(currentEpisode) { mutableStateOf("") }
-    var extSubLangMode by remember(currentEpisode) { mutableStateOf("preferred") }
-    var extSubSourceFilter by remember(currentEpisode) { mutableStateOf("all") }
-    var extSubSearching by remember { mutableStateOf(false) }
-    var extSubResolvingKey by remember { mutableStateOf<String?>(null) }
-    var extSubHits by remember(currentEpisode) { mutableStateOf<List<SubtitleSearchHit>>(emptyList()) }
-    var extSubErrors by remember(currentEpisode) { mutableStateOf<List<SubtitleProviderError>>(emptyList()) }
-    var extSubSearchedOnce by remember(currentEpisode) { mutableStateOf(false) }
-
-    var skipSegments by remember(currentEpisode) { mutableStateOf<List<SkipSegment>>(emptyList()) }
-    var skipFetchSeq by remember(currentEpisode) { mutableIntStateOf(0) }
-    var lastSkipFetchDurationMs by remember(currentEpisode) { mutableLongStateOf(-1L) }
-    var dismissedSkipKeys by remember(currentEpisode) { mutableStateOf<Set<String>>(emptySet()) }
-    var dismissUpNext by remember(currentEpisode) { mutableStateOf(false) }
-
-    var currentPosMs by remember { mutableLongStateOf(initialPositionMs) }
-    var bufferedPosMs by remember { mutableLongStateOf(0L) }
-    var totalDurMs by remember { mutableLongStateOf(0L) }
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubPreviewMs by remember { mutableLongStateOf(0L) }
-
-    var gestureHudLabel by remember { mutableStateOf<String?>(null) }
-    var gestureHudNonce by remember { mutableIntStateOf(0) }
 
     val activeCandidate =
         activeStreamResult.streams.getOrNull(selectedIndex) ?: activeStreamResult.streams.firstOrNull()
@@ -420,53 +369,59 @@ fun PlayerScreen(
             discoveryCheckedCount = 1
         }
 
-        // Background cross-source stream discovery (silently appends to Sources list while playing!)
-        runCatching {
-            val matches = repo.discoverCrossSourceMatches(
-                excludePluginId = pluginId,
-                title = activeDetail.title,
-                originalTitle = activeDetail.originalTitle,
-                year = activeDetail.year,
-                mediaType = activeDetail.type,
-            ).take(3)
-            discoveryTotalCount = 1 + matches.size
-            for (match in matches) {
-                runCatching {
-                    val mDetail = repo.getDetails(match.pluginId, match.nativeId)
-                    val targetEp = if (activeDetail.type == "movie") {
-                        mDetail.episodes.firstOrNull()
-                    } else {
-                        mDetail.episodes.firstOrNull {
-                            it.season == currentEpisode.season && it.episode == currentEpisode.episode
+        // Background cross-source stream discovery (silently appends strict/verified matches to Sources list while playing!)
+        if (prefs.crossSource.enabled) {
+            runCatching {
+                val matches = repo.discoverCrossSourceMatches(
+                    excludePluginId = pluginId,
+                    title = activeDetail.title,
+                    originalTitle = activeDetail.originalTitle,
+                    year = activeDetail.year,
+                    mediaType = activeDetail.type,
+                ).filter { it.confidence != "needs_review" }.take(3)
+                discoveryTotalCount = 1 + matches.size
+                for (match in matches) {
+                    runCatching {
+                        val mDetail = repo.getDetails(match.pluginId, match.nativeId)
+                        val targetYear = activeDetail.year
+                        val candYear = mDetail.year
+                        val yearConflict = targetYear != null && candYear != null && kotlin.math.abs(targetYear - candYear) > 1
+                        if (mDetail.type != activeDetail.type || yearConflict) return@runCatching
+                        val targetEp = if (activeDetail.type == "movie") {
+                            mDetail.episodes.firstOrNull()
+                        } else {
+                            mDetail.episodes.firstOrNull {
+                                it.season == currentEpisode.season && it.episode == currentEpisode.episode
+                            }
                         }
-                    }
-                    if (targetEp != null) {
-                        val extraSr = repo.getStreams(match.pluginId, targetEp.streamId)
-                        if (extraSr.streams.isNotEmpty()) {
-                            val existingUrls = activeStreamResult.streams.map { it.url }.toSet()
-                            val tagged = extraSr.streams
-                                .filter { it.url !in existingUrls }
-                                .map { s ->
-                                    s.copy(
-                                        pluginId = s.pluginId ?: match.pluginId,
-                                        pluginName = s.pluginName ?: match.pluginName,
+                        if (targetEp != null) {
+                            val extraSr = repo.getStreams(match.pluginId, targetEp.streamId)
+                            if (extraSr.streams.isNotEmpty()) {
+                                val existingUrls = activeStreamResult.streams.map { it.url }.toSet()
+                                val tagged = extraSr.streams
+                                    .filter { it.url !in existingUrls }
+                                    .map { s ->
+                                        s.copy(
+                                            pluginId = s.pluginId ?: match.pluginId,
+                                            pluginName = s.pluginName ?: match.pluginName,
+                                        )
+                                    }
+                                if (tagged.isNotEmpty()) {
+                                    val wasEmpty = activeStreamResult.streams.isEmpty()
+                                    activeStreamResult = activeStreamResult.copy(
+                                        streams = activeStreamResult.streams + tagged,
+                                        subtitles = (activeStreamResult.subtitles + extraSr.subtitles).distinctBy { it.id },
                                     )
-                                }
-                            if (tagged.isNotEmpty()) {
-                                val wasEmpty = activeStreamResult.streams.isEmpty()
-                                activeStreamResult = activeStreamResult.copy(
-                                    streams = activeStreamResult.streams + tagged,
-                                    subtitles = (activeStreamResult.subtitles + extraSr.subtitles).distinctBy { it.id },
-                                )
-                                if (wasEmpty) {
-                                    selectedIndex = 0
-                                    discoveryError = null
+                                    if (wasEmpty) {
+                                        selectedIndex = 0
+                                        discoveryError = null
+                                    }
                                 }
                             }
                         }
                     }
+                    discoveryCheckedCount++
                 }
-                discoveryCheckedCount++
             }
         }
 
@@ -694,9 +649,6 @@ fun PlayerScreen(
             }
         }
     }
-
-    var isAutoSearchingSubtitles by remember { mutableStateOf(false) }
-    var lastAutoSubKey by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(activeCandidate?.url, currentEpisode.streamId, sessionOverrides, isLive) {
         if (isLive) return@LaunchedEffect
@@ -1428,7 +1380,6 @@ fun PlayerScreen(
         }
     }
 
-    var upNextCountdownSecs by remember { mutableStateOf(0) }
     LaunchedEffect(showUpNext, nextEpisode?.streamId, isLocked, activeDrawer) {
         if (!showUpNext || nextEpisode == null || isLocked || activeDrawer != null) {
             upNextCountdownSecs = 0
@@ -1499,20 +1450,6 @@ fun PlayerScreen(
         currentPosMs = target
         showHud(if (deltaMs < 0) VesselI18n.tr("player.seek_back_10") else VesselI18n.tr("player.seek_fwd_10"))
     }
-
-    val playerRootFocusRequester = remember { FocusRequester() }
-    val playPauseFocusRequester = rememberSafeFocusRequester()
-    val drawerFirstFocusRequester = remember { FocusRequester() }
-    val drawerCloseFocusRequester = rememberSafeFocusRequester()
-    val backBtnFocus = rememberSafeFocusRequester()
-    val sourcesPillFocus = rememberSafeFocusRequester()
-    val scrubberFocus = rememberSafeFocusRequester()
-    val bottomPlayPauseFocus = rememberSafeFocusRequester()
-    val errorRetryFocus = remember { FocusRequester() }
-    val skipIntroFocusRequester = rememberSafeFocusRequester()
-    val skipCloseFocusRequester = rememberSafeFocusRequester()
-    var skipIntroHasFocus by remember { mutableStateOf(false) }
-    var skipCloseHasFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeDrawer) {
         if (activeDrawer == null) {
@@ -1594,11 +1531,6 @@ fun PlayerScreen(
         }
         showHud(nextLabel)
         bumpControls()
-    }
-
-    fun saveSubPrefs(transform: (UiPreferences) -> UiPreferences) {
-        val next = transform(prefs)
-        scope.launch { runCatching { repo.saveUiPreferences(next) } }
     }
 
     Box(
@@ -3304,9 +3236,63 @@ fun PlayerScreen(
             }
         }
 
-        // Compact Slide-Over Drawer (Mini Channel List on Start for Live TV, Right Drawer for others)
-        val isMiniLiveChannelList = isLive && activeDrawer == PlayerDrawer.EPISODES
-        AnimatedVisibility(
+        // Compact Slide-Over Drawer (extracted to its own Composable method to keep DEX method size & register count low)
+        PlayerDrawerOverlay(
+            repo = repo,
+            pluginId = pluginId,
+            scope = scope,
+            palette = palette,
+            prefs = prefs,
+            plugins = plugins,
+            isLive = isLive,
+            isTv = isTv,
+            episodes = episodes,
+            currentEpIdx = currentEpIdx,
+            activeCandidate = activeCandidate,
+            availableExternalSubs = availableExternalSubs,
+            audioTracks = audioTracks,
+            embeddedSubTracks = embeddedSubTracks,
+            controller = controller,
+            playerProfiles = playerProfiles,
+            activeSessionProfile = activeSessionProfile,
+            defaultPreferredSubLangs = defaultPreferredSubLangs,
+            playEpisode = ::playEpisode,
+            runExternalSubSearch = ::runExternalSubSearch,
+            bumpControls = ::bumpControls,
+            showHud = ::showHud,
+        )
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerScreenState.PlayerDrawerOverlay(
+    repo: VesselRepository,
+    pluginId: String,
+    scope: kotlinx.coroutines.CoroutineScope,
+    palette: dev.falsis.vessel.ui.theme.VesselPalette,
+    prefs: dev.falsis.vessel.data.UiPreferences,
+    plugins: List<dev.falsis.vessel.data.PluginListEntry>,
+    isLive: Boolean,
+    isTv: Boolean,
+    episodes: List<Episode>,
+    currentEpIdx: Int,
+    activeCandidate: StreamCandidate?,
+    availableExternalSubs: List<SubtitleTrack>,
+    audioTracks: List<PlayerTrackItem>,
+    embeddedSubTracks: List<PlayerTrackItem>,
+    controller: VesselPlayerController,
+    playerProfiles: List<dev.falsis.vessel.data.PlayerProfile>,
+    activeSessionProfile: dev.falsis.vessel.data.PlayerProfile?,
+    defaultPreferredSubLangs: List<String>,
+    playEpisode: (Episode) -> Unit,
+    runExternalSubSearch: () -> Unit,
+    bumpControls: () -> Unit,
+    showHud: (String) -> Unit,
+) {
+    val isMiniLiveChannelList = isLive && activeDrawer == PlayerDrawer.EPISODES
+    AnimatedVisibility(
             visible = activeDrawer != null && !isLocked,
             enter = slideInHorizontally(
                 tween(240),
@@ -3482,7 +3468,6 @@ fun PlayerScreen(
                             }
 
                             PlayerDrawer.SOURCES -> {
-                                var selectedSourceFilter by remember(currentEpisode.streamId) { mutableStateOf(STREAM_FILTER_ALL) }
                                 val sourceBadges = remember(activeStreamResult.streams, plugins, pluginId) {
                                     buildStreamRepoBadges(activeStreamResult.streams, plugins, fallbackPluginId = pluginId)
                                 }
@@ -3716,6 +3701,68 @@ fun PlayerScreen(
                             }
 
                             PlayerDrawer.SUBTITLES -> {
+                                PlayerSubtitlesDrawerContent(
+                                    repo = repo,
+                                    pluginId = pluginId,
+                                    scope = scope,
+                                    palette = palette,
+                                    prefs = prefs,
+                                    activeCandidate = activeCandidate,
+                                    availableExternalSubs = availableExternalSubs,
+                                    embeddedSubTracks = embeddedSubTracks,
+                                    controller = controller,
+                                    defaultPreferredSubLangs = defaultPreferredSubLangs,
+                                    runExternalSubSearch = runExternalSubSearch,
+                                    showHud = showHud,
+                                )
+                            }
+
+                            PlayerDrawer.SETTINGS -> {
+                                PlayerSettingsDrawerContent(
+                                    repo = repo,
+                                    scope = scope,
+                                    palette = palette,
+                                    prefs = prefs,
+                                    isLive = isLive,
+                                    isTv = isTv,
+                                    audioTracks = audioTracks,
+                                    controller = controller,
+                                    playerProfiles = playerProfiles,
+                                    activeSessionProfile = activeSessionProfile,
+                                    bumpControls = bumpControls,
+                                    showHud = showHud,
+                                )
+                            }
+
+                            null -> Unit
+                        }
+                    }
+                }
+            }
+        }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerScreenState.PlayerSubtitlesDrawerContent(
+    repo: VesselRepository,
+    pluginId: String,
+    scope: kotlinx.coroutines.CoroutineScope,
+    palette: dev.falsis.vessel.ui.theme.VesselPalette,
+    prefs: dev.falsis.vessel.data.UiPreferences,
+    activeCandidate: StreamCandidate?,
+    availableExternalSubs: List<SubtitleTrack>,
+    embeddedSubTracks: List<PlayerTrackItem>,
+    controller: VesselPlayerController,
+    defaultPreferredSubLangs: List<String>,
+    runExternalSubSearch: () -> Unit,
+    showHud: (String) -> Unit,
+) {
+    fun saveSubPrefs(transform: (UiPreferences) -> UiPreferences) {
+        val next = transform(prefs)
+        scope.launch { runCatching { repo.saveUiPreferences(next) } }
+    }
                                 if (subtitleTranscriptOpen && externalCues.isNotEmpty()) {
                                     val filteredCues = remember(externalCues, subtitleTranscriptQuery) {
                                         val q = subtitleTranscriptQuery.trim().lowercase(Locale.US)
@@ -4377,9 +4424,25 @@ fun PlayerScreen(
                                         }
                                     }
                                 }
-                            }
+}
 
-                            PlayerDrawer.SETTINGS -> {
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerScreenState.PlayerSettingsDrawerContent(
+    repo: VesselRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    palette: dev.falsis.vessel.ui.theme.VesselPalette,
+    prefs: dev.falsis.vessel.data.UiPreferences,
+    isLive: Boolean,
+    isTv: Boolean,
+    audioTracks: List<PlayerTrackItem>,
+    controller: VesselPlayerController,
+    playerProfiles: List<dev.falsis.vessel.data.PlayerProfile>,
+    activeSessionProfile: dev.falsis.vessel.data.PlayerProfile?,
+    bumpControls: () -> Unit,
+    showHud: (String) -> Unit,
+) {
                                 Column(
                                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(9.dp),
                                     verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -4528,7 +4591,6 @@ fun PlayerScreen(
                                     }
 
                                     // Sleep Timer & External Player
-                                    var sleepTimerMinutes by remember { mutableStateOf(0) }
                                     LaunchedEffect(sleepTimerMinutes) {
                                         if (sleepTimerMinutes > 0) {
                                             delay(sleepTimerMinutes * 60_000L)
@@ -4598,14 +4660,5 @@ fun PlayerScreen(
                                         }
                                     }
                                 }
-                            }
-
-                            null -> Unit
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 

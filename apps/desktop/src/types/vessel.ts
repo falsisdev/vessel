@@ -58,11 +58,13 @@ export interface MediaSummary {
   type: MediaType
   isAnime: boolean
   title: string
+  originalTitle?: string
   year?: number
   poster?: string
   backdrop?: string
   logo?: string
   rating?: number
+  externalIds?: ExternalIds
 }
 
 export interface Episode {
@@ -351,6 +353,7 @@ export interface LinkedMediaSource {
   nativeId: string
   title: string
   poster?: string
+  excluded?: boolean
 }
 
 export interface SearchPage {
@@ -437,6 +440,9 @@ export interface PluginUiModuleDecl {
   title?: string
 }
 
+export type TitlesIntegrationMode = 'auto' | 'merge' | 'standalone' | 'exclude'
+export type CrossSourceConfidence = 'verified' | 'high' | 'needs_review'
+
 export interface PluginManifest {
   schemaVersion: number
   id: string
@@ -455,6 +461,7 @@ export interface PluginManifest {
   settingsSchema: PluginSettingField[]
   configureUrl?: string
   uiModules?: PluginUiModuleDecl[]
+  titlesIntegration?: TitlesIntegrationMode
 }
 
 export interface PluginListEntry {
@@ -696,6 +703,16 @@ export interface CrossSourceMatch {
   year?: number
   poster?: string
   score: number
+  confidence?: CrossSourceConfidence
+  matchReason?: string
+}
+
+export interface CrossSourcePreferences {
+  enabled: boolean
+  preMatchOnDetails: boolean
+  pinTitlesContainerFirst: boolean
+  pluginOverrides: Record<string, TitlesIntegrationMode>
+  disabledPluginIds: string[]
 }
 
 export interface DiscoverPreferences {
@@ -851,6 +868,7 @@ export interface UiPreferences {
   searchExcludedPluginIds?: string[]
   showSearchTrends?: boolean
   discover?: DiscoverPreferences
+  crossSource?: CrossSourcePreferences
 }
 
 export type LiveTvViewMode =
@@ -1000,6 +1018,11 @@ export type EngineEvent =
       error?: string
       completedCount: number
       totalCount: number
+    }
+  | {
+      type: 'streams_review_candidates'
+      requestId: string
+      candidates: CrossSourceMatch[]
     }
   | {
       type: 'streams_completed'

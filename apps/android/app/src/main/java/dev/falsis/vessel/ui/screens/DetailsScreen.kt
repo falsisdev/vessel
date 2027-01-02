@@ -284,6 +284,7 @@ fun DetailsScreen(
     var activeEpisodeForSources by remember { mutableStateOf<Episode?>(null) }
     var loadingStreams by remember { mutableStateOf(false) }
     var resolvedStreamResult by remember { mutableStateOf<StreamResult?>(null) }
+    var reviewCandidates by remember { mutableStateOf<List<dev.falsis.vessel.data.CrossSourceMatch>>(emptyList()) }
     var activeStreamsReqId by remember { mutableStateOf<String?>(null) }
     var startStreamsJob by remember { mutableStateOf<Job?>(null) }
     var includeDiscoveryJob by remember { mutableStateOf<Job?>(null) }
@@ -632,6 +633,7 @@ fun DetailsScreen(
         streamChallenge = null
         activeEpisodeForSources = null
         resolvedStreamResult = null
+        reviewCandidates = emptyList()
         loadingStreams = false
         streamsCompletedCount = 0
         streamsTotalCount = 0
@@ -643,6 +645,15 @@ fun DetailsScreen(
         repo.streamEvents.collect { ev ->
             if (!isActive || activeStreamsReqId != reqId) return@collect
             if (ev.requestId != reqId) return@collect
+            if (ev.reviewCandidates.isNotEmpty()) {
+                val merged = reviewCandidates.toMutableList()
+                for (c in ev.reviewCandidates) {
+                    if (merged.none { it.pluginId == c.pluginId && it.nativeId == c.nativeId }) {
+                        merged.add(c)
+                    }
+                }
+                reviewCandidates = merged.sortedByDescending { it.score }
+            }
             if (ev.done) {
                 streamsCompletedCount = ev.totalCount
                 streamsTotalCount = ev.totalCount
@@ -680,6 +691,7 @@ fun DetailsScreen(
         startStreamsJob?.cancel()
         activeEpisodeForSources = ep
         resolvedStreamResult = StreamResult()
+        reviewCandidates = emptyList()
         loadingStreams = true
         streamsCompletedCount = 0
         streamsTotalCount = 0
@@ -842,7 +854,7 @@ fun DetailsScreen(
             delay(60)
             val restored = when (lastOverlayKind) {
                 "sources" -> sourcesTriggerFocus.requestFocusSafely()
-                "include" -> includeSourcesTriggerFocus.requestFocusSafely()
+                "include" -> sourcesTriggerFocus.requestFocusSafely()
                 else -> false
             }
             if (!restored) {
@@ -980,29 +992,6 @@ fun DetailsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                        }
-
-                        VesselCompactIconButton(
-                            onClick = { showIncludeSources = true },
-                            size = 34.dp,
-                            containerColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.45f),
-                            borderColor = if (linkedSources.isNotEmpty()) palette.accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
-                            modifier = Modifier
-                                .safeFocusRequester(includeSourcesTriggerFocus)
-                                .then(
-                                    if (resumeCandidateEp != null) {
-                                        Modifier.focusProperties { down = watchButtonFocus.orDefault() }
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                        ) {
-                            Icon(
-                                Icons.Default.Layers,
-                                contentDescription = VesselI18n.tr("details.include_sources"),
-                                tint = if (linkedSources.isNotEmpty()) palette.accent else Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
                         }
 
                         VesselCompactIconButton(
@@ -2275,6 +2264,16 @@ fun DetailsScreen(
                             }
                             VesselCompactIconButton(
                                 size = 40.dp,
+                                onClick = { showIncludeSources = true },
+                            ) {
+                                Icon(
+                                    Icons.Default.Layers,
+                                    contentDescription = VesselI18n.tr("details.manage_source_matches", "Manage Matches"),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            VesselCompactIconButton(
+                                size = 40.dp,
                                 enabled = !loadingStreams,
                                 onClick = { openEpisodeSources(epSheet) },
                                 modifier = Modifier
@@ -2629,6 +2628,80 @@ fun DetailsScreen(
                                                     contentDescription = VesselI18n.tr("details.download_episode"),
                                                     modifier = Modifier.size(18.dp),
                                                 )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (reviewCandidates.isNotEmpty()) {
+                                    item(key = "review-candidates-section") {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = palette.bgSurface,
+                                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = VesselI18n.tr("details.review_candidates_title")
+                                                        .replace("{count}", "${reviewCandidates.size}"),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    text = VesselI18n.tr("details.review_candidates_desc"),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textMuted,
+                                                )
+                                                reviewCandidates.forEach { cand ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                            Text(
+                                                                cand.pluginName,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                            Text(
+                                                                "${cand.matchedTitle}${cand.year?.let { " ($it)" } ?: ""}",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = palette.textMuted,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                        VesselButton(
+                                                            onClick = {
+                                                                scope.launch {
+                                                                    val next = linkedSources.filterNot { it.pluginId == cand.pluginId } + LinkedMediaSource(
+                                                                        pluginId = cand.pluginId,
+                                                                        pluginName = cand.pluginName,
+                                                                        nativeId = cand.nativeId,
+                                                                        title = cand.matchedTitle,
+                                                                        poster = cand.poster,
+                                                                        excluded = false,
+                                                                    )
+                                                                    linkedSources = repo.setLinkedSources(pluginId, nativeId, next)
+                                                                    reviewCandidates = reviewCandidates.filterNot { it.pluginId == cand.pluginId }
+                                                                    openEpisodeSources(epSheet)
+                                                                }
+                                                            },
+                                                        ) {
+                                                            Text(VesselI18n.tr("details.include_btn"))
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3318,7 +3391,7 @@ fun DetailsScreen(
                                     items = uniqueDiscoveredMatches,
                                     key = { _, m -> "${m.pluginId}:${m.nativeId}" },
                                 ) { matchIdx, m ->
-                                    val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId }
+                                    val linked = linkedSources.firstOrNull { it.pluginId == m.pluginId && !it.excluded }
                                     // Single focusable row card (non-focusable visual status badge on right)
                                     // so D-pad Up/Down never traps on a duplicate inner button.
                                     Surface(
@@ -3376,8 +3449,13 @@ fun DetailsScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                val confLabel = when (m.confidence) {
+                                                    "verified" -> VesselI18n.tr("details.match_verified", "ID Verified")
+                                                    "high" -> VesselI18n.tr("details.match_high", "Strict Match")
+                                                    else -> VesselI18n.tr("details.match_needs_review", "Needs Review")
+                                                }
                                                 Text(
-                                                    "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · %${m.score}",
+                                                    "${m.matchedTitle}${m.year?.let { " ($it)" } ?: ""} · $confLabel (${m.score}%)",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = if (linked != null) palette.accent else palette.textMuted,
                                                     maxLines = 1,

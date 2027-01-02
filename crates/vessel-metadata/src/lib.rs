@@ -193,6 +193,42 @@ impl MetadataService {
             )
             .await
     }
+
+    /// Multilingual `Titles Container` search across TMDB, IMDb, and AniList.
+    pub async fn search_titles_multilingual(
+        &self,
+        query: &str,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+    ) -> Vec<vessel_domain::MediaSummary> {
+        self.clients
+            .search_titles_multilingual(query, preferred_lang, tmdb_api_key)
+            .await
+    }
+
+    /// Resolves localized `Titles Container` `MediaDetail` for `tmdb:` / `tt` / `anilist:` IDs.
+    pub async fn resolve_titles_container_detail(
+        &self,
+        native_id: &str,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+    ) -> VesselResult<Option<MediaDetail>> {
+        self.clients
+            .resolve_titles_container_detail(native_id, preferred_lang, tmdb_api_key)
+            .await
+    }
+
+    /// Fetches ISO-639-1 localized title translations for language-agnostic cross-source matching.
+    pub async fn fetch_localized_titles(
+        &self,
+        external_ids: &vessel_domain::ExternalIds,
+        media_type: vessel_domain::MediaType,
+        tmdb_api_key: Option<&str>,
+    ) -> std::collections::BTreeMap<String, String> {
+        self.clients
+            .fetch_localized_titles(external_ids, media_type, tmdb_api_key)
+            .await
+    }
 }
 
 #[cfg(test)]

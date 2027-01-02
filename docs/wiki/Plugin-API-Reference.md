@@ -45,6 +45,7 @@ This page is the authoritative reference for the **Vessel Plugin Runtime (`vesse
 | `settingsSchema` | `PluginSettingField[]` | No | Declarative settings rendered automatically in Plugin Details → Settings. |
 | `uiModules` | `PluginUiModuleDecl[]` | No | Declarative native widgets/pages rendered in Vessel Studio / Home / Live TV. |
 | `configureUrl` | `string` | No | Optional external configuration URL (used by compatible Stremio/addon manifests). |
+| `titlesIntegration` | `"auto" \| "merge" \| "standalone" \| "exclude"` | No | Controls how the plugin integrates with `Titles Container` in Search & auto cross-source stream aggregation (default `"auto"`). Users can override per plugin in Settings. |
 
 ### `settingsSchema` Field Schema
 

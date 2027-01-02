@@ -31,11 +31,13 @@ data class MediaSummary(
     val type: String = "series",
     val isAnime: Boolean = false,
     val title: String,
+    val originalTitle: String? = null,
     val year: Int? = null,
     val poster: String? = null,
     val backdrop: String? = null,
     val logo: String? = null,
     val rating: Float? = null,
+    val externalIds: ExternalIds? = null,
 )
 
 @Immutable
@@ -160,6 +162,7 @@ data class LinkedMediaSource(
     val nativeId: String,
     val title: String,
     val poster: String? = null,
+    val excluded: Boolean = false,
 )
 
 @Serializable
@@ -336,6 +339,7 @@ data class PluginManifest(
     val settingsSchema: List<PluginSettingField> = emptyList(),
     val configureUrl: String? = null,
     val uiModules: List<PluginUiModuleDecl> = emptyList(),
+    val titlesIntegration: String = "auto",
 )
 
 @Serializable
@@ -700,6 +704,17 @@ data class CrossSourceMatch(
     val year: Int? = null,
     val poster: String? = null,
     val score: Int = 0,
+    val confidence: String = "needs_review",
+    val matchReason: String? = null,
+)
+
+@Serializable
+data class CrossSourcePreferences(
+    val enabled: Boolean = true,
+    val preMatchOnDetails: Boolean = true,
+    val pinTitlesContainerFirst: Boolean = true,
+    val pluginOverrides: Map<String, String> = emptyMap(),
+    val disabledPluginIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -718,6 +733,7 @@ data class UiPreferences(
     val searchExcludedPluginIds: List<String> = emptyList(),
     val showSearchTrends: Boolean = true,
     val discover: DiscoverPreferences = DiscoverPreferences(),
+    val crossSource: CrossSourcePreferences = CrossSourcePreferences(),
 )
 
 @Serializable
@@ -811,6 +827,7 @@ data class StreamsProgressEvent(
     val streams: List<StreamCandidate> = emptyList(),
     val subtitles: List<SubtitleTrack> = emptyList(),
     val skipSegments: List<SkipSegment> = emptyList(),
+    val reviewCandidates: List<CrossSourceMatch> = emptyList(),
     val error: String? = null,
     val completedCount: Int = 0,
     val totalCount: Int = 0,

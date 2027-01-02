@@ -575,6 +575,7 @@ mod tests {
                 settings_schema: Vec::new(),
                 ui_modules: Vec::new(),
                 configure_url: None,
+                titles_integration: Default::default(),
             },
             repo_id: None,
             repo_icon_url: None,

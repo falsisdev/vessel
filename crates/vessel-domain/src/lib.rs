@@ -49,10 +49,11 @@ pub use net_guard::{is_forbidden_hostname, is_forbidden_ip};
 pub use notifications::{EpisodeSubscription, NewEpisodeAlert};
 pub use paths::VesselPaths;
 pub use plugin::{
-    ContentCategory, CrossSourceMatch, PluginCapability, PluginManifest, PluginSettingField,
-    PluginUiModuleDecl, PluginUiModuleSurface, PluginWidgetPermissions, RegistryIndex, RepoIndex,
-    RepoPluginEntry, SettingDefault, SettingFieldType, SettingSelectOption, SharedExtractorsRef,
-    ShortcodeStoreEntry, ShortcodeStorePluginPreview,
+    ContentCategory, CrossSourceConfidence, CrossSourceMatch, PluginCapability, PluginManifest,
+    PluginSettingField, PluginUiModuleDecl, PluginUiModuleSurface, PluginWidgetPermissions,
+    RegistryIndex, RepoIndex, RepoPluginEntry, SettingDefault, SettingFieldType,
+    SettingSelectOption, SharedExtractorsRef, ShortcodeStoreEntry, ShortcodeStorePluginPreview,
+    TitlesIntegrationMode,
 };
 pub use ports::{
     ChallengeResolver, ContentProvider, DomainGrantSource, DomainSession, EventSink, HomeFeed,
@@ -76,12 +77,12 @@ pub use studio::{
 };
 pub use ui::{
     AdvancedUiPreferences, AndroidDeviceMode, AndroidPlayerEngine, CardAspectRatio,
-    CardPreferences, ContinueWatchingStyle, CornerStyle, DetailsPreferences,
-    DualSubtitlePreferences, EpisodeListLayout, FavoriteLiveChannel, HeroBannerMode,
-    HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle, LiveTvPreferences,
-    LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition, NavSystemModule,
-    NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences, ThemeColors,
-    ThemeSpec, TvNavLayout, UiDensity, UiPreferences, builtin_themes,
+    CardPreferences, ContinueWatchingStyle, CornerStyle, CrossSourcePreferences,
+    DetailsPreferences, DualSubtitlePreferences, EpisodeListLayout, FavoriteLiveChannel,
+    HeroBannerMode, HomePreferences, HomePreset, LiveTvCardAspect, LiveTvLogoStyle,
+    LiveTvPreferences, LiveTvViewMode, MobileNavLayout, NavLayout, NavModule, NavPosition,
+    NavSystemModule, NavSystemPlacement, PlayClickBehavior, PlaybackPreferences, ShellPreferences,
+    ThemeColors, ThemeSpec, TvNavLayout, UiDensity, UiPreferences, builtin_themes,
 };
 pub use ui_dsl::{
     UiDslAction, UiDslDocument, UiDslKeyValue, UiDslMediaItem, UiDslNode, UiDslSelectOption,

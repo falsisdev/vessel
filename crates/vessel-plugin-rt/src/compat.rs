@@ -545,6 +545,7 @@ pub fn build_nuvio_scraper_package(
         settings_schema: Vec::new(),
         ui_modules: Vec::new(),
         configure_url: None,
+        titles_integration: Default::default(),
     };
     manifest.validate()?;
 
@@ -688,6 +689,7 @@ pub fn build_stremio_addon_package(
         settings_schema: Vec::new(),
         ui_modules: Vec::new(),
         configure_url,
+        titles_integration: Default::default(),
     };
     manifest.validate()?;
 

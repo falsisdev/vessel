@@ -221,7 +221,15 @@
     "download_season": "دانلود فصل",
     "season_queued": "{count} قسمت در صف دانلود قرار گرفت",
     "no_streams_cta_desc": "No streaming sources were found for this title. Install a streaming plugin from the store to watch.",
-    "open_plugin_store": "Open Plugin Store"
+    "open_plugin_store": "Open Plugin Store",
+    "manage_source_matches": "مدیریت تطابق‌ها",
+    "review_candidates_title": "{count} منبع احتمالی دیگر یافت شد — بررسی کنید",
+    "review_candidates_desc": "برای جلوگیری از عنوان اشتباه یا بازسازی نگه داشته شد. برای دریافت استریم تأیید کنید.",
+    "match_verified": "شناسه تأییدشده",
+    "match_high": "تطابق دقیق",
+    "match_needs_review": "نیاز به بررسی",
+    "exclude_source": "حذف از این عنوان",
+    "unexclude_source": "بازگردانی"
   },
   "library": {
     "title": "کتابخانه",
@@ -690,7 +698,20 @@
     "preset_cinematic": "Cinematic",
     "preset_minimal": "Minimal",
     "preset_compact": "Compact",
-    "spoiler_thumbnails": "Blur unwatched episode thumbnails"
+    "spoiler_thumbnails": "Blur unwatched episode thumbnails",
+    "cross_source_title": "تجمیع خودکار منابع و Titles Container",
+    "cross_source_enabled": "جستجوی خودکار در سایر منابع فعال",
+    "cross_source_enabled_desc": "هنگام پخش، استریم‌های تأییدشده را از همه افزونه‌های سازگار به‌طور خودکار می‌آورد.",
+    "cross_source_prematch": "پیش‌تطابق پس‌زمینه در صفحه جزئیات",
+    "cross_source_prematch_desc": "هنگام باز کردن جزئیات، منابع منطبق را چند دقیقه در حافظه موقت ذخیره می‌کند.",
+    "cross_source_pin_titles": "سنجاق کردن Titles Container در بالای جستجو",
+    "cross_source_pin_titles_desc": "نتایج محلی‌سازی‌شده Titles Container را به‌طور پیش‌فرض در بالا نمایش می‌دهد.",
+    "cross_source_plugins_title": "تنظیمات هر افزونه",
+    "cross_source_plugins_desc": "مشارکت خودکار و نحوه ادغام هر افزونه با Titles Container را تنظیم کنید.",
+    "cross_source_mode_default": "پیش‌فرض افزونه",
+    "cross_source_mode_merge": "ادغام در Titles Container",
+    "cross_source_mode_standalone": "نمایش جداگانه در جستجو",
+    "cross_source_mode_exclude": "خروج از ادغام خودکار"
   },
   "subtitles": {
     "preview_title": "پیش‌نمایش زیرنویس",

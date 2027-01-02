@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::plugin::TitlesIntegrationMode;
 use crate::{VesselError, VesselResult};
 
 fn deserialize_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
@@ -1169,6 +1170,39 @@ impl Default for DiscoverPreferences {
     }
 }
 
+/// Automatic cross-source stream aggregation & `Titles Container` search integration settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CrossSourcePreferences {
+    /// Automatically include verified/strict-matched streams from other enabled plugins.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Run lightweight background search pre-matching when opening a Details page (short RAM TTL).
+    #[serde(default = "default_true")]
+    pub pre_match_on_details: bool,
+    /// Pin `Titles Container` to the top of Search results when no custom search order overrides it.
+    #[serde(default = "default_true")]
+    pub pin_titles_container_first: bool,
+    /// Per-plugin override for `TitlesIntegrationMode` (`auto` | `merge` | `standalone` | `exclude`).
+    #[serde(default)]
+    pub plugin_overrides: BTreeMap<String, TitlesIntegrationMode>,
+    /// Plugin IDs explicitly opted out of automatic cross-source stream aggregation.
+    #[serde(default)]
+    pub disabled_plugin_ids: Vec<String>,
+}
+
+impl Default for CrossSourcePreferences {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            pre_match_on_details: true,
+            pin_titles_container_first: true,
+            plugin_overrides: BTreeMap::new(),
+            disabled_plugin_ids: Vec::new(),
+        }
+    }
+}
+
 /// Declarative, portable UI customization configuration backed by SQLite `settings`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1184,6 +1218,7 @@ pub struct UiPreferences {
     pub continue_watching_style: ContinueWatchingStyle,
     pub dual_subtitle: DualSubtitlePreferences,
     pub discover: DiscoverPreferences,
+    pub cross_source: CrossSourcePreferences,
     pub search_history: Vec<String>,
     pub search_plugin_order: Vec<String>,
     pub search_excluded_plugin_ids: Vec<String>,
@@ -1205,6 +1240,7 @@ impl Default for UiPreferences {
             continue_watching_style: ContinueWatchingStyle::default(),
             dual_subtitle: DualSubtitlePreferences::default(),
             discover: DiscoverPreferences::default(),
+            cross_source: CrossSourcePreferences::default(),
             search_history: Vec::new(),
             search_plugin_order: Vec::new(),
             search_excluded_plugin_ids: Vec::new(),
@@ -1298,6 +1334,11 @@ impl UiPreferences {
                 && let Ok(parsed) = serde_json::from_value::<DiscoverPreferences>(v.clone())
             {
                 prefs.discover = parsed;
+            }
+            if let Some(v) = obj.get("crossSource")
+                && let Ok(parsed) = serde_json::from_value::<CrossSourcePreferences>(v.clone())
+            {
+                prefs.cross_source = parsed;
             }
         }
         Ok(prefs)

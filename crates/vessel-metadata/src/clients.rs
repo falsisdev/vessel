@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
-use vessel_domain::{ExternalIds, MediaDetail, MediaType, VesselError, VesselResult};
+use vessel_domain::{
+    ContentRating, Episode, ExternalIds, MediaDetail, MediaSummary, MediaType, VesselError,
+    VesselResult,
+};
 
 use crate::coordinates::{CanonicalEpisodeMeta, SeasonSpan, season_episode_to_absolute};
 use crate::merge::{CanonicalMetadata, canonical_id_from_external_ids};
@@ -228,15 +231,46 @@ pub fn title_match_confidence(
 }
 
 fn map_tmdb_lang(preferred_lang: &str) -> String {
-    let clean = preferred_lang.trim();
+    let clean = preferred_lang.trim().replace('_', "-");
+    if clean.is_empty() || clean.eq_ignore_ascii_case("auto") {
+        return "en-US".into();
+    }
     if clean.contains('-') {
-        clean.to_owned()
-    } else if clean.eq_ignore_ascii_case("tr") {
-        "tr-TR".into()
-    } else if clean.eq_ignore_ascii_case("ja") {
-        "ja-JP".into()
-    } else {
-        "en-US".into()
+        let mut parts = clean.splitn(2, '-');
+        let lang = parts.next().unwrap_or("en").to_ascii_lowercase();
+        let region = parts.next().unwrap_or("").to_ascii_uppercase();
+        if !lang.is_empty() && !region.is_empty() {
+            return format!("{lang}-{region}");
+        }
+        return lang;
+    }
+    let lower = clean.to_ascii_lowercase();
+    match lower.as_str() {
+        "ar" => "ar-SA".into(),
+        "de" => "de-DE".into(),
+        "en" => "en-US".into(),
+        "es" => "es-ES".into(),
+        "fa" => "fa-IR".into(),
+        "fr" => "fr-FR".into(),
+        "he" | "iw" => "he-IL".into(),
+        "hi" => "hi-IN".into(),
+        "id" => "id-ID".into(),
+        "it" => "it-IT".into(),
+        "ja" => "ja-JP".into(),
+        "ko" => "ko-KR".into(),
+        "nl" => "nl-NL".into(),
+        "pl" => "pl-PL".into(),
+        "pt" => "pt-BR".into(),
+        "ro" => "ro-RO".into(),
+        "ru" => "ru-RU".into(),
+        "sv" => "sv-SE".into(),
+        "th" => "th-TH".into(),
+        "tr" => "tr-TR".into(),
+        "uk" => "uk-UA".into(),
+        "vi" => "vi-VN".into(),
+        "zh" => "zh-CN".into(),
+        _ if lower.len() == 2 && lower.chars().all(|c| c.is_ascii_alphabetic()) => lower,
+        _ => "en-US".into(),
     }
 }
 
@@ -2891,6 +2925,479 @@ impl MetadataClients {
             }
         }
         out
+    }
+
+    /// Multilingual `Titles Container` search across TMDB (localized in `preferred_lang` with keyless fallback),
+    /// IMDb Suggest, and AniList, deduplicating overlapping hits into `MediaSummary` cards with `external_ids`.
+    pub async fn search_titles_multilingual(
+        &self,
+        query: &str,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+    ) -> Vec<MediaSummary> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let clean_key = tmdb_api_key
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
+
+        let tmdb_fut = async {
+            if let Some(key) = clean_key {
+                let hits = self.search_tmdb_hits(q, preferred_lang, key).await;
+                if !hits.is_empty() {
+                    return hits;
+                }
+            }
+            self.search_tmdb_hits_keyless(q, preferred_lang).await
+        };
+        let imdb_fut = self.search_imdb_hits(q);
+        let anilist_fut = self.search_anilist_hits(q);
+
+        let (tmdb_hits, imdb_hits, anilist_hits) = tokio::join!(tmdb_fut, imdb_fut, anilist_fut);
+
+        let mut results: Vec<MediaSummary> = Vec::new();
+
+        // Helper to match an incoming hit against an already-added entry by normalized title + year + type.
+        let find_overlap = |items: &[MediaSummary],
+                            title: &str,
+                            orig: Option<&str>,
+                            year: Option<u16>,
+                            mtype: MediaType|
+         -> Option<usize> {
+            let norm_t = clean_search_title(title).to_lowercase();
+            let norm_o = orig.map(|s| clean_search_title(s).to_lowercase());
+            items.iter().position(|existing| {
+                if existing.media_type != mtype {
+                    return false;
+                }
+                if let (Some(ey), Some(ny)) = (existing.year, year)
+                    && ey.abs_diff(ny) > 1
+                {
+                    return false;
+                }
+                let et = clean_search_title(&existing.title).to_lowercase();
+                let eo = existing
+                    .original_title
+                    .as_deref()
+                    .map(|s| clean_search_title(s).to_lowercase());
+                let title_eq = (!norm_t.is_empty() && (et == norm_t || eo.as_deref() == Some(norm_t.as_str())))
+                    || norm_o.as_deref().is_some_and(|no| {
+                        !no.is_empty() && (et == no || eo.as_deref() == Some(no))
+                    });
+                title_eq
+            })
+        };
+
+        // 1. TMDB localized results first (provides localized title + originalTitle + tmdb ID).
+        for hit in tmdb_hits {
+            let Some(tmdb_id) = hit.external_ids.tmdb else {
+                continue;
+            };
+            let mtype = match hit.media_type.as_deref() {
+                Some("series") | Some("tv") => MediaType::Series,
+                _ => MediaType::Movie,
+            };
+            let kind = if mtype == MediaType::Series {
+                "series"
+            } else {
+                "movie"
+            };
+            results.push(MediaSummary {
+                native_id: format!("{kind}:tmdb:{tmdb_id}"),
+                plugin_id: None,
+                media_type: mtype,
+                is_anime: false,
+                title: hit.title,
+                original_title: hit.original_title,
+                year: hit.year,
+                poster: hit.poster,
+                backdrop: None,
+                logo: None,
+                rating: None,
+                external_ids: Some(hit.external_ids),
+            });
+        }
+
+        // 2. Merge IMDb hits into overlapping TMDB entries (upgrading external_ids.imdb), or append unique entries.
+        for hit in imdb_hits {
+            let Some(ref imdb_id) = hit.external_ids.imdb else {
+                continue;
+            };
+            let mtype = match hit.media_type.as_deref() {
+                Some("series") | Some("tv") => MediaType::Series,
+                _ => MediaType::Movie,
+            };
+            if let Some(idx) = find_overlap(
+                &results,
+                &hit.title,
+                hit.original_title.as_deref(),
+                hit.year,
+                mtype,
+            ) {
+                let existing = &mut results[idx];
+                let ids = existing.external_ids.get_or_insert_with(ExternalIds::default);
+                if ids.imdb.is_none() {
+                    ids.imdb = Some(imdb_id.clone());
+                }
+                if existing.poster.is_none() {
+                    existing.poster = hit.poster;
+                }
+                if existing.original_title.is_none() && hit.title != existing.title {
+                    existing.original_title = Some(hit.title);
+                }
+            } else {
+                let kind = if mtype == MediaType::Series {
+                    "series"
+                } else {
+                    "movie"
+                };
+                results.push(MediaSummary {
+                    native_id: format!("{kind}:{imdb_id}"),
+                    plugin_id: None,
+                    media_type: mtype,
+                    is_anime: false,
+                    title: hit.title,
+                    original_title: hit.original_title,
+                    year: hit.year,
+                    poster: hit.poster,
+                    backdrop: None,
+                    logo: None,
+                    rating: None,
+                    external_ids: Some(hit.external_ids),
+                });
+            }
+        }
+
+        // 3. Merge AniList hits (tagging overlapping items as anime + attaching anilist ID) or append anime-only entries.
+        for hit in anilist_hits {
+            let Some(al_id) = hit.external_ids.anilist else {
+                continue;
+            };
+            let mtype = match hit.media_type.as_deref() {
+                Some("movie") => MediaType::Movie,
+                _ => MediaType::Series,
+            };
+            if let Some(idx) = find_overlap(
+                &results,
+                &hit.title,
+                hit.original_title.as_deref(),
+                hit.year,
+                mtype,
+            ) {
+                let existing = &mut results[idx];
+                existing.is_anime = true;
+                let ids = existing.external_ids.get_or_insert_with(ExternalIds::default);
+                if ids.anilist.is_none() {
+                    ids.anilist = Some(al_id);
+                }
+                if existing.poster.is_none() {
+                    existing.poster = hit.poster;
+                }
+            } else {
+                results.push(MediaSummary {
+                    native_id: format!("anime:anilist:{al_id}"),
+                    plugin_id: None,
+                    media_type: mtype,
+                    is_anime: true,
+                    title: hit.title,
+                    original_title: hit.original_title,
+                    year: hit.year,
+                    poster: hit.poster,
+                    backdrop: None,
+                    logo: None,
+                    rating: None,
+                    external_ids: Some(hit.external_ids),
+                });
+            }
+        }
+
+        results.truncate(24);
+        results
+    }
+
+    /// Resolves a full localized `MediaDetail` for `Titles Container` `native_id`s:
+    /// - `movie:tmdb:<id>` / `series:tmdb:<id>`
+    /// - `movie:tt<id>` / `series:tt<id>` (via TMDB when key available, else falls back to Cinemeta)
+    /// - `anime:anilist:<id>` (via AniList + AniZip episode/ID mapping)
+    pub async fn resolve_titles_container_detail(
+        &self,
+        native_id: &str,
+        preferred_lang: &str,
+        tmdb_api_key: Option<&str>,
+    ) -> VesselResult<Option<MediaDetail>> {
+        let clean_key = tmdb_api_key.map(str::trim).filter(|k| !k.is_empty());
+
+        let (media_type, is_anime, canonical) = if let Some(rest) =
+            native_id.strip_prefix("movie:tmdb:")
+        {
+            let Ok(id) = rest.trim().parse::<u64>() else {
+                return Ok(None);
+            };
+            let Some(key) = clean_key else {
+                return Ok(None);
+            };
+            let meta = self
+                .fetch_tmdb_by_id(id, MediaType::Movie, preferred_lang, key)
+                .await?;
+            (MediaType::Movie, false, meta)
+        } else if let Some(rest) = native_id.strip_prefix("series:tmdb:") {
+            let Ok(id) = rest.trim().parse::<u64>() else {
+                return Ok(None);
+            };
+            let Some(key) = clean_key else {
+                return Ok(None);
+            };
+            let meta = self
+                .fetch_tmdb_by_id(id, MediaType::Series, preferred_lang, key)
+                .await?;
+            (MediaType::Series, false, meta)
+        } else if let Some(rest) = native_id.strip_prefix("anime:anilist:") {
+            let Ok(id) = rest.trim().parse::<u64>() else {
+                return Ok(None);
+            };
+            let mut meta = self.fetch_anilist_by_id(id).await?;
+            if let Some(ref mut m) = meta {
+                self.enrich_anime_episodes_by("anilist_id", id, preferred_lang, clean_key, m)
+                    .await;
+            }
+            let mt = if meta
+                .as_ref()
+                .is_some_and(|m| m.episodes.len() == 1 && m.season_spans.is_empty())
+            {
+                MediaType::Movie
+            } else {
+                MediaType::Series
+            };
+            (mt, true, meta)
+        } else if let Some(imdb_id) = native_id
+            .strip_prefix("movie:")
+            .filter(|id| id.starts_with("tt"))
+        {
+            let meta = if let Some(key) = clean_key {
+                self.fetch_tmdb_by_imdb(imdb_id, MediaType::Movie, preferred_lang, key)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            (MediaType::Movie, false, meta)
+        } else if let Some(imdb_id) = native_id
+            .strip_prefix("series:")
+            .filter(|id| id.starts_with("tt"))
+        {
+            let meta = if let Some(key) = clean_key {
+                self.fetch_tmdb_by_imdb(imdb_id, MediaType::Series, preferred_lang, key)
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            (MediaType::Series, false, meta)
+        } else {
+            return Ok(None);
+        };
+
+        let Some(mut meta) = canonical else {
+            return Ok(None);
+        };
+
+        // Detect anime from TMDB Animation genre + Japanese original title or AniList ID.
+        let detected_anime = is_anime
+            || meta.external_ids.anilist.is_some()
+            || (meta
+                .genres
+                .iter()
+                .any(|g| g.eq_ignore_ascii_case("animation") || g.eq_ignore_ascii_case("animasyon"))
+                && meta.original_title.as_deref().is_some_and(|o| {
+                    o.chars().any(|c| ('\u{3040}'..='\u{30FF}').contains(&c) || ('\u{4E00}'..='\u{9FFF}').contains(&c))
+                }));
+
+        // If TV series has no episodes from TMDB (or anime has spans), ensure at least canonical episode slots.
+        let id_token = if let Some(ref imdb) = meta.external_ids.imdb {
+            imdb.clone()
+        } else if let Some(tmdb) = meta.external_ids.tmdb {
+            format!("tmdb:{tmdb}")
+        } else if let Some(al) = meta.external_ids.anilist {
+            format!("anilist:{al}")
+        } else {
+            native_id.to_owned()
+        };
+
+        let episodes: Vec<Episode> = match media_type {
+            MediaType::Movie => vec![Episode {
+                stream_id: format!("movie:{id_token}"),
+                season: 1,
+                episode: 1,
+                absolute_episode: Some(1),
+                title: Some(meta.title.clone()),
+                overview: meta.synopsis.clone(),
+                thumbnail: meta.backdrop.clone().or_else(|| meta.poster.clone()),
+                air_date: None,
+                tags: Vec::new(),
+            }],
+            MediaType::Series | MediaType::Live => {
+                if !meta.episodes.is_empty() {
+                    meta.episodes.sort_by_key(|e| (e.season, e.episode));
+                    meta.episodes
+                        .into_iter()
+                        .map(|ep| Episode {
+                            stream_id: format!("series:{id_token}:{}:{}", ep.season, ep.episode),
+                            season: ep.season,
+                            episode: ep.episode,
+                            absolute_episode: ep.absolute_episode,
+                            title: ep.title,
+                            overview: ep.overview,
+                            thumbnail: ep.thumbnail,
+                            air_date: ep.air_date,
+                            tags: Vec::new(),
+                        })
+                        .collect()
+                } else {
+                    let mut out = Vec::new();
+                    let mut abs = 1u32;
+                    for span in &meta.season_spans {
+                        for ep_num in 1..=span.episode_count {
+                            out.push(Episode {
+                                stream_id: format!(
+                                    "series:{id_token}:{}:{}",
+                                    span.season, ep_num
+                                ),
+                                season: span.season,
+                                episode: ep_num,
+                                absolute_episode: Some(abs),
+                                title: None,
+                                overview: None,
+                                thumbnail: None,
+                                air_date: None,
+                                tags: Vec::new(),
+                            });
+                            abs += 1;
+                        }
+                    }
+                    out
+                }
+            }
+        };
+
+        Ok(Some(MediaDetail {
+            native_id: native_id.to_owned(),
+            plugin_id: None,
+            media_type,
+            is_anime: detected_anime,
+            title: meta.title,
+            original_title: meta.original_title,
+            year: meta.year,
+            synopsis: meta.synopsis,
+            poster: meta.poster,
+            backdrop: meta.backdrop,
+            logo: meta.logo,
+            trailer_url: meta.trailer_url,
+            genres: meta.genres,
+            rating: meta.rating,
+            status: None,
+            content_rating: ContentRating::Sfw,
+            external_ids: meta.external_ids,
+            seasons: None,
+            episodes,
+            relations: Vec::new(),
+        }))
+    }
+
+    /// Fetches a language-agnostic map of `iso_639_1 -> localized title` from TMDB `/translations`
+    /// (when a TMDB ID & key are available) so cross-source search can query any language plugin
+    /// using its native localized title without hardcoding specific languages.
+    pub async fn fetch_localized_titles(
+        &self,
+        external_ids: &ExternalIds,
+        media_type: MediaType,
+        tmdb_api_key: Option<&str>,
+    ) -> BTreeMap<String, String> {
+        let mut titles = BTreeMap::new();
+        let Some(key) = tmdb_api_key.map(str::trim).filter(|k| !k.is_empty()) else {
+            return titles;
+        };
+
+        let mut tmdb_id = external_ids.tmdb;
+        let kind = match media_type {
+            MediaType::Movie => "movie",
+            MediaType::Series | MediaType::Live => "tv",
+        };
+
+        if tmdb_id.is_none()
+            && let Some(ref imdb_id) = external_ids.imdb
+        {
+            let find_url = format!(
+                "{}/find/{}?external_source=imdb_id",
+                self.endpoints.tmdb_api_base, imdb_id
+            );
+            if let Ok(resp) = apply_tmdb_auth(self.http.get(&find_url), key)
+                .timeout(Duration::from_secs(4))
+                .send()
+                .await
+                && resp.status().is_success()
+                && let Ok(val) = resp.json::<serde_json::Value>().await
+            {
+                let key_name = if kind == "movie" {
+                    "movie_results"
+                } else {
+                    "tv_results"
+                };
+                tmdb_id = val
+                    .get(key_name)
+                    .and_then(|v| v.as_array())
+                    .and_then(|arr| arr.first())
+                    .and_then(|item| item.get("id"))
+                    .and_then(|v| v.as_u64());
+            }
+        }
+
+        let Some(id) = tmdb_id else {
+            return titles;
+        };
+
+        let url = format!("{}/{kind}/{id}/translations", self.endpoints.tmdb_api_base);
+        let Ok(resp) = apply_tmdb_auth(self.http.get(&url), key)
+            .timeout(Duration::from_secs(4))
+            .send()
+            .await
+        else {
+            return titles;
+        };
+        if !resp.status().is_success() {
+            return titles;
+        }
+        let Ok(val) = resp.json::<serde_json::Value>().await else {
+            return titles;
+        };
+        if let Some(arr) = val.get("translations").and_then(|v| v.as_array()) {
+            for entry in arr {
+                let Some(iso) = entry
+                    .get("iso_639_1")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                else {
+                    continue;
+                };
+                let localized = entry
+                    .get("data")
+                    .and_then(|d| {
+                        d.get("title")
+                            .or_else(|| d.get("name"))
+                            .and_then(|v| v.as_str())
+                    })
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                if let Some(t) = localized {
+                    titles.entry(iso).or_insert_with(|| t.to_owned());
+                }
+            }
+        }
+        titles
     }
 }
 
