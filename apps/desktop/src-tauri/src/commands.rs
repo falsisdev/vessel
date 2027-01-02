@@ -1349,7 +1349,7 @@ pub async fn prepare_playback_url(
     state: State<'_, AppState>,
     candidate: StreamCandidate,
 ) -> Result<String, String> {
-    map_err(state.engine.prepare_playback_url(&candidate))
+    map_err(state.engine.prepare_playback_url_async(&candidate).await)
 }
 
 #[tauri::command]
@@ -2276,7 +2276,12 @@ pub async fn embedded_mpv_load(
     let resolved_url = if is_local {
         payload.candidate.url.clone()
     } else {
-        map_err(state.engine.prepare_playback_url(&payload.candidate))?
+        map_err(
+            state
+                .engine
+                .prepare_playback_url_async(&payload.candidate)
+                .await,
+        )?
     };
     let proxied = resolved_url != payload.candidate.url;
     let headers = if proxied {

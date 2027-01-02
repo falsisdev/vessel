@@ -1384,7 +1384,8 @@ function inferStremioKind(s, rawUrl) {{
     if (s.infoHash) return "torrent";
     const u = String(rawUrl || "").toLowerCase();
     if (u.startsWith("magnet:?")) return "torrent";
-    if (s.ytId || s.externalUrl) return "embed";
+    if (s.ytId) return "auto";
+    if (s.externalUrl) return "embed";
     if (u.includes(".m3u8")) return "hls";
     if (u.endsWith(".ts") || u.includes(".ts?")) return "mpeg_ts";
     if (u.includes(".mkv")) return "mkv";

@@ -952,6 +952,9 @@ private fun PlayerScreenState.PlayerScreenBody(
 
         val isLocalLoopback =
             effectiveCand.url.startsWith("http://127.0.0.1:") || effectiveCand.url.startsWith("http://localhost:")
+        val isYouTubeUrl = effectiveCand.url.lowercase(Locale.US).let { lower ->
+            lower.contains("youtube.com/") || lower.contains("youtu.be/") || lower.contains("youtube-nocookie.com/")
+        }
         val candidateForProxy = if (!isLocalLoopback && (forceProxy || effectiveCand.url.startsWith("http://", ignoreCase = true))) {
             effectiveCand.copy(flags = (effectiveCand.flags + "requires_proxy").distinct())
         } else {
@@ -960,7 +963,13 @@ private fun PlayerScreenState.PlayerScreenBody(
         val resolvedUrl = if (isLocalLoopback) {
             effectiveCand.url
         } else {
-            runCatching { repo.preparePlaybackUrl(candidateForProxy) }.getOrElse { effectiveCand.url }
+            val prepRes = runCatching { repo.preparePlaybackUrl(candidateForProxy) }
+            if (prepRes.isFailure && isYouTubeUrl) {
+                isBuffering = false
+                playbackError = prepRes.exceptionOrNull()?.message ?: "YouTube videosu çözümlenemedi"
+                return
+            }
+            prepRes.getOrElse { effectiveCand.url }
         }
         val proxied = !isLocalLoopback &&
             (resolvedUrl.startsWith("http://127.0.0.1:") || resolvedUrl.startsWith("http://localhost:"))

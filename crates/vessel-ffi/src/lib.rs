@@ -1514,7 +1514,9 @@ impl VesselMobileCore {
 
     pub fn prepare_playback_url(&self, candidate_json: String) -> Result<String, FfiError> {
         let candidate: StreamCandidate = from_json(&candidate_json, "StreamCandidate")?;
-        Ok(self.engine.prepare_playback_url(&candidate)?)
+        Ok(self
+            .runtime
+            .block_on(self.engine.prepare_playback_url_async(&candidate))?)
     }
 
     pub fn list_subtitle_plugins_json(&self) -> Result<String, FfiError> {

@@ -15,7 +15,17 @@ use crate::{LocalPlaybackBundle, VesselEngine, subtitle_ext};
 impl VesselEngine {
     /// Enqueues an offline media download (resolving torrent magnets via Debrid or independent P2P session).
     pub async fn enqueue_download(&self, mut req: DownloadRequest) -> VesselResult<StoredDownload> {
-        if req
+        if let Some(yt_id) = vessel_proxy::extract_youtube_video_id(&req.source_url) {
+            let resolved = self.proxy.resolve_youtube_direct(&yt_id).await?;
+            req.source_url = resolved.stream_url;
+            req.headers
+                .insert("User-Agent".to_owned(), resolved.user_agent);
+            req.kind = if resolved.kind == StreamKind::Hls {
+                DownloadKind::Hls
+            } else {
+                DownloadKind::Direct
+            };
+        } else if req
             .source_url
             .trim_start()
             .to_ascii_lowercase()

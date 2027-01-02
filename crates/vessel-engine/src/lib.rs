@@ -2112,6 +2112,7 @@ impl VesselEngine {
             }
         }
 
+        normalize_youtube_stream_candidates(&mut merged.streams);
         Ok(merged)
     }
 
@@ -2923,7 +2924,9 @@ impl VesselEngine {
         stream_id: &str,
     ) -> VesselResult<StreamResult> {
         let provider = self.pool.get_or_load(plugin_id).await?;
-        provider.streams(stream_id).await
+        let mut res = provider.streams(stream_id).await?;
+        normalize_youtube_stream_candidates(&mut res.streams);
+        Ok(res)
     }
 
     fn route_subtitle_track(&self, mut track: SubtitleTrack) -> VesselResult<SubtitleTrack> {
@@ -2944,6 +2947,20 @@ impl VesselEngine {
 
     /// Resolves a playback URL through Smart Proxy (injecting headers / rewriting HLS) without launching `mpv`.
     pub fn prepare_playback_url(&self, candidate: &StreamCandidate) -> VesselResult<String> {
+        self.proxy
+            .resolve_playback_url(candidate, self.always_proxy())
+    }
+
+    /// Async variant of [`prepare_playback_url`] that resolves YouTube URLs through multi-client
+    /// InnerTube extraction into directly playable HLS or verified MP4 local proxy URLs.
+    pub async fn prepare_playback_url_async(
+        &self,
+        candidate: &StreamCandidate,
+    ) -> VesselResult<String> {
+        if let Some(video_id) = vessel_proxy::extract_youtube_video_id(&candidate.url) {
+            let prepared = self.proxy.prepare_youtube_playback(&video_id).await?;
+            return Ok(prepared.playback_url);
+        }
         self.proxy
             .resolve_playback_url(candidate, self.always_proxy())
     }
@@ -3011,18 +3028,27 @@ impl VesselEngine {
             .store(debrid_size, Ordering::Release);
 
         let always_proxy = self.always_proxy();
-        let resolved_url = self
-            .proxy
-            .resolve_playback_url(&req.candidate, always_proxy)?;
+        let mut yt_subtitles: Vec<SubtitleTrack> = Vec::new();
+        let resolved_url =
+            if let Some(video_id) = vessel_proxy::extract_youtube_video_id(&req.candidate.url) {
+                let prepared = self.proxy.prepare_youtube_playback(&video_id).await?;
+                yt_subtitles = prepared.subtitles;
+                prepared.playback_url
+            } else {
+                self.proxy
+                    .resolve_playback_url(&req.candidate, always_proxy)?
+            };
         let proxied = resolved_url != req.candidate.url;
 
-        let mut merged_subtitles =
-            Vec::with_capacity(req.candidate.subtitles.len() + req.extra_subtitles.len());
+        let mut merged_subtitles = Vec::with_capacity(
+            req.candidate.subtitles.len() + req.extra_subtitles.len() + yt_subtitles.len(),
+        );
         for track in req
             .candidate
             .subtitles
             .into_iter()
             .chain(req.extra_subtitles)
+            .chain(yt_subtitles)
         {
             merged_subtitles.push(self.route_subtitle_track(track)?);
         }
@@ -3607,6 +3633,7 @@ async fn emit_stream_task_outcome(
                 return true;
             }
             if !sr.streams.is_empty() {
+                normalize_youtube_stream_candidates(&mut sr.streams);
                 episode_affinity
                     .lock()
                     .await
@@ -3641,6 +3668,17 @@ async fn emit_stream_task_outcome(
                 total_count,
             });
             false
+        }
+    }
+}
+
+fn normalize_youtube_stream_candidates(streams: &mut [StreamCandidate]) {
+    for cand in streams {
+        if vessel_proxy::is_youtube_url(&cand.url) {
+            cand.needs_extractor = false;
+            if cand.kind == StreamKind::Embed {
+                cand.kind = StreamKind::Auto;
+            }
         }
     }
 }

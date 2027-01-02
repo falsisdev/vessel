@@ -2,6 +2,7 @@
 
 pub mod hls;
 pub mod session;
+pub mod youtube;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -39,6 +40,10 @@ use vessel_domain::{
 
 use hls::{decode_signed_seg_url, is_hls_playlist, rewrite_m3u8_playlist};
 pub use session::{DEFAULT_SESSION_TTL, ProxySession, ProxySessionStore};
+pub use youtube::{
+    PreparedYouTubePlayback, ResolvedYouTubePlayback, extract_youtube_video_id, is_youtube_url,
+    resolve_youtube_playback,
+};
 
 const DEFAULT_PROXY_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const MAX_SNIFFED_PLAYLIST_BYTES: usize = 8 * 1024 * 1024;
@@ -300,9 +305,10 @@ struct AppState {
     signer: Arc<HmacSigner>,
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
-    trailer_cache: Arc<RwLock<HashMap<String, (Instant, String)>>>,
+    trailer_cache: Arc<RwLock<HashMap<String, (Instant, (String, String))>>>,
     domain_storage: Option<Arc<dyn StoragePort>>,
     domain_session_cache: Arc<RwLock<HashMap<String, CachedDomainSession>>>,
+    youtube_cache: Arc<RwLock<HashMap<String, (Instant, ResolvedYouTubePlayback)>>>,
     allow_lan_proxy: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -312,14 +318,6 @@ async fn health_handler() -> Json<HealthResponse> {
     })
 }
 
-fn is_valid_youtube_id(id: &str) -> bool {
-    let len = id.len();
-    (6..=20).contains(&len)
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
 #[derive(Deserialize)]
 struct TrailerQuery {
     muted: Option<u8>,
@@ -327,124 +325,120 @@ struct TrailerQuery {
 }
 
 const TRAILER_CACHE_TTL: Duration = Duration::from_secs(20 * 60);
+const YOUTUBE_CACHE_TTL: Duration = Duration::from_secs(20 * 60);
 
-async fn query_innertube_stream_url(
-    client: &reqwest::Client,
+async fn resolve_youtube_trailer_stream_url(
+    state: &AppState,
     video_id: &str,
-    client_ctx: serde_json::Value,
-    user_agent: &str,
-) -> Option<String> {
-    let body = serde_json::json!({
-        "videoId": video_id,
-        "context": { "client": client_ctx },
-        "contentCheckOk": true,
-        "racyCheckOk": true
-    });
-    let resp = client
-        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-        .header(USER_AGENT, user_agent)
-        .header("Content-Type", "application/json")
-        .json(&body)
-        .timeout(Duration::from_secs(7))
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let json: serde_json::Value = resp.json().await.ok()?;
-    let streaming = json.get("streamingData")?;
-
-    if let Some(formats) = streaming.get("formats").and_then(|v| v.as_array()) {
-        // Prefer progressive MP4 with audio+video (720p itag 22, then 360p itag 18, then highest height).
-        let mut best: Option<(u64, String)> = None;
-        for fmt in formats {
-            let Some(url) = fmt
-                .get("url")
-                .and_then(|v| v.as_str())
-                .filter(|u| !u.is_empty())
-            else {
-                continue;
-            };
-            let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-            if !mime.contains("video/mp4") {
-                continue;
-            }
-            let height = fmt.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
-            let score = match fmt.get("itag").and_then(|v| v.as_u64()) {
-                Some(22) => 10_000,
-                Some(18) => 5_000,
-                _ => height,
-            };
-            if best.as_ref().is_none_or(|(s, _)| score > *s) {
-                best = Some((score, url.to_owned()));
-            }
-        }
-        if let Some((_, url)) = best {
-            return Some(url);
+) -> Option<(String, String)> {
+    {
+        let guard = state
+            .trailer_cache
+            .read()
+            .unwrap_or_else(|err| err.into_inner());
+        if let Some((ts, cached)) = guard.get(video_id)
+            && ts.elapsed() < TRAILER_CACHE_TTL
+        {
+            return Some(cached.clone());
         }
     }
 
-    streaming
-        .get("hlsManifestUrl")
-        .and_then(|v| v.as_str())
-        .filter(|u| !u.is_empty())
-        .map(str::to_owned)
-}
+    let resolved = youtube::resolve_youtube_trailer_stream(&state.client, video_id).await;
 
-async fn resolve_youtube_trailer_stream_url(state: &AppState, video_id: &str) -> Option<String> {
-    if let Ok(guard) = state.trailer_cache.read()
-        && let Some((ts, cached_url)) = guard.get(video_id)
-        && ts.elapsed() < TRAILER_CACHE_TTL
-    {
-        return Some(cached_url.clone());
-    }
-
-    let resolved = query_innertube_stream_url(
-        &state.client,
-        video_id,
-        serde_json::json!({
-            "clientName": "ANDROID_VR",
-            "clientVersion": "1.60.19",
-            "deviceMake": "Oculus",
-            "deviceModel": "Quest 3",
-            "androidSdkVersion": 32,
-            "osName": "Android",
-            "osVersion": "12L",
-            "hl": "en",
-            "gl": "US"
-        }),
-        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-    )
-    .await
-    .or(
-        query_innertube_stream_url(
-            &state.client,
-            video_id,
-            serde_json::json!({
-                "clientName": "IOS",
-                "clientVersion": "20.10.4",
-                "deviceMake": "Apple",
-                "deviceModel": "iPhone16,2",
-                "osName": "iPhone",
-                "osVersion": "18.3.2.22D82",
-                "hl": "en",
-                "gl": "US"
-            }),
-            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)",
-        )
-        .await,
-    );
-
-    if let Some(ref url) = resolved
-        && let Ok(mut guard) = state.trailer_cache.write()
-    {
+    if let Some(ref hit) = resolved {
+        let mut guard = state
+            .trailer_cache
+            .write()
+            .unwrap_or_else(|err| err.into_inner());
         if guard.len() >= 64 {
             guard.retain(|_, (ts, _)| ts.elapsed() < TRAILER_CACHE_TTL);
         }
-        guard.insert(video_id.to_owned(), (Instant::now(), url.clone()));
+        guard.insert(video_id.to_owned(), (Instant::now(), hit.clone()));
     }
     resolved
+}
+
+async fn resolve_youtube_cached(
+    client: &reqwest::Client,
+    cache: &RwLock<HashMap<String, (Instant, ResolvedYouTubePlayback)>>,
+    video_id: &str,
+    force_refresh: bool,
+) -> Option<ResolvedYouTubePlayback> {
+    if !force_refresh {
+        let guard = cache.read().unwrap_or_else(|err| err.into_inner());
+        if let Some((ts, cached)) = guard.get(video_id)
+            && ts.elapsed() < YOUTUBE_CACHE_TTL
+        {
+            return Some(cached.clone());
+        }
+    }
+
+    let resolved = youtube::resolve_youtube_playback(client, video_id).await;
+    if let Some(ref hit) = resolved {
+        let mut guard = cache.write().unwrap_or_else(|err| err.into_inner());
+        if guard.len() >= 64 {
+            guard.retain(|_, (ts, _)| ts.elapsed() < YOUTUBE_CACHE_TTL);
+        }
+        guard.insert(video_id.to_owned(), (Instant::now(), hit.clone()));
+    }
+    resolved
+}
+
+async fn youtube_stream_handler(
+    method: Method,
+    Path(video_id): Path<String>,
+    State(state): State<AppState>,
+    req_headers: HeaderMap,
+) -> Response {
+    if !youtube::is_valid_youtube_id(&video_id) {
+        return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
+    }
+    let Some(mut resolved) =
+        resolve_youtube_cached(&state.client, &state.youtube_cache, &video_id, false).await
+    else {
+        return (
+            StatusCode::BAD_GATEWAY,
+            "[VesselNetworkError]: YouTube stream unavailable",
+        )
+            .into_response();
+    };
+
+    for attempt in 0..2 {
+        let mut headers = BTreeMap::new();
+        headers.insert("User-Agent".to_owned(), resolved.user_agent.clone());
+        let token = state
+            .sessions
+            .register(resolved.stream_url.clone(), headers.clone())
+            .unwrap_or_else(|_| format!("yt-{video_id}"));
+        let resp = stream_upstream_target(
+            &state,
+            &method,
+            &token,
+            &resolved.stream_url,
+            &resolved.stream_url,
+            &headers,
+            &req_headers,
+        )
+        .await;
+        if attempt == 0
+            && matches!(
+                resp.status(),
+                StatusCode::FORBIDDEN | StatusCode::GONE | StatusCode::NOT_FOUND
+            )
+            && let Some(fresh) =
+                resolve_youtube_cached(&state.client, &state.youtube_cache, &video_id, true).await
+        {
+            resolved = fresh;
+            continue;
+        }
+        return resp;
+    }
+
+    (
+        StatusCode::BAD_GATEWAY,
+        "[VesselNetworkError]: YouTube stream unavailable",
+    )
+        .into_response()
 }
 
 async fn trailer_stream_handler(
@@ -453,14 +447,16 @@ async fn trailer_stream_handler(
     State(state): State<AppState>,
     req_headers: HeaderMap,
 ) -> Response {
-    if !is_valid_youtube_id(&video_id) {
+    if !youtube::is_valid_youtube_id(&video_id) {
         return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
     }
-    let Some(upstream_url) = resolve_youtube_trailer_stream_url(&state, &video_id).await else {
+    let Some((upstream_url, user_agent)) =
+        resolve_youtube_trailer_stream_url(&state, &video_id).await
+    else {
         return (StatusCode::NOT_FOUND, "trailer stream unavailable").into_response();
     };
     let mut headers = BTreeMap::new();
-    headers.insert("User-Agent".to_owned(), DEFAULT_PROXY_USER_AGENT.to_owned());
+    headers.insert("User-Agent".to_owned(), user_agent);
     let token = state
         .sessions
         .register(upstream_url.clone(), headers.clone())
@@ -482,7 +478,7 @@ async fn trailer_embed_handler(
     Query(query): Query<TrailerQuery>,
     State(state): State<AppState>,
 ) -> Response {
-    if !is_valid_youtube_id(&video_id) {
+    if !youtube::is_valid_youtube_id(&video_id) {
         return (StatusCode::BAD_REQUEST, "invalid YouTube video id").into_response();
     }
     let muted = query.muted.unwrap_or(1) != 0;
@@ -1280,6 +1276,7 @@ pub struct ProxyServer {
     client: reqwest::Client,
     throughput: Arc<ProxyThroughput>,
     domain_session_cache: Arc<RwLock<HashMap<String, CachedDomainSession>>>,
+    youtube_cache: Arc<RwLock<HashMap<String, (Instant, ResolvedYouTubePlayback)>>>,
     allow_lan_proxy: Arc<std::sync::atomic::AtomicBool>,
     shutdown_tx: Option<oneshot::Sender<()>>,
 }
@@ -1357,7 +1354,8 @@ impl ProxyServer {
             .local_addr()
             .map_err(|err| VesselError::Network(format!("read local proxy address: {err}")))?;
 
-        let domain_session_cache = Arc::new(RwLock::new(HashMap::new()));
+    let domain_session_cache = Arc::new(RwLock::new(HashMap::new()));
+        let youtube_cache = Arc::new(RwLock::new(HashMap::new()));
         let allow_lan_proxy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let state = AppState {
             base_url: format!("http://{local_addr}"),
@@ -1368,6 +1366,7 @@ impl ProxyServer {
             client: client.clone(),
             throughput: Arc::clone(&throughput),
             trailer_cache: Arc::new(RwLock::new(HashMap::new())),
+            youtube_cache: Arc::clone(&youtube_cache),
             domain_storage,
             domain_session_cache: Arc::clone(&domain_session_cache),
             allow_lan_proxy: Arc::clone(&allow_lan_proxy),
@@ -1379,6 +1378,12 @@ impl ProxyServer {
             .route(
                 "/trailer/stream/{video_id}",
                 get(trailer_stream_handler).options(options_cors_handler),
+            )
+            .route(
+                "/yt/{video_id}/master.m3u8",
+                get(youtube_stream_handler)
+                    .head(youtube_stream_handler)
+                    .options(options_cors_handler),
             )
             .route(
                 "/s/{token}/master",
@@ -1423,6 +1428,7 @@ impl ProxyServer {
             client,
             throughput,
             domain_session_cache,
+            youtube_cache,
             allow_lan_proxy,
             shutdown_tx: Some(shutdown_tx),
         })
@@ -1464,12 +1470,61 @@ impl ProxyServer {
         Ok(format!("{}/s/{token}/master", self.base_url()))
     }
 
+    /// Resolves a YouTube video ID and returns a directly playable local proxy URL (`.m3u8` for HLS,
+    /// `/s/{token}/master` for progressive MP4) plus any extracted WebVTT subtitle tracks.
+    pub async fn prepare_youtube_playback(
+        &self,
+        video_id: &str,
+    ) -> VesselResult<PreparedYouTubePlayback> {
+        let resolved =
+            resolve_youtube_cached(&self.client, &self.youtube_cache, video_id, false)
+                .await
+                .ok_or_else(|| {
+                    VesselError::Network(format!(
+                        "YouTube video '{video_id}' could not be resolved to a playable stream"
+                    ))
+                })?;
+
+        let playback_url = if resolved.kind == StreamKind::Hls {
+            format!("{}/yt/{video_id}/master.m3u8", self.base_url())
+        } else {
+            let mut headers = BTreeMap::new();
+            headers.insert("User-Agent".to_owned(), resolved.user_agent.clone());
+            self.register_stream(resolved.stream_url.clone(), headers)?
+        };
+
+        Ok(PreparedYouTubePlayback {
+            playback_url,
+            kind: resolved.kind,
+            is_live: resolved.is_live,
+            subtitles: resolved.subtitles,
+        })
+    }
+
+    /// Resolves a YouTube video ID into its raw upstream stream URL, User-Agent, and format (for offline downloads).
+    pub async fn resolve_youtube_direct(
+        &self,
+        video_id: &str,
+    ) -> VesselResult<ResolvedYouTubePlayback> {
+        resolve_youtube_cached(&self.client, &self.youtube_cache, video_id, false)
+            .await
+            .ok_or_else(|| {
+                VesselError::Network(format!(
+                    "YouTube video '{video_id}' could not be resolved to a downloadable stream"
+                ))
+            })
+    }
+
     /// Applies Smart Proxy routing rules and returns the playback URL for a player backend.
     pub fn resolve_playback_url(
         &self,
         candidate: &StreamCandidate,
         always_proxy: bool,
     ) -> VesselResult<String> {
+        if let Some(video_id) = youtube::extract_youtube_video_id(&candidate.url) {
+            return Ok(format!("{}/yt/{video_id}/master.m3u8", self.base_url()));
+        }
+
         if candidate.needs_extractor || candidate.kind == StreamKind::Embed {
             return Err(VesselError::InvalidInput(
                 "stream candidate requires extractor resolution before playback".into(),
@@ -1907,6 +1962,18 @@ mod tests {
         assert!(should_proxy_stream(&cleartext_mp4, false));
 
         // Already-local proxy URLs targeting this proxy server must never be double-proxied.
+        let mut yt_embed = sample_candidate(
+            "https://www.youtube.com/watch?v=DkAHxvoA2Q8",
+            StreamKind::Embed,
+        );
+        yt_embed.needs_extractor = true;
+        let yt_resolved = server
+            .resolve_playback_url(&yt_embed, false)
+            .expect("resolve YouTube embed via local proxy");
+        assert_eq!(
+            yt_resolved,
+            format!("{}/yt/DkAHxvoA2Q8/master.m3u8", server.base_url())
+        );
         let loopback = sample_candidate(
             &format!("{}/s/abc/master", server.base_url()),
             StreamKind::Auto,

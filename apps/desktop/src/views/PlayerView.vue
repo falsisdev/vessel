@@ -46,6 +46,7 @@ import { useStudio } from '@/composables/useStudio'
 import { useUiPreferences } from '@/composables/useUiPreferences'
 import { useVesselEvents } from '@/composables/useVesselEvents'
 import { parseSubtitles, type SubtitleCue } from '@/utils/subtitleParser'
+import { extractYouTubeVideoId } from '@/utils/trailer'
 import { isLiveMediaIdentifier } from '@/utils/liveTv'
 import { resolvePreferredLiveStreamIndex, savePreferredLiveStream } from '@/utils/liveStreamMemory'
 import {
@@ -2939,12 +2940,34 @@ watch(
     }
     const isLocalOffline =
       effectiveStream.url.startsWith('http://127.0.0.1:') && effectiveStream.url.includes('/local/')
-    const [resolved, startSec] = await Promise.all([
-      isLocalOffline
-        ? Promise.resolve(effectiveStream.url)
-        : vesselApi.preparePlaybackUrl(effectiveStream).catch(() => effectiveStream.url),
-      resolveDesiredStartSeconds(currentEpisode.value),
-    ])
+    const isYouTubeSource = Boolean(extractYouTubeVideoId(effectiveStream.url))
+    let resolved = effectiveStream.url
+    let startSec = 0
+    try {
+      const [prepUrl, desiredStart] = await Promise.all([
+        isLocalOffline
+          ? Promise.resolve(effectiveStream.url)
+          : vesselApi.preparePlaybackUrl(effectiveStream).catch((err) => {
+              if (isYouTubeSource) throw err
+              return effectiveStream.url
+            }),
+        resolveDesiredStartSeconds(currentEpisode.value),
+      ])
+      resolved = prepUrl
+      startSec = desiredStart
+    } catch (err) {
+      if (seq !== attachSeq) return
+      const curIdx = session.value?.activeStreamIndex ?? 0
+      if (curIdx + 1 < streams.value.length) {
+        switchSource(curIdx + 1)
+      } else {
+        isBuffering.value = false
+        isPlaying.value = false
+        controlsVisible.value = true
+        playbackError.value = err instanceof Error ? err.message : String(err)
+      }
+      return
+    }
     if (seq !== attachSeq) return
     playableSrc.value = resolved
     await attachMediaSource(resolved, effectiveStream, false, startSec)
